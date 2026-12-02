@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { TaskAssignment } from "../../api/types";
+import type { MonitorTask, TaskAssignment } from "../../api/types";
 import { TeamStrip, type TeamMember } from "./TeamStrip";
 import { TaskAssignmentControl, ASSIGNMENT_SEMANTICS_NOTE } from "./TaskAssignmentControl";
+import { BotUsagePanel } from "./BotUsagePanel";
 
 /**
  * A2/A3: the classroom dispatch board, now the 派发 view of the run
@@ -45,6 +46,10 @@ export type TaskAssignmentBoardProps = {
   onSelect?: (code: string) => void;
   /** Dense rows for the classroom grid; interactions are unchanged. */
   compact?: boolean;
+  usageTasks?: MonitorTask[];
+  usageLoading?: boolean;
+  usageError?: string;
+  onUsageRefresh?: () => void;
 };
 
 const READ_ONLY_RUN_STATES = new Set(["done", "terminated"]);
@@ -65,9 +70,14 @@ export function TaskAssignmentBoard({
   selected,
   onSelect,
   compact = false,
+  usageTasks,
+  usageLoading,
+  usageError,
+  onUsageRefresh,
 }: TaskAssignmentBoardProps) {
   const [rows, setRows] = useState<AssignmentBoardTask[]>(tasks);
   const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
   useEffect(() => {
     setRows(tasks);
     setNotice("");
@@ -77,6 +87,8 @@ export function TaskAssignmentBoard({
   const leader = members.find((member) => member.is_leader);
   const teamReady = members.length >= 2 && Boolean(leader);
   const unassigned = rows.filter((row) => !row.assignment).length;
+  const visibleRows = rows.filter((row) => `${row.code} ${row.title} ${row.role || ""} ${row.assignment?.assignee_display_name || ""}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const usageByCode = new Map((usageTasks || []).map((task) => [task.code, task]));
 
   function applyAssignment(task: AssignmentBoardTask, assignment: TaskAssignment | null, revision: number) {
     setRows((current) => current.map((row) => (row.code === task.code ? { ...row, assignment, revision } : row)));
@@ -153,6 +165,7 @@ export function TaskAssignmentBoard({
           还有 {unassigned} 项未派发{compact ? "" : "（不阻断按角色自动调度）"}
         </span>
       </div>
+      <div className="assignment-workspace">
       <div className="assignment-body">
         {teamHeader}
         <p className="assignment-note" data-testid="assignment-semantics-note">
@@ -164,19 +177,26 @@ export function TaskAssignmentBoard({
           </div>
         )}
         {runReadOnly && <p className="assignment-note">运行已结束，派发记录只读。</p>}
+        {staticReadOnly && <p className="assignment-note">静态演示项目：派发和执行记录只读。</p>}
+        <div className="assignment-list-toolbar">
+          <label className="assignment-search"><span aria-hidden>⌕</span><input aria-label="搜索派发任务" placeholder="搜索任务、角色或 Bot…" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+          <span>{visibleRows.length} 项任务</span>
+        </div>
+        <div className="assignment-table-scroll" role="region" aria-label="任务派发表" tabIndex={0}>
         <table className="assignment-table">
         <thead>
           <tr>
             <th>{compact ? "编号" : "任务代码"}</th>
             <th>标题</th>
-            <th title="角色决定执行槽位与记忆主语">{compact ? "角色" : "角色（执行与记忆主语）"}</th>
+            <th title="角色决定执行槽位与记忆主语">角色</th>
             <th>依赖</th>
-            <th title="派发对象（项目成员，课上可见）">{compact ? "派发对象" : "派发对象（项目成员，课上可见）"}</th>
+            <th title="派发对象（项目成员）">派发对象</th>
             <th>状态</th>
+            <th>用量记录</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {visibleRows.map((row) => (
             <tr
               key={row.code}
               data-testid={`assignment-row-${row.code}`}
@@ -227,10 +247,18 @@ export function TaskAssignmentBoard({
               <td>
                 <span className={`chip status-${row.status}`}>{row.status}</span>
               </td>
+              <td className="assignment-usage-cell">
+                <strong>{usageByCode.has(row.code) ? `${usageByCode.get(row.code)!.tokens_used.toLocaleString("zh-CN")} Token` : "—"}</strong>
+                <span>{usageByCode.get(row.code)?.duration_seconds != null ? `${usageByCode.get(row.code)!.duration_seconds}s` : "耗时未记录"}</span>
+              </td>
             </tr>
           ))}
           </tbody>
         </table>
+        {!visibleRows.length && <p className="assignment-empty" role="status">没有匹配的任务，试试其他关键词。</p>}
+        </div>
+      </div>
+      <BotUsagePanel tasks={rows} members={members} metrics={usageTasks} loading={usageLoading} error={usageError} staticReadOnly={staticReadOnly} onLocateTask={onLocateTask} onRefresh={onUsageRefresh} />
       </div>
     </div>
   );

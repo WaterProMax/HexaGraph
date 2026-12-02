@@ -313,6 +313,67 @@ async def test_wide_spread_revises_then_converges_in_second_round(app) -> None:
 
 
 @pytest.mark.asyncio
+async def test_revisions_receive_only_reviews_of_their_own_previous_proposal(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    names = ["Leader", "Alice", "Bob"]
+    client, bots, _project_id, session_id = await _setup(app, names)
+    pending = "F-02 数据来源需用户确认；确认前不承诺预约交付。"
+    try:
+        for round_no in range(1, 4):
+            for name in names:
+                provider.push(_proposal(f"{name}-round-{round_no}"))
+            for reviewer in names:
+                for author in names:
+                    if reviewer == author:
+                        continue
+                    review = _review(dissent=[pending])
+                    review["hard_gate_results"]["conflicts_closed_or_recorded"] = round_no == 3
+                    review["score_justification"]["clarity"] = (
+                        f"{reviewer}-to-{author}-round-{round_no}"
+                    )
+                    provider.push(review)
+        provider.push(_leader_reply(dissent=[pending]))
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.current_round == 3
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    assert pending in record.decision_package.dissent_items
+    assert record.decision_package.hard_gate_summary["conflicts_closed_or_recorded"] is True
+    assert not any(
+        item["payload"].get("event") == "forced_submit"
+        for item in await _messages(bench, session_id)
+    )
+
+    revise_calls = [
+        call for call in provider.calls
+        if "修改轮" in call["messages"][0]["content"]
+    ]
+    assert len(revise_calls) == 6
+    for round_no in (2, 3):
+        for index, author in enumerate(names):
+            user = revise_calls[(round_no - 2) * len(names) + index]["messages"][-1]["content"]
+            own_proposal = user.split('<资料 name="你的上一版方案">\n', 1)[1].split("\n</资料>", 1)[0]
+            assert f"{author}-round-{round_no - 1}" in own_proposal
+            received = json.loads(
+                user.split('<资料 name="你收到的评审">\n', 1)[1].split("\n</资料>", 1)[0]
+            )
+            assert len(received) == len(names) - 1
+            assert {review["reviewer"] for review in received} == set(names) - {author}
+            assert {review["proposal_author"] for review in received} == {author}
+            assert {review["reviewer_bot_id"] for review in received} == set(bots) - {bots[index]}
+            assert {review["score_justification"]["clarity"] for review in received} == {
+                f"{reviewer}-to-{author}-round-{round_no - 1}"
+                for reviewer in names if reviewer != author
+            }
+
+
+@pytest.mark.asyncio
 async def test_stalled_threshold_mode_forces_submit_only_at_round_limit(app) -> None:
     bench = app.state.workbench
     provider = app.state.provider
@@ -488,9 +549,15 @@ async def test_rejected_session_feeds_previous_spec_and_comment_to_new_session(a
         for call in second_calls
         if "需求规格综合与自查" in call["messages"][0]["content"]
     ]
+    review_calls = [
+        call
+        for call in second_calls
+        if "互评评委" in call["messages"][0]["content"]
+    ]
     assert len(proposal_calls) == 2
     assert len(leader_calls) == 1
-    for call in proposal_calls + leader_calls:
+    assert len(review_calls) == 2
+    for call in proposal_calls + review_calls + leader_calls:
         user = call["messages"][-1]["content"]
         assert "上一版规格" in user
         assert "自习座位预约系统，解决期末周抢座问题" in user

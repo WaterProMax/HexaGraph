@@ -1078,7 +1078,8 @@ describe("Workstation five-view content (迁移自项目页六标签)", () => {
     );
     api.tasks.mockResolvedValue([]);
     renderWorkstation();
-    const planTask = await screen.findByRole("button", { name: /接通查询和上报接口/ });
+    fireEvent.click(await screen.findByRole("button", { name: /^任务$/ }));
+    const planTask = await within(screen.getByTestId("task-plan-preview")).findByRole("button", { name: /接通查询和上报接口/ });
     fireEvent.click(planTask);
     fireEvent.click(tabButton("任务"));
     expect(await screen.findByRole("heading", { name: "接通查询和上报接口" })).toBeTruthy();

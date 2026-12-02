@@ -303,6 +303,7 @@ export function TaskDependencyGraph({
           ortho: kind === "packages" || kind === "tasks" || kind === "modules",
           sourceOffset: edgePorts.sources.get(edge.id) || 0,
           targetOffset: edgePorts.targets.get(edge.id) || 0,
+          trackOffset: (edgePorts.sources.get(edge.id) || 0) + (edgePorts.targets.get(edge.id) || 0),
         },
       })),
     [edgeSpecs, edgePorts, focusNodeId, hoveredNodeId, kind, layered, selected, statusById],
@@ -377,7 +378,7 @@ export function TaskDependencyGraph({
           onNodeMouseEnter={(_, node) => hoverNode(node.id)}
           onNodeMouseLeave={(_, node) => leaveNode(node.id)}
         >
-          <Background variant={BackgroundVariant.Dots} gap={22} size={0.7} color="#e3ebf0" />
+          <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#8abbd0" />
           <Controls
             position="top-right"
             showInteractive={false}

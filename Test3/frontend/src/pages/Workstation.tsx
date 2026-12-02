@@ -152,7 +152,7 @@ export default function Workstation() {
   const [assignmentOverrides, setAssignmentOverrides] = useState<
     Record<string, { assignment: TaskAssignment | null; revision: number }>
   >({});
-  const layout = useWorkstationLayout();
+  const layout = useWorkstationLayout(activeTab === "assign");
   const [editSourceSignal, setEditSourceSignal] = useState(0);
   // In-memory note on the 任务 tab: never persisted, never part of task context.
   const [taskNote, setTaskNote] = useState("");
@@ -222,6 +222,14 @@ export default function Workstation() {
     queryFn: () => api.tasks(activeRunId!),
     enabled: !!activeRunId,
     refetchInterval: 2000,
+  });
+
+  const assignmentUsage = useQuery({
+    queryKey: ["assignment-usage", activeRunId],
+    queryFn: () => api.monitor(activeRunId!),
+    enabled: !!activeRunId && activeTab === "assign",
+    refetchInterval: activeTab === "assign" && !isStaticRunId(activeRunId) ? 2000 : false,
+    retry: false,
   });
 
   const { data: planSchedule } = useQuery({
@@ -1360,7 +1368,7 @@ export default function Workstation() {
 
                 {activeTab === "assign" && (
                   <div className="canvas-scroll" data-testid="assign-tab">
-                    <div className="stack" style={{ maxWidth: 900 }}>
+                    <div className="stack assignment-page-stack">
                       {/* A2/A3：复用项目页同一块派发板；写入仍是标注覆盖层。 */}
                       <TaskAssignmentBoard
                         runId={activeRunId}
@@ -1370,6 +1378,10 @@ export default function Workstation() {
                         actorIsLeader={actorIsLeader}
                         runStatus={run?.status || ""}
                         staticReadOnly={staticReadOnly}
+                        usageTasks={assignmentUsage.data?.tasks}
+                        usageLoading={assignmentUsage.isFetching}
+                        usageError={assignmentUsage.isError ? "更新失败" : undefined}
+                        onUsageRefresh={() => { void assignmentUsage.refetch(); }}
                         onRefresh={refreshAll}
                         onLocateTask={(code) => {
                           setSelectedId(code);

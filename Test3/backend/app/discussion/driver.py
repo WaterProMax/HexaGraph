@@ -1509,6 +1509,9 @@ async def _revise_blocks(
         ).scalars()
     )
     by_id = {row.proposal_id: row for row in proposals}
+    own_proposal_ids = [
+        row.proposal_id for row in proposals if row.author_bot_id == bot_id
+    ]
     blocks: list[str] = []
     for proposal in proposals:
         if proposal.author_bot_id == bot_id:
@@ -1521,15 +1524,16 @@ async def _revise_blocks(
             await session.execute(
                 select(DiscussionReviewRow).where(
                     DiscussionReviewRow.session_id == record.session_id,
-                    DiscussionReviewRow.reviewer_bot_id == bot_id,
-                    DiscussionReviewRow.proposal_id.in_(list(by_id)),
+                    DiscussionReviewRow.proposal_id.in_(own_proposal_ids),
                 )
+                .order_by(DiscussionReviewRow.reviewer_bot_id)
             )
         ).scalars()
     )
     reviews = []
     for row in review_rows:
         payload = dict(row.payload)
+        payload["reviewer"] = names.get(row.reviewer_bot_id, row.reviewer_bot_id)
         payload["proposal_author"] = names.get(
             by_id[row.proposal_id].author_bot_id, row.proposal_id
         )
@@ -2059,7 +2063,8 @@ async def _review_messages(
 ) -> list[dict[str, Any]]:
     bot, memory, files_text = await _load_bot_context(bench, record, reviewer)
     author_name = names.get(proposal.author_bot_id, proposal.author_bot_id)
-    blocks = _intervention_blocks(record)
+    blocks = await _prior_blocks(bench, record)
+    blocks.extend(_intervention_blocks(record))
     user = "\n\n".join(
         [*blocks, _review_materials(record.requirement_text, author_name, proposal)]
     )

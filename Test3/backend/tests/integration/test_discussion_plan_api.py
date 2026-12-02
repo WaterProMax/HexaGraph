@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -14,6 +15,7 @@ from app.discussion.models import DecisionPackage, DiscussionBudget, DiscussionS
 from app.discussion.session_store import DiscussionSessionStore
 from app.llm.gateway import Gateway
 from app.llm.providers import ScriptedProvider
+from app.llm.types import LLMResult
 from app.main import create_app
 from app.services.runtime import RunState, Workbench
 from app.settings import load_models, load_roles
@@ -272,6 +274,178 @@ async def test_design_creates_stage5_run_with_design_gate(app) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("result", "feedback"),
+    [
+        (LLMResult(text='{"spec": {', finish_reason="length"), "输出上限"),
+        (LLMResult(text='{"spec": {', finish_reason="stop"), "第 1 行第"),
+        (LLMResult(text="[]", finish_reason="stop"), "顶层必须是 JSON 对象"),
+        (LLMResult(text='{"spec": []}', parsed={"spec": []}), "spec（model_type）"),
+    ],
+    ids=["truncated", "malformed-json", "wrong-root", "invalid-spec"],
+)
+async def test_spec_retry_explains_actual_output_failure(app, result, feedback) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend([result, *_design_queue()])
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session_id = await _seed_session(bench, project_id, leader, approved=True)
+        response = await client.post(
+            f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader}
+        )
+        assert response.status_code == 202, response.text
+        run_id = response.json()["run_id"]
+        await planning.wait_discussion_design(bench, run_id)
+        assert bench.runs[run_id].artifacts["spec"] == SPEC
+        assert bench.runs[run_id].artifacts["design_progress"]["status"] == "awaiting_confirmation"
+        retry_input = json.loads(provider.calls[1]["messages"][-1]["content"])
+        assert feedback in retry_input["validation_feedback"][0]
+        assert "任务计划" not in retry_input["validation_feedback"][0]
+        assert retry_input["approved_specification"] == "# 需求"
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_repeated_truncated_spec_has_actionable_failure_without_design_call(app) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend([LLMResult(text='{"spec": {', finish_reason="length")] * 2)
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session_id = await _seed_session(bench, project_id, leader, approved=True)
+        response = await client.post(
+            f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader}
+        )
+        run_id = response.json()["run_id"]
+        await planning.wait_discussion_design(bench, run_id)
+        run = bench.runs[run_id]
+        progress = run.artifacts["design_progress"]
+        assert progress["status"] == "failed"
+        assert progress["step"] == "spec"
+        assert "输出上限" in progress["message"]
+        assert "任务计划" not in progress["message"]
+        assert "不能删除需求" in progress["message"]
+        assert "spec" not in run.artifacts
+        assert len(provider.calls) == 2
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_architect_string_lists_reach_review_and_design_gate(app) -> None:
+    bench = app.state.workbench
+    queue = _design_queue()
+    design = queue[1]
+    for module in design["modules"]:
+        for field in ("sources", "provides", "depends_on", "data"):
+            module[field] = ", ".join(module[field])
+    for interface in design["interfaces"]:
+        interface["consumers"] = ", ".join(interface["consumers"])
+        for field in ("inputs", "outputs", "errors"):
+            interface[field] = ""
+    bench.gateway.provider.queue.extend(queue)
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session_id = await _seed_session(bench, project_id, leader, approved=True)
+        response = await client.post(
+            f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader}
+        )
+        assert response.status_code == 202, response.text
+        run_id = response.json()["run_id"]
+        await planning.wait_discussion_design(bench, run_id)
+        run = bench.runs[run_id]
+        assert run.artifacts["design"] == DESIGN
+        assert run.artifacts["design_progress"]["status"] == "awaiting_confirmation"
+        assert run.gates[-1]["kind"] == "DESIGN基线确认"
+        assert run.gates[-1]["status"] == "pending"
+        assert len(run.artifacts["design_reviews"]) == 2
+        assert len(bench.gateway.provider.calls) == 4
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_design_review_rewrite_with_named_interface_fields_reaches_gate(app) -> None:
+    bench = app.state.workbench
+    rewritten = copy.deepcopy(DESIGN)
+    rewritten["interfaces"][0].update(
+        inputs="month, category", outputs="records, total", errors="invalid_month, read_failed"
+    )
+    blocking_review = copy.deepcopy(REVIEW_ARCH)
+    blocking_review["score"] = 3
+    blocking_review["opinions"] = [{"text": "接口应补充输入输出契约。", "kind": "设计类", "blocking": True}]
+    bench.gateway.provider.queue.extend([
+        {"spec": copy.deepcopy(SPEC)}, copy.deepcopy(DESIGN),
+        blocking_review, copy.deepcopy(REVIEW_QUALITY), rewritten,
+        copy.deepcopy(REVIEW_ARCH), copy.deepcopy(REVIEW_QUALITY),
+    ])
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session_id = await _seed_session(bench, project_id, leader, approved=True)
+        response = await client.post(
+            f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader}
+        )
+        run_id = response.json()["run_id"]
+        await planning.wait_discussion_design(bench, run_id)
+        run = bench.runs[run_id]
+        assert run.artifacts["design_progress"]["status"] == "awaiting_confirmation"
+        assert run.gates[-1]["kind"] == "DESIGN基线确认"
+        interface = run.artifacts["design"]["interfaces"][0]
+        assert [field["name"] for field in interface["inputs"]] == ["month", "category"]
+        assert [field["name"] for field in interface["outputs"]] == ["records", "total"]
+        assert interface["errors"] == ["invalid_month", "read_failed"]
+        assert len(bench.gateway.provider.calls) == 7
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_design_deadline_remains_failed_after_cancellation_resistant_response(app, monkeypatch) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend(_design_queue())
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    original = provider.complete
+
+    async def delayed(slot, messages, **kwargs):
+        if kwargs.get("role") == "architect":
+            entered.set()
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                await release.wait()
+        return await original(slot, messages, **kwargs)
+
+    monkeypatch.setattr(provider, "complete", delayed)
+    monkeypatch.setattr(planning, "DESIGN_ATTEMPT_TIMEOUT_SECONDS", 0.5)
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session_id = await _seed_session(bench, project_id, leader, approved=True)
+        response = await client.post(
+            f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader}
+        )
+        run_id = response.json()["run_id"]
+        await asyncio.wait_for(entered.wait(), 3)
+        run = bench.runs[run_id]
+        for _ in range(100):
+            if run.artifacts["design_progress"]["status"] == "failed":
+                break
+            await asyncio.sleep(0.02)
+        assert run.artifacts["design_progress"]["error_category"] == "timeout"
+        release.set()
+        await planning.wait_discussion_design(bench, run_id)
+        assert run.artifacts["design_progress"]["error_category"] == "timeout"
+        assert not run.gates
+        assert "design" not in run.artifacts
+    finally:
+        release.set()
+        await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_invalid_design_is_readable_and_retries_same_run(app) -> None:
     bench = app.state.workbench
     provider = bench.gateway.provider
@@ -294,7 +468,7 @@ async def test_invalid_design_is_readable_and_retries_same_run(app) -> None:
     progress = run.artifacts["design_progress"]
     assert progress["status"] == "failed"
     assert progress["error_category"] == "invalid_structure", progress
-    assert progress["message"] == "模型输出未通过结构校验"
+    assert progress["message"] == "模型输出未通过结构校验：interfaces (list_type)"
     assert not run.gates
     calls_after_failure = len(provider.calls)
 
@@ -302,7 +476,7 @@ async def test_invalid_design_is_readable_and_retries_same_run(app) -> None:
     workflow = run_view.json()["workflow"]
     assert workflow["stage"] == "blocked"
     assert workflow["blocked"][0]["code"] == "design_failed"
-    assert workflow["design_progress"]["message"] == "模型输出未通过结构校验"
+    assert workflow["design_progress"]["message"] == progress["message"]
 
     # A plain remount/refresh is an idempotent read, not a paid retry.
     reused = await client.post(

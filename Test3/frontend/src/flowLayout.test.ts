@@ -167,6 +167,26 @@ describe("routePath", () => {
 });
 
 describe("routePathOrtho", () => {
+  it("changes lanes inside the empty column gap instead of on an intermediate node boundary", () => {
+    const path = routePathOrtho({ kind: "forward", lanes: [{ x0: 320, x1: 544, y: 180 }] }, { x: 224, y: 44 }, { x: 640, y: 260 });
+    expect(path).toContain("Q272,44");
+    expect(path).not.toContain("Q320,44");
+    expect(path).toContain("Q592,180");
+    expect(path.endsWith("L640,260")).toBe(true);
+  });
+
+  it("separates fan-in tracks and bounds them away from both node edges", () => {
+    const route = { kind: "forward" as const, lanes: [] };
+    const left = routePathOrtho(route, { x: 224, y: 44 }, { x: 396, y: 200 }, -20);
+    const right = routePathOrtho(route, { x: 224, y: 44 }, { x: 396, y: 200 }, 20);
+    expect(left).not.toBe(right);
+    expect(left).toContain("Q290,44");
+    expect(right).toContain("Q330,44");
+    const bounded = routePathOrtho(route, { x: 224, y: 44 }, { x: 396, y: 200 }, 9999);
+    expect(bounded).toContain("Q376,44");
+    expect(bounded.endsWith("L396,200")).toBe(true);
+  });
+
   it("draws only straight segments and keeps start/end", () => {
     const ids = ["A", "B"];
     const list = edges([["A", "B"]]);

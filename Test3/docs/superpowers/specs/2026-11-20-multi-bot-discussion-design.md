@@ -139,3 +139,13 @@ Leader 提交决策包后自动弹出，宽约 880px，内容区单独滚动：
 - 任务拆解与编排器不在本期，批准后只显示占位状态。
 - 打回次数不设上限；若后续发现讨论反复空转，再加软提示。
 - 每份方案上限 6000 字符，用来保证评委的上下文放得下所有方案：超出时驱动器要求该 Bot 重写一次，仍超出则截断并在气泡上标注“已截断”。该上限先写死，不做成可配置项。
+
+## 2026-12-02：修订反馈与需求评审口径
+
+- 修改轮的“你收到的评审”只包含其他 Bot 对该作者上一轮方案的评审，附评委名称；不传成该 Bot 给别人写的评审，不混入更早轮次或其他会话。
+- 打回后新建讨论时，评委与方案作者、Leader 一样可见上一版规格及用户打回意见。历史规格仅作参考，最新明确用户意见优先。
+- 需求评审区分未处理的阻塞冲突、已记录待定、非阻塞建议。待定项需说明关联功能或验收、影响、确认人及确认前的交付边界；不能用降级或假设绕过用户明确要求，也不能在必要依赖未确认时无条件承诺交付。
+- 需求阶段不默认要求已采购资源、已部署实现或已有实测报告。明确标注的假设与拟议验收目标不当作已验证事实；每个硬门槛 false 必须通过现有评分理由说明具体问题与最小修正。
+- 分差阈值仍为 2，全票硬门槛及默认 3 轮上限不变。记录待定不等于分歧已消失，实质分歧仍进入人工审批。
+
+验证：后端 `pytest tests/integration/test_discussion_driver.py tests/integration/test_discussion_human_intervention.py tests/integration/test_discussion_recovery.py tests/integration/test_discussion_budget_persistence.py tests/integration/test_discussion_session_api.py tests/e2e/test_discussion_to_baseline.py tests/unit/test_discussion_steward.py` → **88 passed**。覆盖多 Bot 连续三轮反馈归属、打回意见传递、保留分歧时正常收敛、上限强制提交及暂停恢复；修改文件 Ruff 检查通过。本次使用 scripted 提供者，验证流程和上下文传递，不代表真实模型的收敛率已提升。重启后端后，后续构建的提示词使用新口径；已有评审和审批记录不重写。

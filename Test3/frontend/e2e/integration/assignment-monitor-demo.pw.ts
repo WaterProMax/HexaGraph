@@ -65,16 +65,17 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
     await request.post("/api/projects", { data: { name: "派发演示 E2E", profile: "python-pytest" } }),
   );
   const projectId = String(project.id);
+  const fixtureTag = Date.now().toString(36);
 
   // Two project members with exactly one Leader (the group-chat precondition).
   const leaderBot = await jsonOk(
     await request.post("/api/bots", {
-      data: { display_name: "E2E Leader", role_template: "developer", provider_ref: "dashscope", model: "scripted", slot: "coder", secret_ref: "" },
+      data: { display_name: `E2E Leader ${fixtureTag}`, role_template: "developer", provider_ref: "dashscope", model: "scripted", slot: "coder", secret_ref: "" },
     }),
   );
   const memberBot = await jsonOk(
     await request.post("/api/bots", {
-      data: { display_name: "E2E Member", role_template: "developer", provider_ref: "dashscope", model: "scripted", slot: "coder", secret_ref: "" },
+      data: { display_name: `E2E Member ${fixtureTag}`, role_template: "developer", provider_ref: "dashscope", model: "scripted", slot: "coder", secret_ref: "" },
     }),
   );
   await jsonOk(
@@ -91,6 +92,8 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
   const created = await jsonOk(await request.post(`/api/projects/${projectId}/runs`, { data: { idea: IDEA } }));
   const runId = String(created.run.id);
   await approveAllGates(request, runId);
+  // Keep the 5s auto scheduler from finishing tasks while the UI dispatches them.
+  await jsonOk(await request.post(`/api/runs/${runId}/pause`));
 
   // Unassigned tasks are honestly null before any dispatch.
   let tasks = await getJson<PublicTask[]>(request, `/api/runs/${runId}/tasks`);
@@ -137,7 +140,7 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
   tasks = await getJson<PublicTask[]>(request, `/api/runs/${runId}/tasks`);
   const t01 = tasks.find((task) => task.code === "T-01")!;
   expect(t01.assignment?.assignee_bot_id).toBe(memberBot.bot_id);
-  expect(t01.assignment?.assignee_display_name).toBe("E2E Member");
+  expect(t01.assignment?.assignee_display_name).toBe(memberBot.display_name);
   expect(tasks.find((task) => task.code === "T-02")?.assignment).toBeNull();
 
   // A non-Leader member cannot write the overlay (read-only for members).
@@ -155,7 +158,8 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
 
   // 4. Schedule still works with T-02 unassigned (no dispatch gate), then the
   //    monitor shows role + assignee + completion on the same screen.
-  await jsonOk(await request.post(`/api/runs/${runId}/schedule`, { data: {} }));
+  await jsonOk(await request.post(`/api/runs/${runId}/resume`));
+  await jsonOk(await request.post(`/api/runs/${runId}/schedule`, { data: {}, timeout: 60000 }));
   await expect
     .poll(async () => (await getJson<PublicTask[]>(request, `/api/runs/${runId}/tasks`)).find((task) => task.code === "T-02")?.state, {
       timeout: 45000,
@@ -189,8 +193,17 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
   await expect(tracePanel.getByTestId("execution-step-1")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("assignment-02-monitor.png"), fullPage: true });
 
-  // The whole demo stayed on the project main path.
-  expect(page.url()).toContain(`/projects/${projectId}`);
-  expect(page.url()).not.toContain("/workstation/");
+  // Dispatch usage uses the real monitor, while attribution stays responsibility-scoped.
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "派发", exact: true }).click();
+  const usage = page.getByTestId(`bot-usage-${memberBot.bot_id}`);
+  await expect(usage).toBeVisible();
+  await usage.locator("summary").click();
+  const snapshot = await getJson<{ tasks: Array<{ code: string; tokens_used: number }> }>(request, `/api/runs/${runId}/monitor`);
+  const taskTokens = snapshot.tasks.find((task) => task.code === "T-01")!.tokens_used;
+  await expect(page.getByTestId("usage-record-T-01")).toContainText(`${taskTokens.toLocaleString("zh-CN")} Token`);
+  await expect(page.getByTestId("bot-usage-__unassigned__")).toContainText("1 项任务");
+  await page.screenshot({ path: test.info().outputPath("assignment-03-usage.png"), fullPage: true });
+  // The project links into the shared run workstation.
+  expect(page.url()).toContain(`/workstation/${runId}`);
   expect(pageErrors, `page errors: ${pageErrors.join(" | ")}`).toEqual([]);
 });

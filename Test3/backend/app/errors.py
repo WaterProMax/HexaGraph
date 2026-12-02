@@ -43,9 +43,10 @@ class IllegalTransition(Test3Error):
 class AgentOutputError(Test3Error):
     code = "AGENT_OUTPUT_ERROR"
 
-    def __init__(self, message: str, *, code: str | None = None, category: str | None = None) -> None:
+    def __init__(self, message: str, *, code: str | None = None, category: str | None = None, validation_details: str = "") -> None:
         super().__init__(message, code=code)
         self.category = category
+        self.validation_details = validation_details
 
 
 class ConfigError(Test3Error):

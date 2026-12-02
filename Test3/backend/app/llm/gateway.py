@@ -133,7 +133,15 @@ class Gateway:
         folder.mkdir(parents=True, exist_ok=True)
         n = self.stats["calls"]
         (folder / f"{n:04d}-{slot}.json").write_text(
-            json.dumps({"messages": _redact(messages), "result": result.text[:4000]}, ensure_ascii=False),
+            json.dumps({
+                "messages": _redact(messages),
+                "result": result.text[:4000],
+                "result_chars": len(result.text),
+                "result_preview_truncated": len(result.text) > 4000,
+                "finish_reason": result.finish_reason,
+                "tokens_in": result.tokens_in,
+                "tokens_out": result.tokens_out,
+            }, ensure_ascii=False),
             encoding="utf-8",
         )
 

@@ -12,11 +12,12 @@ from pydantic import BaseModel, Field, ValidationError
 from app.discussion.driver import _call, _extract_json, _load_bot_context, _system_for
 from app.discussion.models import DiscussionSession
 from app.docs.checks import check_design, check_spec, check_task_graph, check_work_packages
-from app.errors import ValidationFailed
+from app.errors import AgentOutputError, ValidationFailed
 from app.llm.providers import ScriptedProvider
 from app.schemas.docs import DesignDoc, SpecDoc, TaskCard, TaskGraph, WorkPackage
 
 logger = logging.getLogger(__name__)
+DESIGN_ATTEMPT_TIMEOUT_SECONDS = 600.0
 
 
 class LeaderSpec(BaseModel):
@@ -44,9 +45,9 @@ class LeaderPlan(BaseModel):
     plan: TaskGraph
 
 
-def _schema_errors(exc: ValidationError) -> list[str]:
+def _schema_errors(exc: ValidationError, *, root_name: str = "任务计划") -> list[str]:
     return [
-        f"{'.'.join(str(part) for part in issue['loc']) or '任务计划'}（{issue['type']}）"
+        f"{'.'.join(str(part) for part in issue['loc']) or root_name}（{issue['type']}）"
         for issue in exc.errors(include_input=False, include_context=False, include_url=False)[:5]
     ]
 
@@ -416,9 +417,28 @@ async def structure_spec(bench, record: DiscussionSession) -> SpecDoc:
         )
         try:
             parsed = result.parsed if isinstance(result.parsed, dict) else _extract_json(result.text)
+            if getattr(result, "finish_reason", "") == "length":
+                errors = [
+                    "SPEC 输出达到模型输出上限而被截断，JSON 不完整。"
+                    "请使用紧凑 JSON，精简说明和重复来源，保留全部已批准功能、"
+                    "验收标准及待定问题，重新输出完整的 {\"spec\": {...}} 对象，不能删除需求。"
+                ]
+                continue
+            if not isinstance(parsed, dict):
+                try:
+                    json.loads(result.text or "")
+                except json.JSONDecodeError as exc:
+                    errors = [
+                        f"SPEC 回复不是完整合法的 JSON 对象（第 {exc.lineno} 行第 {exc.colno} 列）。"
+                        "请检查引号、逗号和括号，使用紧凑 JSON，"
+                        "重新输出完整的 {\"spec\": {...}} 对象，保留全部已批准需求。"
+                    ]
+                else:
+                    errors = ["SPEC 回复顶层必须是 JSON 对象 {\"spec\": {...}}，不能是数组、字符串或 null。"]
+                continue
             spec = LeaderSpec.model_validate(parsed).spec
         except ValidationError as exc:
-            errors = _schema_errors(exc)
+            errors = _schema_errors(exc, root_name="需求规格 SPEC")
             continue
         errors = check_spec(spec, [])
         if not errors:
@@ -447,6 +467,18 @@ def _change_gate_pending(run) -> bool:
 
 async def _execute_design_attempt(bench, record: DiscussionSession, run, attempt: int) -> None:
     """Run outside the per-session lock; every write is guarded by attempt identity."""
+    owner = asyncio.current_task()
+
+    async def watchdog() -> None:
+        await asyncio.sleep(DESIGN_ATTEMPT_TIMEOUT_SECONDS)
+        if bench._design_attempt_current(run, attempt):
+            bench._fail_discussion_design(
+                run, AgentOutputError("设计生成超过 10 分钟", category="timeout"), attempt=attempt
+            )
+            if owner is not None:
+                owner.cancel()
+
+    timer = asyncio.create_task(watchdog())
     try:
         if not run.artifacts.get("spec"):
             bench._set_design_progress(
@@ -468,14 +500,17 @@ async def _execute_design_attempt(bench, record: DiscussionSession, run, attempt
             raise ValidationFailed("设计生成未产生确认关卡，请重试")
         bench._persist_snapshot(run)
     except asyncio.CancelledError:
-        bench._fail_discussion_design(
-            run,
-            ValidationFailed("设计生成已中断；可以重新生成。已发出的上游请求可能仍会计费"),
-            attempt=attempt,
-        )
+        if (run.artifacts.get("design_progress") or {}).get("error_category") != "timeout":
+            bench._fail_discussion_design(
+                run,
+                ValidationFailed("设计生成已中断；可以重新生成。已发出的上游请求可能仍会计费"),
+                attempt=attempt,
+            )
         raise
     except Exception as exc:  # The task owns the error; the HTTP request has already returned.
         bench._fail_discussion_design(run, exc, attempt=attempt)
+    finally:
+        timer.cancel()
 
 
 def _discard_design_task(bench, run_id: str, task: asyncio.Task) -> None:

@@ -453,14 +453,18 @@ export function DiscussionView({
             />
           )}
           {stage === "design" && (
+            <div className="disc-design-history-bar">
             <button
               type="button"
               className="disc-design-history"
               aria-pressed={designHistoryOpen}
               onClick={() => setDesignHistoryOpen((open) => !open)}
             >
-              {designHistoryOpen ? "返回设计规格" : "查看讨论与评分记录"}
+              <span className="disc-history-icon" aria-hidden>↶</span>
+              <span>{designHistoryOpen ? "返回设计规格" : "查看讨论与评分记录"}</span>
+              <span className="disc-history-arrow" aria-hidden>↗</span>
             </button>
+            </div>
           )}
           {stage === "idea" && !loading && !error && (
             <IdeaComposer

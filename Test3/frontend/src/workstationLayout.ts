@@ -39,10 +39,11 @@ export function maxLeftFor(available: number): number {
 export function resolveLayout(
   available: number,
   stored: StoredLayout,
+  preferCanvas = false,
 ): { mode: LayoutMode; width: number; leftVisible: boolean } {
   const max = maxLeftFor(available);
   // available === 0 means "not measured yet" (first paint, jsdom): behave like a roomy desktop.
-  if (max < LEFT_MIN) {
+  if (preferCanvas || max < LEFT_MIN) {
     return { mode: "drawer", width: LEFT_DEFAULT, leftVisible: stored.drawerOpen };
   }
   const width = clamp(Math.round(stored.width), LEFT_MIN, max);
@@ -109,7 +110,7 @@ export interface WorkstationLayout {
  * Drag-resizable info column. Width and collapsed/drawer state are persisted; the effective
  * width is always re-clamped against the real container so the canvas keeps CANVAS_MIN.
  */
-export function useWorkstationLayout(): WorkstationLayout {
+export function useWorkstationLayout(preferCanvas = false): WorkstationLayout {
   const bodyRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLElement>(null);
   const [stored, setStored] = useState<StoredLayout>(() => loadLayout(browserStorage()));
@@ -128,7 +129,7 @@ export function useWorkstationLayout(): WorkstationLayout {
     saveLayout(browserStorage(), stored);
   }, [stored]);
 
-  const resolved = resolveLayout(available, stored);
+  const resolved = resolveLayout(available, stored, preferCanvas);
 
   const setWidth = useCallback(
     (width: number) => {
@@ -151,10 +152,10 @@ export function useWorkstationLayout(): WorkstationLayout {
 
   const toggleLeft = useCallback(() => {
     setStored((current) => {
-      const drawer = maxLeftFor(available) < LEFT_MIN;
+      const drawer = preferCanvas || maxLeftFor(available) < LEFT_MIN;
       return drawer ? { ...current, drawerOpen: !current.drawerOpen } : { ...current, collapsed: !current.collapsed };
     });
-  }, [available]);
+  }, [available, preferCanvas]);
 
   const closeDrawer = useCallback(() => setStored((current) => ({ ...current, drawerOpen: false })), []);
   const reset = useCallback(() => setStored({ ...DEFAULT_LAYOUT }), []);

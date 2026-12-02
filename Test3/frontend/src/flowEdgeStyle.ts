@@ -4,7 +4,7 @@ import type { ItemStatus } from "./workstationGraph";
 export const FLOW_EDGE_COLORS = {
   default: "#52738c",
   inactive: "#718b9f",
-  connected: "#0066fa",
+  connected: "#0088ff",
   dimmed: "#a9bfce",
   inProgress: "#0054b8",
   error: "#9b1c27",
@@ -119,6 +119,7 @@ export function readableFlowEdge({
     },
     markerEnd: {
       type: MarkerType.ArrowClosed,
+      markerUnits: "userSpaceOnUse",
       color,
       width: connected ? 18 : 16,
       height: connected ? 18 : 16,

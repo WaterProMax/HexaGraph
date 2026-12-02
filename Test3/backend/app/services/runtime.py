@@ -1432,7 +1432,12 @@ class Workbench:
         return attempt
 
     def _design_attempt_current(self, run: RunState, attempt: int) -> bool:
-        return run.status not in {"terminated", "done"} and attempt == int(run.artifacts.get("design_attempt") or 0)
+        progress = run.artifacts.get("design_progress") or {}
+        return (
+            run.status not in {"terminated", "done"}
+            and attempt == int(run.artifacts.get("design_attempt") or 0)
+            and not (progress.get("attempt") == attempt and progress.get("status") == "failed")
+        )
 
     def _set_design_progress(
         self,
@@ -1537,9 +1542,13 @@ class Workbench:
             return
         category = getattr(exc, "category", None) or classify_llm_error(exc)
         message = user_message_for_error(exc)
+        if isinstance(exc, AgentOutputError) and exc.category == "invalid_structure" and exc.validation_details:
+            message = f"{message}：{exc.validation_details}"
         if not message:
             message = str(exc) if isinstance(exc, (AgentOutputError, BotFailed, ValidationFailed)) else "设计规格生成失败"
         previous = run.artifacts.get("design_progress") or {}
+        if previous.get("status") == "failed" and previous.get("attempt") == current_attempt:
+            return
         if previous.get("status") == "failed" and previous.get("message") == message:
             return
         run.status = "stopped" if run.status not in {"terminated", "done"} else run.status

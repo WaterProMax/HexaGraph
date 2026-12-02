@@ -1,4 +1,4 @@
-import { TeamOutlined, UserAddOutlined } from "@ant-design/icons";
+import { DownOutlined, TeamOutlined, UserAddOutlined } from "@ant-design/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
@@ -127,7 +127,7 @@ export function ProjectWorkstation({
               aria-label={`${projectName || "项目工作台"} 项目操作`}
               onClick={() => setTitleMenuOpen((open) => !open)}
             >
-              {projectName || "项目工作台"}
+              <span className="ws-title-text">{projectName || "项目工作台"}</span><DownOutlined aria-hidden className="ws-title-chevron" />
             </button>
           </h1>
           {team && (

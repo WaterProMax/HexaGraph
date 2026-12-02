@@ -303,13 +303,20 @@ export function routePath(route: EdgeRoute, s: Point, t: Point): string {
  * 架构图专用：全直线折线。水平走列间隙、垂直换道，拐角小圆角；
  * 相邻列（无车道）时就是一条水平直线，平行边在中间做垂直错位。
  */
-export function routePathOrtho(route: EdgeRoute, s: Point, t: Point): string {
+export function routePathOrtho(route: EdgeRoute, s: Point, t: Point, trackOffset = 0): string {
   if (route.kind === "back") return routePath(route, s, t);
   const pts: Point[] = [s];
   let at = s;
+  // Change lanes in the free column gap, never along the side of an
+  // intermediate node. Fan-in gets separate, bounded vertical tracks.
+  const trackX = (left: number, right: number) => {
+    const clearance = Math.min(20, Math.max(0, (right - left) / 3));
+    return clamp((left + right) / 2 + trackOffset, left + clearance, right - clearance);
+  };
   for (const lane of route.lanes) {
-    pts.push({ x: lane.x0, y: at.y });
-    pts.push({ x: lane.x0, y: lane.y });
+    const elbow = trackX(at.x, lane.x0);
+    pts.push({ x: elbow, y: at.y });
+    pts.push({ x: elbow, y: lane.y });
     pts.push({ x: lane.x1, y: lane.y });
     at = { x: lane.x1, y: lane.y };
   }
@@ -323,13 +330,13 @@ export function routePathOrtho(route: EdgeRoute, s: Point, t: Point): string {
   if (Math.abs(at.y - t.y) > 0.5) {
     // Finish the vertical move before the target, then enter it horizontally so the
     // arrowhead points at the connection dot instead of stabbing down/up into it.
-    const elbowX = Math.max(at.x, Math.min(t.x, t.x - 24));
+    const elbowX = trackX(at.x, t.x);
     pts.push({ x: elbowX, y: at.y });
     pts.push({ x: elbowX, y: t.y });
   }
   pts.push(t);
   const clean = pts.filter((p, i) => i === 0 || p.x !== pts[i - 1].x || p.y !== pts[i - 1].y);
-  return roundedPolyline(clean, 8);
+  return roundedPolyline(clean, 14);
 }
 
 /** Points along the drawn route, for geometry checks. */
