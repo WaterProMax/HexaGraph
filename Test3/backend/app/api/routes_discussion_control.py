@@ -18,7 +18,7 @@ from app.discussion.session_store import (
     InvalidStatus,
     SessionNotFound,
 )
-from app.errors import ValidationFailed, user_message_for_category
+from app.errors import AgentOutputError, ValidationFailed, user_message_for_category, user_message_for_error
 from app.leader.steward import DiscussionSteward, InvalidParticipant, LeaderNotInProject
 from app.memory.organizer import contains_secret
 from app.storage.models import ProjectMembershipRow
@@ -39,6 +39,10 @@ class PauseBody(BaseModel):
 
 class SupplementBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+
+
+class DesignBody(BaseModel):
+    retry: bool = False
 
 
 class InterventionBody(BaseModel):
@@ -331,14 +335,23 @@ async def supplement_discussion(session_id: str, body: SupplementBody, request: 
     return updated.model_dump()
 
 
-@router.post("/discussion-sessions/{session_id}/design")
-async def design_discussion(session_id: str, request: Request) -> Any:
-    """SPEC 批准后进入第 5 步：整理 SPEC → 架构师写 DESIGN → 检查 + 双评审 → DESIGN 关卡。"""
+@router.post(
+    "/discussion-sessions/{session_id}/design",
+    responses={
+        200: {"description": "Existing design state returned without starting an attempt"},
+        202: {"description": "A background design attempt was registered"},
+    },
+)
+async def design_discussion(
+    session_id: str, request: Request, body: DesignBody = DesignBody()
+) -> Any:
+    """Register an observable design attempt; model calls never hold the request or session lock."""
     actor, record, error = await _leader_session(request)
     if error is not None:
         return error
     assert record is not None
     bench = request.app.state.workbench
+    retry = body.retry
     try:
         assert_phase_admission("design", discussion=record)
     except WorkflowRejected as exc:
@@ -357,14 +370,31 @@ async def design_discussion(session_id: str, request: Request) -> Any:
         if member is None or not member.is_leader:
             return _json_error(403, "forbidden", "只有项目 Leader 可以整理设计规格")
     try:
-        run_id = await planning.prepare_design_run(bench, record)
+        run_id, started = await planning.prepare_design_run(bench, record, retry=retry)
     except BotNotFound:
         return _json_error(409, "leader_not_found", "找不到负责规划的 Leader")
     except driver.BotFailed as exc:
         return _json_error(502, exc.category, user_message_for_category(exc.category))
+    except AgentOutputError as exc:
+        category = exc.category or "design_failed"
+        return _json_error(
+            422 if category == "invalid_structure" else 502,
+            category,
+            user_message_for_error(exc) or str(exc),
+        )
     except ValidationFailed as exc:
         return _json_error(422, "design_validation_failed", str(exc))
-    return {"run_id": run_id}
+    run = bench.runs[run_id]
+    progress = run.artifacts.get("design_progress") or {}
+    return JSONResponse(
+        status_code=202 if started else 200,
+        content={
+            "run_id": run_id,
+            "status": progress.get("status") or ("awaiting_confirmation" if run.gates else "running"),
+            "attempt": int(run.artifacts.get("design_attempt") or 0),
+            "started": started,
+        },
+    )
 
 
 @router.post("/discussion-sessions/{session_id}/plan")

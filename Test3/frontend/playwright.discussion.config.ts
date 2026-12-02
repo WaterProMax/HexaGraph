@@ -32,6 +32,8 @@ export default defineConfig({
     // 如需系统浏览器，设置 PLAYWRIGHT_CHANNEL=msedge（或其它已安装通道）。
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
     viewport: { width: 1440, height: 1000 },
+    // 元素被遮挡时 15 秒失败并带上 call log，避免点到高度为 0 的画布时耗满测试总超时。
+    actionTimeout: 15000,
     trace: 'on',
     screenshot: 'on',
   },

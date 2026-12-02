@@ -114,6 +114,12 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   await expect(dialog.getByRole("heading", { name: "需求规格待你审批" })).toBeVisible();
   await expect(dialog).toContainText("自习座位查看工具");
   await expect(dialog.getByText("硬门槛 3/3")).toBeVisible();
+  const scoreFold = dialog.locator("details").filter({ hasText: "评分汇总" });
+  await scoreFold.locator("summary").click();
+  const scoreTable = scoreFold.getByRole("table");
+  await expect(scoreTable).toContainText(`Zeng-${unique}`);
+  await expect(scoreTable).toContainText(`Liang-${unique}`);
+  await expect(scoreTable.locator("tbody td.disc-score-author")).toHaveCount(2);
   await page.screenshot({ path: test.info().outputPath("discussion-01-approval.png"), fullPage: true });
 
   // Close is not a decision: the banner stays, and a reload restores everything from the server.
@@ -172,6 +178,13 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   await dialog.getByRole("button", { name: "通过，进入设计规格" }).click();
   await expect(dialog).toBeHidden();
   await expect(banner).toBeHidden();
+  const designProcess = page.getByTestId("disc-design-workspace");
+  await expect(designProcess).toBeVisible();
+  await expect(designProcess.getByRole("list", { name: "设计生成步骤" })).toContainText("Leader 整理 SPEC");
+  await expect(designProcess.getByRole("list", { name: "设计生成步骤" })).toContainText("架构师生成设计");
+  await expect(designProcess.getByRole("list", { name: "设计生成步骤" })).toContainText("程序检查");
+  await expect(designProcess).toContainText("架构评审 · 5 分");
+  await expect(designProcess).toContainText("质量评审 · 5 分");
   const designPanel = page.getByTestId("disc-design-review");
   await expect(designPanel).toBeVisible();
   await expect(designPanel).toContainText("设计规格待你确认");
@@ -248,33 +261,27 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   const beforeApproval = await request.get(`${API}/runs/${runId}/tasks`);
   expect(await beforeApproval.json()).toEqual([]);
   await spec.getByRole("button", { name: "关闭" }).click();
-  await summary.getByRole("link", { name: "查看架构图" }).click();
-  const architecture = page.getByTestId("architecture-preview");
-  await expect(architecture).toBeVisible();
-  await expect(architecture.getByTestId("architecture-canvas").locator(".react-flow__node")).toHaveCount(3);
-  // 同向任务依赖并入模块契约边：每对模块一条直线。
-  await expect(architecture.getByTestId("architecture-canvas").locator(".react-flow__edge")).toHaveCount(2);
-  await expect(architecture.getByText("3 个模块 · 2 条依赖 · 2 条任务依赖")).toBeVisible();
-  const canvas = architecture.getByTestId("architecture-canvas");
-  await expect(architecture.getByTestId("architecture-legend")).toBeVisible();
-  // 默认只有整张架构图与干净线条；点选模块后悬浮详情卡出现、相连边才标字。
-  await expect(architecture.getByRole("complementary", { name: "模块详情" })).toHaveCount(0);
-  await expect(canvas.getByText("T4←T3")).toHaveCount(0);
-  const firstNode = canvas.locator(".react-flow__node").first();
-  await firstNode.click({ position: { x: 24, y: 16 } });
-  const moduleDetail = architecture.getByRole("complementary", { name: "模块详情" });
-  await expect(moduleDetail.getByRole("heading", { name: "座位查询界面" })).toBeVisible();
-  await expect(canvas.getByText("T4←T3")).toBeVisible();
-  await expect(canvas.getByText("T3←T1")).toHaveCount(0);
-  await expect(moduleDetail.getByText("C1", { exact: true })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("discussion-05-architecture.png"), animations: "disabled", fullPage: true });
-  await moduleDetail.getByRole("button", { name: "关闭模块详情" }).click();
-  await expect(architecture.getByRole("complementary", { name: "模块详情" })).toHaveCount(0);
-  await firstNode.click({ position: { x: 24, y: 16 } });
-  await expect(moduleDetail.getByRole("button", { name: /接通查询和上报接口/ })).toHaveCount(0);
-  await moduleDetail.getByRole("button", { name: /^M2 查询与上报 API/ }).click();
-  await moduleDetail.getByRole("button", { name: /接通查询和上报接口/ }).click();
-  await expect(page.getByRole("heading", { name: "接通查询和上报接口" })).toBeVisible();
+  // v3：讨论页不再有「查看架构图」；设计规格在本页弹窗回看，不跳工作台。
+  await expect(summary.getByRole("link", { name: "查看架构图" })).toHaveCount(0);
+  await summary.getByRole("button", { name: "查看设计规格" }).click();
+  const designDialog = page.getByTestId("disc-design-spec-dialog");
+  await expect(designDialog).toBeVisible();
+  await expect(designDialog.getByRole("heading", { name: "设计规格" })).toBeVisible();
+  await expect(designDialog.getByText("座位查询界面")).toBeVisible();
+  await expect(designDialog.getByText("查询与上报 API")).toBeVisible();
+  expect(page.url()).toContain(`/projects/${projectId}`);
+  await page.screenshot({ path: test.info().outputPath("discussion-05-design-spec.png"), fullPage: true });
+  await designDialog.getByRole("button", { name: "关闭" }).click();
+  await expect(designDialog).toHaveCount(0);
+  // 工作台规格栏是需求规格 + 设计规格正文。模块图画在「流程图」，不放进规格。
+  await page.goto(`http://127.0.0.1:5174/workstation/${runId}?view=spec#design-spec`);
+  const designSpec = page.getByTestId("spec-design");
+  await expect(designSpec).toBeVisible();
+  await expect(designSpec.getByRole("heading", { name: "设计规格" })).toBeVisible();
+  await expect(designSpec.getByText("座位查询界面")).toBeVisible();
+  await expect(designSpec.getByText("查询与上报 API")).toBeVisible();
+  await expect(page.getByTestId("architecture-preview")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("discussion-05-workstation-design.png"), animations: "disabled", fullPage: true });
   await page.getByRole("button", { name: "流程图", exact: true }).click();
   const packageNodes = page.locator(".flow-node.package-node");
   await expect(packageNodes).toHaveCount(3);
@@ -312,7 +319,7 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   });
   expect(finished.ok(), await finished.text()).toBeTruthy();
   expect((await (await request.get(`${API}/runs/${runId}`)).json()).status).toBe("done");
-  await page.getByRole("button", { name: /任务计划/ }).click();
+  await page.getByRole("button", { name: "任务", exact: true }).click();
   await expect(page.getByTestId("task-plan-preview")).toContainText("已完成 4");
   await page.screenshot({ path: test.info().outputPath("discussion-06-completed.png"), fullPage: true });
   expect(pageErrors).toEqual([]);

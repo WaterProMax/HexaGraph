@@ -237,3 +237,124 @@ def test_no_secret_in_logs(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(get_settings(), "dashscope_api_key", "sk-secret-key")
     red = _redact([{"content": "sk-secret-key"}])
     assert "sk-secret-key" not in str(red)
+
+
+# --- Test3 工具协议：有 tools 时不得强制 json_object -------------------------
+
+
+class _FakeCompletions:
+    """Capture chat.completions.create kwargs; never touches a real endpoint."""
+
+    def __init__(self) -> None:
+        self.kwargs: dict | None = None
+
+    async def create(self, **kwargs):
+        from types import SimpleNamespace
+
+        self.kwargs = kwargs
+        message = SimpleNamespace(content="{}", tool_calls=None)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=message, finish_reason="stop")],
+            usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1),
+            model=kwargs["model"],
+        )
+
+
+def _fake_dashscope(monkeypatch, *, tool_calls: bool):
+    from types import SimpleNamespace
+
+    from app.llm.providers import DashScopeProvider
+
+    models = load_models()
+    models.slots["coder"].json_mode = True
+    models.slots["coder"].tool_calls = tool_calls
+    provider = DashScopeProvider(models)
+    completions = _FakeCompletions()
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    monkeypatch.setattr(provider, "_client_obj", lambda: client)
+    return provider, completions
+
+
+_TOOL_SPEC = {
+    "type": "function",
+    "function": {
+        "name": "list_dir",
+        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": []},
+    },
+}
+
+
+@pytest.mark.asyncio
+async def test_dashscope_tools_disable_json_object(monkeypatch) -> None:
+    provider, completions = _fake_dashscope(monkeypatch, tool_calls=True)
+    # 即使调用方显式传 json_mode=True，工具协议也优先于 JSON 模式。
+    await provider.complete(
+        "coder", [{"role": "user", "content": "hi"}], tools=[_TOOL_SPEC], json_mode=True
+    )
+    assert completions.kwargs is not None
+    assert completions.kwargs["tools"] == [_TOOL_SPEC]
+    assert "response_format" not in completions.kwargs
+
+
+@pytest.mark.asyncio
+async def test_dashscope_without_tools_keeps_json_mode(monkeypatch) -> None:
+    provider, completions = _fake_dashscope(monkeypatch, tool_calls=True)
+    await provider.complete("coder", [{"role": "user", "content": "hi"}])
+    assert completions.kwargs is not None
+    assert completions.kwargs["response_format"] == {"type": "json_object"}
+    assert "tools" not in completions.kwargs
+
+
+@pytest.mark.asyncio
+async def test_dashscope_tools_without_tool_calls_support_still_raises(monkeypatch) -> None:
+    provider, _completions = _fake_dashscope(monkeypatch, tool_calls=False)
+    with pytest.raises(ValueError, match="tool_calls"):
+        await provider.complete("coder", [{"role": "user", "content": "hi"}], tools=[_TOOL_SPEC])
+
+
+class _RecordingProvider(ScriptedProvider):
+    """ScriptedProvider that also records the kwargs each complete() received."""
+
+    def __init__(self, queue: list) -> None:
+        super().__init__(queue)
+        self.kwargs_seen: list[dict] = []
+
+    async def complete(self, slot, messages, *, schema=None, tools=None, **kwargs):
+        self.kwargs_seen.append({"tools": tools, **kwargs})
+        return await super().complete(slot, messages, schema=schema, tools=tools, **kwargs)
+
+
+@pytest.mark.asyncio
+async def test_run_tool_agent_passes_json_mode_false_when_specs_present(tmp_path: Path) -> None:
+    provider = _RecordingProvider([{"done": True, "summary": "ok"}])
+    gw = Gateway(load_models(), provider)
+    tools = TaskToolset(tmp_path, ["a.txt"], whitelist=["pytest"], timeout=5, env_allow=["PATH"], truncate=100)
+    await run_tool_agent(
+        "coder", {"task_card": {"code": "T-01"}}, tools, registry=RoleRegistry(load_roles()), gateway=gw
+    )
+    assert provider.kwargs_seen[0]["tools"]
+    assert provider.kwargs_seen[0]["json_mode"] is False
+
+
+@pytest.mark.asyncio
+async def test_run_tool_agent_without_specs_does_not_force_json_mode(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    provider = _RecordingProvider([{"done": True, "summary": "ok"}])
+    gw = Gateway(load_models(), provider)
+    toolset = SimpleNamespace(specs=None, execute=lambda *a, **k: {"ok": True})
+    await run_tool_agent(
+        "coder", {"task_card": {"code": "T-01"}}, toolset, registry=RoleRegistry(load_roles()), gateway=gw
+    )
+    assert provider.kwargs_seen[0]["tools"] is None
+    assert provider.kwargs_seen[0].get("json_mode") is None
+
+
+def test_execute_prompts_require_native_tool_calls() -> None:
+    from app.settings import ROOT
+
+    for name in ("coder.md", "tester.md"):
+        text = (ROOT / "prompts" / "execute" / name).read_text(encoding="utf-8")
+        assert "只输出 JSON" not in text, name
+        assert "原生工具调用" in text, name
+        assert "尚未完成时" in text, name

@@ -116,6 +116,8 @@ export const api = {
   stages: (id: string) => req(`/runs/${id}/stages`),
   discussion: (id: string) => req(`/runs/${id}/discussion`),
   artifacts: (id: string, init?: RequestInit) => req(`/runs/${id}/artifacts`, init),
+  /** Read-only CPM of the current plan (points). Empty plan → empty 200. */
+  planSchedule: (id: string): Promise<import("./types").PlanSchedule> => req(`/runs/${id}/plan-schedule`),
   todos: (id: string) => req(`/runs/${id}/todos`),
   tasks: (id: string) => req(`/runs/${id}/tasks`),
   monitor: (id: string): Promise<import("./types").MonitorSnapshot> => req(`/runs/${id}/monitor`),
@@ -336,10 +338,20 @@ export const api = {
       headers: { "Content-Type": "application/json", ...botHeader(botId) },
       body: JSON.stringify({ text }),
     }),
-  designDiscussion: (sessionId: string, botId: string): Promise<{ run_id: string }> =>
+  designDiscussion: (
+    sessionId: string,
+    botId: string,
+    options: { retry?: boolean } = {},
+  ): Promise<{
+    run_id: string;
+    status: import("./types").DiscussionDesignProgress["status"];
+    attempt: number;
+    started: boolean;
+  }> =>
     req(`/discussion-sessions/${sessionId}/design`, {
       method: "POST",
       headers: botHeader(botId),
+      body: JSON.stringify({ retry: options.retry === true }),
     }),
   planDiscussion: (sessionId: string, botId: string): Promise<{ run_id: string }> =>
     req(`/discussion-sessions/${sessionId}/plan`, {

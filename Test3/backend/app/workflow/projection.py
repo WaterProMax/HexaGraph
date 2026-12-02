@@ -38,6 +38,7 @@ class WorkflowProjection:
     baseline_hashes: dict[str, str] = field(default_factory=dict)
     model_mode: str = "not_run"
     execution_mode: str = "not_run"
+    design_progress: dict[str, Any] = field(default_factory=dict)
     evidence: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -99,6 +100,26 @@ def _run_stage(run: Any, *, blocked: list[dict[str, str]], grants: list[Any] | N
 
     if str(getattr(run, "status", "")) == "done":
         return "accepted"
+    artifacts = getattr(run, "artifacts", {}) or {}
+    design_progress = artifacts.get("design_progress") or {}
+    design_failed_gate = _last_gate(run, "文档检查失败")
+    design_failed = design_progress.get("status") == "failed" or (
+        design_failed_gate is not None
+        and design_failed_gate.get("status") == "pending"
+        and (design_failed_gate.get("payload") or {}).get("retry") == "design"
+    )
+    if design_failed:
+        blocked.append(_blocked(
+            "design_failed",
+            str(design_progress.get("message") or "design generation/check failed"),
+        ))
+        return "blocked"
+    if design_progress.get("status") == "blocked":
+        blocked.append(_blocked(
+            "design_review_blocked",
+            str(design_progress.get("message") or "design review needs human handling"),
+        ))
+        return "blocked"
     if bool(getattr(run, "paused", False)):
         blocked.append(_blocked("run_paused", "run is paused; no new execution is dispatched"))
         return "blocked"
@@ -131,8 +152,7 @@ def _run_stage(run: Any, *, blocked: list[dict[str, str]], grants: list[Any] | N
             return "planning"
         if _last_gate(run, "SPEC基线确认") is not None:
             return "spec_pending"
-        artifacts = getattr(run, "artifacts", {}) or {}
-        if artifacts.get("discussion_session_id") and artifacts.get("spec"):
+        if artifacts.get("discussion_session_id"):
             return "designing"
         return "planning"
     if any(state in _ACTIVE_TASK_STATES for state in states):
@@ -259,6 +279,7 @@ def project_workflow_projection(
         baseline_hashes=hashes,
         model_mode=model_mode,
         execution_mode=execution_mode,
+        design_progress=dict((getattr(run, "artifacts", None) or {}).get("design_progress") or {}) if run is not None else {},
         evidence=evidence or {},
     )
 

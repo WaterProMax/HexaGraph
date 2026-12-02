@@ -1,16 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { message } from "antd";
 import Workstation from "./Workstation";
+import { TaskAssignmentBoard } from "./project/TaskAssignmentBoard";
+import { buildWorkstationItems } from "../workstationGraph";
 
 const api = vi.hoisted(() => ({
   runs: vi.fn(),
   projects: vi.fn(),
   run: vi.fn(),
   artifacts: vi.fn(),
+  planSchedule: vi.fn(),
   tasks: vi.fn(),
   budget: vi.fn(),
   pauseRun: vi.fn(),
@@ -21,11 +24,31 @@ const api = vi.hoisted(() => ({
   createDesignRun: vi.fn(),
   terminate: vi.fn(),
   health: vi.fn(),
+  memberships: vi.fn(),
+  bots: vi.fn(),
+  assignTask: vi.fn(),
+  control: vi.fn(),
+  accept: vi.fn(),
+  monitor: vi.fn(),
+  trace: vi.fn(),
+  discussionSessions: vi.fn(),
+  discussionReviews: vi.fn(),
+  executionGrants: vi.fn(),
+  defects: vi.fn(),
+  taskRoleMemory: vi.fn(),
+  saveTaskRoleMemory: vi.fn(),
+  deleteTaskRoleMemory: vi.fn(),
+  memories: vi.fn(),
+  createMemory: vi.fn(),
+  publishMemory: vi.fn(),
 }));
 
 vi.mock("../api/client", () => ({
   api,
   controlEnabled: () => true,
+  ApiError: class ApiError extends Error {
+    status = 0;
+  },
 }));
 
 vi.mock("../hooks/useRunEvents", () => ({
@@ -37,6 +60,14 @@ vi.mock("../hooks/useRunEvents", () => ({
   }),
 }));
 
+vi.mock("../static/staticProject", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../static/staticProject")>();
+  return {
+    ...actual,
+    loadStaticSnapshot: vi.fn().mockResolvedValue({ bots: { items: [] } }),
+  };
+});
+
 vi.mock("@xyflow/react", () => ({
   ReactFlow: ({
     children,
@@ -44,16 +75,33 @@ vi.mock("@xyflow/react", () => ({
     edges = [],
     nodesDraggable,
     nodesConnectable,
+    onNodeClick,
   }: {
     children?: ReactNode;
-    nodes?: Array<{ id: string; data?: { status?: string } }>;
+    nodes?: Array<{
+      id: string;
+      data?: { status?: string; assignee?: string | null; kind?: string; code?: string };
+    }>;
     edges?: Array<{ id: string; source: string; target: string; type?: string }>;
     nodesDraggable?: boolean;
     nodesConnectable?: boolean;
+    onNodeClick?: (event: unknown, node: { id: string }) => void;
   }) => (
     <div data-testid="flow" data-draggable={String(nodesDraggable)} data-connectable={String(nodesConnectable)}>
       {nodes.map((node) => (
-        <div key={node.id} data-testid="flow-node" data-node-id={node.id} data-status={node.data?.status} />
+        <div
+          key={node.id}
+          data-testid="flow-node"
+          data-node-id={node.id}
+          data-status={node.data?.status}
+          onClick={() => onNodeClick?.({}, { id: node.id })}
+        >
+          {node.data?.assignee !== undefined && node.data?.kind !== "package" && (
+            <span data-testid={`graph-assignee-${node.data.code}`}>
+              {node.data.assignee ? `派发：${node.data.assignee}` : "未派发"}
+            </span>
+          )}
+        </div>
       ))}
       {edges.map((edge) => (
         <div key={edge.id} data-testid="flow-edge" data-source={edge.source} data-target={edge.target} data-type={edge.type} />
@@ -111,6 +159,16 @@ function renderWorkstation(path = "/workstation/run-1") {
   );
 }
 
+function tabButton(label: string) {
+  const chips = screen.getByTestId("workstation-tabs");
+  return within(chips).getByRole("button", { name: label });
+}
+
+function chipLabels() {
+  const chips = screen.getByTestId("workstation-tabs");
+  return within(chips).getAllByRole("button").map((el) => el.textContent || "");
+}
+
 function hiddenOrDisabled(name: string) {
   const el = screen.queryByRole("button", { name, hidden: true });
   return el == null || (el as HTMLButtonElement).disabled;
@@ -131,6 +189,7 @@ beforeEach(() => {
   api.projects.mockReset().mockResolvedValue([{ id: "proj-1", name: "自习室项目" }]);
   api.run.mockReset().mockResolvedValue(designRun());
   api.artifacts.mockReset().mockResolvedValue(designArtifacts());
+  api.planSchedule.mockReset().mockResolvedValue({ span: 0, unit: "points", critical_path: [], tasks: [] });
   api.tasks.mockReset().mockResolvedValue([]);
   api.budget.mockReset().mockResolvedValue({ used: 0, limit: 1 });
   api.pauseRun.mockReset().mockResolvedValue({ paused: true });
@@ -140,6 +199,23 @@ beforeEach(() => {
   api.createProject.mockReset().mockResolvedValue({ id: "proj-new" });
   api.createDesignRun.mockReset().mockResolvedValue({ run_id: "run-2", status: "importing", project_id: "proj-1" });
   api.health.mockReset().mockResolvedValue({ status: "ok", schedule_mode: "manual" });
+  api.memberships.mockReset().mockResolvedValue({ items: [] });
+  api.bots.mockReset().mockResolvedValue({ items: [] });
+  api.assignTask.mockReset();
+  api.control.mockReset().mockResolvedValue({ ok: true });
+  api.accept.mockReset().mockResolvedValue({ ok: true });
+  api.monitor.mockReset().mockResolvedValue({ agents: [], groups: [], tasks: [] });
+  api.trace.mockReset().mockResolvedValue({ links: [] });
+  api.discussionSessions.mockReset().mockResolvedValue({ items: [] });
+  api.discussionReviews.mockReset().mockResolvedValue({ items: [] });
+  api.executionGrants.mockReset().mockResolvedValue({ items: [] });
+  api.defects.mockReset().mockResolvedValue({ items: [] });
+  api.taskRoleMemory.mockReset().mockResolvedValue(null);
+  api.saveTaskRoleMemory.mockReset().mockResolvedValue({});
+  api.deleteTaskRoleMemory.mockReset().mockResolvedValue({});
+  api.memories.mockReset().mockResolvedValue({ items: [] });
+  api.createMemory.mockReset().mockResolvedValue({});
+  api.publishMemory.mockReset().mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -430,7 +506,7 @@ describe("Workstation buttons follow backend status", () => {
     expect((screen.getByLabelText("设计规格原文") as HTMLTextAreaElement).value).toBe("目标：学生查看空闲座位。");
   });
 
-  it("opens plan, specs, and activity tabs with content from the current run", async () => {
+  it("uses exactly five top-level views and absorbs the old six tabs", async () => {
     api.artifacts.mockResolvedValue(
       designArtifacts({
         spec: { features: [{ code: "F1", title: "查看空闲座位" }] },
@@ -440,17 +516,59 @@ describe("Workstation buttons follow backend status", () => {
     );
     api.tasks.mockResolvedValue([{ code: "T-01", state: "ready", revision: 1, card: { depends_on: [] } }]);
     renderWorkstation();
-    await waitFor(() => expect(screen.getByRole("button", { name: /任务计划/ })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /任务计划/ }));
-    await waitFor(() => expect(screen.getByTestId("task-plan-preview").textContent).toMatch(/T-01|实现座位查询/));
-    fireEvent.click(screen.getByRole("button", { name: /规格产物/ }));
-    await waitFor(() => expect(screen.getByText("查看空闲座位")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /活动/ }));
-    await waitFor(() => expect(screen.getByText("暂无事件")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /节点详情/ }));
-    await waitFor(() => expect(screen.getByRole("button", { name: /节点详情/ }).getAttribute("aria-pressed")).toBe("true"));
-    expect(document.body.textContent).toMatch(/选择一个节点|节点详情/);
+    await waitFor(() => expect(tabButton("流程图")).toBeTruthy());
+    for (const label of ["流程图", "规格", "任务", "派发", "执行"]) {
+      expect(tabButton(label)).toBeTruthy();
+    }
+    expect(chipLabels()).toEqual(["流程图", "规格", "任务", "派发", "执行"]);
+
+    // 规格 = 需求规格 + 设计规格正文，不放架构图画布。
+    fireEvent.click(tabButton("规格"));
+    await waitFor(() => expect(screen.getByTestId("spec-approved")).toBeTruthy());
+    const designSpec = screen.getByTestId("spec-design");
+    expect(within(designSpec).getByRole("heading", { name: "设计规格" })).toBeTruthy();
+    expect(within(designSpec).getByText("座位查询")).toBeTruthy();
+    expect(screen.queryByTestId("architecture-preview")).toBeNull();
+    expect(within(screen.getByTestId("spec-tab")).queryByText("开发任务分解")).toBeNull();
+
+    // 任务 = plan + persisted constraints for the selected task.
+    fireEvent.click(tabButton("任务"));
+    await waitFor(() => expect(screen.getByTestId("task-tab")).toBeTruthy());
+    expect(screen.getByTestId("task-plan-preview")).toBeTruthy();
+    expect(screen.queryByTestId("task-gantt")).toBeNull();
+    expect(screen.getByTestId("task-constraints")).toBeTruthy();
+    expect(screen.getByText("输入与约束")).toBeTruthy();
+
+    // 派发 = the shared assignment board, not a second dispatch system.
+    fireEvent.click(tabButton("派发"));
+    await waitFor(() => expect(screen.getByText("任务派发")).toBeTruthy());
+
+    // 执行 = CPM gantt + monitor + timeline + trace + evaluation; timeline stays events.
+    fireEvent.click(tabButton("执行"));
+    await waitFor(() => expect(screen.getByTestId("exec-tab")).toBeTruthy());
+    expect(screen.getByTestId("task-gantt")).toBeTruthy();
+    expect(screen.getByTestId("exec-timeline")).toBeTruthy();
+    expect(screen.getByTestId("requirement-trace-panel")).toBeTruthy();
   }, 30000);
+
+  it("maps every legacy ?view alias onto a canonical view without 404", async () => {
+    const cases: Array<[string, string]> = [
+      ["plan", "任务"],
+      ["details", "任务"],
+      ["specs", "规格"],
+      ["architecture", "规格"],
+      ["activity", "执行"],
+      ["monitor", "执行"],
+      ["evaluation", "执行"],
+      ["graph", "流程图"],
+      ["not-a-tab", "流程图"],
+    ];
+    for (const [view, label] of cases) {
+      const view$ = renderWorkstation(`/workstation/run-1?view=${view}`);
+      await waitFor(() => expect(tabButton(label).getAttribute("aria-pressed")).toBe("true"));
+      view$.unmount();
+    }
+  }, 60000);
 
   it("uses compact single-line progress rows without duplicated raw-state metadata", async () => {
     renderWorkstation();
@@ -555,7 +673,740 @@ describe("Workstation layered graph and compact summary", () => {
     await waitFor(() => expect(screen.getByTestId("run-status-line").className).toContain("tone-awaiting"));
     expect(screen.getByTestId("run-status-line").className).not.toContain("tone-error");
     expect(screen.getByTestId("stage-overview").querySelectorAll(".stage-step").length).toBeGreaterThanOrEqual(7);
+    // v7：无 plan 不收前缀；图例已永久删除。
+    expect(screen.queryByTestId("stage-overview-done-prefix")).toBeNull();
+    expect(document.querySelector(".canvas-toolbar .legend")).toBeNull();
     expect(screen.getByTestId("mode-badge").textContent).toBe("设计规格");
     expect(screen.getByRole("separator", { name: "调整信息栏宽度" })).toBeTruthy();
+  });
+});
+
+const dispatchBots = {
+  items: [
+    { bot_id: "bot-leader", display_name: "Alice Leader", role_template: "developer", status: "active" },
+    { bot_id: "bot-a", display_name: "Member A", role_template: "developer", status: "active" },
+  ],
+};
+
+const dispatchMembers = {
+  items: [
+    { project_id: "proj-1", bot_id: "bot-leader", role_in_project: "dev", is_leader: true },
+    { project_id: "proj-1", bot_id: "bot-a", role_in_project: "dev", is_leader: false },
+  ],
+};
+
+const boardTeamMembers = [
+  { bot_id: "bot-leader", display_name: "Alice Leader", role_template: "developer", status: "active" as const, role_in_project: "dev", is_leader: true },
+  { bot_id: "bot-a", display_name: "Member A", role_template: "developer", status: "active" as const, role_in_project: "dev", is_leader: false },
+];
+
+const memberAAssignment = {
+  assignee_bot_id: "bot-a",
+  assignee_display_name: "Member A",
+  assigned_by_bot_id: "bot-leader",
+  assigned_at: "2026-11-30T10:00:00+00:00",
+  revision: 1,
+};
+
+function dispatchTasks(assignFirst = false) {
+  return [
+    {
+      code: "T-01",
+      state: "ready",
+      revision: 2,
+      card: { title: "骨架", role: "coder", kind: "impl", module: "M1", points: 1, depends_on: [] },
+      assignment: assignFirst ? memberAAssignment : null,
+    },
+    {
+      code: "T-02",
+      state: "pending",
+      revision: 1,
+      card: { title: "查询", role: "coder", kind: "impl", module: "M2", points: 1, depends_on: ["T-01"] },
+      assignment: null,
+    },
+  ];
+}
+
+function prepareTaskRun(overrides: Record<string, unknown> = {}) {
+  api.run.mockResolvedValue(designRun({ origin: "discussion_plan", status: "active", stage: "7", gates: [], ...overrides }));
+  api.artifacts.mockResolvedValue(designArtifacts({ design_input_status: "plan_confirmed" }));
+  api.tasks.mockResolvedValue(dispatchTasks());
+  api.memberships.mockResolvedValue(dispatchMembers);
+  api.bots.mockResolvedValue(dispatchBots);
+}
+
+describe("Workstation dispatch on the graph (A2)", () => {
+  it("shows the read-only assignee badge on task nodes only", async () => {
+    api.run.mockResolvedValue(designRun({ origin: "discussion_plan", status: "active", stage: "7", gates: [] }));
+    api.tasks.mockResolvedValue(dispatchTasks(true));
+    renderWorkstation();
+    await waitFor(() => expect(document.querySelector('[data-node-id="T-01"]')).toBeTruthy());
+    expect(screen.getByTestId("graph-assignee-T-01").textContent).toContain("Member A");
+    expect(screen.getByTestId("graph-assignee-T-02").textContent).toContain("未派发");
+  });
+
+  it("dispatches from the dock without leaving the graph, using the task revision", async () => {
+    prepareTaskRun();
+    api.assignTask.mockResolvedValue({
+      code: "T-01",
+      state: "ready",
+      revision: 3,
+      assignment: memberAAssignment,
+    });
+    renderWorkstation();
+    await waitFor(() => expect(document.querySelector('[data-node-id="T-01"]')).toBeTruthy());
+
+    fireEvent.click(document.querySelector('[data-node-id="T-01"]')!);
+    const select = await screen.findByTestId("assignment-select-T-01");
+    expect((select as HTMLSelectElement).disabled).toBe(false);
+    fireEvent.change(select, { target: { value: "bot-a" } });
+
+    await waitFor(() =>
+      expect(api.assignTask).toHaveBeenCalledWith(
+        "run-1",
+        "T-01",
+        { assignee_bot_id: "bot-a", expected_revision: 2 },
+        "bot-leader",
+      ),
+    );
+    await waitFor(() => expect(screen.getByTestId("graph-assignee-T-01").textContent).toContain("Member A"));
+  });
+
+  it("keeps the dispatch control read-only for a non-Leader and sends no write", async () => {
+    prepareTaskRun();
+    api.memberships.mockResolvedValue({
+      items: [{ project_id: "proj-1", bot_id: "bot-a", role_in_project: "dev", is_leader: false }],
+    });
+    renderWorkstation();
+    await waitFor(() => expect(document.querySelector('[data-node-id="T-01"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-node-id="T-01"]')!);
+
+    const select = await screen.findByTestId("assignment-select-T-01");
+    await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(true));
+    fireEvent.change(select, { target: { value: "bot-a" } });
+    expect(api.assignTask).not.toHaveBeenCalled();
+  });
+
+  it("expands a work package without dispatching, and keeps packages badge-free", async () => {
+    prepareTaskRun();
+    api.artifacts.mockResolvedValue(
+      designArtifacts({
+        design_input_status: "plan_confirmed",
+        plan: { tasks: dispatchTasks().map((t) => t.card), work_packages: [{ code: "W1", title: "工作包", module: "M1" }] },
+      }),
+    );
+    api.tasks.mockResolvedValue(
+      dispatchTasks().map((t) => ({ ...t, card: { ...t.card, parent: "W1" } })),
+    );
+    renderWorkstation();
+    await waitFor(() => expect(document.querySelector('[data-node-id="W1"]')).toBeTruthy());
+    expect(screen.queryByTestId("graph-assignee-W1")).toBeNull();
+
+    fireEvent.click(document.querySelector('[data-node-id="W1"]')!);
+    await waitFor(() => expect(document.querySelector('[data-node-id="T-01"]')).toBeTruthy());
+    expect(screen.queryByTestId("assignment-select-T-01")).toBeNull();
+    // The dock/title may still fall back to the first child, but the dispatch
+    // surface must stay closed until a task node is explicitly selected.
+    expect(screen.queryByTestId("dock-assignment")).toBeNull();
+
+    const specButton = screen.queryByRole("button", { name: /^查看规格$/ });
+    if (specButton) {
+      fireEvent.click(specButton);
+      await waitFor(() => expect(tabButton("规格").getAttribute("aria-pressed")).toBe("true"));
+      expect(screen.queryByTestId("detail-assignment")).toBeNull();
+      fireEvent.click(tabButton("流程图"));
+      await waitFor(() => expect(document.querySelector('[data-node-id="T-01"]')).toBeTruthy());
+    }
+
+    fireEvent.click(document.querySelector('[data-node-id="T-01"]')!);
+    await waitFor(() => expect(screen.getByTestId("dock-assignment")).toBeTruthy());
+    expect(screen.getByTestId("assignment-select-T-01")).toBeTruthy();
+  });
+
+  it("clears dispatch and returns the node badge to 未派发", async () => {
+    prepareTaskRun();
+    api.tasks.mockResolvedValue(dispatchTasks(true));
+    api.assignTask.mockResolvedValue({ code: "T-01", state: "ready", revision: 3, assignment: null });
+    renderWorkstation();
+    await waitFor(() => expect(document.querySelector('[data-node-id="T-01"]')).toBeTruthy());
+    expect(screen.getByTestId("graph-assignee-T-01").textContent).toContain("Member A");
+
+    fireEvent.click(document.querySelector('[data-node-id="T-01"]')!);
+    const select = await screen.findByTestId("assignment-select-T-01");
+    fireEvent.change(select, { target: { value: "" } });
+
+    await waitFor(() =>
+      expect(api.assignTask).toHaveBeenCalledWith(
+        "run-1",
+        "T-01",
+        { assignee_bot_id: null, expected_revision: 2 },
+        "bot-leader",
+      ),
+    );
+    await waitFor(() => expect(screen.getByTestId("graph-assignee-T-01").textContent).toContain("未派发"));
+  });
+
+  it("reads a cleared assignment back from the shared tasks fixture on the board", async () => {
+    let rows = dispatchTasks(true);
+    api.run.mockResolvedValue(designRun({ origin: "discussion_plan", status: "active", stage: "7", gates: [] }));
+    api.artifacts.mockResolvedValue(designArtifacts({ design_input_status: "plan_confirmed" }));
+    api.tasks.mockImplementation(async () => rows);
+    api.memberships.mockResolvedValue(dispatchMembers);
+    api.bots.mockResolvedValue(dispatchBots);
+    api.assignTask.mockImplementation(async () => {
+      rows = [{ ...rows[0], revision: 3, assignment: null }, rows[1]];
+      return { code: "T-01", state: "ready", revision: 3, assignment: null };
+    });
+
+    renderWorkstation();
+    await waitFor(() => expect(screen.getByTestId("graph-assignee-T-01").textContent).toContain("Member A"));
+    const taskCallsBefore = api.tasks.mock.calls.length;
+
+    fireEvent.click(document.querySelector('[data-node-id="T-01"]')!);
+    const select = await screen.findByTestId("assignment-select-T-01");
+    fireEvent.change(select, { target: { value: "" } });
+
+    await waitFor(() => expect(api.assignTask).toHaveBeenCalled());
+    // refreshAll invalidates ["tasks"], so the shared fixture is re-read.
+    await waitFor(() => expect(api.tasks.mock.calls.length).toBeGreaterThan(taskCallsBefore));
+    await waitFor(() => expect(screen.getByTestId("graph-assignee-T-01").textContent).toContain("未派发"));
+
+    const boardView = render(
+      <TaskAssignmentBoard
+        runId="run-1"
+        tasks={rows.map((row) => ({
+          code: row.code,
+          title: row.card.title,
+          role: row.card.role,
+          dependsOn: row.card.depends_on,
+          status: row.state,
+          revision: row.revision,
+          assignment: row.assignment,
+        }))}
+        members={boardTeamMembers}
+        actorBotId="bot-leader"
+        actorIsLeader
+      />,
+    );
+    expect(within(boardView.container).getByTestId("assignment-assignee-T-01").textContent).toContain("尚未派发");
+    boardView.unmount();
+  });
+
+  it("shows the same dispatch control and honesty note in the 任务 view", async () => {
+    prepareTaskRun();
+    renderWorkstation();
+    await waitFor(() => expect(document.querySelector('[data-node-id="T-01"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-node-id="T-01"]')!);
+    await waitFor(() => expect(screen.getByTestId("dock-assignment")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: /^详\s*情$/ }));
+    await waitFor(() => expect(tabButton("任务").getAttribute("aria-pressed")).toBe("true"));
+    await waitFor(() => expect(screen.getByTestId("detail-assignment")).toBeTruthy());
+    const note = screen.getByTestId("assignment-semantics-note");
+    expect(note.textContent).toContain("记忆");
+    expect(note.textContent).toContain("密钥");
+    expect(screen.getByTestId("assignment-select-T-01")).toBeTruthy();
+  });
+
+  it("reads the same assignment on the graph and on the project board", async () => {
+    prepareTaskRun();
+    api.tasks.mockResolvedValue(dispatchTasks(true));
+    renderWorkstation();
+    await waitFor(() => expect(screen.getByTestId("graph-assignee-T-01").textContent).toContain("Member A"));
+
+    const boardView = render(
+      <TaskAssignmentBoard
+        runId="run-1"
+        tasks={[
+          { code: "T-01", title: "骨架", role: "coder", dependsOn: [], status: "ready", revision: 2, assignment: memberAAssignment },
+          { code: "T-02", title: "查询", role: "coder", dependsOn: ["T-01"], status: "pending", revision: 1, assignment: null },
+        ]}
+        members={boardTeamMembers}
+        actorBotId="bot-leader"
+        actorIsLeader
+      />,
+    );
+    expect(within(boardView.container).getByTestId("assignment-assignee-T-01").textContent).toContain("Member A");
+    expect(within(boardView.container).getByTestId("assignment-assignee-T-02").textContent).toContain("尚未派发");
+    boardView.unmount();
+  });
+
+  it("is read-only for a static snapshot run and explains why", async () => {
+    prepareTaskRun();
+    renderWorkstation("/workstation/st-09182750-4271-5e8f-8228-7db27ffb26fd");
+    await waitFor(() => expect(document.querySelector('[data-node-id="T-01"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-node-id="T-01"]')!);
+    const select = await screen.findByTestId("assignment-select-T-01");
+    expect((select as HTMLSelectElement).disabled).toBe(true);
+    expect(screen.getByTestId("assignment-readonly-note").textContent).toContain("只读快照");
+    fireEvent.change(select, { target: { value: "bot-a" } });
+    expect(api.assignTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("Workstation five-view content (迁移自项目页六标签)", () => {
+  it("links back to the project discussion unless the run is a static snapshot", async () => {
+    prepareTaskRun();
+    // 用户这条路径：讨论 run 且无 design_input → modeBadge 本应是「完整流程」。
+    api.artifacts.mockResolvedValue({
+      design_input_status: "plan_confirmed",
+      spec: { features: [{ id: "f1" }] },
+      design: { modules: [{ code: "M1", name: "模块", depends_on: [] }], interfaces: [] },
+      plan: { capacity: 40, tasks: [], work_packages: [] },
+    });
+    const view = renderWorkstation();
+    const link = await screen.findByTestId("back-to-project");
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe("/projects/proj-1");
+    expect(link.textContent).toBe("回到项目讨论");
+
+    // v6：链接在左上角摘要头里，项目名之后、刷新之前；「完整流程」badge 被换掉。
+    const head = document.querySelector<HTMLElement>(".ws-summary-head")!;
+    expect(head.contains(link)).toBe(true);
+    const kids = Array.from(head.children);
+    expect(kids[0].classList.contains("ws-summary-name")).toBe(true);
+    const refresh = screen.getByRole("button", { name: "刷新" });
+    expect(kids.indexOf(link)).toBeGreaterThan(0);
+    expect(kids.indexOf(refresh)).toBeGreaterThan(kids.indexOf(link));
+    expect(screen.queryByTestId("mode-badge")).toBeNull();
+    expect(within(head).queryByText("完整流程")).toBeNull();
+
+    // 右侧顶栏不再有返回链接；五个视图切换都如此。
+    expect(screen.getAllByTestId("back-to-project")).toHaveLength(1);
+    const toolbar = document.querySelector(".canvas-toolbar")!;
+    expect(toolbar.querySelector('[data-testid="back-to-project"]')).toBeNull();
+    for (const label of ["流程图", "规格", "任务", "派发", "执行"]) {
+      fireEvent.click(tabButton(label));
+      await waitFor(() => expect(tabButton(label).getAttribute("aria-pressed")).toBe("true"));
+      expect(document.querySelector(".ws-summary-head")!.contains(screen.getByTestId("back-to-project"))).toBe(true);
+      expect(document.querySelector(".canvas-toolbar")!.querySelector('[data-testid="back-to-project"]')).toBeNull();
+    }
+    view.unmount();
+
+    renderWorkstation("/workstation/st-09182750-4271-5e8f-8228-7db27ffb26fd");
+    await waitFor(() => expect(tabButton("流程图")).toBeTruthy());
+    expect(screen.queryByTestId("back-to-project")).toBeNull();
+  }, 30000);
+
+  it("keeps the 设计规格 badge alongside the back link in the summary head", async () => {
+    // 默认 fixture：design_spec 入口、proj-1、非静态。
+    renderWorkstation();
+    await waitFor(() => expect(screen.getByTestId("mode-badge").textContent).toBe("设计规格"));
+    const badge = screen.getByTestId("mode-badge");
+    const link = await screen.findByTestId("back-to-project");
+    const head = document.querySelector<HTMLElement>(".ws-summary-head")!;
+    expect(head.contains(badge)).toBe(true);
+    expect(head.contains(link)).toBe(true);
+    const kids = Array.from(head.children);
+    expect(kids.indexOf(badge)).toBeLessThan(kids.indexOf(link));
+  });
+
+  it("keeps the retired badge and still offers the back link", async () => {
+    prepareTaskRun({ read_only: true, provenance: { mode: "deepseek" } });
+    renderWorkstation();
+    await waitFor(() => expect(screen.getByTestId("mode-badge").textContent).toBe("已下线 · 只读"));
+    const link = await screen.findByTestId("back-to-project");
+    expect(document.querySelector(".ws-summary-head")!.contains(link)).toBe(true);
+    expect(link.getAttribute("href")).toBe("/projects/proj-1");
+  });
+
+  it("shows constraints, honest fields and an in-memory note in 任务", async () => {
+    prepareTaskRun();
+    api.artifacts.mockResolvedValue(
+      designArtifacts({ design_input_status: "plan_confirmed", plan: { tasks: cards } }),
+    );
+    api.tasks.mockResolvedValue([
+      {
+        code: "T-01",
+        state: "ready",
+        revision: 1,
+        card: { title: "骨架", role: "coder", depends_on: [], write_set: ["src/a.ts"], acceptance: [{ cmd: ["pytest"], pass_criteria: "通过" }] },
+      },
+      {
+        code: "T-02",
+        state: "pending",
+        revision: 1,
+        last_error: "上一次失败：空输入",
+        prev_output: "旧产物",
+        card: { title: "查询", role: "coder", depends_on: ["T-01"], write_set: ["src/b.ts"], acceptance: [{ cmd: ["pytest"], pass_criteria: "通过" }] },
+      },
+    ]);
+    renderWorkstation();
+    await waitFor(() => expect(tabButton("任务")).toBeTruthy());
+    fireEvent.click(tabButton("任务"));
+    await waitFor(() => expect(screen.getByTestId("task-plan-preview")).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("切换任务"), { target: { value: "T-02" } });
+    await waitFor(() => expect(screen.getByTestId("detail-task-code").textContent).toBe("T-02"));
+    expect(screen.getByText("输入与约束")).toBeTruthy();
+    expect(screen.getByText("验收标准")).toBeTruthy();
+    expect(screen.getByTestId("wait-reason").textContent).not.toContain("不适用");
+    expect(screen.getByText("上一次失败：空输入")).toBeTruthy();
+    expect(screen.getByText("旧产物")).toBeTruthy();
+    // 记忆在任务栏只读，编辑入口指向「执行」。
+    expect(screen.getByText(/角色记忆的编辑在「执行」栏/)).toBeTruthy();
+
+    const note = screen.getByLabelText("任务备注") as HTMLTextAreaElement;
+    fireEvent.change(note, { target: { value: "本页备注" } });
+    expect(note.value).toBe("本页备注");
+    expect(note.closest("[data-testid='task-note-secondary']")?.textContent).toContain("未持久化");
+    expect(api.assignTask).not.toHaveBeenCalled();
+    expect(api.control).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "在规格栏查看全文" }));
+    await waitFor(() => expect(tabButton("规格").getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.getByTestId("spec-approved")).toBeTruthy();
+  }, 30000);
+
+  it("shows a plan task heading before runtime rows exist", async () => {
+    api.run.mockResolvedValue(
+      designRun({
+        origin: "discussion_plan",
+        stage: "6",
+        gates: [{ id: "gate-plan", kind: "PLAN基线确认", status: "pending", payload: {} }],
+      }),
+    );
+    api.artifacts.mockResolvedValue(
+      designArtifacts({
+        design_input_status: "plan_confirmed",
+        plan: {
+          tasks: [
+            { code: "T3", title: "接通查询和上报接口", role: "coder", depends_on: ["T1"], module: "M2" },
+          ],
+        },
+      }),
+    );
+    api.tasks.mockResolvedValue([]);
+    renderWorkstation();
+    const planTask = await screen.findByRole("button", { name: /接通查询和上报接口/ });
+    fireEvent.click(planTask);
+    fireEvent.click(tabButton("任务"));
+    expect(await screen.findByRole("heading", { name: "接通查询和上报接口" })).toBeTruthy();
+    expect(screen.getByTestId("detail-task-code").textContent).toBe("T3");
+    expect(screen.queryByText("任务控制")).toBeNull();
+  });
+
+  it("disables the 派发 board on a static run even for a Leader", async () => {
+    prepareTaskRun();
+    renderWorkstation("/workstation/st-09182750-4271-5e8f-8228-7db27ffb26fd");
+    await waitFor(() => expect(tabButton("派发")).toBeTruthy());
+    fireEvent.click(tabButton("派发"));
+    const select = (await screen.findByTestId("assignment-select-T-01")) as HTMLSelectElement;
+    expect(select.disabled).toBe(true);
+    expect(screen.getAllByTestId("assignment-readonly-note")[0].textContent).toContain("只读快照");
+    fireEvent.change(select, { target: { value: "bot-a" } });
+    expect(api.assignTask).not.toHaveBeenCalled();
+  }, 30000);
+
+  it("collects monitor, memory, review, defects, timeline, trace and evaluation in 执行", async () => {
+    prepareTaskRun();
+    api.monitor.mockResolvedValue({
+      generated_at: "2026-11-30T10:00:00+00:00",
+      run: {
+        id: "run-1",
+        project_id: "proj-1",
+        status: "active",
+        stage: "7",
+        paused: false,
+        state_counts: { ready: 1 },
+        total: 2,
+        done: 0,
+        running: 0,
+        failed: 0,
+        blocked: 0,
+        pending: 2,
+        skipped: 0,
+      },
+      tasks: [],
+      agents: [],
+      work_packages: [],
+    } as any);
+    api.defects.mockResolvedValue({
+      items: [
+        {
+          defect_id: "d-1",
+          run_id: "run-1",
+          task_code: "T-02",
+          module_id: "M1",
+          related_requirement_id: null,
+          detail: "空输入未覆盖",
+          evidence_uris: [],
+          status: "open",
+          created_at: "",
+          updated_at: "",
+        },
+      ],
+    });
+    renderWorkstation();
+    await waitFor(() => expect(tabButton("执行")).toBeTruthy());
+    fireEvent.click(tabButton("执行"));
+
+    await waitFor(() => expect(screen.getByTestId("task-gantt")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("run-monitor")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("project-memory-panel")).toBeTruthy());
+    expect(screen.getByTestId("discussion-review-panel")).toBeTruthy();
+    expect(screen.getByTestId("defect-list")).toBeTruthy();
+    expect(screen.getByTestId("exec-timeline")).toBeTruthy();
+    expect(screen.getByTestId("requirement-trace-panel")).toBeTruthy();
+    expect(screen.getByTestId("agent-evaluation")).toBeTruthy();
+
+    // 缺陷定位 → 任务栏选中该任务（不再是已删除的项目页 panel-details）。
+    fireEvent.click(await screen.findByTestId("defect-T-02"));
+    await waitFor(() => expect(tabButton("任务").getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.getByTestId("task-constraints")).toBeTruthy();
+  }, 30000);
+});
+
+describe("Workstation node list early-phase collapse (v5)", () => {
+  function plannedDiscussionArtifacts() {
+    return {
+      spec: { features: [{ id: "f1" }] },
+      baseline_SPEC: "1.0",
+      design: {
+        modules: [
+          { code: "M1", name: "账号与会话服务", depends_on: [] },
+          { code: "M2", name: "笔记发布与媒体管理", depends_on: ["M1"] },
+        ],
+        interfaces: [{ code: "I1" }],
+      },
+      baseline_DESIGN: "1.0",
+      plan: {
+        capacity: 40,
+        tasks: [
+          { code: "T-01", title: "实现座位查询", role: "coder", kind: "impl", module: "M1", points: 1, parent: "W1", depends_on: [] },
+        ],
+        work_packages: [{ code: "W1", title: "工作包", module: "M1" }],
+      },
+      baseline_PLAN: "1.0",
+      idea_card: { approach: "demo" },
+      issues: [],
+      utterances: [],
+    };
+  }
+  function plannedDiscussionRun() {
+    return designRun({
+      origin: "discussion_plan",
+      status: "waiting",
+      stage: "7",
+      gates: [],
+      idea: "我想做一个类似小红书的平台",
+    });
+  }
+  function setupPlanned() {
+    api.run.mockResolvedValue(plannedDiscussionRun());
+    api.artifacts.mockResolvedValue(plannedDiscussionArtifacts());
+    // 列表用 plan.tasks；不给 runtime 任务，避免两份任务来源混用。
+    api.tasks.mockResolvedValue([]);
+  }
+  function dockCode() {
+    return document.querySelector(".dock .dock-info .mono.muted")?.textContent;
+  }
+  function rowByCode(code: string, scope: ParentNode = document) {
+    return Array.from(scope.querySelectorAll(".phase-items .row")).find(
+      (row) => row.querySelector(".row-title .code")?.textContent === code,
+    );
+  }
+
+  it("collapses completed early phases behind a summary once PLAN exists", async () => {
+    setupPlanned();
+    renderWorkstation();
+
+    const early = await screen.findByTestId("node-list-early-phases");
+    expect(early.hasAttribute("open")).toBe(false);
+    expect(early.querySelector("summary")?.textContent).toContain("讨论与规格已完成");
+
+    // 结构断言：phase-list 下早期 details 之后的第一个 .phase 是 Phase 3（不用全 DOM 第一行）。
+    const phaseList = document.querySelector(".ws-left .phase-list")!;
+    const firstVisiblePhase = Array.from(phaseList.children).find((el) => el.classList.contains("phase"))!;
+    expect(firstVisiblePhase.querySelector(".phase-title")?.textContent).toBe("开发任务分解");
+    const firstRow = firstVisiblePhase.querySelector(".phase-items .row")!;
+    expect(firstRow.querySelector(".row-title .code")?.textContent).toBe("PLAN");
+    expect(firstRow.querySelector(".row-title .text")?.textContent).toBe("任务分解与 DAG 校验");
+
+    // 默认选中仍是 mainGraph.items[0]（W1 工作包），不是任何早期节点。
+    expect(dockCode()).toBe("W1");
+  });
+
+  it("expands on demand and keeps early rows clickable, forcing open while an early item is selected", async () => {
+    setupPlanned();
+    renderWorkstation();
+
+    const early = await screen.findByTestId("node-list-early-phases");
+    expect(dockCode()).toBe("W1");
+
+    fireEvent.click(early.querySelector("summary")!);
+    expect(early.hasAttribute("open")).toBe(true);
+    expect(within(early).getByText("想法与需求规格")).toBeTruthy();
+    expect(within(early).getByText("设计规格与模块契约")).toBeTruthy();
+    for (const code of ["STAGE-0", "SPEC", "DESIGN", "M1", "M2"]) {
+      expect(rowByCode(code, early)).toBeTruthy();
+    }
+
+    fireEvent.click(rowByCode("SPEC", early)!);
+    await waitFor(() => expect(dockCode()).toBe("SPEC"));
+    expect(document.querySelector(".dock .dock-info .title")?.textContent).toBe("需求规格基线");
+    expect(early.hasAttribute("open")).toBe(true);
+  });
+
+  it("does not collapse without a plan even if discussion stages look finished", async () => {
+    api.run.mockResolvedValue(plannedDiscussionRun());
+    const { plan: _plan, ...noPlan } = plannedDiscussionArtifacts();
+    api.artifacts.mockResolvedValue(noPlan);
+    api.tasks.mockResolvedValue([]);
+    renderWorkstation();
+
+    await waitFor(() => expect(document.querySelector(".ws-left .phase-items .row")).toBeTruthy());
+    expect(screen.queryByTestId("node-list-early-phases")).toBeNull();
+    const firstRow = document.querySelector(".ws-left .phase-items .row")!;
+    expect(firstRow.querySelector(".row-title .code")?.textContent).toBe("STAGE-0");
+  });
+
+  it("does not collapse while the DESIGN baseline gate is still pending", async () => {
+    api.run.mockResolvedValue(
+      designRun({
+        origin: "discussion_plan",
+        stage: "5",
+        gates: [{ id: "g", kind: "DESIGN基线确认", status: "pending", payload: {} }],
+      }),
+    );
+    api.artifacts.mockResolvedValue(plannedDiscussionArtifacts());
+    api.tasks.mockResolvedValue([]);
+    renderWorkstation();
+
+    await waitFor(() => expect(rowByCode("DESIGN")?.getAttribute("data-status")).toBe("awaiting"));
+    expect(screen.queryByTestId("node-list-early-phases")).toBeNull();
+    expect(screen.queryByText("讨论与规格已完成")).toBeNull();
+    const designRow = rowByCode("DESIGN")!;
+    expect(designRow).toBeTruthy();
+    expect(designRow.getAttribute("data-status")).toBe("awaiting");
+  });
+
+  it("keeps the item count and progress denominators on the full allItems", async () => {
+    setupPlanned();
+    const expected = buildWorkstationItems({
+      run: plannedDiscussionRun(),
+      artifacts: plannedDiscussionArtifacts(),
+      tasks: [],
+      pendingGate: null,
+      isDesignRun: false,
+    });
+    renderWorkstation();
+    await screen.findByTestId("node-list-early-phases");
+
+    const summary = document.querySelector(".ws-left .node-list > summary")!;
+    expect(summary.textContent).toContain(`${expected.allItems.length} 项`);
+
+    const progressItems = expected.allItems.filter((i) => i.status !== "skipped");
+    const completed = progressItems.filter((i) => i.status === "completed").length;
+    const percent = Math.round((completed / (progressItems.length || 1)) * 100);
+    expect(document.querySelector(".ws-left")?.textContent).toContain(
+      `${completed}/${progressItems.length} · ${percent}%`,
+    );
+  });
+});
+
+describe("Workstation stage strip and toolbar legend (v7)", () => {
+  function failedPlanRun() {
+    api.run.mockResolvedValue(designRun({ origin: "discussion_plan", status: "active", stage: "7", gates: [] }));
+    api.artifacts.mockResolvedValue({
+      spec: { features: [{ id: "f1" }] },
+      baseline_SPEC: "1.0",
+      design: { modules: [{ code: "M1", name: "账号与会话服务", depends_on: [] }], interfaces: [] },
+      baseline_DESIGN: "1.0",
+      plan: {
+        capacity: 40,
+        tasks: [{ code: "T-01", title: "实现座位查询", role: "coder", kind: "impl", module: "M1", points: 1, parent: "W1", depends_on: [] }],
+        work_packages: [{ code: "W1", title: "工程基座", module: "M1" }],
+      },
+      baseline_PLAN: "1.0",
+    });
+    api.tasks.mockResolvedValue([
+      { code: "T-01", state: "failed", revision: 1, card: { code: "T-01", title: "实现座位查询", parent: "W1", depends_on: [] } },
+    ]);
+  }
+
+  it("replaces the completed prefix with a short summary and removes the toolbar legend", async () => {
+    failedPlanRun();
+    renderWorkstation();
+
+    const prefix = await screen.findByTestId("stage-overview-done-prefix");
+    expect(prefix.textContent).toBe("前段已完成");
+    expect(prefix.tagName).not.toBe("BUTTON");
+    expect(prefix.classList.contains("stage-step")).toBe(false);
+    expect(prefix.getAttribute("title")).toContain("想法：已完成");
+    expect(prefix.getAttribute("title")).toContain("讨论：已完成");
+    expect(prefix.getAttribute("title")).toContain("SPEC：已完成");
+    expect(prefix.getAttribute("title")).toContain("DESIGN：已完成");
+    expect(prefix.getAttribute("title")).toContain("PLAN：已完成");
+
+    const strip = screen.getByTestId("stage-overview");
+    const steps = Array.from(strip.querySelectorAll(".stage-step"));
+    expect(steps.map((s) => s.querySelector(".stage-label")?.textContent)).toEqual(["执行", "验收"]);
+    expect(steps[0].classList.contains("current")).toBe(true);
+    expect(steps[0].getAttribute("aria-current")).toBe("step");
+    // v8：执行段带 error 任务数；状态行不再报「N 个任务需要处理」。
+    expect(steps[0].querySelector(".stage-state")?.textContent).toBe("失败/需处理 · 1");
+    expect(steps[0].getAttribute("title")).toContain("0/1");
+    expect(screen.getByTestId("run-status-line").textContent).not.toContain("需要处理");
+    expect(steps[1].querySelector(".stage-state")?.textContent).toBe("待开始");
+
+    // caption 与图例：caption 仍在且按现有规则含「工作包」；toolbar 图例已删。
+    expect(screen.getByTestId("graph-caption").textContent).toContain("工作包");
+    expect(document.querySelector(".canvas-toolbar .legend")).toBeNull();
+    const toolbar = document.querySelector<HTMLElement>(".canvas-toolbar")!;
+    expect(within(toolbar).queryByText("待开始")).toBeNull();
+    expect(within(toolbar).queryByText("失败/需处理")).toBeNull();
+
+    // 点开工作包后 ← 全部工作包 仍在，点它回工作包总图。
+    fireEvent.click(document.querySelector('[data-node-id="W1"]')!);
+    await waitFor(() => expect(screen.getByRole("button", { name: "← 全部工作包" })).toBeTruthy());
+    expect(screen.getByTestId("graph-caption").textContent).toContain("子任务");
+    fireEvent.click(screen.getByRole("button", { name: "← 全部工作包" }));
+    await waitFor(() => expect(document.querySelector('[data-node-id="W1"]')).toBeTruthy());
+    expect(screen.getByTestId("stage-overview-done-prefix").textContent).toBe("前段已完成");
+
+    // 其它视图本来就没有阶段条和图例；五键仍是五个。
+    for (const label of ["规格", "任务", "派发", "执行"]) {
+      fireEvent.click(tabButton(label));
+      await waitFor(() => expect(tabButton(label).getAttribute("aria-pressed")).toBe("true"));
+      expect(screen.queryByTestId("stage-overview")).toBeNull();
+      expect(document.querySelector(".canvas-toolbar .legend")).toBeNull();
+    }
+    expect(chipLabels()).toEqual(["流程图", "规格", "任务", "派发", "执行"]);
+  }, 30000);
+
+  it("keeps seven full steps without a plan and never restores the legend", async () => {
+    // 默认 fixture：design_spec、stage 5、无 plan。
+    renderWorkstation();
+    await waitFor(() => expect(screen.getByTestId("stage-overview").querySelectorAll(".stage-step").length).toBeGreaterThanOrEqual(7));
+    expect(screen.queryByTestId("stage-overview-done-prefix")).toBeNull();
+    expect(document.querySelector(".canvas-toolbar .legend")).toBeNull();
+  });
+
+  it("counts every error task on the execution step, not just failed ones", async () => {
+    failedPlanRun();
+    api.tasks.mockResolvedValue([
+      { code: "T-01", state: "failed", revision: 1, card: { code: "T-01", title: "实现座位查询", parent: "W1", depends_on: [] } },
+      { code: "T-02", state: "needs_human", revision: 1, card: { code: "T-02", title: "人工确认", parent: "W1", depends_on: [] } },
+      { code: "T-03", state: "blocked", revision: 1, card: { code: "T-03", title: "被阻塞", parent: "W1", depends_on: [] } },
+    ]);
+    renderWorkstation();
+    await screen.findByTestId("stage-overview-done-prefix");
+    await waitFor(() => {
+      const steps = Array.from(screen.getByTestId("stage-overview").querySelectorAll(".stage-step"));
+      const exec = steps.find((s) => s.querySelector(".stage-label")?.textContent === "执行");
+      expect(exec?.querySelector(".stage-state")?.textContent).toBe("失败/需处理 · 3");
+    });
+    expect(screen.getByTestId("run-status-line").textContent).not.toContain("需要处理");
+  });
+
+  it("does not append a zero count when no task is in error", async () => {
+    // 默认 fixture 无任务：执行段是 待开始，不得出现 · 0。
+    renderWorkstation();
+    await waitFor(() => expect(screen.getByTestId("stage-overview").querySelectorAll(".stage-step").length).toBeGreaterThanOrEqual(7));
+    const steps = Array.from(screen.getByTestId("stage-overview").querySelectorAll(".stage-step"));
+    const exec = steps.find((s) => s.querySelector(".stage-label")?.textContent === "执行")!;
+    expect(exec.querySelector(".stage-state")?.textContent).toBe("待开始");
+    expect(exec.querySelector(".stage-state")?.textContent).not.toContain("·");
   });
 });

@@ -7,6 +7,7 @@ import {
   isStaticRunId,
   loadStaticSnapshot,
   resolveStaticRead,
+  buildStaticPlanSchedule,
   staticRequestKind,
   withStaticProject,
   withStaticRun,
@@ -79,6 +80,46 @@ describe("resolveStaticRead", () => {
 
   it("resolves unknown static reads to null instead of hitting the network", async () => {
     expect(await resolveStaticRead(`/runs/${STATIC_RUN_ID}/not-a-real-endpoint`)).toBeNull();
+  });
+
+  it("serves a point-based plan-schedule from the current snapshot plan", async () => {
+    const schedule = await resolveStaticRead(`/runs/${STATIC_RUN_ID}/plan-schedule`);
+    const artifacts = await resolveStaticRead(`/runs/${STATIC_RUN_ID}/artifacts`);
+    expect(schedule.unit).toBe("points");
+    expect(schedule.tasks.map((row: { code: string }) => row.code)).toEqual(
+      artifacts.plan.tasks.map((card: { code: string }) => card.code),
+    );
+    expect(schedule.span).toBeGreaterThan(0);
+    expect(schedule.tasks[0].es).toBe(0);
+    for (const row of schedule.tasks) {
+      expect(row.slack).toBe(row.ls - row.es);
+      expect(row.on_critical_path).toBe(schedule.critical_path.includes(row.code));
+    }
+  });
+});
+
+describe("buildStaticPlanSchedule", () => {
+  it("matches the diamond CPM numbers used by the backend", () => {
+    const schedule = buildStaticPlanSchedule({
+      tasks: [
+        { code: "T-01", title: "start", points: 2, depends_on: [], role: "coder", priority: "P0" },
+        { code: "T-02", title: "long", points: 5, depends_on: ["T-01"], role: "coder", priority: "P0" },
+        { code: "T-03", title: "short", points: 1, depends_on: ["T-01"], role: "tester", priority: "P0" },
+        { code: "T-04", title: "join", points: 2, depends_on: ["T-02", "T-03"], role: "coder", priority: "P0" },
+      ],
+    });
+    expect(schedule.span).toBe(9);
+    expect(schedule.critical_path).toEqual(["T-01", "T-02", "T-04"]);
+    const byCode = Object.fromEntries(schedule.tasks.map((row) => [row.code, row]));
+    expect(byCode["T-01"]).toMatchObject({ es: 0, ef: 2, slack: 0, on_critical_path: true });
+    expect(byCode["T-02"]).toMatchObject({ es: 2, ef: 7, slack: 0, on_critical_path: true });
+    expect(byCode["T-03"]).toMatchObject({ es: 2, ef: 3, slack: 4, on_critical_path: false });
+    expect(byCode["T-04"]).toMatchObject({ es: 7, ef: 9, slack: 0, on_critical_path: true });
+  });
+
+  it("returns the empty 200 shape when the plan is missing", () => {
+    expect(buildStaticPlanSchedule(null)).toEqual({ span: 0, unit: "points", critical_path: [], tasks: [] });
+    expect(buildStaticPlanSchedule({ tasks: [] })).toEqual({ span: 0, unit: "points", critical_path: [], tasks: [] });
   });
 });
 

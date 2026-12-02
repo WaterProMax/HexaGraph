@@ -127,7 +127,7 @@ describe("BotChatPage", () => {
     const note = screen.getByText(/不执行仓库工具/);
     expect(note.textContent).toContain("单次模型问答");
     expect(note.textContent).toContain("项目工作台");
-    expect(note.textContent).toContain("执行监控");
+    expect(note.textContent).toContain("执行");
   });
 
   it("renders assistant replies as markdown and user messages as plain text", async () => {

@@ -5,6 +5,8 @@ import { ApiError, api } from "../../../api/client";
 import type { BotInstance } from "../../../api/types";
 import type { TeamMember } from "../TeamStrip";
 import { ApprovalBanner } from "./ApprovalBanner";
+import { DesignSpecViewer } from "./DesignSpecViewer";
+import { DiscussionDesign, type DesignStatus } from "./DiscussionDesign";
 import { DiscussionChat } from "./DiscussionChat";
 import { IdeaComposer, MAX_IDEA_LENGTH } from "./IdeaComposer";
 import { DiscussionControls, ScorePanel, type DiscussionPendingAction } from "./ScorePanel";
@@ -77,7 +79,7 @@ type PlanStatus = "running" | "failed" | "ready";
 function DiscussionPlan({ sessionId, actorBotId, onStatusChange }: {
   sessionId: string;
   actorBotId: string;
-  onStatusChange: (status: PlanStatus) => void;
+  onStatusChange: (status: PlanStatus, runId?: string) => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ runId: string; error: string } | null>(null);
@@ -95,7 +97,7 @@ function DiscussionPlan({ sessionId, actorBotId, onStatusChange }: {
         if (!plan?.run_id) throw new Error("后端未返回任务计划，请重试。");
         if (active) {
           setResult({ runId: plan.run_id, error: "" });
-          statusRef.current("ready");
+          statusRef.current("ready", plan.run_id);
         }
       } catch (err) {
         if (active) {
@@ -118,193 +120,11 @@ function DiscussionPlan({ sessionId, actorBotId, onStatusChange }: {
       </button>
     </div>
   );
+  // v3：架构图链接已删除；设计规格改由摘要区的「查看设计规格」本页弹窗回看。
   return (
-    <>
-      <Link className="disc-btn disc-plan-link" to={`/workstation/${result.runId}`}>
-        查看任务编排
-      </Link>
-      <Link className="disc-btn" to={`/workstation/${result.runId}?view=architecture`}>
-        查看架构图
-      </Link>
-    </>
-  );
-}
-
-/**
- * 第 5 步：SPEC 批准后，架构师把需求规格展开成设计规格（检查 + 双评审），
- * 由用户确认 DESIGN 基线；批准后后端接着做 Leader 任务拆解（第 6 步）。
- * 设计与评审产物来自运行快照，不在浏览器里缓存。
- */
-function DiscussionDesign({
-  sessionId,
-  actorBotId,
-  runIdHint,
-  onApproved,
-}: {
-  sessionId: string;
-  actorBotId: string;
-  runIdHint: string;
-  onApproved: () => void;
-}) {
-  const [runId, setRunId] = useState(runIdHint);
-  const [run, setRun] = useState<any | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"" | "approve" | "reject">("");
-  const [rejectReason, setRejectReason] = useState("");
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setError("");
-    if (!actorBotId) return;
-    const load = async () => {
-      try {
-        let id = runIdHint;
-        if (!id) {
-          const result = await api.designDiscussion(sessionId, actorBotId);
-          if (!result?.run_id) throw new Error("后端未返回设计运行，请重试。");
-          id = result.run_id;
-        }
-        if (!active) return;
-        setRunId(id);
-        const snapshot = await api.run(id);
-        if (active) setRun(snapshot);
-      } catch (err) {
-        if (active) setError(actionErrorText(err));
-      }
-    };
-    void load();
-    return () => { active = false; };
-  }, [sessionId, actorBotId, runIdHint, attempt]);
-
-  const gates: any[] = Array.isArray(run?.gates) ? run.gates : [];
-  const pendingGate = gates.find((gate) => gate.status === "pending" && gate.kind === "DESIGN基线确认");
-  const failedGate = gates.find((gate) => gate.status === "pending" && gate.kind === "文档检查失败");
-
-  // 设计生成是长任务：运行已建立但关卡未出现时轮询快照，直到可确认或失败。
-  useEffect(() => {
-    if (!runId || pendingGate || failedGate) return;
-    const timer = setInterval(async () => {
-      try {
-        const snapshot = await api.run(runId);
-        setRun(snapshot);
-      } catch {
-        // 下一次轮询重试；错误不打断等待提示。
-      }
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [runId, pendingGate, failedGate]);
-
-  const approve = async () => {
-    if (!pendingGate || busy) return;
-    setBusy("approve");
-    setError("");
-    try {
-      await api.resolveGate(pendingGate.id, "approve", {});
-      onApproved();
-    } catch (err) {
-      setError(actionErrorText(err));
-    } finally {
-      setBusy("");
-    }
-  };
-
-  const reject = async () => {
-    if (!pendingGate || busy || !rejectReason.trim()) return;
-    setBusy("reject");
-    setError("");
-    try {
-      await api.resolveGate(pendingGate.id, "reject", { reason: rejectReason.trim() });
-      const snapshot = await api.run(runId);
-      setRun(snapshot);
-      setRejectReason("");
-    } catch (err) {
-      setError(actionErrorText(err));
-    } finally {
-      setBusy("");
-    }
-  };
-
-  if (!actorBotId) return <p>请设置项目 Leader。</p>;
-  if (error && !pendingGate) {
-    return (
-      <div className="disc-plan-result">
-        <p role="alert" className="disc-view-error">{error}</p>
-        <button type="button" className="disc-button-secondary" onClick={() => setAttempt((previous) => previous + 1)}>
-          重新整理设计规格
-        </button>
-      </div>
-    );
-  }
-  if (busy === "approve") {
-    return <p className="disc-spec-waiting" role="status" data-testid="disc-design-wait">设计已确认，Leader 正在拆解任务和编排依赖…</p>;
-  }
-  if (!run || (!pendingGate && !failedGate)) {
-    return <p className="disc-spec-waiting" role="status" data-testid="disc-design-wait">架构师正在整理设计规格，双评审背靠背打分中…</p>;
-  }
-  if (failedGate) {
-    return (
-      <div className="disc-plan-result">
-        <p role="alert" className="disc-view-error">设计规格未通过检查或评审，未进入任务拆解。</p>
-        <Link className="disc-btn disc-plan-link" to={`/workstation/${runId}`}>去工作台处理</Link>
-      </div>
-    );
-  }
-
-  const design = run?.artifacts?.design || pendingGate.payload?.design || {};
-  const modules: any[] = Array.isArray(design.modules) ? design.modules : [];
-  const interfaces: any[] = Array.isArray(design.interfaces) ? design.interfaces : [];
-  const reviews: any[] = Array.isArray(run?.artifacts?.design_reviews) ? run.artifacts.design_reviews : [];
-
-  return (
-    <div className="disc-design-review" data-testid="disc-design-review">
-      <p className="disc-design-heading">设计规格待你确认</p>
-      <ul className="disc-design-modules" aria-label="设计模块">
-        {modules.map((module) => (
-          <li key={module.code}>
-            <span className="mono">{module.code}</span>
-            <span className="disc-design-module-name" title={module.responsibility}>{module.name}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="disc-design-meta">
-        模块 {modules.length} 个 · 接口 {interfaces.length} 个
-        {reviews.length > 0 && ` · 评审 ${reviews.map((sheet) => `${sheet.reviewer} ${sheet.score} 分`).join(" / ")}`}
-      </p>
-      {error && <p role="alert" className="disc-view-error">{error}</p>}
-      {busy === "reject" ? (
-        <p className="disc-spec-waiting" role="status">已驳回，架构师正在按意见重写设计…</p>
-      ) : (
-        <>
-          <label className="disc-design-reject-field">
-            <span>驳回意见（驳回时必填）</span>
-            <textarea
-              aria-label="设计驳回意见"
-              rows={2}
-              value={rejectReason}
-              onChange={(event) => setRejectReason(event.target.value)}
-              placeholder="写明需要修改的设计问题"
-            />
-          </label>
-          <div className="disc-design-actions">
-            <button type="button" className="disc-btn disc-plan-link" onClick={approve} disabled={Boolean(busy)}>
-              批准设计基线
-            </button>
-            <button
-              type="button"
-              className="disc-button-secondary"
-              onClick={reject}
-              disabled={Boolean(busy) || !rejectReason.trim()}
-            >
-              驳回重写
-            </button>
-          </div>
-        </>
-      )}
-      <Link className="disc-design-full-link" to={`/workstation/${runId}?view=architecture`}>
-        在工作台查看完整设计与评审
-      </Link>
-    </div>
+    <Link className="disc-btn disc-plan-link" to={`/workstation/${result.runId}`}>
+      查看任务编排
+    </Link>
   );
 }
 
@@ -329,10 +149,14 @@ export function DiscussionView({
 
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [specOpen, setSpecOpen] = useState(false);
+  const [designSpecOpen, setDesignSpecOpen] = useState(false);
+  const [designSpecRunId, setDesignSpecRunId] = useState("");
   const [pendingAction, setPendingAction] = useState<DiscussionPendingAction | null>(null);
   const [actionError, setActionError] = useState("");
   const [supplement, setSupplement] = useState("");
-  const [planState, setPlanState] = useState<{ sessionId: string; status: PlanStatus }>();
+  const [planState, setPlanState] = useState<{ sessionId: string; status: PlanStatus; runId?: string }>();
+  const [designState, setDesignState] = useState<{ sessionId: string; status: DesignStatus }>();
+  const [designHistoryOpen, setDesignHistoryOpen] = useState(false);
   const headingId = useId();
   const actionBusyRef = useRef(false);
   const actionBusy = pendingAction !== null;
@@ -347,6 +171,7 @@ export function DiscussionView({
     actionBusyRef.current = false;
     setPendingAction(null);
     setActionError("");
+    setDesignHistoryOpen(false);
   }, [activeSessionId]);
 
   // Auto-open the approval dialog once per approval stage; a user close must not reopen it.
@@ -363,8 +188,25 @@ export function DiscussionView({
 
   useEffect(() => {
     if (stage !== "approval") setApprovalOpen(false);
-    if (stage !== "approved" && stage !== "design") setSpecOpen(false);
+    if (stage !== "approved" && stage !== "design") {
+      setSpecOpen(false);
+      setDesignSpecOpen(false);
+    }
   }, [stage]);
+
+  // 设计规格回看：优先 workflow 投影里的 run_id，计划生成后也可用同一 run。
+  const designRunId =
+    session?.workflow?.run_id ||
+    (planState?.sessionId === activeSessionId ? planState.runId ?? "" : "");
+  const openDesignSpec = (runId?: string) => {
+    setDesignSpecRunId(runId ?? designRunId);
+    setSpecOpen(false);
+    setDesignSpecOpen(true);
+  };
+  const openSpec = () => {
+    setDesignSpecOpen(false);
+    setSpecOpen(true);
+  };
 
   const proposalCache = useRef(new Map<string, Promise<string>>());
   const sessionId = session?.session_id ?? "";
@@ -510,6 +352,18 @@ export function DiscussionView({
   const participantBotIds = activeMembers.map((member) => member.bot_id);
   const hasLeader = activeMembers.some((member) => member.is_leader);
   const canSupplement = Boolean(session && CHAT_STAGES.includes(stage) && stage !== "terminated");
+  const designStatus = designState?.sessionId === activeSessionId
+    ? designState.status
+    : stage === "design" ? "unknown" : undefined;
+  const designStatusLabel = designStatus === "awaiting_confirmation"
+    ? "设计待确认"
+    : designStatus === "failed"
+      ? "设计生成失败"
+      : designStatus === "blocked"
+        ? "设计需要处理"
+        : designStatus === "unknown"
+          ? "读取设计状态"
+          : "设计生成中";
 
   return (
     <section className="disc-view" data-testid="disc-view" data-stage={stage} aria-labelledby={headingId}>
@@ -541,9 +395,11 @@ export function DiscussionView({
       <div className="disc-layout" data-testid="disc-layout">
         <section className="disc-conversation glass-panel" aria-labelledby={headingId}>
           <header className="disc-conversation-head">
-            <h2 id={headingId}><CommentOutlined aria-hidden /> 项目讨论</h2>
-            <span className="disc-tag is-muted">
-              {stage === "terminated"
+            <h2 id={headingId}><CommentOutlined aria-hidden /> {stage === "design" && !designHistoryOpen ? "设计规格" : "项目讨论"}</h2>
+            <span className={`disc-tag ${designStatus === "failed" || designStatus === "blocked" ? "is-over" : "is-muted"}`}>
+              {stage === "design"
+                ? designStatusLabel
+                : stage === "terminated"
                 ? controlFlags.budgetExhausted
                   ? "预算已用尽"
                   : "已结束"
@@ -575,15 +431,37 @@ export function DiscussionView({
               />
             )}
           </header>
-          <DiscussionChat
-            timeline={timeline}
-            bots={bots}
-            stage={stage}
-            session={session}
-            sessions={sessions}
-            loadProposalBody={loadProposalBody}
-            emptyText={stage === "idea" ? "你想让团队做什么？" : undefined}
-          />
+          {stage === "design" && !designHistoryOpen ? (
+            <DiscussionDesign
+              key={sessionId}
+              sessionId={sessionId}
+              actorBotId={actorBotId}
+              runIdHint={session?.workflow?.run_id || ""}
+              onApproved={refresh}
+              onViewFull={(runId) => openDesignSpec(runId)}
+              onStateChange={(status) => setDesignState({ sessionId, status })}
+            />
+          ) : (
+            <DiscussionChat
+              timeline={timeline}
+              bots={bots}
+              stage={stage}
+              session={session}
+              sessions={sessions}
+              loadProposalBody={loadProposalBody}
+              emptyText={stage === "idea" ? "你想让团队做什么？" : undefined}
+            />
+          )}
+          {stage === "design" && (
+            <button
+              type="button"
+              className="disc-design-history"
+              aria-pressed={designHistoryOpen}
+              onClick={() => setDesignHistoryOpen((open) => !open)}
+            >
+              {designHistoryOpen ? "返回设计规格" : "查看讨论与评分记录"}
+            </button>
+          )}
           {stage === "idea" && !loading && !error && (
             <IdeaComposer
               key={sessionId || projectId}
@@ -632,6 +510,7 @@ export function DiscussionView({
             round={session?.current_round}
             planReady={planState?.sessionId === sessionId && planState.status === "ready"}
             planFailed={planState?.sessionId === sessionId && planState.status === "failed"}
+            designStatus={designStatus}
           />
           {session && CHAT_STAGES.includes(stage) && (
             <>
@@ -656,15 +535,16 @@ export function DiscussionView({
             </>
           )}
           {stage === "design" && (
-            <section className="disc-spec-summary glass-panel" data-testid="disc-design-summary">
-              <DiscussionDesign
-                key={sessionId}
-                sessionId={sessionId}
-                actorBotId={actorBotId}
-                runIdHint={session?.workflow?.run_id || ""}
-                onApproved={refresh}
-              />
-              <button type="button" className="disc-button-secondary disc-design-spec-link" onClick={() => setSpecOpen(true)}>
+            <section className="disc-spec-summary disc-design-summary glass-panel" data-testid="disc-design-summary">
+              <p className={`disc-design-side-status is-${designStatus || "running"}`} role="status">
+                {designStatusLabel}
+              </p>
+              {session?.workflow?.run_id && (
+                <button type="button" className="disc-btn" onClick={() => openDesignSpec()}>
+                  查看设计快照
+                </button>
+              )}
+              <button type="button" className="disc-button-secondary disc-design-spec-link" onClick={openSpec}>
                 查看需求规格
               </button>
             </section>
@@ -672,18 +552,21 @@ export function DiscussionView({
           {stage === "approved" && (
             <section className="disc-spec-summary glass-panel" data-testid="disc-spec-summary">
               <div className="disc-spec-summary-actions">
+                <button type="button" className="disc-btn" onClick={openSpec}>
+                  查看需求规格
+                </button>
+                <button type="button" className="disc-btn" onClick={() => openDesignSpec()}>
+                  查看设计规格
+                </button>
                 <DiscussionPlan
                   key={sessionId}
                   sessionId={sessionId}
                   actorBotId={actorBotId}
-                  onStatusChange={(status) => {
-                    setPlanState({ sessionId, status });
+                  onStatusChange={(status, runId) => {
+                    setPlanState({ sessionId, status, runId });
                     if (status === "ready") onPlanReady?.();
                   }}
                 />
-                <button type="button" className="disc-button-secondary" onClick={() => setSpecOpen(true)}>
-                  查看需求规格
-                </button>
               </div>
             </section>
           )}
@@ -691,7 +574,15 @@ export function DiscussionView({
       </div>
 
       {(stage === "approved" || stage === "design") && (
-        <SpecViewer open={specOpen} onClose={() => setSpecOpen(false)} sessions={sessions} />
+        <>
+          <SpecViewer open={specOpen} onClose={() => setSpecOpen(false)} sessions={sessions} />
+          <DesignSpecViewer
+            open={designSpecOpen}
+            runId={designSpecRunId}
+            status={designStatus}
+            onClose={() => setDesignSpecOpen(false)}
+          />
+        </>
       )}
 
       {stage === "approval" && session && (
@@ -701,6 +592,8 @@ export function DiscussionView({
           actorBotId={actorBotId}
           session={session}
           sessions={sessions}
+          messages={messages}
+          bots={bots}
           reviews={reviews}
           onClose={() => setApprovalOpen(false)}
           onApproved={() => {

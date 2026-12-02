@@ -16,7 +16,6 @@ from app.errors import ValidationFailed
 from app.llm.providers import ScriptedProvider
 from app.schemas.docs import DesignDoc, SpecDoc, TaskCard, TaskGraph, WorkPackage
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -242,7 +241,7 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
 
     scripted = _is_scripted(bench)
     if packages and not scripted:
-        target = int((bench.limits.get("plan") or {}).get("min_tasks_per_package") or 50)
+        target = int((bench.limits.get("plan") or {}).get("min_tasks_per_package") or 10)
         package_instructions = _system_for(bot, memory, files, "leader_package_tasks.md")
         package_codes = {current.code for current in packages}
         module_deps = {module.code: set(module.depends_on) for module in design.modules}
@@ -427,25 +426,114 @@ async def structure_spec(bench, record: DiscussionSession) -> SpecDoc:
     raise ValidationFailed("Leader 的需求规格整理未通过校验：" + "、".join(errors[:5]))
 
 
-async def prepare_design_run(bench, record: DiscussionSession) -> str:
-    """SPEC 批准后进入第 5 步：架构师写 DESIGN + 设计检查 + 双评审 + DESIGN 基线确认关卡。
+def _design_task(bench, run_id: str):
+    task = bench._discussion_design_tasks.get(run_id)
+    return task if task is not None and not task.done() else None
 
-    Idempotent: an existing run bound to this session is returned unchanged, so a
-    reload or a second click never regenerates the design.
-    """
+
+def _design_gate_pending(run) -> bool:
+    return any(
+        gate.get("kind") == "DESIGN基线确认" and gate.get("status") == "pending"
+        for gate in run.gates
+    )
+
+
+def _change_gate_pending(run) -> bool:
+    return any(
+        gate.get("kind") == "变更决定" and gate.get("status") == "pending"
+        for gate in run.gates
+    )
+
+
+async def _execute_design_attempt(bench, record: DiscussionSession, run, attempt: int) -> None:
+    """Run outside the per-session lock; every write is guarded by attempt identity."""
+    try:
+        if not run.artifacts.get("spec"):
+            bench._set_design_progress(
+                run,
+                attempt=attempt,
+                step="spec",
+                message="Leader 正在整理结构化需求规格",
+                reviews=[],
+            )
+            spec = await structure_spec(bench, record)
+            if not bench.complete_discussion_spec(run, spec, attempt=attempt):
+                raise asyncio.CancelledError()
+        result = await bench.run_design(run)
+        # Also covers scripted/test doubles that return a gate without using the
+        # real run_design instrumentation.
+        bench._finish_design_result(run, attempt, result)
+        progress = run.artifacts.get("design_progress") or {}
+        if progress.get("status") == "running":
+            raise ValidationFailed("设计生成未产生确认关卡，请重试")
+        bench._persist_snapshot(run)
+    except asyncio.CancelledError:
+        bench._fail_discussion_design(
+            run,
+            ValidationFailed("设计生成已中断；可以重新生成。已发出的上游请求可能仍会计费"),
+            attempt=attempt,
+        )
+        raise
+    except Exception as exc:  # The task owns the error; the HTTP request has already returned.
+        bench._fail_discussion_design(run, exc, attempt=attempt)
+
+
+def _discard_design_task(bench, run_id: str, task: asyncio.Task) -> None:
+    # A cancelled old task must not remove the replacement registered under the same run.
+    if bench._discussion_design_tasks.get(run_id) is task:
+        bench._discussion_design_tasks.pop(run_id, None)
+
+
+async def wait_discussion_design(bench, run_id: str) -> None:
+    """Test/fixture synchronization point; production clients poll workflow progress."""
+    task = bench._discussion_design_tasks.get(run_id)
+    if task is not None:
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+async def prepare_design_run(
+    bench, record: DiscussionSession, *, retry: bool = False
+) -> tuple[str, bool]:
+    """Return immediately with ``(run_id, started)``; only registration holds the lock."""
     run_id = run_id_for(record.session_id)
     locks = bench._discussion_plan_locks
     async with locks.setdefault(run_id, asyncio.Lock()):
-        existing = bench.runs.get(run_id)
-        if existing is not None:
-            _ensure_binding(existing, record)
-            return run_id
-        spec = await structure_spec(bench, record)
-        bench.create_discussion_design_run(record, spec, run_id)
-        run = bench.runs[run_id]
-        await bench.run_design(run)
-        bench._persist_snapshot(run)
-    return run_id
+        run = bench.runs.get(run_id)
+        if run is None:
+            run = bench.create_discussion_design_run(record, None, run_id)
+        else:
+            _ensure_binding(run, record)
+
+        task = _design_task(bench, run_id)
+        progress = run.artifacts.get("design_progress") or {}
+        status = str(progress.get("status") or "")
+        complete = bool(run.artifacts.get("plan")) or _design_gate_pending(run) or status == "awaiting_confirmation"
+        if complete and (not retry or not run.artifacts.get("design_rewrite")):
+            return run_id, False
+        if (task is not None or status == "running") and not retry:
+            return run_id, False
+        if status == "blocked":
+            pending_human = _design_gate_pending(run) or _change_gate_pending(run)
+            if not retry or pending_human:
+                return run_id, False
+        if status == "failed" and not retry:
+            return run_id, False
+
+        # Cancellation is best effort and never awaited under the lock. Incrementing
+        # the attempt immediately makes any late provider result harmless.
+        if task is not None:
+            task.cancel()
+        attempt = bench.begin_discussion_design(run, record)
+        task = asyncio.create_task(
+            _execute_design_attempt(bench, record, run, attempt),
+            name=f"discussion-design-{run_id}-attempt-{attempt}",
+        )
+        bench._discussion_design_tasks[run_id] = task
+        task.add_done_callback(lambda done, rid=run_id: _discard_design_task(bench, rid, done))
+        return run_id, True
 
 
 async def prepare_run(bench, record: DiscussionSession) -> str:

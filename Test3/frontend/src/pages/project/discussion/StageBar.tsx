@@ -1,3 +1,4 @@
+import type { DiscussionDesignProgress } from "../../../api/types";
 import type { DiscussionStage } from "./deriveStage";
 
 export type { DiscussionStage };
@@ -21,6 +22,7 @@ export type StageBarProps = {
   round?: number;
   planReady?: boolean;
   planFailed?: boolean;
+  designStatus?: DiscussionDesignProgress["status"] | "unknown";
 };
 
 function stageSubtitle(stage: DiscussionStage, round: number): string | null {
@@ -40,7 +42,7 @@ function stageSubtitle(stage: DiscussionStage, round: number): string | null {
  * Discussion progress bar. `deriveStage` decides the stage; this component only
  * maps it to the seven fixed steps and marks done / current / terminated.
  */
-export function StageBar({ stage, round, planReady = false, planFailed = false }: StageBarProps) {
+export function StageBar({ stage, round, planReady = false, planFailed = false, designStatus }: StageBarProps) {
   const terminated = stage === "terminated";
   const currentIndex = terminated ? -1 : STAGE_STEP[stage];
   const lastIndex = STEPS.length - 1;
@@ -56,26 +58,40 @@ export function StageBar({ stage, round, planReady = false, planFailed = false }
       <ol className="disc-stage-list" aria-label="讨论流程">
         {STEPS.map((label, index) => {
           const lastStep = stage === "approved" && index === lastIndex;
+          const designFailed = stage === "design" && index === 5 && designStatus === "failed";
+          const designBlocked = stage === "design" && index === 5 && designStatus === "blocked";
           const done = index < currentIndex || (lastStep && planReady);
-          const current = index === currentIndex && !done;
+          const current = index === currentIndex && !done && !designFailed && !designBlocked;
           const waiting = lastStep && !planReady;
-          const state = done ? "done" : current ? "current" : "pending";
+          const state = designFailed ? "failed" : designBlocked ? "blocked" : done ? "done" : current ? "current" : "pending";
+          const designNote = designFailed
+            ? "生成失败，可重试"
+            : designBlocked
+              ? "评审需要处理"
+              : designStatus === "awaiting_confirmation"
+                ? "等待你确认"
+                : designStatus === "unknown"
+                  ? "正在读取状态"
+                  : "正在生成与评审";
           return (
             <li
               key={label}
               className={`disc-stage-step is-${state}`}
               data-status={state}
               aria-current={current ? "step" : undefined}
-              title={done ? `${label}（已完成）` : label}
+              title={done ? `${label}（已完成）` : designFailed ? `${label}（生成失败）` : label}
             >
               <span className="disc-stage-mark" aria-hidden="true">
-                {done ? "✓" : index + 1}
+                {done ? "✓" : designFailed || designBlocked ? "!" : index + 1}
               </span>
               <span className="disc-stage-label">{label}</span>
               {current && subtitle && (
                 <span className="disc-stage-subtitle" data-testid="disc-stage-subtitle">
                   {subtitle}
                 </span>
+              )}
+              {stage === "design" && index === 5 && (current || designFailed || designBlocked) && (
+                <span className="disc-stage-note">{designNote}</span>
               )}
               {waiting && <span className="disc-stage-note">{planFailed ? "生成失败，等待重试" : "生成任务与依赖"}</span>}
             </li>

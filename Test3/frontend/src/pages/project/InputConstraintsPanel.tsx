@@ -337,7 +337,7 @@ export function InputConstraintsPanel({
 
         {showMemory && runId && actorBotId && memoryRole && (
           <div className="input-section input-memory">
-            <p className="input-note">只读视图：角色记忆的编辑在「执行监控」的任务控制区进行。</p>
+            <p className="input-note">只读视图：角色记忆的编辑在「执行」栏的任务控制区进行。</p>
             <TaskRoleMemoryPanel
               runId={runId}
               taskCode={task.code}

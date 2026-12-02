@@ -327,6 +327,16 @@
         "422"
       ]
     },
+    "GET /api/runs/{run_id}/plan-schedule": {
+      "body": null,
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/runs/{run_id}/stages": {
       "body": null,
       "params": [
@@ -513,12 +523,13 @@
       ]
     },
     "POST /api/discussion-sessions/{session_id}/design": {
-      "body": null,
+      "body": "DesignBody",
       "params": [
         "path:session_id*"
       ],
       "responses": [
         "200",
+        "202",
         "422"
       ]
     },
@@ -988,6 +999,12 @@
       "required": [
         "idea"
       ]
+    },
+    "DesignBody": {
+      "properties": {
+        "retry": "boolean"
+      },
+      "required": []
     },
     "DesignRunCreate": {
       "properties": {

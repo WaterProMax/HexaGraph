@@ -94,14 +94,18 @@ async function selectTask(page: Page, taskCode: string): Promise<Locator> {
   return panel;
 }
 
-/** Assumes the project page is already loaded (openMonitor or page.reload). */
+/**
+ * Opens the 执行 tab.
+ * The project page still has 「开发任务」, which navigates to /workstation/:runId.
+ * A reload stays on that workstation URL, so the entry button is gone and the tab is already there.
+ */
 async function showTaskPanel(page: Page, taskCode: string): Promise<Locator> {
-  const tasksNav = page.getByRole("button", { name: "开发任务" });
-  await expect(tasksNav).toBeVisible({ timeout: 30000 });
-  await tasksNav.click();
-  // 开发任务 now opens the split tabs directly (classroom grid retired).
-  await expect(page.getByTestId("tab-monitor")).toBeVisible({ timeout: 20000 });
-  await page.getByTestId("tab-monitor").click();
+  const execTab = page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true });
+  const tasksNav = page.getByRole("button", { name: "开发任务", exact: true });
+  await expect(execTab.or(tasksNav)).toBeVisible({ timeout: 30000 });
+  if (await tasksNav.isVisible()) await tasksNav.click();
+  await expect(execTab).toBeVisible({ timeout: 20000 });
+  await execTab.click();
   return selectTask(page, taskCode);
 }
 

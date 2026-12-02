@@ -97,6 +97,27 @@ describe("StageBar", () => {
     expect(within(items[6]).getByText("生成任务与依赖")).toBeTruthy();
   });
 
+  it("marks design generation failed instead of leaving it current", () => {
+    render(<StageBar stage="design" designStatus="failed" />);
+    const items = steps(screen.getByTestId("disc-stage-bar"));
+    expect(items[5].getAttribute("data-status")).toBe("failed");
+    expect(items[5].getAttribute("aria-current")).toBeNull();
+    expect(items[5].textContent).toContain("生成失败，可重试");
+  });
+
+  it("distinguishes design confirmation and review blocking", () => {
+    const { rerender } = render(<StageBar stage="design" designStatus="awaiting_confirmation" />);
+    let items = steps(screen.getByTestId("disc-stage-bar"));
+    expect(items[5].getAttribute("data-status")).toBe("current");
+    expect(items[5].textContent).toContain("等待你确认");
+
+    rerender(<StageBar stage="design" designStatus="blocked" />);
+    items = steps(screen.getByTestId("disc-stage-bar"));
+    expect(items[5].getAttribute("data-status")).toBe("blocked");
+    expect(items[5].getAttribute("aria-current")).toBeNull();
+    expect(items[5].textContent).toContain("评审需要处理");
+  });
+
   it("keeps the steps and marks the discussion terminated", () => {
     const bar = setup("terminated");
     const items = steps(bar);

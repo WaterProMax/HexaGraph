@@ -487,3 +487,43 @@ npm run build         # tsc -b + vite build 通过；仅有既有的 >500kB chun
 - 新增 `.ws-page` 范围：`.well` 半透明冰白提示条、`.section-title` / `.muted` / `.hint` / 事件卡文字统一深蓝灰角色（--glass-ink / --glass-secondary / --glass-muted），事件卡与运行工作台同款玻璃底。
 - runMonitor.css 辅助文字从低对比浅灰（#7a8fa2 / #6a8296 / #8298aa 等）统一映射到 glass 文字角色令牌；状态语义色不变。
 - 验证：Vitest 65 文件 / 617 项通过；`tsc -b`、生产构建通过。真实浏览器回归：任务图节点 rgba(252,254,254,.97) + 发丝线、画布 rgba(246,253,255,.78) + blur(6px)、提示条半透明，真实项目与静态项目两页一致，无 page 错误。截图：`../.tmp-shots/static-move/glass-graph.png` / `glass-activity.png` / `glass-monitor.png` / `glass-static-graph.png`。
+
+## v1.39 · 工作台流程图连接语言（第一刀）
+
+背景：对照 B5 原型的手写 SVG 连线（直角折线、按状态着色、仅进行中流动虚线），工作台已有 `layoutLayered` + `LayeredEdge` 正交路由，但边仍是统一蓝灰实线、无状态色，且 `modules` 仍走三次贝塞尔。
+
+- `readableFlowEdge` 按**目标** `ItemStatus` 分类：失败红、进行中蓝流动虚线、待办浅静态虚线、已完成主关系保持实线。失败源指向待办时用待办虚线，不把红线画进未开始的下游。hover/选中仍用 `#0066fa`，无关边仍 dimmed。线宽收到约 1.5–2.4px。动画写在 `workstation-glass.css` 的 `dashFlow`（1.2s），不用 xyflow `dashdraw`；减少动效偏好下停流动、留虚线。
+- `TaskDependencyGraph` 把端点状态交给边样式；`modules` 与 packages/tasks 一样走 `routePathOrtho`。不改 dagre 布局、不增加 handle、不画回退贝塞尔、不发明 `rework_edges`、不把甘特关键路径画到流程图。
+- 对照了 https://github.com/Anjin001/SE-Development-Process-Agent 原型页的路由与连接语言，没有抄靛蓝/琥珀 hex、Tailwind 或 lucide。
+- 验证：`flowEdgeStyle` / `TaskDependencyGraph` 相关 Vitest。
+
+## v1.40 · 设计生成过程、失败重试与审批作者名称
+
+- 讨论流 `/design` 改为登记后台 attempt 后立即返回；固定 run_id 只在活动/完成时幂等复用，失败可显式重试，活动挂起可中断旧 attempt 后重试。进度与错误持久化到 `workflow.design_progress`，覆盖重启和事件-only 恢复；旧回包按 attempt 隔离。
+- 设计阶段主区域展示 SPEC、架构师、程序检查、架构评审、质量评审和逐评审结果；历史讨论折叠保留。顶部、步骤条和主面板共用真实状态，失败不再显示为进行中。真实 run 响应不含 artifacts，设计正文取 DESIGN gate payload，完整快照仍走 artifacts 端点。
+- 需求审批「评分汇总」按 `proposal_id → author_bot_id → display_name` 显示 Bot 名称，不再把截断方案 UUID 当作者。
+- 架构师和双评审提示词移除错误的 `{"ok":true}` 示例，补全可由 DesignDoc / ReviewSheet 解析的字段形状与合法示例；模型结构失败仍由运行生命周期收口，提示词不是替代品。
+- 验证：后端非 live 全量 1137 项通过、3 项跳过；前端 Vitest 69 文件 / 687 项通过，Vite 生产构建与 E2E 类型检查通过；新增竞态用例覆盖取消抵抗的旧模型回包、终止、事件-only 恢复、已有 run_id、失败重试、逐评审出分和终态停轮询。
+- 浏览器：scripted discussion-flow 中本次新增的 Bot 作者名称、设计五阶段、双评审出分、DESIGN 批准与计划生成断言均通过；完整旧用例随后在既有的架构图节点点击处因画布截获 pointer events 而失败，该后续失败不计入本次三项修复的通过范围。
+
+## v1.41 · 规格栏内架构画布显式高度
+
+- 架构图并入规格栏滚动区后，`.architecture-pane { height: 100% }` 和 `.architecture-canvas { flex: 1; min-height: 0 }` 不再有可分配的父高度，画布塌成 0，节点落在可视区外，点击被外层 section 截获。
+- 规格栏内改为 `height: auto` 的面板加 `clamp(420px, 62vh, 680px)` 的画布；内部 `.graph-flow` 仍是 `absolute; inset: 0`，测量与自动适应继续用这块非零区域。窄画布的 `@container` 仍挂在 `.canvas-body`，规格栏宽于 760px 时不改详情卡位置。
+- 讨论流 E2E 增加 `actionTimeout: 15000`，被遮挡的点击在 15 秒内失败，不再耗满 900 秒测试超时。
+- 计划任务在运行时任务行出现之前，从架构图点进「任务」仍用计划卡显示任务标题；没有运行时记录时不渲染任务控制。
+- 验证：`tsc --noEmit` 与 `tsc -b && vite build` 通过；TaskGanttChart / ArchitecturePreview / Workstation 共 62 项 Vitest 通过。scripted discussion-flow 通过，架构图节点可点开详情并进入任务标题；role-memory 两条用例通过。刷新后仍停在运行工作台，测试改为直接点「执行」，不再找项目页的「开发任务」。
+
+## v1.44 · 设计过程拉高，记录改为整页切换
+
+- 设计过程卡重新铺满左侧栏高。「查看讨论与评分记录」是底部细边半透明玻璃按钮，点开后左侧整块换成多 Bot 讨论，再点「返回设计规格」回来。
+- 右侧「查看设计快照」和「查看需求规格」同宽同高。
+
+## v1.43 · 设计失败页按内容收高
+
+- 设计阶段左侧过程卡不再跟着聊天区的整屏行高拉伸。失败说明和「重新生成」放在同一条里，步骤行不再重复同一句失败原因。
+
+## v1.42 · 规格栏放设计规格正文
+
+- 规格栏下半部原来嵌着项目架构图画布。流程图已经是外面的任务依赖图，规格栏改为设计规格正文（章节、模块、接口、数据、决策、预案、评审），与讨论页「查看设计规格」同一份内容。
+- 旧 `?view=architecture` 与 `#architecture` 仍打开规格栏，并滚到设计规格。

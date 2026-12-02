@@ -167,6 +167,52 @@ def test_find_run_for_session_ignores_other_sessions() -> None:
     found = find_run_for_session({"R1": matching, "R2": other}, "S1")
     assert found is matching
 
+def test_design_failure_is_blocked_and_exposes_progress() -> None:
+    run = _run(gates=[_gate("文档检查失败")])
+    run.artifacts.pop("plan")
+    run.gates[0]["payload"] = {"retry": "design", "errors": ["接口缺少 provider"]}
+    run.artifacts["design_progress"] = {
+        "status": "failed", "step": "check", "message": "接口缺少 provider", "attempt": 1,
+    }
+    projection = project_workflow_projection(run=run)
+    assert projection.stage == "blocked"
+    assert projection.blocked[0]["code"] == "design_failed"
+    assert projection.to_dict()["design_progress"]["message"] == "接口缺少 provider"
+
+
+def test_design_review_blocked_exposes_progress() -> None:
+    run = _run(gates=[_gate("变更决定")])
+    run.artifacts.pop("plan")
+    run.artifacts["design_progress"] = {
+        "status": "blocked", "step": "review_arch",
+        "message": "设计评审需要人工处理", "attempt": 1,
+        "error_category": "design_review_blocked",
+    }
+    projection = project_workflow_projection(run=run)
+    assert projection.stage == "blocked"
+    assert projection.blocked[0]["code"] == "design_review_blocked"
+
+
+def test_rejected_design_review_cr_exposes_failed_progress() -> None:
+    run = _run(gates=[_gate("变更决定", "rejected")])
+    run.artifacts.pop("plan")
+    run.artifacts["design_progress"] = {
+        "status": "failed", "step": "review_arch",
+        "message": "设计评审变更单已驳回，可以重新生成设计",
+        "attempt": 1, "error_category": "design_review_cr_rejected",
+    }
+    projection = project_workflow_projection(run=run)
+    assert projection.stage == "blocked"
+    assert projection.blocked[0]["code"] == "design_failed"
+
+
+def test_discussion_design_shell_is_designing_before_spec_exists() -> None:
+    run = _run()
+    run.artifacts.pop("plan")
+    projection = project_workflow_projection(run=run, discussion=_session("approved"))
+    assert projection.stage == "designing"
+
+
 def test_active_grant_is_not_reported_as_authorization_pending() -> None:
     from types import SimpleNamespace
 

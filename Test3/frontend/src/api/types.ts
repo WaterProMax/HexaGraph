@@ -143,13 +143,36 @@ export type DiscussionRoundEndReason = {
   revision: number;
 };
 
+export type DesignReviewProgress = {
+  role?: "review_arch" | "review_quality";
+  reviewer: string;
+  dimension: string;
+  score: number;
+  opinions: Array<Record<string, unknown>>;
+};
+
+export type DiscussionDesignProgress = {
+  status: "running" | "awaiting_confirmation" | "failed" | "blocked";
+  step: "spec" | "architect" | "check" | "review_arch" | "review_quality" | "";
+  attempt: number;
+  message: string;
+  error_category?: string | null;
+  errors?: string[];
+  reviews?: DesignReviewProgress[];
+  started_at?: string;
+  updated_at?: string;
+};
+
 export type DiscussionWorkflow = {
   stage: string;
+  status?: string;
   run_id?: string | null;
   spec_approved?: boolean;
   design_approved?: boolean;
   plan_approved?: boolean;
   blocked?: Array<{ code: string; detail: string }>;
+  /** Authoritative, persisted design-generation state; polled through GET /runs/{id}. */
+  design_progress?: DiscussionDesignProgress;
 };
 
 export type DiscussionSession = {
@@ -288,6 +311,28 @@ export type ExecutionAttempt = {
   context_injected: boolean;
   execution_path: ExecutionPath;
   steps: ExecutionStep[];
+};
+
+/** `GET /api/runs/{run_id}/plan-schedule` — current plan CPM in points, not hours. */
+export type PlanScheduleTask = {
+  code: string;
+  title: string;
+  points: number;
+  depends_on: string[];
+  role: string;
+  es: number;
+  ef: number;
+  ls: number;
+  lf: number;
+  slack: number;
+  on_critical_path: boolean;
+};
+
+export type PlanSchedule = {
+  span: number;
+  unit: "points" | string;
+  critical_path: string[];
+  tasks: PlanScheduleTask[];
 };
 
 /** `GET /api/runs/{run_id}/tasks/{task_code}/execution-trace`. */

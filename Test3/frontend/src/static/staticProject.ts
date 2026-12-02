@@ -2,8 +2,9 @@
  * 静态演示项目（课上演示内容的搬家目标）。
  *
  * 「小红书项目搭建（静态）」是一个只读快照项目：原项目页的课上演示网格已下线，
- * 其内容（规格 / 任务 / 派发 / 监控 / 时间线）以冻结数据的形式保存在这里，
- * 并按项目工作台的拆分 tabs（详情 / 任务派发 / 执行监控 / Agent 评测 / 活动 / 任务图）展示。
+ * 其内容（规格 / 任务 / 派发 / 监控 / 时间线）以冻结数据的形式保存在这里。
+ * 打开 /projects/st-… 会精确重定向到 /workstation/st-…，由工作台的五栏
+ * （流程图 / 规格 / 任务 / 派发 / 执行）以只读快照展示。
  *
  * 快照由 `Test3/scripts/capture_static_snapshot.py` 生成：所有 UUID 加 `st-`
  * 前缀、任务代码加 `S` 前缀（W1-01 → SW1-01），保证静态实体永远不会与真实
@@ -104,10 +105,151 @@ function emptyRoleMemory(taskCode: string, role: string) {
   };
 }
 
+type PlanCard = {
+  code: string;
+  title?: string;
+  points?: number;
+  depends_on?: string[];
+  role?: string;
+  priority?: string;
+};
+
+function emptyPlanSchedule() {
+  return { span: 0, unit: "points", critical_path: [] as string[], tasks: [] as any[] };
+}
+
+/** Same membership rule as backend `critical_path()` — not inferred from slack. */
+function criticalPathFromPlan(cards: PlanCard[]): string[] {
+  const tasks = new Map(cards.map((card) => [card.code, card]));
+  const remaining = new Map<string, number>();
+  const walk = (code: string): number => {
+    const cached = remaining.get(code);
+    if (cached !== undefined) return cached;
+    const task = tasks.get(code);
+    if (!task) return 0;
+    const downs = cards.filter((other) => (other.depends_on || []).includes(code)).map((other) => other.code);
+    const extra = downs.reduce((max, dep) => Math.max(max, walk(dep)), 0);
+    const value = Number(task.points || 0) + extra;
+    remaining.set(code, value);
+    return value;
+  };
+  for (const card of cards) walk(card.code);
+  if (!remaining.size) return [];
+  const rank = (priority?: string) => ({ P0: 3, P1: 2, P2: 1 }[priority || "P2"] ?? 1);
+  let start = cards[0]?.code || "";
+  for (const code of remaining.keys()) {
+    const current = remaining.get(start) ?? -1;
+    const next = remaining.get(code) ?? -1;
+    if (next > current) {
+      start = code;
+      continue;
+    }
+    if (next < current) continue;
+    const pStart = -rank(tasks.get(start)?.priority);
+    const pNext = -rank(tasks.get(code)?.priority);
+    if (pNext > pStart || (pNext === pStart && code > start)) start = code;
+  }
+  const path = [start];
+  let current = start;
+  while (true) {
+    const downs = cards.filter((other) => (other.depends_on || []).includes(current)).map((other) => other.code);
+    if (!downs.length) break;
+    let pick = downs[0];
+    for (const code of downs.slice(1)) {
+      if ((remaining.get(code) || 0) > (remaining.get(pick) || 0)) pick = code;
+    }
+    current = pick;
+    path.push(current);
+  }
+  return path;
+}
+
+/** Client-side stand-in for GET /runs/:id/plan-schedule on the static snapshot. */
+export function buildStaticPlanSchedule(plan: { tasks?: PlanCard[] } | null | undefined) {
+  const cards = Array.isArray(plan?.tasks) ? plan.tasks : [];
+  if (!cards.length) return emptyPlanSchedule();
+  const byCode = new Map(cards.map((card) => [card.code, card]));
+  const es = new Map<string, number>();
+  const ef = new Map<string, number>();
+  const earliest = (code: string): number => {
+    const cached = es.get(code);
+    if (cached !== undefined) return cached;
+    const task = byCode.get(code);
+    if (!task) return 0;
+    let start = 0;
+    for (const pred of task.depends_on || []) {
+      if (!byCode.has(pred)) continue;
+      const predStart = earliest(pred);
+      start = Math.max(start, predStart + Number(byCode.get(pred)?.points || 0));
+    }
+    es.set(code, start);
+    ef.set(code, start + Number(task.points || 0));
+    return start;
+  };
+  for (const card of cards) earliest(card.code);
+  const span = Math.max(0, ...Array.from(ef.values()));
+  const successors = new Map<string, string[]>();
+  for (const card of cards) {
+    for (const pred of card.depends_on || []) {
+      if (!byCode.has(pred)) continue;
+      const list = successors.get(pred) || [];
+      list.push(card.code);
+      successors.set(pred, list);
+    }
+  }
+  const ls = new Map<string, number>();
+  const lf = new Map<string, number>();
+  const latest = (code: string): number => {
+    const cached = ls.get(code);
+    if (cached !== undefined) return cached;
+    const task = byCode.get(code);
+    if (!task) return 0;
+    const downs = (successors.get(code) || []).filter((item) => byCode.has(item));
+    const finish = downs.length ? Math.min(...downs.map((succ) => latest(succ))) : span;
+    const start = finish - Number(task.points || 0);
+    lf.set(code, finish);
+    ls.set(code, start);
+    return start;
+  };
+  for (const card of cards) latest(card.code);
+  const path = criticalPathFromPlan(cards);
+  const onPath = new Set(path);
+  return {
+    span,
+    unit: "points",
+    critical_path: path,
+    tasks: cards.map((card) => {
+      const start = es.get(card.code) || 0;
+      const finish = ef.get(card.code) || start;
+      const lateStart = ls.get(card.code) || 0;
+      const lateFinish = lf.get(card.code) || finish;
+      return {
+        code: card.code,
+        title: card.title || card.code,
+        points: Number(card.points || 0),
+        depends_on: [...(card.depends_on || [])],
+        role: card.role || "coder",
+        es: start,
+        ef: finish,
+        ls: lateStart,
+        lf: lateFinish,
+        slack: lateStart - start,
+        on_critical_path: onPath.has(card.code),
+      };
+    }),
+  };
+}
+
 /** Serve a static GET from the snapshot; unknown static reads resolve to null. */
 export async function resolveStaticRead(path: string): Promise<any> {
   const snap = await loadStaticSnapshot();
   if (Object.prototype.hasOwnProperty.call(snap.responses, path)) return snap.responses[path];
+
+  let scheduleMatch = path.match(/^\/runs\/([^/]+)\/plan-schedule$/);
+  if (scheduleMatch && scheduleMatch[1] === STATIC_RUN_ID) {
+    const artifacts = snap.responses[`/runs/${STATIC_RUN_ID}/artifacts`];
+    return buildStaticPlanSchedule(artifacts?.plan);
+  }
 
   let match = path.match(/^\/runs\/([^/]+)\/events\/history\?after=(\d+)$/);
   if (match && match[1] === STATIC_RUN_ID) {

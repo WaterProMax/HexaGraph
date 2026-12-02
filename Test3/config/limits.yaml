@@ -24,7 +24,7 @@ plan:
   max_points_per_task: 8
   max_write_files: 8
   capacity_points: 600
-  min_tasks_per_package: 50
+  min_tasks_per_package: 10
 
 orchestrator:
   concurrency: 6

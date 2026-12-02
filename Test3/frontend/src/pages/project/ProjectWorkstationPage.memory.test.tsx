@@ -1,13 +1,15 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonitorSnapshot, MonitorTask, TaskRole, TaskRoleMemory } from "../../api/types";
-import ProjectWorkstationPage from "./ProjectWorkstationPage";
+import Workstation from "../Workstation";
 
 /**
- * F2 regression coverage against the real default-exported page.
+ * F2 regression coverage against the real workbench page.
  *
- * The page tree is kept intact (no fake RunMonitorPanel/TaskRoleMemoryPanel).
+ * 任务记忆的编辑入口从项目页「执行监控」迁到了 /workstation 的「执行」栏。The
+ * page tree is kept intact (no fake RunMonitorPanel/TaskRoleMemoryPanel).
  * Every data endpoint except the task-role-memory ones is a mocked api-client
  * method; the task-role-memory methods stay real so the actor header is
  * produced by the real client and can be asserted on the offline fetch stub.
@@ -26,6 +28,10 @@ const apiMock = vi.hoisted(() => ({
   discussionReviews: vi.fn(),
   discussionEventsUrl: vi.fn((sessionId: string) => `/api/discussion-sessions/${sessionId}/events`),
   monitor: vi.fn(),
+  run: vi.fn(),
+  artifacts: vi.fn(),
+  health: vi.fn(),
+  trace: vi.fn(),
   events: vi.fn(),
   memories: vi.fn(),
   publishMemory: vi.fn(),
@@ -308,6 +314,15 @@ function installDefaultApi() {
     if (runId === "run-B") return monitorSnapshot("run-B", "proj-B", TASKS_B);
     return monitorSnapshot("run-A", "proj-A", TASKS_A);
   });
+  apiMock.run.mockImplementation(async (runId: string) => {
+    if (runId === "run-B") {
+      return { id: "run-B", project_id: "proj-B", status: "active", stage: "7", gates: [] };
+    }
+    return { id: "run-A", project_id: "proj-A", status: "active", stage: "7", gates: [] };
+  });
+  apiMock.artifacts.mockResolvedValue({});
+  apiMock.health.mockResolvedValue({ status: "ok", schedule_mode: "manual" });
+  apiMock.trace.mockResolvedValue({ links: [] });
   apiMock.executionGrants.mockResolvedValue({ items: [] });
   apiMock.defects.mockResolvedValue({ items: [] });
   apiMock.discussionSessions.mockResolvedValue({ items: [] });
@@ -318,22 +333,36 @@ function installDefaultApi() {
   apiMock.memories.mockResolvedValue({ items: [] });
 }
 
-function renderPage(projectId: string) {
+function runIdFor(projectId: string) {
+  return projectId === "proj-B" ? "run-B" : "run-A";
+}
+
+function renderWorkbench(runId: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter>
-      <ProjectWorkstationPage projectId={projectId} />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/workstation/${runId}`]}>
+        <Routes>
+          <Route path="/workstation/:id" element={<Workstation />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
-/** The page opens on the discussion; switch to the task workstation, then the monitor tab. */
+function renderPage(projectId: string) {
+  return renderWorkbench(runIdFor(projectId));
+}
+
+/** 工作台默认流程图；任务记忆的编辑入口在「执行」栏的运行监控里。 */
 async function openMonitorTab() {
-  fireEvent.click(await screen.findByRole("button", { name: "开发任务" }));
-  // 开发任务 now opens the split tabs directly (the classroom grid was retired).
-  fireEvent.click(await screen.findByTestId("tab-monitor"));
+  const tabs = await screen.findByTestId("workstation-tabs");
+  fireEvent.click(within(tabs).getByRole("button", { name: "执行" }));
   await screen.findByTestId("run-monitor");
   // The run summary only renders once the real monitor snapshot has loaded.
-  await screen.findByRole("button", { name: "调度执行" });
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: "调度执行" }).length).toBeGreaterThan(0),
+  );
 }
 
 function selectMonitorTask(code: string) {
@@ -460,11 +489,16 @@ describe("ProjectWorkstationPage task memory permissions", () => {
 
     // Same mount switches to project B, where the acting bot is an ordinary member.
     view.rerender(
-      <MemoryRouter>
-        <ProjectWorkstationPage projectId="proj-B" />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter key="run-B" initialEntries={["/workstation/run-B"]}>
+          <Routes>
+            <Route path="/workstation/:id" element={<Workstation />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
+    await openMonitorTab();
     await screen.findByText("T-B1", { selector: ".mon-task-code" });
     selectMonitorTask("T-B1");
 

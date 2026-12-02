@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { ApiError, api } from "../../api/client";
+import { useEffect, useState } from "react";
 import type { TaskAssignment } from "../../api/types";
 import { TeamStrip, type TeamMember } from "./TeamStrip";
+import { TaskAssignmentControl, ASSIGNMENT_SEMANTICS_NOTE } from "./TaskAssignmentControl";
 
 /**
- * A2/A3: the classroom dispatch board on the project main path
- * (`/projects/:id` → 开发任务 → 任务派发).
+ * A2/A3: the classroom dispatch board, now the 派发 view of the run
+ * workbench (`/projects/:id` → 开发任务 → `/workstation/:runId` → 派发).
  *
  * The Leader picks which project member is responsible for each task block.
  * This is an annotation overlay only: execution and role memory stay
@@ -33,6 +33,8 @@ export type TaskAssignmentBoardProps = {
   actorIsLeader?: boolean;
   /** Run status from the run view; done/terminated makes the board read-only. */
   runStatus?: string;
+  /** Static snapshot project: disable before any PUT, never rely on the 409. */
+  staticReadOnly?: boolean;
   onRefresh?: () => void;
   onLocateTask?: (code: string) => void;
   onShowDiscussion?: () => void;
@@ -54,6 +56,7 @@ export function TaskAssignmentBoard({
   actorBotId,
   actorIsLeader = false,
   runStatus = "",
+  staticReadOnly = false,
   onRefresh,
   onLocateTask,
   onShowDiscussion,
@@ -65,75 +68,33 @@ export function TaskAssignmentBoard({
 }: TaskAssignmentBoardProps) {
   const [rows, setRows] = useState<AssignmentBoardTask[]>(tasks);
   const [notice, setNotice] = useState("");
-  const [pending, setPending] = useState<Record<string, boolean>>({});
-  // A scope token isolates late responses: switching run/project invalidates
-  // every in-flight write so an old answer cannot overwrite the new selection.
-  const scopeRef = useRef(0);
   useEffect(() => {
-    scopeRef.current += 1;
     setRows(tasks);
     setNotice("");
-    setPending({});
   }, [runId, tasks]);
 
   const runReadOnly = READ_ONLY_RUN_STATES.has(runStatus);
-  const canWrite = Boolean(actorIsLeader && actorBotId && runId) && !runReadOnly;
   const leader = members.find((member) => member.is_leader);
   const teamReady = members.length >= 2 && Boolean(leader);
   const unassigned = rows.filter((row) => !row.assignment).length;
 
-  async function submit(task: AssignmentBoardTask, value: string) {
-    if (!canWrite || !runId || !actorBotId) return;
-    const scope = scopeRef.current;
-    setPending((current) => ({ ...current, [task.code]: true }));
-    setNotice("");
-    try {
-      const updated = await api.assignTask(
-        runId,
-        task.code,
-        { assignee_bot_id: value || null, expected_revision: Number(task.revision ?? 0) },
-        actorBotId,
-      );
-      if (scope !== scopeRef.current) return;
-      const record = (updated || {}) as Record<string, unknown>;
-      const assignment = (record.assignment as TaskAssignment | null) ?? null;
-      const revision = typeof record.revision === "number" ? record.revision : Number(task.revision ?? 0) + 1;
-      setRows((current) => current.map((row) => (row.code === task.code ? { ...row, assignment, revision } : row)));
-      onRefresh?.();
-    } catch (err) {
-      if (scope !== scopeRef.current) return;
-      if (err instanceof ApiError && err.status === 409 && err.category === "revision_conflict") {
-        setNotice("派发冲突：该任务已被更新，已刷新服务器派发，请重试。");
-        // Refresh only the server-owned overlay/revision; never report the
-        // failed write as a success.
-        try {
-          const fresh = await api.tasks(runId);
-          if (scope !== scopeRef.current) return;
-          const freshRows = Array.isArray(fresh) ? fresh : [];
-          setRows((current) =>
-            current.map((row) => {
-              const server = freshRows.find((item: any) => String(item?.code) === row.code);
-              if (!server) return row;
-              return {
-                ...row,
-                assignment: (server.assignment as TaskAssignment | null) ?? null,
-                revision: typeof server.revision === "number" ? server.revision : row.revision,
-              };
-            }),
-          );
-        } catch {
-          // The conflict notice stays; the next refresh retries the read.
-        }
-      } else if (err instanceof ApiError && err.status === 409 && err.category === "run_busy") {
-        setNotice("运行正忙：执行批次占用写锁，请稍后重试派发。");
-      } else {
-        setNotice(err instanceof Error ? err.message : "派发失败，请重试。");
-      }
-    } finally {
-      if (scope === scopeRef.current) {
-        setPending((current) => ({ ...current, [task.code]: false }));
-      }
-    }
+  function applyAssignment(task: AssignmentBoardTask, assignment: TaskAssignment | null, revision: number) {
+    setRows((current) => current.map((row) => (row.code === task.code ? { ...row, assignment, revision } : row)));
+  }
+
+  /** A 409 refresh returns the whole run's tasks; update every row, not only the edited one. */
+  function applyServerRows(serverRows: unknown[]) {
+    setRows((current) =>
+      current.map((row) => {
+        const server = (serverRows as any[]).find((item) => String(item?.code) === row.code);
+        if (!server) return row;
+        return {
+          ...row,
+          assignment: (server.assignment as TaskAssignment | null) ?? null,
+          revision: typeof server.revision === "number" ? server.revision : row.revision,
+        };
+      }),
+    );
   }
 
   const teamHeader = (
@@ -195,7 +156,7 @@ export function TaskAssignmentBoard({
       <div className="assignment-body">
         {teamHeader}
         <p className="assignment-note" data-testid="assignment-semantics-note">
-          角色决定执行槽位与角色记忆；派发对象只用于课上标明由哪位项目 Agent 负责，不会改记忆主语，也不会改成按该 Bot 的密钥执行。未派发的任务将按角色自动调度。
+          {ASSIGNMENT_SEMANTICS_NOTE}
         </p>
         {notice && (
           <div className="well assignment-error" role="alert" data-testid="assignment-error">
@@ -244,25 +205,24 @@ export function TaskAssignmentBoard({
               <td>{row.title}</td>
               <td>{row.role || "未标注"}</td>
               <td className="mono">{(row.dependsOn || []).join("、") || "—"}</td>
-              <td data-testid={`assignment-assignee-${row.code}`}>
-                <select
-                  data-testid={`assignment-select-${row.code}`}
-                  aria-label={`派发 ${row.code}`}
-                  value={row.assignment?.assignee_bot_id ?? ""}
-                  disabled={!canWrite || Boolean(pending[row.code])}
-                  onChange={(event) => void submit(row, event.target.value)}
-                >
-                  <option value="">尚未派发</option>
-                  {members.map((member) => (
-                    <option key={member.bot_id} value={member.bot_id}>
-                      {member.display_name}
-                      {member.is_leader ? "（Leader）" : ""}
-                    </option>
-                  ))}
-                </select>
-                <span className="muted assignment-assignee-name">
-                  {row.assignment ? row.assignment.assignee_display_name : "尚未派发（将按角色自动调度）"}
-                </span>
+              <td>
+                <TaskAssignmentControl
+                  runId={runId}
+                  taskCode={row.code}
+                  taskRevision={row.revision}
+                  assignment={row.assignment}
+                  members={members}
+                  actorBotId={actorBotId}
+                  actorIsLeader={actorIsLeader}
+                  runStatus={runStatus}
+                  staticReadOnly={staticReadOnly}
+                  hideLabel
+                  showError={false}
+                  onNotice={setNotice}
+                  onAssigned={(assignment, revision) => applyAssignment(row, assignment, revision)}
+                  onTasksRefresh={applyServerRows}
+                  onRefresh={onRefresh}
+                />
               </td>
               <td>
                 <span className={`chip status-${row.status}`}>{row.status}</span>

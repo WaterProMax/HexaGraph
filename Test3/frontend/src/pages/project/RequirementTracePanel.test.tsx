@@ -41,7 +41,7 @@ describe("RequirementTracePanel", () => {
     // The panel is the orchestration trace, not an execution-step graph.
     const panel = screen.getByTestId("requirement-trace-panel");
     expect(panel.textContent).toContain("编排追溯");
-    expect(panel.textContent).toContain("执行步骤见执行监控");
+    expect(panel.textContent).toContain("执行步骤见「执行」栏");
     expect(panel.textContent).not.toContain("工具步骤图");
     expect(traceMock).toHaveBeenCalledWith("run-1");
   });

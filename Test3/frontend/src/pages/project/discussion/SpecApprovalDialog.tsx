@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { matchesRejectedSpec, rejectedVersions } from "./specRevision";
 import { ApiError, api } from "../../../api/client";
-import type { DiscussionSession, ReviewBallot } from "../../../api/types";
+import type {
+  BotInstance,
+  DiscussionMessage,
+  DiscussionSession,
+  ReviewBallot,
+} from "../../../api/types";
 
 export type SpecApprovalDialogProps = {
   open: boolean;
@@ -10,6 +15,8 @@ export type SpecApprovalDialogProps = {
   actorBotId: string;
   session: DiscussionSession;
   sessions?: DiscussionSession[];
+  messages: DiscussionMessage[];
+  bots: BotInstance[];
   reviews: ReviewBallot[];
   onClose: () => void;
   onApproved: (updated: DiscussionSession) => void;
@@ -52,6 +59,23 @@ function summaryRows(reviews: ReviewBallot[]): ScoreRow[] {
     .sort((a, b) => a.proposalId.localeCompare(b.proposalId));
 }
 
+function proposalAuthorLabels(
+  messages: DiscussionMessage[],
+  bots: BotInstance[],
+): Map<string, string> {
+  const botNames = new Map(bots.map((bot) => [bot.bot_id, bot.display_name]));
+  const labels = new Map<string, string>();
+  for (const message of messages) {
+    if (message.kind !== "proposal") continue;
+    const proposalId =
+      typeof message.payload?.proposal_id === "string" ? message.payload.proposal_id : "";
+    if (!proposalId || labels.has(proposalId)) continue;
+    const authorId = message.bot_id;
+    labels.set(proposalId, authorId ? botNames.get(authorId) ?? authorId : "未知作者");
+  }
+  return labels;
+}
+
 function passedGateCount(reviews: ReviewBallot[]): number {
   const gates = new Set<string>();
   for (const ballot of reviews) {
@@ -76,6 +100,8 @@ export function SpecApprovalDialog({
   actorBotId,
   session,
   sessions = [],
+  messages,
+  bots,
   reviews,
   onClose,
   onApproved,
@@ -115,6 +141,7 @@ export function SpecApprovalDialog({
   if (!open || !packageData) return null;
 
   const rows = summaryRows(reviews);
+  const authorLabels = proposalAuthorLabels(messages, bots);
   const passedGates = passedGateCount(reviews);
   const dissentCount = packageData.dissent_items?.length ?? 0;
   const threshold =
@@ -240,7 +267,7 @@ export function SpecApprovalDialog({
                 {rows.map((row) => (
                   <tr key={row.proposalId}>
                     <td className="disc-score-author" title={row.proposalId}>
-                      {row.proposalId}
+                      {authorLabels.get(row.proposalId) ?? "未知作者"}
                     </td>
                     <td>{row.average.toFixed(1)}</td>
                     <td>{row.votes}</td>

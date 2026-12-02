@@ -131,6 +131,19 @@ describe("discussion API methods", () => {
     expect(JSON.parse(init.body)).toEqual({});
   });
 
+  it("starts or explicitly retries design generation with the same session endpoint", async () => {
+    const fetchMock = mockFetch({ run_id: "run-1", status: "running", attempt: 2, started: true });
+
+    await api.designDiscussion("s-1", "leader-1");
+    await api.designDiscussion("s-1", "leader-1", { retry: true });
+
+    const calls = fetchMock.mock.calls;
+    expect(calls[0][0]).toBe("/api/discussion-sessions/s-1/design");
+    expect(JSON.parse(calls[0][1].body)).toEqual({ retry: false });
+    expect(JSON.parse(calls[1][1].body)).toEqual({ retry: true });
+    expect(calls[1][1].headers).toMatchObject({ "X-Bot-Id": "leader-1" });
+  });
+
   it("reads messages after a seq with the actor header", async () => {
     const fetchMock = mockFetch({ items: [] });
 
@@ -347,6 +360,14 @@ describe("discussion control API methods", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({});
   });
 });
+describe("plan schedule API", () => {
+  it("requests the current-plan CPM path", async () => {
+    const fetchMock = mockFetch({ span: 0, unit: "points", critical_path: [], tasks: [] });
+    await api.planSchedule("run-1");
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/runs/run-1/plan-schedule");
+  });
+});
+
 describe("execution trace API", () => {
   it("requests the task-scoped trace path and keeps snake_case fields", async () => {
     const body = {

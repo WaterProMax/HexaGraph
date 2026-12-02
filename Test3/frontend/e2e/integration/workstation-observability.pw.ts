@@ -214,12 +214,12 @@ test("teacher main path: idea → tasks → execution → observability panels",
   await expect(tasksNav).toBeVisible({ timeout: 30000 });
   await tasksNav.click();
   await expect(page.getByTestId("ws-discussion")).toHaveCount(0);
-  // 开发任务 now opens the six split tabs directly (classroom grid retired).
-  const workstation = page.getByTestId("project-workstation");
+  // 开发任务 navigates to /workstation/:runId; the five views live there.
+  const workstation = page.getByTestId("workstation-tabs");
   await expect(workstation).toBeVisible({ timeout: 30000 });
 
-  // 5a. 详情: main content is the persisted task card (role / depends_on / write_set / acceptance).
-  await expect(page.getByTestId("tab-details")).toBeVisible();
+  // 5a. 任务: main content is the persisted task card (role / depends_on / write_set / acceptance).
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
   await expect(page.getByTestId("detail-task-code")).toHaveText("T-01");
   const constraints = page.getByTestId("input-constraints");
   await expect(constraints).toBeVisible();
@@ -233,8 +233,8 @@ test("teacher main path: idea → tasks → execution → observability panels",
   await page.screenshot({ path: test.info().outputPath("observability-01-details.png"), fullPage: true });
 
   // 5b. 任务图: shared ReactFlow dependency graph instead of a plain text list.
-  await page.getByTestId("tab-graph").click();
-  await expect(page.getByTestId("panel-graph")).toBeVisible();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "流程图", exact: true }).click();
+  await expect(page.locator(".graph-pane")).toBeVisible();
   const graph = page.getByTestId("task-dependency-graph");
   await expect(graph).toBeVisible({ timeout: 20000 });
   await expect(page.locator(".task-graph-list")).toHaveCount(0);
@@ -252,14 +252,14 @@ test("teacher main path: idea → tasks → execution → observability panels",
   await page.screenshot({ path: test.info().outputPath("observability-02-graph.png"), fullPage: true });
 
   // Selecting T-02 also feeds 详情 with its own constraints.
-  await page.getByTestId("tab-details").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
   await expect(page.getByTestId("detail-task-code")).toHaveText("T-02");
   await expect(page.getByTestId("input-constraints")).toContainText("tester");
   await expect(page.getByTestId("input-constraints")).toContainText("tests/test_feature.py");
   await expect(page.getByTestId("input-constraints")).toContainText("T-01");
 
   // 5c. 执行监控: pick the executed T-01 and read its step trace, effort and cost copy.
-  await page.getByTestId("tab-monitor").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   const monitorPanel = page.getByTestId("run-monitor");
   await expect(monitorPanel).toBeVisible({ timeout: 20000 });
   await expect(monitorPanel.getByTestId("monitor-kpis")).toBeVisible();
@@ -287,8 +287,8 @@ test("teacher main path: idea → tasks → execution → observability panels",
   await page.screenshot({ path: test.info().outputPath("observability-03-monitor.png"), fullPage: true });
 
   // 5d. 活动: inline event feed + requirement trace table, not just external links.
-  await page.getByTestId("tab-activity").click();
-  const activity = page.getByTestId("panel-activity");
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
+  const activity = page.getByTestId("exec-tab");
   await expect(activity).toBeVisible();
   await expect(activity.getByTestId("requirement-trace-panel")).toBeVisible();
   const traceTable = activity.getByTestId("requirement-trace-table");

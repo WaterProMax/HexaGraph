@@ -239,13 +239,27 @@
 .glass-select-popup .ant-select-item-option-active:not(.ant-select-item-option-disabled) { background: #e4f1fa; }
 
 .ws .canvas { background: #f5f9fb; }
-.ws .canvas-toolbar { padding: 6px 12px; flex-wrap: wrap; border: 0; border-bottom: 1px solid #e0e8ed; gap: 8px; background: transparent; }
-.ws .canvas-toolbar .chips { padding: 0; gap: 2px; background: transparent; border-radius: 0; box-shadow: none; }
+.ws .canvas-toolbar { padding: 6px 12px; flex-wrap: wrap; border: 0; border-bottom: 1px solid rgba(35, 95, 143, 0.12); gap: 8px; background: transparent; }
+.ws .canvas-toolbar .chips { padding: 0; gap: 5px; background: transparent; border-radius: 0; box-shadow: none; }
 .ws .chip { height: 30px; padding: 0 11px; color: var(--glass-secondary); font-weight: 500; }
 .ws .chip:hover { background: #ffffffa6; color: #004dbb; }
 .ws .chip.active { color: #24587c; background: #e4edf2; box-shadow: none; }
 .ws .chip .count { color: inherit; opacity: 1; }
-.ws .legend { color: var(--glass-secondary); font-weight: 500; gap: 12px; }
+/* v9：顶栏五键对齐想法气泡玻璃语言。可见细边统一复用 .ws-idea-bubble 的
+   rgba(35, 95, 143, 0.16)；只作用 canvas-toolbar，不动其它页面的 .chip。 */
+.ws .canvas-toolbar .chip {
+  border: 1px solid rgba(35, 95, 143, 0.16);
+  background: rgba(255, 255, 255, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+}
+.ws .canvas-toolbar .chip:hover { background: rgba(255, 255, 255, 0.62); color: #004dbb; }
+.ws .canvas-toolbar .chip.active {
+  color: #24587c;
+  border-color: rgba(0, 102, 250, 0.35);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.ws .canvas-toolbar .chip:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 2px; }
 .ws .dot.pending { box-shadow: inset 0 0 0 1.5px #718b9f; }
 :is(.ws, .ws-page) .react-flow__controls { border-radius: 10px; padding: 3px; background: #f8fbfcf2; box-shadow: none !important; border: 1px solid #e0e8ed; gap: 2px; }
 :is(.ws, .ws-page) .react-flow__controls-button { width: 28px !important; height: 28px !important; border: 0 !important; border-radius: 7px; color: var(--glass-secondary); background: transparent; fill: currentColor; }
@@ -334,7 +348,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shell, .sidebar *, .ws * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .shell, .sidebar *, .ws *, .ws-page * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -343,6 +357,12 @@
   .ws-left .glass-panel, .sidebar .nav-group, .ws .topbar, .ws .dock { backdrop-filter: none; }
   .ws .topbar, .ws .dock { background: #edf7fe; }
   .ws-left .gate-card { background: #fff5e9; }
+  /* v9：列表托盘 / 五键 / 布局钮关 blur 改实底浅色，细边仍保留。 */
+  .ws-left .node-list, .ws .canvas-toolbar .chip, .ws-icon-btn { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .ws-left .node-list { background: #f0f9ff; }
+  .ws .canvas-toolbar .chip, .ws-icon-btn { background: #fff; }
+  .ws .canvas-toolbar .chip.active { background: #f0f9ff; }
+  .ws-icon-btn:disabled { background: #fff; }
 }
 
 /* 设计规格输入：文件读取与文本区保持同一套玻璃输入样式 */
@@ -398,13 +418,14 @@
 .ws-body.dragging .react-flow, .ws-body.dragging .canvas-body { pointer-events: none; }
 
 .ws-layout-controls { display: inline-flex; align-items: center; gap: 4px; }
-.ws-icon-btn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--glass-secondary); font-size: 15px; cursor: pointer; transition: background 140ms ease-out; }
-.ws-icon-btn:hover:not(:disabled) { background: #ffffffb8; color: #004dbb; }
-.ws-icon-btn:disabled { color: #8aa0b0; cursor: default; }
+/* v9：布局两颗图标钮与五键同一套玻璃语言（细边同 .ws-idea-bubble），保留 9px 圆角。 */
+.ws-icon-btn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid rgba(35, 95, 143, 0.16); border-radius: 9px; background: rgba(255, 255, 255, 0.52); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82); color: var(--glass-secondary); font-size: 15px; cursor: pointer; transition: background 140ms ease-out; }
+.ws-icon-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.62); color: #004dbb; }
+.ws-icon-btn:disabled { color: #8aa0b0; border-color: rgba(35, 95, 143, 0.1); background: rgba(255, 255, 255, 0.4); cursor: default; }
 .ws-icon-btn:focus-visible, .ws-attention:focus-visible, .graph-reset:focus-visible, .ws-splitter:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 2px; }
 .ws-attention { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border: 0; border-radius: 999px; background: #fff3dc; color: #7a4d00; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
 .ws .canvas-toolbar { justify-content: flex-start; }
-.ws .canvas-toolbar .legend { margin-left: auto; }
+
 
 /* Status colours: a human gate that is merely waiting must never look like success or failure. */
 .ws .dot.awaiting { background: #fff; box-shadow: inset 0 0 0 2px #d9930d, 0 0 0 3px rgba(217, 147, 13, 0.16); }
@@ -417,6 +438,10 @@
 .ws-left .ws-summary-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ws-left .ws-summary-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--glass-ink); font-size: 14px; font-weight: 650; letter-spacing: -0.2px; }
 .ws-left .mode-badge { flex: 0 0 auto; padding: 2px 9px; border-radius: 999px; background: #deecff; color: #0054b8; font-size: 10.5px; font-weight: 600; }
+/* v6：左上角「回到项目讨论」沿用 mode-badge 胶囊视觉，但它是真实链接。 */
+.ws-left .ws-back-to-project { flex: 0 0 auto; padding: 2px 9px; border-radius: 999px; background: #deecff; color: #0054b8; font-size: 10.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ws-left .ws-back-to-project:hover { background: #cfe3ff; color: #0048bd; }
+.ws-left .ws-back-to-project:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 2px; }
 .ws-left .ws-status-line { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.5; color: var(--glass-secondary); overflow-wrap: anywhere; }
 .ws-left .ws-status-line.tone-error { color: #9b1c27; font-weight: 600; }
 .ws-left .ws-status-line.tone-awaiting { color: #7a4d00; font-weight: 600; }
@@ -437,11 +462,19 @@
 .ws-left .node-list > summary { padding: 6px 4px; }
 .ws-left .node-list[open] > summary { margin-bottom: 6px; }
 .ws-left .node-list > summary .hint { margin-left: 6px; color: var(--glass-muted); font-size: 10px; }
+/* v5：早期组（讨论与规格已完成）摘要与 node-list summary 同级次要信息风格。 */
+.ws-left .node-list-early { margin: 0; padding: 0 2px; }
+.ws-left .node-list-early > summary { cursor: pointer; padding: 6px 4px; color: var(--glass-secondary); font-size: 11.5px; font-weight: 550; list-style-position: inside; }
+.ws-left .node-list-early > summary .hint { margin-left: 6px; color: var(--glass-muted); font-size: 10px; }
+.ws-left .node-list-early[open] > summary { margin-bottom: 6px; }
+.ws-left .node-list-early .phase { border-top-color: rgba(35, 95, 143, 0.12); }
 
 /* Stage overview: progress only, never modules or tasks. */
 .ws .graph-pane { position: relative; }
 .ws .stage-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; margin: 0; padding: 8px 14px; list-style: none; border-bottom: 1px solid #e0e8ed; background: #f7fafbd9; flex-shrink: 0; }
 .ws .stage-step { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; color: var(--glass-secondary); font-size: 11px; }
+/* v7：已完成前缀的短摘要，与 stage-step 同高但更轻，不是阶段也不带 dot。 */
+.ws .stage-done-prefix { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: #eef3f7; color: var(--glass-muted); font-size: 10.5px; font-weight: 550; }
 .ws .stage-step + .stage-step::before { content: ""; width: 10px; height: 1px; margin-left: -14px; margin-right: 4px; background: #b6c9d6; }
 .ws .stage-step .stage-state { color: var(--glass-muted); font-size: 10px; }
 .ws .stage-step.current { background: #e4edf2; color: var(--glass-ink); font-weight: 650; }
@@ -473,6 +506,16 @@
 :is(.ws, .ws-page) .flow-node[data-status="awaiting"] .state { color: #7a4d00; font-weight: 600; }
 :is(.ws, .ws-page) .flow-node.selected { border-color: #4f86b3; box-shadow: 0 0 0 3px rgba(0, 102, 250, 0.14); }
 :is(.ws, .ws-page) .react-flow__edge-path { stroke-linecap: round; stroke-linejoin: round; }
+@keyframes dashFlow {
+  to { stroke-dashoffset: -24; }
+}
+:is(.ws, .ws-page) .react-flow__edge.flow-edge--in-progress .react-flow__edge-path {
+  stroke-dasharray: 5 4;
+  animation: dashFlow 1.2s linear infinite;
+}
+:is(.ws, .ws-page) .react-flow__edge.flow-edge--pending .react-flow__edge-path {
+  stroke-dasharray: 4 3;
+}
 
 .ws .canvas-body:has(.architecture-pane) { container-type: inline-size; }
 /* 架构图占满整个标签页：细标题行 + 整幅画布；模块详情改为悬浮卡片，可关闭。 */
@@ -509,6 +552,8 @@
   border-radius: var(--glass-radius-panel);
   background: var(--glass-surface);
 }
+.ws .spec-design-title { margin: 0; font-size: 16px; font-weight: 650; color: var(--glass-ink); }
+
 .ws .architecture-canvas .graph-flow {
   position: absolute;
   inset: 0;
@@ -828,9 +873,7 @@
 .ws .dock-info .title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .ws .dock-info { align-items: flex-start; }
 
-@media (max-width: 1280px) {
-  .ws .canvas-toolbar .legend { display: none; }
-}
+
 
 /* UI-R01: deterministic bot avatars + contact-style assistant list. */
 .bot-avatar {
@@ -1725,6 +1768,11 @@
   border-radius: var(--glass-radius-panel);
   background: var(--glass-surface);
   box-shadow: var(--glass-shadow);
+}
+
+:is(.ws, .ws-page) .disc-conversation:has(.disc-design-history) {
+  height: 100%;
+  min-height: 0;
 }
 
 :is(.ws, .ws-page) .disc-conversation-head {
@@ -2739,6 +2787,168 @@
   font-weight: 600;
 }
 
+/* 设计生成过程：真实 workflow.design_progress，不以缺关卡推断运行中。 */
+:is(.ws, .ws-page) .disc-design-workspace {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+:is(.ws, .ws-page) .disc-design-process {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  align-self: stretch;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 14px 14px 16px;
+  border-radius: var(--glass-radius-field);
+  background: var(--glass-field);
+}
+:is(.ws, .ws-page) .disc-design-process > :is(button, a) {
+  justify-self: start;
+  align-self: start;
+  width: auto;
+}
+:is(.ws, .ws-page) .disc-design-process-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+:is(.ws, .ws-page) .disc-design-step-list {
+  display: grid;
+  align-content: space-evenly;
+  gap: 18px;
+  height: 100%;
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+}
+:is(.ws, .ws-page) .disc-design-step-list li {
+  display: grid;
+  grid-template-columns: 28px minmax(120px, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  color: var(--glass-muted);
+  font-size: 13px;
+}
+:is(.ws, .ws-page) .disc-design-step-list small { overflow-wrap: anywhere; }
+:is(.ws, .ws-page) .disc-design-step-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid #b8cddb;
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+:is(.ws, .ws-page) .disc-design-step-list .is-done { color: var(--glass-secondary); }
+:is(.ws, .ws-page) .disc-design-step-list .is-done .disc-design-step-mark {
+  border-color: #a5d5bf;
+  background: #e2f5ec;
+  color: #21643f;
+}
+:is(.ws, .ws-page) .disc-design-step-list .is-current { color: var(--glass-ink); font-weight: 650; }
+:is(.ws, .ws-page) .disc-design-step-list .is-current .disc-design-step-mark {
+  border-color: transparent;
+  background: var(--glass-accent);
+  color: #fff;
+}
+:is(.ws, .ws-page) .disc-design-step-list :is(.is-failed, .is-blocked) { color: #9b1c27; }
+:is(.ws, .ws-page) .disc-design-step-list :is(.is-failed, .is-blocked) .disc-design-step-mark {
+  border-color: #e5a8af;
+  background: #fde4e6;
+}
+:is(.ws, .ws-page) .disc-design-live-reviews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+:is(.ws, .ws-page) .disc-design-live-reviews section {
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--glass-accent) 5%, #fff);
+}
+:is(.ws, .ws-page) .disc-design-live-reviews strong,
+:is(.ws, .ws-page) .disc-design-live-reviews span { display: block; overflow-wrap: anywhere; }
+:is(.ws, .ws-page) .disc-design-live-reviews span { margin-top: 2px; color: var(--glass-muted); font-size: 11px; }
+:is(.ws, .ws-page) .disc-design-live-reviews ul { margin: 6px 0 0; padding-left: 18px; color: var(--glass-secondary); font-size: 11px; }
+:is(.ws, .ws-page) .disc-design-failure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fde4e6;
+  color: #9b1c27;
+  overflow-wrap: anywhere;
+}
+:is(.ws, .ws-page) .disc-design-failure p { margin: 0; }
+:is(.ws, .ws-page) .disc-design-failure ul { grid-column: 1 / -1; margin: 0; padding-left: 18px; }
+:is(.ws, .ws-page) .disc-design-failure :is(button, a) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: auto;
+}
+@media (max-width: 720px) {
+  :is(.ws, .ws-page) .disc-design-failure { grid-template-columns: minmax(0, 1fr); }
+  :is(.ws, .ws-page) .disc-design-failure :is(button, a) { grid-column: 1; grid-row: auto; }
+}
+:is(.ws, .ws-page) .disc-design-running-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+:is(.ws, .ws-page) .disc-design-running-actions p { flex: 1 1 240px; }
+:is(.ws, .ws-page) .disc-design-running-actions small { flex-basis: 100%; color: var(--glass-muted); }
+:is(.ws, .ws-page) .disc-design-history {
+  display: flex;
+  align-items: center;
+  width: calc(100% - 32px);
+  margin: 0 16px 14px;
+  padding: 8px 12px;
+  border: 1px solid rgba(35, 95, 143, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.46);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--glass-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+:is(.ws, .ws-page) .disc-design-history:hover { background: rgba(255, 255, 255, 0.62); color: #004dbb; }
+:is(.ws, .ws-page) .disc-design-history:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 2px; }
+:is(.ws, .ws-page) .disc-conversation:has(.disc-design-history) .disc-chat {
+  height: 100%;
+  max-height: none;
+  margin-top: 0;
+}
+:is(.ws, .ws-page) .disc-design-side-status { margin: 0; color: var(--glass-secondary); font-size: 12px; font-weight: 650; }
+:is(.ws, .ws-page) .disc-design-side-status:is(.is-failed, .is-blocked) { color: #9b1c27; }
+:is(.ws, .ws-page) .disc-stage-step:is(.is-failed, .is-blocked) { color: #9b1c27; }
+:is(.ws, .ws-page) .disc-stage-step:is(.is-failed, .is-blocked) .disc-stage-mark {
+  border-color: #e5a8af;
+  background: #fde4e6;
+  color: #9b1c27;
+}
+:is(.ws, .ws-page) .disc-stage-step:is(.is-failed, .is-blocked) .disc-stage-note { background: #fde4e6; color: #9b1c27; }
+
 /* 设计规格确认（讨论流第 5 步）：模块摘要 + 批准/驳回，沿用 disc 分区令牌。 */
 :is(.ws, .ws-page) .disc-design-review {
   display: grid;
@@ -2828,7 +3038,16 @@
   outline: 2px solid var(--glass-accent);
   outline-offset: 3px;
 }
-:is(.ws, .ws-page) .disc-design-spec-link { margin-top: 8px; margin-left: 0; width: 100%; }
+:is(.ws, .ws-page) .disc-design-summary {
+  display: grid;
+  gap: 8px;
+}
+:is(.ws, .ws-page) .disc-design-summary :is(.disc-btn, .disc-button-secondary) {
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
+  box-sizing: border-box;
+}
 
 /* Spec viewer: meta line, scrollable body, version history. */
 :is(.ws, .ws-page) .disc-spec-current {
@@ -3163,15 +3382,18 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* v9：节点列表托盘对齐想法气泡（.ws-idea-bubble）——工作台浅底上的可见细边统一
+   复用 rgba(35, 95, 143, 0.16)，填充用同一档半透明白；圆角保持 v1.25 的 16px。
+   阶段内部单层分隔继续用 rgba(35, 95, 143, 0.12)，不新造第三种灰边。 */
 .ws-left .node-list {
   margin-top: 2px;
   padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.52);
+  border: 1px solid rgba(35, 95, 143, 0.16);
   border-radius: 16px;
-  background: rgba(247, 252, 255, 0.46);
+  background: rgba(255, 255, 255, 0.52);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   backdrop-filter: blur(16px) saturate(140%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 12px 28px -24px rgba(35, 95, 143, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 12px 28px -24px rgba(35, 95, 143, 0.5);
 }
 .ws-left .node-list > summary { padding: 4px 2px; }
 .ws-left .node-list[open] > summary {
@@ -3179,7 +3401,25 @@
   padding-bottom: 8px;
   border-bottom: 1px solid rgba(35, 95, 143, 0.12);
 }
-.ws-left .node-list .phase { border-top-color: rgba(35, 95, 143, 0.12); }
+/* 托盘内部去卡化：phase 不再是第二张玻璃卡，只留顶部一条分隔；
+   特异性压过 .ws-left .glass-panel 与 .ws-left .phase。 */
+.ws-left .node-list .phase,
+.ws-left .node-list-early .phase {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid rgba(35, 95, 143, 0.12);
+  border-radius: 0;
+}
+.ws-left .node-list .phase-list { gap: 0; }
+/* 无 early 时第一段紧跟打开的 summary 底线，不再重复顶线（压过去卡化块）。 */
+.ws-left .node-list .phase-list > .phase:first-child { padding-top: 2px; border-top: 0; }
+/* early 展开时沿用 node-list summary 的同一条内部分隔；其内部第一段不重复顶线。 */
+.ws-left .node-list-early[open] > summary {
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(35, 95, 143, 0.12);
+}
+.ws-left .node-list-early > .phase:first-of-type { padding-top: 2px; border-top: 0; }
 .ws-left .node-list .row:hover { background: rgba(255, 255, 255, 0.6); }
 .ws-left .node-list .row.active { background: rgba(255, 255, 255, 0.82); box-shadow: 0 0 0 1px rgba(126, 182, 228, 0.5); }
 
@@ -3375,6 +3615,66 @@
   text-overflow: ellipsis;
 }
 
+/* A2 single-task dispatch control (workstation dock/details; shared with the board) */
+.task-assignment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.task-assignment-label {
+  color: var(--glass-secondary, #304b60);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.task-assignment select {
+  max-width: 240px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(82, 115, 140, .28);
+  background: rgba(255, 255, 255, .92);
+  color: var(--glass-ink, #122d42);
+  font-size: 12.5px;
+}
+.task-assignment select:focus-visible {
+  outline: 2px solid var(--glass-accent, #2f7fb8);
+  outline-offset: 1px;
+}
+.task-assignment select:disabled {
+  color: var(--glass-muted, #405c71);
+  background: rgba(240, 246, 250, .7);
+  cursor: not-allowed;
+}
+.task-assignment .assignment-assignee-name {
+  font-size: 11.5px;
+  color: var(--glass-muted, #405c71);
+}
+.task-assignment .assignment-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--glass-secondary, #304b60);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.task-assignment .assignment-error {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 11.5px;
+}
+.task-assignment .task-assignment-readonly {
+  color: var(--glass-secondary, #304b60);
+  font-size: 11.5px;
+}
+.task-assignment.is-compact select { max-width: 200px; }
+.ws .dock-assignment {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(82, 115, 140, .12);
+}
+
 /* --- V1: 完整已批准规格与任务约束同屏（项目页详情 / 后续演示左栏） --- */
 .ws-page .ws-details-grid {
   display: grid;
@@ -3556,4 +3856,424 @@
   font-weight: 600;
 }
 .demo-context .chip:hover { background: rgba(0, 102, 250, 0.08); }
+
+/* ============================================================================
+   v10 · 派发 / 执行栏对齐想法气泡（纯视觉）
+   选择器只挂 .ws [data-testid="assign-tab"] / .ws [data-testid="exec-tab"]，
+   不动规格 / 任务 / 流程图栏、dock、项目页，也不动全局 .surface / .chip / .well。
+   可见细边复用 .ws-idea-bubble 的 rgba(35, 95, 143, 0.16)，内部单层分隔复用
+   rgba(35, 95, 143, 0.12)，填充同一档 rgba(255, 255, 255, 0.52)；不新造灰边。
+   ============================================================================ */
+
+/* --- 派发栏：整块 .assignment-board 是唯一完整玻璃托盘（空态同根同托盘） --- */
+.ws [data-testid="assign-tab"] .assignment-board {
+  padding: 14px 16px;
+  border: 1px solid rgba(35, 95, 143, 0.16);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.52);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 12px 28px -24px rgba(35, 95, 143, 0.5);
+}
+/* 托盘已有外框：well（空态 / 团队引导 / 错误）不再画第二张实底卡，只留文字 + 轻微底。 */
+.ws [data-testid="assign-tab"] .well {
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.4);
+  box-shadow: none;
+}
+/* 行与行只有一条 0.12 分隔；最后一行不留线顶在托盘底边上形成双线。 */
+.ws [data-testid="assign-tab"] .assignment-table th,
+.ws [data-testid="assign-tab"] .assignment-table td {
+  border-bottom: 1px solid rgba(35, 95, 143, 0.12);
+}
+.ws [data-testid="assign-tab"] .assignment-table tbody tr:last-child td { border-bottom: 0; }
+/* 派发下拉：细边 + --glass-field 档半透明填充；36px 高度 / 宽限 / 焦点轮廓沿用原规则。 */
+.ws [data-testid="assign-tab"] .assignment-table select {
+  border: 1px solid rgba(35, 95, 143, 0.16);
+  background: var(--glass-field, rgba(255, 255, 255, 0.72));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+}
+/* 禁用仍是玻璃上的禁用：弱细边 + 更浅填充，不是另一块灰卡。 */
+.ws [data-testid="assign-tab"] .assignment-table select:disabled {
+  border-color: rgba(35, 95, 143, 0.1);
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--glass-muted, #405c71);
+  cursor: not-allowed;
+}
+
+/* --- 执行栏：七章各一块玻璃托盘，章与章靠 .stack 现有 gap 分开 --- */
+.ws [data-testid="exec-tab"] .run-monitor,
+.ws [data-testid="exec-tab"] .surface,
+.ws [data-testid="exec-tab"] .requirement-trace,
+.ws [data-testid="exec-tab"] .agent-eval {
+  padding: 14px 16px;
+  border: 1px solid rgba(35, 95, 143, 0.16);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.52);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 12px 28px -24px rgba(35, 95, 143, 0.5);
+}
+/* 章内 well（记忆加载 / 错误 / 空态、追溯错误与滚动容器）去第二层卡；滚动仍由内联 overflow 负责。 */
+.ws [data-testid="exec-tab"] .well {
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.4);
+  box-shadow: none;
+}
+
+/* 监控内部：KPI 是托盘里的一格，不是一排小卡；tone-* 数字色不动。 */
+.ws [data-testid="exec-tab"] .mon-kpi {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+/* 任务列与 inspector 不再各画一张卡；inspector 极轻底 + 保留 sticky（原规则未覆盖）。 */
+.ws [data-testid="exec-tab"] .mon-task-column,
+.ws [data-testid="exec-tab"] .mon-inspector {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ws [data-testid="exec-tab"] .mon-inspector {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.3);
+}
+/* 包与包之间最多一条 0.12 顶分隔；包头不再实底条。 */
+.ws [data-testid="exec-tab"] .mon-packages { gap: 0; }
+.ws [data-testid="exec-tab"] .mon-package {
+  border: 0;
+  border-top: 1px solid rgba(35, 95, 143, 0.12);
+  border-radius: 0;
+  background: transparent;
+}
+.ws [data-testid="exec-tab"] .mon-package:first-child { border-top: 0; }
+.ws [data-testid="exec-tab"] .mon-package-head { background: transparent; border-radius: 8px; }
+.ws [data-testid="exec-tab"] .mon-package-head:hover { background: rgba(255, 255, 255, 0.6); }
+/* 任务行：未选中 / hover 不出现边框卡；选中保留左插入条 + 浅蓝底（压过 hover 规则）。 */
+.ws [data-testid="exec-tab"] .mon-task:hover { background: rgba(255, 255, 255, 0.6); border-color: transparent; }
+.ws [data-testid="exec-tab"] .mon-task.selected,
+.ws [data-testid="exec-tab"] .mon-task.selected:hover {
+  background: #f0f8ff;
+  border-color: #8fbee3;
+  box-shadow: inset 3px 0 0 #0b7bff;
+}
+/* 过滤器对齐 v9 五键那一档：可见细边 + 半透明填充；当前过滤可区分但不是实心灰蓝。 */
+.ws [data-testid="exec-tab"] .mon-filter {
+  border: 1px solid rgba(35, 95, 143, 0.16);
+  background: rgba(255, 255, 255, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+}
+.ws [data-testid="exec-tab"] .mon-filter:hover { background: rgba(255, 255, 255, 0.62); border-color: rgba(35, 95, 143, 0.16); }
+.ws [data-testid="exec-tab"] .mon-filter.active {
+  color: #24587c;
+  font-weight: 600;
+  border-color: rgba(0, 102, 250, 0.35);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.ws [data-testid="exec-tab"] .mon-filter:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 2px; }
+/* 反馈条收进细边家族；连接 / 状态点 / 状态胶囊的绿红蓝暖语义色一律不动。 */
+.ws [data-testid="exec-tab"] .mon-feedback {
+  border: 1px solid rgba(35, 95, 143, 0.16);
+  background: rgba(255, 255, 255, 0.52);
+}
+.ws [data-testid="exec-tab"] .mon-metrics { background: rgba(255, 255, 255, 0.4); }
+.ws [data-testid="exec-tab"] .mon-events { border-top-color: rgba(35, 95, 143, 0.12); }
+.ws [data-testid="exec-tab"] .mon-event { border-bottom-color: rgba(35, 95, 143, 0.12); }
+
+/* 执行步骤 / 历次尝试：inline 边框卡已挪到 class；inspector 内只留小节间距 + 0.12 顶分隔。 */
+.ws [data-testid="exec-tab"] .exec-trace,
+.ws [data-testid="exec-tab"] .attempt-history {
+  margin-top: 16px;
+  padding: 12px 0 0;
+  border-top: 1px solid rgba(35, 95, 143, 0.12);
+}
+
+/* 讨论互评：票是托盘内一节，节间一条 0.12 分隔；不再近黑细边 + 近实白小卡。 */
+.ws [data-testid="exec-tab"] .review-ballot {
+  margin-top: 0;
+  padding: 10px 2px;
+  border: 0;
+  border-top: 1px solid rgba(35, 95, 143, 0.12);
+  border-radius: 0;
+  background: transparent;
+}
+/* 缺陷：按钮形态 / 定位点击 / hover / focus 保留，只去卡化；状态 chip 含义不动。 */
+.ws [data-testid="exec-tab"] .defect-items { gap: 0; }
+.ws [data-testid="exec-tab"] .defect-items li + li { border-top: 1px solid rgba(35, 95, 143, 0.12); }
+.ws [data-testid="exec-tab"] .defect-item {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.ws [data-testid="exec-tab"] .defect-item:hover { background: rgba(255, 255, 255, 0.6); }
+.ws [data-testid="exec-tab"] .defect-item:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 2px; }
+
+/* 需求追溯：表格格子线收进 0.12 家族，不给表再套外框；末行无线沿用原规则。 */
+.ws [data-testid="exec-tab"] .disc-score-table th,
+.ws [data-testid="exec-tab"] .disc-score-table td { border-bottom-color: rgba(35, 95, 143, 0.12); }
+
+/* Agent 评测：eval-card 是托盘内一节 + 0.12 分隔；失败原因暖色保留。 */
+.ws [data-testid="exec-tab"] .eval-list { gap: 0; }
+.ws [data-testid="exec-tab"] .eval-card {
+  border: 0;
+  border-top: 1px solid rgba(35, 95, 143, 0.12);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ws [data-testid="exec-tab"] .eval-card:first-child { border-top: 0; }
+.ws [data-testid="exec-tab"] .eval-card-head { border-bottom-color: rgba(35, 95, 143, 0.12); }
+
+/* v10：降低透明度时本卡托盘 / 下拉 / 过滤器关 blur 改实底浅色，细边仍保留（同 v9 家族）。 */
+@media (prefers-reduced-transparency: reduce) {
+  .ws [data-testid="assign-tab"] .assignment-board,
+  .ws [data-testid="exec-tab"] .run-monitor,
+  .ws [data-testid="exec-tab"] .surface,
+  .ws [data-testid="exec-tab"] .requirement-trace,
+  .ws [data-testid="exec-tab"] .agent-eval {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #f0f9ff;
+  }
+  .ws [data-testid="assign-tab"] .well,
+  .ws [data-testid="exec-tab"] .well { background: #fff; }
+  .ws [data-testid="assign-tab"] .assignment-table select { background: #fff; }
+  .ws [data-testid="assign-tab"] .assignment-table select:disabled { background: #fff; }
+  .ws [data-testid="exec-tab"] .mon-filter { background: #fff; }
+  .ws [data-testid="exec-tab"] .mon-filter.active { background: #f0f9ff; }
+  .ws [data-testid="exec-tab"] .mon-feedback { background: #fff; }
+  .ws [data-testid="exec-tab"] .mon-inspector { background: #fff; }
+  .ws [data-testid="exec-tab"] .mon-metrics { background: #fff; }
+}
+
+/* 任务甘特图：只读 CPM，横轴单位是点数。实心条是工期，短虚线尾是浮时，虚线走廊连到最晚窗口，不是延期/等待条。 */
+.ws [data-testid="exec-tab"] .task-gantt,
+.ws .task-gantt {
+  padding: 10px 12px 8px;
+  overflow: hidden;
+}
+.ws .task-gantt > .section-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 6px;
+}
+.ws .task-gantt-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 auto 0 0;
+}
+.ws .task-gantt-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+  background: #52738c;
+  vertical-align: middle;
+}
+.ws .task-gantt-swatch.is-critical { background: var(--glass-accent); }
+.ws .task-gantt-swatch.is-slack,
+.ws .task-gantt-swatch.is-late {
+  background: transparent;
+  border: 1px dashed rgba(64, 92, 113, 0.55);
+  height: 7px;
+  box-sizing: border-box;
+}
+.ws .task-gantt-swatch.is-late {
+  border-color: rgba(0, 102, 250, 0.45);
+  background: rgba(0, 102, 250, 0.08);
+}
+.ws .task-gantt-scroll {
+  display: grid;
+  grid-template-columns: minmax(280px, 32%) minmax(0, 1fr) 132px;
+  gap: 6px;
+  max-width: 100%;
+  max-height: min(78vh, 760px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.ws .task-gantt-hscroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+.ws .task-gantt-inner { width: 100%; min-width: 100%; }
+.ws .task-gantt-axis-spacer,
+.ws .task-gantt-axis-track,
+.ws .task-gantt-axis-end {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.94);
+}
+.ws .task-gantt-axis-spacer {
+  color: var(--glass-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 18px;
+}
+.ws .task-gantt-axis-track,
+.ws .task-gantt-track {
+  position: relative;
+}
+.ws .task-gantt-axis-track {
+  color: var(--glass-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ws .task-gantt-axis-end { font-size: 10px; text-align: right; line-height: 18px; }
+.ws .task-gantt-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+.ws .task-gantt-tick:first-child { transform: none; }
+.ws .task-gantt-tick:last-child { transform: translateX(-100%); }
+.ws .task-gantt-meta {
+  display: grid;
+  grid-template-columns: 64px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  min-width: 0;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ws .task-gantt-meta:hover { background: rgba(255, 255, 255, 0.72); }
+.ws .task-gantt-meta:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: -2px; }
+.ws .task-gantt-meta .mono {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--glass-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws .task-gantt-title {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--glass-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws .task-gantt-state {
+  flex: 0 0 auto;
+  overflow: hidden;
+  max-width: 64px;
+  border-radius: 999px;
+  padding: 0 6px;
+  background: #e7eff5;
+  color: var(--glass-secondary);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws .task-gantt-meta[data-state="failed"] .task-gantt-state,
+.ws .task-gantt-meta[data-state="blocked"] .task-gantt-state,
+.ws .task-gantt-meta[data-state="needs_human"] .task-gantt-state { background: #fde4e6; color: #9b1c27; }
+.ws .task-gantt-meta[data-state="done"] .task-gantt-state { background: #ddf3e9; color: #21643f; }
+.ws .task-gantt-meta[data-state="running"] .task-gantt-state,
+.ws .task-gantt-meta[data-state="ready"] .task-gantt-state { background: #e4eefe; color: var(--glass-accent); }
+.ws .task-gantt-track {
+  overflow: hidden;
+  height: 24px;
+  background-color: rgba(226, 239, 247, 0.72);
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 12.5%,
+    rgba(82, 115, 140, 0.05) 12.5%,
+    rgba(82, 115, 140, 0.05) 25%
+  );
+  box-shadow: inset 0 -1px 0 rgba(35, 95, 143, 0.08);
+}
+.ws .task-gantt-codes .task-gantt-meta:nth-child(even),
+.ws .task-gantt-ranges .task-gantt-range:nth-child(even),
+.ws .task-gantt-inner .task-gantt-track:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.55);
+}
+.ws .task-gantt-grid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(82, 115, 140, 0.14);
+  pointer-events: none;
+}
+.ws .task-gantt-bar {
+  position: absolute;
+  z-index: 2;
+  top: 5px;
+  height: 14px;
+  min-width: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: #3e6480;
+  cursor: pointer;
+}
+.ws .task-gantt-bar[data-critical="true"] { background: var(--glass-accent); }
+.ws .task-gantt-bar:hover { filter: brightness(1.08); }
+.ws .task-gantt-bar:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 2px; }
+.ws .task-gantt-slack {
+  position: absolute;
+  z-index: 1;
+  top: 7px;
+  height: 10px;
+  max-width: 28px;
+  box-sizing: border-box;
+  border: 1px dashed rgba(64, 92, 113, 0.55);
+  border-radius: 2px;
+  background: transparent;
+  pointer-events: none;
+}
+.ws .task-gantt-float {
+  position: absolute;
+  z-index: 0;
+  top: 11px;
+  height: 0;
+  border-top: 1px dashed rgba(64, 92, 113, 0.42);
+  pointer-events: none;
+}
+.ws .task-gantt-late {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  height: 14px;
+  min-width: 8px;
+  box-sizing: border-box;
+  border: 1px dashed rgba(0, 102, 250, 0.45);
+  border-radius: 2px;
+  background: rgba(0, 102, 250, 0.08);
+  pointer-events: none;
+}
+.ws .task-gantt-range {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 24px;
+  color: var(--glass-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
 

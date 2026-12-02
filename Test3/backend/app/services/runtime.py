@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 from sqlalchemy import select
 
-from app.agents.runtime import RoleRegistry, call_agent, run_tool_agent
+from app.agents.runtime import RoleRegistry, call_agent, run_tool_agent, tool_agent_failure_summary
 from app.change.classify import classify_cr, evaluation_pass
 from app.discussion import planning as discussion_planning
 from app.discussion.driver import BotFailed
@@ -218,6 +218,10 @@ _SNAPSHOT_KINDS = {
     "design_input.accepted",
     "model.stage_started",
     "model.stage_failed",
+    "design.started",
+    "design.progress",
+    "design.reviewed",
+    "design.failed",
 }
 
 DEFAULT_IMPORT_TIMEOUT_S = 600.0
@@ -297,6 +301,7 @@ class Workbench:
         self._run_locks = RunLockRegistry()
         self._generations = GenerationGuard()
         self._import_tasks: dict[str, asyncio.Task[None]] = {}
+        self._discussion_design_tasks: dict[str, asyncio.Task[None]] = {}
         self.import_timeout_s = DEFAULT_IMPORT_TIMEOUT_S
         self.clock = time.time
         self.schedule_mode = "manual"
@@ -330,6 +335,8 @@ class Workbench:
             self._loop_stop.set()
         for import_task in list(self._import_tasks.values()):
             import_task.cancel()
+        for design_task in list(self._discussion_design_tasks.values()):
+            design_task.cancel()
         if self._loop_task:
             self._loop_task.cancel()
             try:
@@ -617,6 +624,12 @@ class Workbench:
                 if not events and not snap.exists():
                     continue
                 data = self._run_skeleton_from_events(run_dir.name, events)
+            if (data.get("artifacts") or {}).get("design_recovery_orphan"):
+                # No project/session binding means it is not safe to resurrect an
+                # empty active run under a deterministic discussion run id. The
+                # original events stay on disk and are adopted if that session retries.
+                logger.warning("skip orphaned discussion design events for %s", run_dir.name)
+                continue
             run = self._deserialize_run(data)
             if events:
                 run.events = events
@@ -648,6 +661,7 @@ class Workbench:
             # an empty cache and later re-bind specs with an empty grant_id.
             self._grant_cache[run.id] = read_grants_for_run(self.db_path, run.id)
             self._interrupt_stale_import(run)
+            self._interrupt_stale_discussion_design(run)
             if (run.artifacts.get("model_stage") or {}).get("status") == "running":
                 message = "服务重启中断了模型任务分解，未自动生成或执行计划；请人工重试"
                 if self._is_retired_run(run):
@@ -1115,6 +1129,48 @@ class Workbench:
             if event.get("kind") == "stage.started":
                 idea = str((event.get("payload") or {}).get("idea") or "")
                 break
+        design_started = next(
+            (event for event in reversed(events) if event.get("kind") == "design.started"),
+            None,
+        )
+        if design_started is not None:
+            payload = design_started.get("payload") or {}
+            project_id = str(payload.get("project_id") or "")
+            session_id = str(payload.get("session_id") or "")
+            attempt = int(payload.get("attempt") or 1)
+            if not project_id or not session_id:
+                return {
+                    "id": run_id,
+                    "project_id": "",
+                    "idea": idea,
+                    "events": events,
+                    "tasks": {},
+                    "artifacts": {"design_recovery_orphan": True},
+                    "gates": [],
+                }
+            return {
+                "id": run_id,
+                "project_id": project_id,
+                "idea": str(payload.get("idea") or idea),
+                "events": events,
+                "tasks": {},
+                "engine": {
+                    "current": "5",
+                    "history": [{"from": "4", "event": "spec_confirmed", "to": "5"}],
+                },
+                "execution_profile": PROFILE_LEGACY,
+                "artifacts": {
+                    "discussion_session_id": session_id,
+                    "design_attempt": attempt,
+                    "design_progress": {
+                        "status": "running",
+                        "step": "spec",
+                        "attempt": attempt,
+                        "reviews": [],
+                    },
+                },
+                "gates": [],
+            }
         return {
             "id": run_id,
             "project_id": "",
@@ -1272,9 +1328,9 @@ class Workbench:
         return run
 
     def create_discussion_design_run(
-        self, record: DiscussionSession, spec: Any, run_id: str
-    ) -> None:
-        """SPEC 已批准的讨论进入第 5 步（设计规格），DESIGN 由 run_design 生成并开关卡。"""
+        self, record: DiscussionSession, spec: Any | None, run_id: str
+    ) -> RunState:
+        """Create the stage-5 shell before any model call; SPEC is attached only after validation."""
         package = record.decision_package
         assert package is not None
         run = RunState(
@@ -1287,14 +1343,273 @@ class Workbench:
             idea_raw=record.requirement_text,
             discussion_session_id=record.session_id,
             decision_package=package.model_dump(),
-            spec=spec.model_dump(),
             issues=[],
             provenance=self._provenance(),
         )
         store_approved_baseline_hash(run, "DecisionPackage", package.sha256)
+        # A previous events-only recovery may have deliberately left this run out
+        # of the registry. Preserve its append-only history when the same session retries.
+        events_path = self.data_dir / "runs" / run.id / "events.jsonl"
+        if events_path.exists():
+            run.events = self._read_jsonl(events_path)
+        self.runs[run.id] = run
+        if spec is not None:
+            self.complete_discussion_spec(run, spec, attempt=0)
+        return run
+
+    def complete_discussion_spec(self, run: RunState, spec: Any, *, attempt: int) -> bool:
+        """Commit structured SPEC only if the calling design attempt is still current."""
+        if attempt and attempt != int(run.artifacts.get("design_attempt") or 0):
+            return False
+        run.artifacts["spec"] = spec.model_dump()
         store_approved_baseline_hash(run, "SPEC", hash_artifact(run.artifacts["spec"]))
         run.artifacts["baseline_SPEC"] = "1.0"
-        self.runs[run.id] = run
+        self._persist_snapshot(run)
+        return True
+
+    def begin_discussion_design(self, run: RunState, record: DiscussionSession | None = None) -> int:
+        """Register a retryable attempt synchronously; no model call runs under the API lock."""
+        if run.status in {"terminated", "done"}:
+            raise ValidationFailed("运行已结束，不能重新生成设计规格")
+        if record is not None:
+            package = record.decision_package
+            assert package is not None
+            run.project_id = record.project_id
+            run.idea = record.requirement_text
+            run.artifacts["idea_raw"] = record.requirement_text
+            run.artifacts["discussion_session_id"] = record.session_id
+            run.artifacts["decision_package"] = package.model_dump()
+            run.artifacts.setdefault("issues", [])
+            run.artifacts.setdefault("provenance", self._provenance())
+            store_approved_baseline_hash(run, "DecisionPackage", package.sha256)
+        if not run.artifacts.get("plan"):
+            run.engine.current = "5"
+            if not run.engine.history:
+                run.engine.history.append({"from": "4", "event": "spec_confirmed", "to": "5"})
+        if run.execution_profile not in {PROFILE_LEGACY, PROFILE_GRANTED}:
+            run.execution_profile = PROFILE_LEGACY
+        for gate in run.gates:
+            payload = gate.get("payload") or {}
+            if (
+                gate.get("status") == "pending"
+                and gate.get("kind") == "文档检查失败"
+                and payload.get("retry") == "design"
+            ):
+                gate["status"] = "superseded"
+                gate["decision"] = {"reason": "已开始新的设计生成尝试"}
+                gate["resolved_at"] = datetime.now(timezone.utc).isoformat()
+        run.status = "active"
+        run.pending_human = False
+        attempt = int(run.artifacts.get("design_attempt") or 0) + 1
+        run.artifacts["design_attempt"] = attempt
+        for key in ("design", "design_errors", "design_reviews", "design_review_pass"):
+            run.artifacts.pop(key, None)
+        now = datetime.now(timezone.utc).isoformat()
+        step = "architect" if run.artifacts.get("spec") else "spec"
+        run.artifacts["design_progress"] = {
+            "status": "running",
+            "step": step,
+            "attempt": attempt,
+            "started_at": now,
+            "updated_at": now,
+            "message": "正在整理结构化需求规格" if step == "spec" else "架构师正在生成设计规格",
+            "error_category": None,
+            "errors": [],
+            "reviews": [],
+        }
+        self.emit(
+            run,
+            "design.started",
+            run.id,
+            {
+                "attempt": attempt,
+                "project_id": run.project_id,
+                "session_id": run.artifacts.get("discussion_session_id"),
+                "idea": run.idea,
+            },
+        )
+        self._persist_snapshot(run)
+        return attempt
+
+    def _design_attempt_current(self, run: RunState, attempt: int) -> bool:
+        return run.status not in {"terminated", "done"} and attempt == int(run.artifacts.get("design_attempt") or 0)
+
+    def _set_design_progress(
+        self,
+        run: RunState,
+        *,
+        attempt: int,
+        step: str,
+        status: str = "running",
+        message: str = "",
+        reviews: list[dict[str, Any]] | None = None,
+        errors: list[str] | None = None,
+        error_category: str | None = None,
+    ) -> bool:
+        if not self._design_attempt_current(run, attempt):
+            return False
+        previous = run.artifacts.get("design_progress") or {}
+        progress = {
+            **previous,
+            "status": status,
+            "step": step,
+            "attempt": attempt,
+            "started_at": previous.get("started_at") or datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "message": message or previous.get("message") or "",
+            "error_category": error_category,
+            "errors": list(errors or []),
+            "reviews": copy.deepcopy(reviews if reviews is not None else previous.get("reviews") or []),
+        }
+        run.artifacts["design_progress"] = progress
+        self.emit(
+            run,
+            "design.progress",
+            step,
+            {
+                "attempt": attempt,
+                "status": status,
+                "step": step,
+                "message": progress["message"],
+                "error_category": error_category,
+            },
+        )
+        return True
+
+    def _record_design_review(
+        self, run: RunState, attempt: int, role: str, sheet: ReviewSheet
+    ) -> bool:
+        if not self._design_attempt_current(run, attempt):
+            return False
+        progress = run.artifacts.get("design_progress") or {}
+        reviews = [dict(item) for item in (progress.get("reviews") or [])]
+        reviews.append({**sheet.model_dump(), "role": role})
+        run.artifacts["design_reviews"] = [
+            {key: value for key, value in item.items() if key != "role"} for item in reviews
+        ]
+        self._set_design_progress(
+            run,
+            attempt=attempt,
+            step=role,
+            message=("架构评审已完成" if role == "review_arch" else "质量评审已完成"),
+            reviews=reviews,
+        )
+        self.emit(run, "design.reviewed", role, {"attempt": attempt, "score": sheet.score})
+        return True
+
+    def _finish_design_result(self, run: RunState, attempt: int, result: dict[str, Any]) -> None:
+        progress = run.artifacts.get("design_progress") or {}
+        if progress.get("status") != "running" or not self._design_attempt_current(run, attempt):
+            return
+        gate = result.get("gate") or {}
+        kind = gate.get("kind")
+        payload = gate.get("payload") or {}
+        if kind == "DESIGN基线确认":
+            self._set_design_progress(
+                run,
+                attempt=attempt,
+                step="",
+                status="awaiting_confirmation",
+                message="设计规格与双评审已完成，等待你确认",
+                reviews=progress.get("reviews") or [],
+            )
+            return
+        errors = [str(item) for item in (payload.get("errors") or [])]
+        self._set_design_progress(
+            run,
+            attempt=attempt,
+            step=str(progress.get("step") or ""),
+            status="failed" if kind == "文档检查失败" else "blocked",
+            message="；".join(errors[:3]) or "设计评审需要人工处理",
+            errors=errors,
+            error_category="design_validation_failed" if kind == "文档检查失败" else "design_review_blocked",
+            reviews=progress.get("reviews") or [],
+        )
+
+    def _fail_discussion_design(
+        self, run: RunState, exc: BaseException, *, attempt: int | None = None
+    ) -> None:
+        """Persist a safe terminal error; late failures from old attempts are ignored."""
+        current_attempt = int(run.artifacts.get("design_attempt") or 0)
+        if attempt is not None and attempt != current_attempt:
+            return
+        if not run.artifacts.get("discussion_session_id"):
+            return
+        category = getattr(exc, "category", None) or classify_llm_error(exc)
+        message = user_message_for_error(exc)
+        if not message:
+            message = str(exc) if isinstance(exc, (AgentOutputError, BotFailed, ValidationFailed)) else "设计规格生成失败"
+        previous = run.artifacts.get("design_progress") or {}
+        if previous.get("status") == "failed" and previous.get("message") == message:
+            return
+        run.status = "stopped" if run.status not in {"terminated", "done"} else run.status
+        run.pending_human = False
+        run.artifacts["design_progress"] = {
+            **previous,
+            "status": "failed",
+            "attempt": current_attempt,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "message": message,
+            "error_category": category or "design_failed",
+            "errors": [message],
+        }
+        self.emit(
+            run,
+            "design.failed",
+            str(previous.get("step") or ""),
+            {"attempt": current_attempt, "error_category": category or "design_failed", "message": message},
+        )
+        self._persist_snapshot(run)
+
+    def _mark_design_retryable_after_cr_reject(self, run: RunState) -> None:
+        """Turn a stale design-review block into a retryable failure after the CR is rejected."""
+        if not run.artifacts.get("discussion_session_id") or run.artifacts.get("plan"):
+            return
+        progress = run.artifacts.get("design_progress") or {}
+        if progress.get("status") != "blocked":
+            return
+        attempt = int(run.artifacts.get("design_attempt") or progress.get("attempt") or 0)
+        message = "设计评审变更单已驳回，可以重新生成设计"
+        if run.status not in {"terminated", "done"}:
+            run.status = "stopped"
+        run.pending_human = False
+        updated = self._set_design_progress(
+            run,
+            attempt=attempt,
+            step=str(progress.get("step") or "review_arch"),
+            status="failed",
+            message=message,
+            errors=[message],
+            error_category="design_review_cr_rejected",
+        )
+        if not updated:
+            run.artifacts["design_progress"] = {
+                **progress,
+                "status": "failed",
+                "attempt": attempt,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "message": message,
+                "error_category": "design_review_cr_rejected",
+                "errors": [message],
+            }
+        self._persist_snapshot(run)
+
+    def _interrupt_stale_discussion_design(self, run: RunState) -> None:
+        if not run.artifacts.get("discussion_session_id") or run.artifacts.get("plan"):
+            return
+        design_gate = next(
+            (gate for gate in reversed(run.gates) if gate.get("kind") == "DESIGN基线确认"),
+            None,
+        )
+        if design_gate and design_gate.get("status") in {"pending", "approved"}:
+            return
+        progress = run.artifacts.get("design_progress") or {}
+        if progress.get("status") in {"failed", "blocked"}:
+            return
+        self._fail_discussion_design(
+            run,
+            ValidationFailed("上次设计生成未完成，服务重启后未自动续跑；可以直接重试"),
+        )
 
     # --- ExecutionGrant domain (P1) ---------------------------------------------
     async def _ensure_db(self) -> None:
@@ -2570,12 +2885,17 @@ class Workbench:
         expected: type,
         *,
         max_rewrites: int = 2,
+        design_attempt: int | None = None,
     ) -> tuple[Any, list[str]]:
         payload = dict(inputs)
         last_doc: Any = None
         errors: list[str] = []
         for attempt in range(max_rewrites + 1):
+            if design_attempt is not None and not self._design_attempt_current(run, design_attempt):
+                raise asyncio.CancelledError()
             doc = await call_agent(role, payload, registry=self.registry, gateway=self._gateway_for(run))
+            if design_attempt is not None and not self._design_attempt_current(run, design_attempt):
+                raise asyncio.CancelledError()
             self._require_model(doc, expected, role)
             last_doc = doc
             errors = check(doc)
@@ -2961,6 +3281,17 @@ class Workbench:
                         "hint": "请修改设计规格原文后重新创建运行；导入运行不做原地改写。",
                     }
                 run.artifacts["design_rewrite"] = {"reason": payload.get("reason") or "驳回", "errors": ["人工驳回"]}
+                discussion_id = run.artifacts.get("discussion_session_id")
+                if discussion_id:
+                    async with self.db_session() as session:
+                        record = await DiscussionSessionStore(session).get(discussion_id)
+                    run_id, _ = await discussion_planning.prepare_design_run(bench=self, record=record, retry=True)
+                    return {
+                        "status": "running",
+                        "stage": "5",
+                        "run_id": run_id,
+                        "attempt": int(run.artifacts.get("design_attempt") or 0),
+                    }
                 return await self.run_design(run)
             self._record_approved_baseline(run, "DESIGN", run.artifacts.get("design") or {})
             await self._refresh_grant_statuses(run)
@@ -3203,35 +3534,73 @@ class Workbench:
             return self._gate(run, "SPEC基线确认", {"spec": spec.model_dump()})
 
     async def run_design(self, run: RunState) -> dict[str, Any]:
-        with self._usage_scope(run):
-            spec = SpecDoc.model_validate(run.artifacts["spec"])
-            issues = [Issue.model_validate(i) for i in run.artifacts["issues"]]
-            inputs: dict[str, Any] = {"spec": spec.model_dump()}
-            if run.artifacts.get("design_rewrite"):
-                inputs["rewrite"] = run.artifacts.pop("design_rewrite")
-            design, errors = await self._write_checked(
+        progress = run.artifacts.get("design_progress") or {}
+        if run.artifacts.get("discussion_session_id") and progress.get("status") != "running":
+            attempt = self.begin_discussion_design(run)
+        else:
+            attempt = int(run.artifacts.get("design_attempt") or 0)
+        self._set_design_progress(
+            run, attempt=attempt, step="architect", message="架构师正在生成设计规格", reviews=[]
+        )
+        try:
+            with self._usage_scope(run):
+                spec = SpecDoc.model_validate(run.artifacts["spec"])
+                issues = [Issue.model_validate(i) for i in run.artifacts["issues"]]
+                inputs: dict[str, Any] = {"spec": spec.model_dump()}
+                if run.artifacts.get("design_rewrite"):
+                    inputs["rewrite"] = run.artifacts.pop("design_rewrite")
+                design, errors = await self._write_checked(
+                    run,
+                    "architect",
+                    inputs,
+                    lambda item: check_design(item, spec, issues, max_modules=int((run.limits.get("design") or {})["max_modules"])),
+                    DesignDoc,
+                    max_rewrites=self._max_rewrites(run, "design"),
+                    design_attempt=attempt,
+                )
+                if not self._design_attempt_current(run, attempt):
+                    raise asyncio.CancelledError()
+                run.artifacts["design"] = design.model_dump()
+                run.artifacts["design_errors"] = errors
+                if errors:
+                    result = self._doc_check_failed(run, retry="design", errors=errors)
+                    self._finish_design_result(run, attempt, result)
+                    return result
+                self._set_design_progress(
+                    run, attempt=attempt, step="check", message="设计已生成，程序检查通过"
+                )
+                max_rewrites = self._max_rewrites(run, "design")
+                sheets, design, review_status = await self._design_reviews(
+                    run, spec, design, max_rewrites, attempt
+                )
+                if not self._design_attempt_current(run, attempt):
+                    raise asyncio.CancelledError()
+                if review_status:
+                    self._finish_design_result(run, attempt, review_status)
+                    return review_status
+                run.artifacts["design"] = design.model_dump()
+                run.artifacts["design_reviews"] = [sheet.model_dump() for sheet in sheets]
+                run.artifacts["design_review_pass"] = review_pass(sheets)
+                for module in design.modules:
+                    for src in module.sources:
+                        run.trace.link(src, module.code, "spec_item → module")
+                result = self._gate(
+                    run,
+                    "DESIGN基线确认",
+                    {"design": design.model_dump(), "reviews": run.artifacts["design_reviews"]},
+                )
+                self._finish_design_result(run, attempt, result)
+                return result
+        except asyncio.CancelledError:
+            self._fail_discussion_design(
                 run,
-                "architect",
-                inputs,
-                lambda item: check_design(item, spec, issues, max_modules=int((run.limits.get("design") or {})["max_modules"])),
-                DesignDoc,
-                max_rewrites=self._max_rewrites(run, "design"),
+                ValidationFailed("设计生成已中断；可以重新生成。已发出的上游请求可能仍会计费"),
+                attempt=attempt,
             )
-            run.artifacts["design"] = design.model_dump()
-            run.artifacts["design_errors"] = errors
-            if errors:
-                return self._doc_check_failed(run, retry="design", errors=errors)
-            max_rewrites = self._max_rewrites(run, "design")
-            sheets, design, review_status = await self._design_reviews(run, spec, design, max_rewrites)
-            if review_status:
-                return review_status
-            run.artifacts["design"] = design.model_dump()
-            run.artifacts["design_reviews"] = [sheet.model_dump() for sheet in sheets]
-            run.artifacts["design_review_pass"] = review_pass(sheets)
-            for module in design.modules:
-                for src in module.sources:
-                    run.trace.link(src, module.code, "spec_item → module")
-            return self._gate(run, "DESIGN基线确认", {"design": design.model_dump(), "reviews": run.artifacts["design_reviews"]})
+            raise
+        except Exception as exc:
+            self._fail_discussion_design(run, exc, attempt=attempt)
+            raise
 
     async def _design_reviews(
         self,
@@ -3239,15 +3608,26 @@ class Workbench:
         spec: SpecDoc,
         design: DesignDoc,
         max_rewrites: int,
+        design_attempt: int,
     ) -> tuple[list[ReviewSheet], DesignDoc, dict[str, Any] | None]:
         issues = [Issue.model_validate(i) for i in run.artifacts["issues"]]
         rewrites = 0
-        sheets = await self._call_design_reviewers(run, spec, design)
+        sheets = await self._call_design_reviewers(run, spec, design, design_attempt)
         while not review_pass(sheets):
+            if not self._design_attempt_current(run, design_attempt):
+                raise asyncio.CancelledError()
             opinions = [op for sheet in sheets for op in sheet.opinions]
             route = route_design_review(opinions, rewrites=rewrites, max_rewrites=max_rewrites)
             if route == "重写" and rewrites < max_rewrites:
                 rewrites += 1
+                run.artifacts["design_reviews"] = []
+                self._set_design_progress(
+                    run,
+                    attempt=design_attempt,
+                    step="architect",
+                    message=f"架构师正在根据评审意见重写（第 {rewrites} 次）",
+                    reviews=[],
+                )
                 design, errors = await self._write_checked(
                     run,
                     "architect",
@@ -3255,10 +3635,15 @@ class Workbench:
                     lambda item: check_design(item, spec, issues, max_modules=int((run.limits.get("design") or {})["max_modules"])),
                     DesignDoc,
                     max_rewrites=0,
+                    design_attempt=design_attempt,
                 )
                 if errors:
                     return sheets, design, self._doc_check_failed(run, retry="design", errors=errors, extra={"route": route})
-                sheets = await self._call_design_reviewers(run, spec, design)
+                run.artifacts["design"] = design.model_dump()
+                self._set_design_progress(
+                    run, attempt=design_attempt, step="check", message="重写设计已通过程序检查", reviews=[]
+                )
+                sheets = await self._call_design_reviewers(run, spec, design, design_attempt)
                 continue
             if route == "停止":
                 return sheets, design, self._doc_check_failed(
@@ -3268,7 +3653,13 @@ class Workbench:
                     extra={"route": route, "reason": "设计评审未通过"},
                 )
             if route == "变更单":
-                return sheets, design, await self.submit_cr(run, "设计评审：需求类意见", [item.code for item in spec.features[:1]], kind="小变更")
+                return sheets, design, await self.submit_cr(
+                    run,
+                    "设计评审：需求类意见",
+                    [item.code for item in spec.features[:1]],
+                    kind="小变更",
+                    design_attempt=design_attempt,
+                )
             if route == "探索任务":
                 return sheets, design, self._doc_check_failed(
                     run,
@@ -3279,20 +3670,33 @@ class Workbench:
             break
         return sheets, design, None
 
-    async def _call_design_reviewers(self, run: RunState, spec: SpecDoc, design: DesignDoc) -> list[ReviewSheet]:
+    async def _call_design_reviewers(
+        self, run: RunState, spec: SpecDoc, design: DesignDoc, design_attempt: int
+    ) -> list[ReviewSheet]:
         sheets: list[ReviewSheet] = []
         for role in ("review_arch", "review_quality"):
+            label = "架构评审" if role == "review_arch" else "质量评审"
+            self._set_design_progress(
+                run,
+                attempt=design_attempt,
+                step=role,
+                message=f"{label}正在进行",
+                reviews=(run.artifacts.get("design_progress") or {}).get("reviews") or [],
+            )
             sheet = await call_agent(
                 role,
                 {"spec": spec.model_dump(), "design": design.model_dump()},
                 registry=self.registry,
                 gateway=self._gateway_for(run),
             )
+            if not self._design_attempt_current(run, design_attempt):
+                raise asyncio.CancelledError()
             self._require_model(sheet, ReviewSheet, role)
             for op in sheet.opinions:
                 if not op.code:
                     op.code = run.ids.next("R")
             sheets.append(sheet)
+            self._record_design_review(run, design_attempt, role, sheet)
         return sheets
 
     async def run_plan(self, run: RunState) -> dict[str, Any]:
@@ -3916,7 +4320,9 @@ class Workbench:
                         continue
                     return await self._finish_failure(run, task, card, kind, str(exc), fields)
             if isinstance(result, dict) and result.get("done") is False:
-                return await self._finish_failure(run, task, card, "代码缺陷", result.get("summary") or "max tool steps", {"exit_code": 1})
+                # summary 为空时不得兜底成 "max tool steps"：只有步数真正耗尽
+                # （summary 本身就是该字符串）才允许它进入 last_error。
+                return await self._finish_failure(run, task, card, "代码缺陷", tool_agent_failure_summary(result), {"exit_code": 1})
             if run.status == "terminated":
                 self.emit(run, "task.late_result_ignored", code, {"reason": "run terminated"}, "system")
                 return {"state": task["state"], "kind": "已终止"}
@@ -4637,6 +5043,14 @@ class Workbench:
                 generation = int(run.artifacts.get("design_input_generation") or 0)
                 self._fail_import(run, generation, "整理已取消。供应商可能仍会计费。")
             self._cancel_import_task(run.id)
+            design_task = self._discussion_design_tasks.get(run.id)
+            if run.artifacts.get("discussion_session_id"):
+                # Invalidate even cancellation-resistant provider calls and direct
+                # gate rewrites that are not present in the task registry.
+                run.artifacts["design_attempt"] = int(run.artifacts.get("design_attempt") or 0) + 1
+                if design_task and not design_task.done():
+                    design_task.cancel()
+                self._fail_discussion_design(run, ValidationFailed("设计生成已随运行终止"))
             for task in run.tasks.values():
                 if task["state"] not in {"done", "skipped", "cancelled"} and can_transition(task["state"], "cancel"):
                     self._set_state(run, task, "cancel", actor=actor)
@@ -4826,8 +5240,18 @@ class Workbench:
                     reason = reason or (out.get("output") or "未通过")
         return ok, evidence, reason or ("\n".join(outputs)[:200] if not ok else "")
 
-    async def submit_cr(self, run: RunState, description: str, impact_codes: list[str], **flags: Any) -> dict[str, Any]:
+    async def submit_cr(
+        self,
+        run: RunState,
+        description: str,
+        impact_codes: list[str],
+        *,
+        design_attempt: int | None = None,
+        **flags: Any,
+    ) -> dict[str, Any]:
         self._reject_retired(run)
+        if design_attempt is not None and not self._design_attempt_current(run, design_attempt):
+            raise asyncio.CancelledError()
         open_crs = [c for c in run.crs if c.get("status") not in {"closed", "rejected", "applied"}]
         if len(open_crs) >= int((run.limits.get("change") or {}).get("max_open") or 3):
             run.artifacts.setdefault("cr_queue", []).append({"description": description, "codes": impact_codes, **flags})
@@ -4842,17 +5266,23 @@ class Workbench:
         with self._usage_scope(run):
             for role in ("eval_value", "eval_impact", "eval_risk"):
                 try:
+                    if design_attempt is not None and not self._design_attempt_current(run, design_attempt):
+                        raise asyncio.CancelledError()
                     score = await call_agent(
                         role,
                         {"change_request": {"description": description, "kind": kind}, "impact": impact, "baseline": run.artifacts.get("spec")},
                         registry=self.registry,
                         gateway=self._gateway_for(run),
                     )
+                    if design_attempt is not None and not self._design_attempt_current(run, design_attempt):
+                        raise asyncio.CancelledError()
                     scores.append(int(getattr(score, "score", 0)))
                     any_red = any_red or bool(getattr(score, "red_line", False))
                     any_block = any_block or bool(getattr(score, "blocking", False))
                 except Exception:  # noqa: BLE001
                     break
+        if design_attempt is not None and not self._design_attempt_current(run, design_attempt):
+            raise asyncio.CancelledError()
         ok, ev_flags = evaluation_pass(scores, any_red_line=any_red, any_blocking=any_block)
         code = run.ids.next("CR")
         cr = {
@@ -4892,6 +5322,7 @@ class Workbench:
             cr["eval_ok"] = False
         if cr["decision"] != "批准":
             cr["status"] = "rejected"
+            self._mark_design_retryable_after_cr_reject(run)
             return cr
         for code in cr["impact"].get("downstream", []):
             if code not in run.tasks:

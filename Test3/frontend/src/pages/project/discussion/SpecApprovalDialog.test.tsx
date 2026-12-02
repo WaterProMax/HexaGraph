@@ -2,7 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { ApiError } from "../../../api/client";
-import type { DiscussionSession, ReviewBallot } from "../../../api/types";
+import type {
+  BotInstance,
+  DiscussionMessage,
+  DiscussionSession,
+  ReviewBallot,
+} from "../../../api/types";
 import { SpecApprovalDialog } from "./SpecApprovalDialog";
 
 const apiMock = vi.hoisted(() => ({
@@ -58,6 +63,44 @@ function makeSession(overrides: Partial<DiscussionSession> = {}) {
   return { ...baseSession, ...overrides };
 }
 
+function makeProposalMessage(
+  proposalId: string,
+  botId: string | null,
+  seq = 1,
+): DiscussionMessage {
+  return {
+    session_id: "session-1",
+    seq,
+    kind: "proposal",
+    bot_id: botId,
+    round: 2,
+    payload: { proposal_id: proposalId, chars: 500, truncated: false, round: 2 },
+    created_at: "2026-11-20T10:01:00Z",
+  };
+}
+
+function makeBot(botId: string, displayName: string): BotInstance {
+  return {
+    bot_id: botId,
+    display_name: displayName,
+    role_template: "architect",
+    provider_ref: "scripted",
+    model: "scripted",
+    slot: "architect",
+    secret_ref: `${botId.toUpperCase()}_API_KEY`,
+    tool_policy: [],
+    skill_bindings: [],
+    token_budget: null,
+    status: "active",
+  };
+}
+
+const messages = [
+  makeProposalMessage("p1", "bot-a", 1),
+  makeProposalMessage("p2", "bot-b", 2),
+];
+const bots = [makeBot("bot-a", "方案作者甲"), makeBot("bot-b", "方案作者乙")];
+
 const ballots: ReviewBallot[] = [
   {
     reviewer_bot_id: "bot-a",
@@ -103,6 +146,8 @@ function renderDialog(overrides: Partial<ComponentProps<typeof SpecApprovalDialo
     projectId: "project-1",
     actorBotId: "bot-leader",
     session: makeSession(),
+    messages,
+    bots,
     reviews: ballots,
     onClose: vi.fn(),
     onApproved: vi.fn(),
@@ -249,10 +294,37 @@ describe("SpecApprovalDialog", () => {
     expect(within(table).getByText("作者")).toBeTruthy();
     expect(within(table).getByText("平均总分")).toBeTruthy();
     expect(within(table).getByText("票数")).toBeTruthy();
-    expect(within(table).getByText("p1")).toBeTruthy();
+    const p1Author = within(table).getByText("方案作者甲");
+    expect(p1Author.getAttribute("title")).toBe("p1");
+    expect(within(table).queryByText("p1")).toBeNull();
     expect(within(table).getByText("6.0")).toBeTruthy();
-    expect(within(table).getByText("p2")).toBeTruthy();
+    const p2Author = within(table).getByText("方案作者乙");
+    expect(p2Author.getAttribute("title")).toBe("p2");
+    expect(within(table).queryByText("p2")).toBeNull();
     expect(within(table).getByText("4.0")).toBeTruthy();
+  });
+
+  it("shows 未知作者 when the proposal message is missing", () => {
+    renderDialog({ messages: [makeProposalMessage("p1", "bot-a")] });
+
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("方案作者甲")).toBeTruthy();
+    const unknownAuthor = within(table).getByText("未知作者");
+    expect(unknownAuthor.getAttribute("title")).toBe("p2");
+  });
+
+  it("falls back to the complete author id when the Bot is missing", () => {
+    renderDialog({
+      messages: [
+        makeProposalMessage("p1", "bot-a", 1),
+        makeProposalMessage("p2", "bot-missing", 2),
+      ],
+    });
+
+    const table = screen.getByRole("table");
+    const authorId = within(table).getByText("bot-missing");
+    expect(authorId.getAttribute("title")).toBe("p2");
+    expect(within(table).queryByText("p2")).toBeNull();
   });
 
   it("renders nothing when closed", () => {

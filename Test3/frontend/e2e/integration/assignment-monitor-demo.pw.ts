@@ -110,16 +110,16 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
   const tasksNav = page.getByRole("button", { name: "开发任务" });
   await expect(tasksNav).toBeVisible({ timeout: 30000 });
   await tasksNav.click();
-  // 开发任务 now opens the six-tab split view directly (classroom grid retired).
-  await expect(page.getByTestId("project-workstation")).toBeVisible({ timeout: 30000 });
+  // 开发任务 navigates to /workstation/:runId (five views; classroom grid retired).
+  await expect(page.getByTestId("workstation-tabs")).toBeVisible({ timeout: 30000 });
 
   // 1. 任务图: dependencies + role are visible before dispatch.
-  await page.getByTestId("tab-graph").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "流程图", exact: true }).click();
   await expect(page.getByTestId("task-dependency-edges")).toContainText("T-02 依赖 T-01", { timeout: 20000 });
   await expect(page.getByTestId("graph-assignee-T-01")).toContainText("未派发");
 
   // 2. 任务派发: the Leader is visible with the team, and dispatch is one select.
-  await page.getByTestId("tab-assignment").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "派发", exact: true }).click();
   const board = page.getByTestId("assignment-board");
   await expect(board).toBeVisible({ timeout: 20000 });
   await expect(page.getByTestId("assignment-team")).toContainText("E2E Leader");
@@ -148,7 +148,7 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
   expect(forbidden.status()).toBe(403);
 
   // 3. The graph badge reflects the dispatch without a second graph.
-  await page.getByTestId("tab-graph").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "流程图", exact: true }).click();
   await expect(page.getByTestId("graph-assignee-T-01")).toContainText("E2E Member", { timeout: 20000 });
   await expect(page.getByTestId("graph-assignee-T-02")).toContainText("未派发");
   await page.screenshot({ path: test.info().outputPath("assignment-01-graph.png"), fullPage: true });
@@ -163,7 +163,7 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
     })
     .toBe("done");
 
-  await page.getByTestId("tab-monitor").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   const monitorPanel = page.getByTestId("run-monitor");
   await expect(monitorPanel).toBeVisible({ timeout: 20000 });
   await expect(monitorPanel.getByTestId("monitor-task-assignee-T-01")).toContainText("E2E Member", { timeout: 30000 });

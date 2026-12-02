@@ -109,10 +109,12 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
   await expect(tasksNav).toBeVisible({ timeout: 30000 });
   await tasksNav.click();
 
-  // 1. 开发任务 opens the split tabs directly; the classroom grid and its switch are gone.
-  await expect(page.getByTestId("panel-details")).toBeVisible({ timeout: 30000 });
-  await expect(page.getByTestId("demo-context")).toBeVisible();
-  await expect(page.getByTestId("context-leader")).toContainText("Demo Leader");
+  // 1. 开发任务 navigates to the run workbench; the classroom grid and the old
+  // context strip are gone, and 回到项目讨论 is the way back.
+  await expect(page.getByTestId("workstation-tabs")).toBeVisible({ timeout: 30000 });
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
+  await expect(page.getByTestId("task-constraints")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId("back-to-project")).toBeVisible();
   await expect(page.getByTestId("demo-workbench")).toHaveCount(0);
   await expect(page.getByTestId("layout-mode-switch")).toHaveCount(0);
 
@@ -130,15 +132,15 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
   await expect(page.getByTestId("input-constraints")).toContainText("src/seats.py");
 
   // 3. Graph, dispatch board, monitor and full timeline each own a tab.
-  await page.getByTestId("tab-graph").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "流程图", exact: true }).click();
   await expect(page.getByTestId("task-dependency-graph")).toBeVisible();
   await expect(page.getByTestId("task-dependency-edges")).toContainText("T-02 依赖 T-01");
-  await page.getByTestId("tab-assignment").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "派发", exact: true }).click();
   await expect(page.getByTestId("assignment-board")).toBeVisible();
-  await page.getByTestId("tab-monitor").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   await expect(page.getByTestId("run-monitor")).toBeVisible();
   await expect(page.getByTestId("monitor-kpis")).toBeVisible();
-  await page.getByTestId("tab-activity").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   await expect(page.getByTestId("timeline-events")).toBeVisible({ timeout: 30000 });
   await expect(page.getByTestId("timeline-count")).toContainText("共");
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -146,7 +148,7 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
 
   // 4. Dispatch stays the visible classroom overlay (the write path itself is covered by
   // assignment-monitor-demo.pw.ts; this spec asserts the board is reachable in one click).
-  await page.getByTestId("tab-assignment").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "派发", exact: true }).click();
   const board = page.getByTestId("assignment-board");
   await expect(board).toBeVisible();
   await expect(page.getByTestId("assignment-semantics-note")).toContainText("不会改记忆主语");
@@ -154,10 +156,10 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
   await expect(page.getByTestId("assignment-select-T-01")).toBeEnabled();
 
   // 5. The graph drives the shared selection: the details constraints follow T-02.
-  await page.getByTestId("tab-graph").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "流程图", exact: true }).click();
   const t02Node = page.locator(".react-flow__node").filter({ hasText: "T-02" }).first();
   await t02Node.click();
-  await page.getByTestId("tab-details").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
   await expect(page.getByTestId("detail-task-code")).toHaveText("T-02");
   await expect(page.getByTestId("input-constraints")).toContainText("tester");
 
@@ -173,7 +175,7 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
     })
     .toBe("done");
 
-  await page.getByTestId("tab-monitor").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   const monitor = page.getByTestId("run-monitor");
   await monitor.locator("button", { hasText: "T-02" }).first().click();
   await expect(monitor.getByTestId("monitor-detail-role")).toContainText("tester", { timeout: 30000 });
@@ -189,27 +191,25 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
   await expect(trace.getByTestId("execution-step-1")).toBeVisible();
 
   // The full event timeline lives on the activity tab (one event source per view).
-  await page.getByTestId("tab-activity").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   await expect(page.getByTestId("timeline-events")).toBeVisible();
   await expect(page.getByTestId("timeline-event").first()).toBeVisible({ timeout: 20000 });
   await page.screenshot({ path: test.info().outputPath("demo-path-01-workbench.png"), fullPage: true });
 
-  // 7. Discussion round-trip keeps Leader, spec and selection context.
-  await page.getByTestId("context-back-to-discussion").click();
+  // 7. Discussion round-trip: 回到项目讨论 and 开发任务 still lead to the same workbench.
+  await page.getByTestId("back-to-project").click();
   await expect(page.getByTestId("ws-discussion")).toBeVisible({ timeout: 20000 });
-  await expect(page.getByTestId("panel-details")).toHaveCount(0);
   await page.getByRole("button", { name: "开发任务" }).click();
-  await expect(page.getByTestId("panel-activity")).toBeVisible({ timeout: 30000 });
-  await expect(page.getByTestId("context-leader")).toContainText("Demo Leader");
-  await page.getByTestId("tab-details").click();
+  await expect(page.getByTestId("workstation-tabs")).toBeVisible({ timeout: 30000 });
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
   await expect(page.getByTestId("approved-spec-panel")).toBeVisible();
   await expect(page.getByTestId("detail-task-code")).toHaveText("T-02");
 
   // 8. All six tabs stay available, including the evaluation and activity views.
-  await expect(page.getByTestId("tab-details")).toBeVisible();
-  await expect(page.getByTestId("tab-evaluation")).toBeVisible();
-  await page.getByTestId("tab-activity").click();
-  await expect(page.getByTestId("panel-activity")).toBeVisible();
+  await expect(page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true })).toBeVisible();
+  await expect(page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true })).toBeVisible();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
+  await expect(page.getByTestId("exec-tab")).toBeVisible();
   await expect(page.getByTestId("timeline-events")).toBeVisible({ timeout: 20000 });
   await expect(page.getByTestId("requirement-trace-panel")).toBeVisible();
 

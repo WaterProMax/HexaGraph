@@ -11,6 +11,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ValidationError
 
+from app.docs.checks import plan_schedule as compute_plan_schedule
 from app.errors import (
     AgentOutputError,
     DeepSeekRetired,
@@ -25,6 +26,7 @@ from app.execution.run_lock import RunLockBusy
 from app.execution.run_profile import run_approved_baseline_hashes, run_execution_profile
 from app.execution.trace_log import build_execution_trace, last_step_summary, step_count
 from app.schemas.design_input import DesignRunCreate
+from app.schemas.docs import TaskGraph
 from app.schemas.execution_grant import ExecutionGrant, ExecutionGrantCreate
 from app.services.runtime import (
     AssigneeNotMember,
@@ -251,6 +253,28 @@ async def stages(run_id: str, request: Request) -> dict[str, Any]:
 @router.get("/runs/{run_id}/artifacts")
 async def artifacts(run_id: str, request: Request) -> dict[str, Any]:
     return _run(request, run_id).artifacts
+
+
+@router.get("/runs/{run_id}/plan-schedule")
+async def plan_schedule(run_id: str, request: Request) -> dict[str, Any]:
+    """Read-only CPM of the current ``artifacts.plan`` (points, not hours).
+
+    Missing or empty plans return an empty 200 so the task tab can render a
+    quiet empty state. Cancelled historical tasks on the runtime list are
+    ignored; only the current plan cards are scheduled.
+    """
+
+    empty: dict[str, Any] = {"span": 0, "unit": "points", "critical_path": [], "tasks": []}
+    plan = _run(request, run_id).artifacts.get("plan")
+    if not isinstance(plan, dict) or not plan.get("tasks"):
+        return empty
+    try:
+        graph = TaskGraph.model_validate(plan)
+    except ValidationError:
+        return empty
+    if not graph.tasks:
+        return empty
+    return compute_plan_schedule(graph)
 
 
 @router.get("/runs/{run_id}/discussion")

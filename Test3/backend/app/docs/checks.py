@@ -345,6 +345,82 @@ def critical_path(graph: TaskGraph) -> list[str]:
     return path
 
 
+def plan_schedule(graph: TaskGraph) -> dict[str, object]:
+    """Forward/backward CPM on the current plan, measured in task points.
+
+    ``on_critical_path`` is membership in ``critical_path(graph)``, not a
+    local ``slack == 0`` inference (equal-length branches can all have zero
+    slack while only one path is returned).
+    """
+
+    empty: dict[str, object] = {"span": 0, "unit": "points", "critical_path": [], "tasks": []}
+    if not graph.tasks:
+        return empty
+
+    tasks = {task.code: task for task in graph.tasks}
+    es: dict[str, int] = {}
+    ef: dict[str, int] = {}
+
+    def earliest(code: str) -> tuple[int, int]:
+        if code in es:
+            return es[code], ef[code]
+        start = 0
+        for pred in tasks[code].depends_on:
+            if pred not in tasks:
+                continue
+            start = max(start, earliest(pred)[1])
+        es[code] = start
+        ef[code] = start + tasks[code].points
+        return es[code], ef[code]
+
+    for code in tasks:
+        earliest(code)
+    span = max(ef.values(), default=0)
+
+    successors: dict[str, list[str]] = defaultdict(list)
+    for task in graph.tasks:
+        for pred in task.depends_on:
+            if pred in tasks:
+                successors[pred].append(task.code)
+
+    ls: dict[str, int] = {}
+    lf: dict[str, int] = {}
+
+    def latest(code: str) -> tuple[int, int]:
+        if code in lf:
+            return ls[code], lf[code]
+        downs = [succ for succ in successors[code] if succ in tasks]
+        finish = span if not downs else min(latest(succ)[0] for succ in downs)
+        lf[code] = finish
+        ls[code] = finish - tasks[code].points
+        return ls[code], lf[code]
+
+    for code in tasks:
+        latest(code)
+
+    path = critical_path(graph)
+    on_path = set(path)
+    rows: list[dict[str, object]] = []
+    for task in graph.tasks:
+        slack = ls[task.code] - es[task.code]
+        rows.append(
+            {
+                "code": task.code,
+                "title": task.title,
+                "points": task.points,
+                "depends_on": list(task.depends_on),
+                "role": task.role,
+                "es": es[task.code],
+                "ef": ef[task.code],
+                "ls": ls[task.code],
+                "lf": lf[task.code],
+                "slack": slack,
+                "on_critical_path": task.code in on_path,
+            }
+        )
+    return {"span": span, "unit": "points", "critical_path": path, "tasks": rows}
+
+
 def _write_set_overlap_errors(graph: TaskGraph) -> list[str]:
     errors: list[str] = []
     reachable = _reachable(graph)

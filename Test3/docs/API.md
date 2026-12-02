@@ -34,6 +34,7 @@
 | GET | `/runs/{id}` | 状态、阶段、关卡、revision |
 | GET | `/runs/{id}/stages` | 当前阶段与历史 |
 | GET | `/runs/{id}/artifacts` | 产物字典 |
+| GET | `/runs/{id}/plan-schedule` | 当前 `artifacts.plan` 的只读 CPM 排期（单位点数；不含 runtime 里已取消的历史任务；无计划返回空结构 200） |
 | GET | `/runs/{id}/discussion` | 问题、合并表、发言、争议 |
 | GET | `/runs/{id}/todos` | 未决关卡 + `needs_human` 任务 |
 | POST | `/gates/{id}/resolve` | `decision` + `payload` |
@@ -347,10 +348,16 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 | 方法 | 路径 | 请求 | 成功 | 失败 |
 |---|---|---|---|---|
 | POST | `/api/discussion-sessions/{session_id}/supplement` | `{text}`，1–2000 字符 | 201，关联上一会话的新讨论 | 400 空白或密钥内容，403 非 Leader，409 已结束或成员变更 |
-| POST | `/api/discussion-sessions/{session_id}/design` | 无请求体 | 200 `{run_id}`，进入 DESIGN 确认（第 5 步） | 403 非项目 Leader，409 需求未批准，422 设计校验失败，502 模型失败 |
+| POST | `/api/discussion-sessions/{session_id}/design` | 空或 `{retry:boolean}`（OpenAPI `DesignBody`） | 新 attempt 返回 202 `{run_id,status,attempt,started:true}`；复用/读取现有状态返回 200 且 `started:false` | 403 非项目 Leader，409 需求未批准，422 请求体或同步设计校验失败，502 同步模型失败 |
 | POST | `/api/discussion-sessions/{session_id}/plan` | 无请求体 | 200 `{run_id}`，进入 PLAN 确认 | 403 非项目 Leader，409 需求未批准或 DESIGN 基线未确认（`design_not_approved`），422 计划校验失败，502 模型失败 |
 
-补充信息写入新讨论的需求快照。需求批准后先由 `/design` 进入第 5 步：Leader 把已批准规格整理成结构化 SPEC，架构师据此写 DESIGN，经设计检查与双评审后开出 `DESIGN基线确认` 关卡；已有运行重复调用返回同一个 `run_id`，不重新生成。DESIGN 基线批准后后端自动接 Leader 任务拆解（第 6 步）并开出 `PLAN基线确认`；`/plan` 用于幂等查询或在设计已确认后补生成计划，DESIGN 未确认时返回 409 `design_not_approved`。
+补充信息写入新讨论的需求快照。需求批准后先由 `/design` 进入第 5 步：接口只登记运行和后台 attempt，不在会话锁或 HTTP 请求内等待模型。Leader 把已批准规格整理成结构化 SPEC，架构师据此写 DESIGN，经设计检查与双评审后开出 `DESIGN基线确认` 关卡；骨架运行不会提前写 SPEC 基线。
+
+前端必须即使已有 `workflow.run_id` 也调用 `/design` 获取权威状态，随后轮询 `GET /api/runs/{run_id}` 的 **`workflow.design_progress`**；该字段包含 `status=running|awaiting_confirmation|failed|blocked`、`step=spec|architect|check|review_arch|review_quality`、attempt、开始/更新时间、安全错误消息及当前 attempt 已完成的评审。`GET /runs/{id}` 不返回 `artifacts`，设计和评审正文仍分别从 DESIGN 关卡 payload 或 `/runs/{id}/artifacts` 读取。
+
+默认 `{retry:false}` 只启动新运行或复用当前状态，不会因页面刷新重复计费。失败/中断后使用 `{retry:true}` 在原固定 run_id 上启动新 attempt；活动任务疑似挂起时同一请求会作废旧 attempt、取消本地任务并立即登记新任务，已发出的上游请求可能仍计费，迟到回包不能覆盖新 attempt。旧设计失败关卡在新 attempt 开始时装为 `superseded` 并保留历史。恢复时，运行中的上次 attempt 标为可重试失败；事件-only 运行从 `design.started` 恢复项目/会话绑定，缺绑定的孤儿事件不会变成空的活动骨架。
+
+DESIGN 基线批准后后端自动接 Leader 任务拆解（第 6 步）并开出 `PLAN基线确认`；`/plan` 用于幂等查询或在设计已确认后补生成计划，DESIGN 未确认时返回 409 `design_not_approved`。
 
 ## P6 前端使用的只读查询
 

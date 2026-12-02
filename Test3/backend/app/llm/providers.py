@@ -213,7 +213,11 @@ class DashScopeProvider:
         # extra_body is tuned for the configured provider; do not leak it to others.
         extra: dict[str, Any] = {"extra_body": cfg.extra_body} if cfg.extra_body and not foreign else {}
         # Callers that want free text (bot chat) pass json_mode=False.
-        if kwargs.get("json_mode", cfg.json_mode):
+        # 有 tools 时关闭 json_object：工具协议优先于 JSON 模式。强制
+        # response_format=json_object 会诱导模型把工具名和参数写进正文，
+        # 而不是发原生 tool_calls，所以即使 cfg.json_mode 或调用方
+        # json_mode 为 True，带工具的请求也不得设置 response_format。
+        if not tools and kwargs.get("json_mode", cfg.json_mode):
             extra["response_format"] = {"type": "json_object"}
         
         if tools:

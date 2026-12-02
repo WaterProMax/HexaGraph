@@ -49,13 +49,8 @@ export type ExecutionTracePanelProps = {
 
 type RequestIdentity = { runId: string; taskCode: string };
 
-const panelStyle = {
-  marginTop: 16,
-  padding: 12,
-  border: "1px solid rgba(82,115,140,.18)",
-  borderRadius: 14,
-  background: "rgba(255,255,255,.55)",
-} as const;
+// v10：根上的边框卡 chrome 已挪到 workstation-glass.css 的
+// .ws [data-testid="exec-tab"] .exec-trace（inspector 内小节间距 + 0.12 顶分隔）。
 
 const labelStyle = {
   display: "block",
@@ -185,7 +180,6 @@ export function ExecutionTracePanel({
       className={className ? `exec-trace ${className}` : "exec-trace"}
       data-testid="execution-trace"
       aria-label={`任务 ${taskCode || "—"}${role ? `（${role}）` : ""} 的执行步骤`}
-      style={panelStyle}
     >
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
         <strong style={{ color: "var(--glass-ink, #122d42)" }}>执行步骤</strong>

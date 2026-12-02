@@ -17,16 +17,18 @@ vi.mock("@xyflow/react", () => ({
     nodesDraggable,
     nodesConnectable,
     onNodeClick,
+    onNodeMouseEnter,
     ariaLabel,
     onNodesChange,
     nodeTypes = {},
   }: {
     children?: ReactNode;
     nodes?: Array<{ id: string; type?: string; data?: any; selected?: boolean }>;
-    edges?: Array<{ id: string; source: string; target: string }>;
+    edges?: Array<{ id: string; source: string; target: string; className?: string; data?: { ortho?: boolean } }>;
     nodesDraggable?: boolean;
     nodesConnectable?: boolean;
     onNodeClick?: (event: unknown, node: any) => void;
+    onNodeMouseEnter?: (event: unknown, node: any) => void;
     onNodesChange?: (changes: any[]) => void;
     ariaLabel?: string;
     nodeTypes?: Record<string, (props: { data: any }) => ReactNode>;
@@ -45,6 +47,7 @@ vi.mock("@xyflow/react", () => ({
           data-node-id={node.id}
           data-selected={String(Boolean(node.data?.selected))}
           onClick={() => onNodeClick?.(null, node)}
+          onMouseEnter={() => onNodeMouseEnter?.(null, node)}
         >
           {node.type && nodeTypes[node.type]
             ? createElement(nodeTypes[node.type], { data: node.data })
@@ -52,7 +55,14 @@ vi.mock("@xyflow/react", () => ({
         </button>
       ))}
       {edges.map((edge) => (
-        <div key={edge.id} data-testid="flow-edge" data-source={edge.source} data-target={edge.target} />
+        <div
+          key={edge.id}
+          data-testid="flow-edge"
+          data-source={edge.source}
+          data-target={edge.target}
+          data-ortho={String(Boolean(edge.data?.ortho))}
+          className={edge.className}
+        />
       ))}
       <button
         type="button"
@@ -77,6 +87,7 @@ const task = {
   title: "实现登录",
   status: "pending" as const,
   rawState: "pending",
+  kind: "task" as const,
 };
 
 const dependentTask = {
@@ -86,6 +97,7 @@ const dependentTask = {
   status: "in_progress" as const,
   rawState: "running",
   dependsOn: ["T-01"],
+  kind: "task" as const,
 };
 
 afterEach(() => {
@@ -168,9 +180,104 @@ describe("TaskDependencyGraph", () => {
     expect(screen.getByTestId("graph-assignee-T-02").textContent).toContain("未派发");
   });
 
-  it("renders no assignee badge when assignment data is not supplied (Workstation stays unchanged)", () => {
+  it("never renders a dispatch badge on module or stage nodes", () => {
+    render(
+      <TaskDependencyGraph
+        tasks={[
+          { id: "MOD-M1", code: "MOD-M1", title: "模块", status: "pending", kind: "module", assignee: "Member A" },
+          { id: "S-PLAN", code: "PLAN", title: "阶段", status: "pending", kind: "stage", assignee: "Member A" },
+        ]}
+      />,
+    );
+    expect(screen.queryByTestId("graph-assignee-MOD-M1")).toBeNull();
+    expect(screen.queryByTestId("graph-assignee-PLAN")).toBeNull();
+  });
+
+  it("renders no assignee badge when a node has no dispatch data (stages/modules/packages)", () => {
     render(<TaskDependencyGraph tasks={[task, dependentTask]} />);
     expect(screen.queryByTestId("graph-assignee-T-01")).toBeNull();
     expect(screen.queryByTestId("graph-assignee-T-02")).toBeNull();
+  });
+
+  it("classifies edges from endpoint task status", () => {
+    const blocked = { id: "T-03", code: "T-03", title: "失败源", status: "error" as const, rawState: "blocked", kind: "task" as const };
+    const waiting = {
+      id: "T-04",
+      code: "T-04",
+      title: "待办",
+      status: "pending" as const,
+      dependsOn: ["T-03"],
+      kind: "task" as const,
+    };
+    const done = {
+      id: "T-05",
+      code: "T-05",
+      title: "已完成源",
+      status: "completed" as const,
+      kind: "task" as const,
+    };
+    const doneNext = {
+      id: "T-06",
+      code: "T-06",
+      title: "已完成下游",
+      status: "completed" as const,
+      dependsOn: ["T-05"],
+      kind: "task" as const,
+    };
+    const failedLeaf = {
+      id: "T-08",
+      code: "T-08",
+      title: "失败下游",
+      status: "error" as const,
+      dependsOn: ["T-05"],
+      kind: "task" as const,
+    };
+    render(<TaskDependencyGraph tasks={[task, dependentTask, blocked, waiting, done, doneNext, failedLeaf]} />);
+    const edges = screen.getAllByTestId("flow-edge");
+    const byPair = (source: string, target: string) =>
+      edges.find((edge) => edge.getAttribute("data-source") === source && edge.getAttribute("data-target") === target)!;
+    expect(byPair("T-01", "T-02").className).toContain("flow-edge--in-progress");
+    expect(byPair("T-03", "T-04").className).toContain("flow-edge--pending");
+    expect(byPair("T-03", "T-04").className).not.toContain("flow-edge--error");
+    expect(byPair("T-05", "T-08").className).toContain("flow-edge--error");
+    expect(byPair("T-05", "T-06").className).not.toMatch(/flow-edge--(pending|in-progress|error)/);
+  });
+
+  it("dims unrelated edges on hover without dropping the selected-node highlight contract", () => {
+    const extra = {
+      id: "T-09",
+      code: "T-09",
+      title: "旁路",
+      status: "pending" as const,
+      kind: "task" as const,
+    };
+    const extraDep = {
+      id: "T-10",
+      code: "T-10",
+      title: "旁路下游",
+      status: "pending" as const,
+      dependsOn: ["T-09"],
+      kind: "task" as const,
+    };
+    render(<TaskDependencyGraph tasks={[task, dependentTask, extra, extraDep]} />);
+    fireEvent.mouseEnter(screen.getAllByTestId("flow-node").find((node) => node.getAttribute("data-node-id") === "T-02")!);
+    const edges = screen.getAllByTestId("flow-edge");
+    const related = edges.find((edge) => edge.getAttribute("data-target") === "T-02")!;
+    const other = edges.find((edge) => edge.getAttribute("data-target") === "T-10")!;
+    expect(related.className).toContain("flow-edge--connected");
+    expect(other.className).toContain("flow-edge--dimmed");
+  });
+
+  it("routes module graphs on the same orthogonal path as packages and tasks", () => {
+    render(
+      <TaskDependencyGraph
+        kind="modules"
+        tasks={[
+          { id: "M1", code: "M1", title: "查询", status: "pending", kind: "module", dependsOn: [] },
+          { id: "M2", code: "M2", title: "展示", status: "pending", kind: "module", dependsOn: ["M1"] },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId("flow-edge").getAttribute("data-ortho")).toBe("true");
   });
 });

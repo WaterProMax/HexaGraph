@@ -156,7 +156,7 @@ test("P6 UI-A1 walkthrough", async ({ page }) => {
   await page.goto("/projects/proj-1");
   // The project lands on 项目讨论 now; switch to the task workspace first.
   await page.getByRole("button", { name: "开发任务" }).click();
-  await page.getByTestId("tab-activity").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   const tree = page.getByTestId("task-tree");
   await expect(tree.getByText("T-01")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "T-01 进度" })).toHaveAttribute("aria-valuenow", "100");
@@ -168,11 +168,11 @@ test("P6 UI-A1 walkthrough", async ({ page }) => {
     await page.getByTestId(`tab-${tab}`).click();
     await expect(page.getByTestId(`panel-${tab}`)).toBeVisible();
   }
-  await page.getByTestId("tab-details").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
   await page.screenshot({ path: `${SHOTS}/p6-t03-workstation.png`, fullPage: true });
 
   // 6. Splitter still drags (only the 活动 tab keeps the side tree + splitter).
-  await page.getByTestId("tab-activity").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   const handle = page.getByTestId("ws-splitter");
   const before = Number(await handle.getAttribute("aria-valuenow"));
   const box = await handle.boundingBox();
@@ -190,7 +190,7 @@ test("P6 UI-A1 walkthrough", async ({ page }) => {
   await page.screenshot({ path: `${SHOTS}/p6-t04-banner.png`, fullPage: true });
 
   // 8. Defect click locates its task.
-  await page.getByTestId("tab-monitor").click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   await page.getByTestId("defect-T-02").click();
   await expect(page.getByTestId("detail-task-code")).toHaveText("T-02");
   await page.screenshot({ path: `${SHOTS}/p6-t04-defect-locate.png`, fullPage: true });

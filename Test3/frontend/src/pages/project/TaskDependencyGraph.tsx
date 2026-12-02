@@ -27,10 +27,10 @@ import type { ItemStatus } from "../../workstationGraph";
 /**
  * Shared task-dependency graph.
  *
- * Extracted from `pages/Workstation.tsx` so the project main path
- * (`/projects/:id` → 任务图 tab) can show the same layered DAG as the full
- * `/workstation/:id` canvas instead of a plain text list. Layout, edge style,
- * viewport fitting and node card markup are shared, not re-implemented.
+ * Extracted from `pages/Workstation.tsx`; the 流程图 view of `/workstation/:id`
+ * uses it as the single layered DAG (the old project-page 任务图 tab was folded
+ * into that view). Layout, edge style, viewport fitting and node card markup
+ * are shared, not re-implemented.
  */
 
 /** Minimal read-only task shape the graph needs. `id` defaults to `code`. */
@@ -47,8 +47,8 @@ export interface WorkstationTaskLike {
   dependsOn?: string[];
   /**
    * A2 read-only dispatch badge: the assignee display name, or `null` for
-   * "未派发".  `undefined` means the caller has no assignment data (e.g. the
-   * full Workstation canvas) and no badge is rendered at all.
+   * "未派发". Only `kind === "task"` nodes render it; stage, spec, design and
+   * package nodes never do, even if a caller passes a value by mistake.
    */
   assignee?: string | null;
 }
@@ -132,7 +132,7 @@ function TwinTaskNode({ data }: { data: any }) {
         {data.title}
       </div>
       {data.subtitle && <div className="sub" title={data.subtitle}>{data.subtitle}</div>}
-      {data.assignee !== undefined && data.kind !== "package" && (
+      {data.assignee !== undefined && data.kind === "task" && (
         <div className="assignee" data-testid={`graph-assignee-${data.code}`} title="派发对象（项目成员，课上可见）">
           {data.assignee ? `派发：${data.assignee}` : "未派发"}
         </div>
@@ -284,6 +284,8 @@ export function TaskDependencyGraph({
     return { sources: assign("source"), targets: assign("target") };
   }, [edgeSpecs, layered]);
 
+  const statusById = useMemo(() => new Map(tasks.map((task) => [nodeIdOf(task), task.status])), [tasks]);
+
   const flowEdges = useMemo<Edge[]>(
     () =>
       edgeSpecs.map((edge) => ({
@@ -293,15 +295,17 @@ export function TaskDependencyGraph({
           target: edge.target,
           type: "layered",
           focusNodeId: hoveredNodeId || (focusNodeId !== undefined ? focusNodeId : selected) || null,
+          sourceStatus: statusById.get(edge.source) ?? null,
+          targetStatus: statusById.get(edge.target) ?? null,
         }),
         data: {
           route: layered.routes[edge.id],
-          ortho: kind === "packages" || kind === "tasks",
+          ortho: kind === "packages" || kind === "tasks" || kind === "modules",
           sourceOffset: edgePorts.sources.get(edge.id) || 0,
           targetOffset: edgePorts.targets.get(edge.id) || 0,
         },
       })),
-    [edgeSpecs, edgePorts, focusNodeId, hoveredNodeId, kind, layered, selected],
+    [edgeSpecs, edgePorts, focusNodeId, hoveredNodeId, kind, layered, selected, statusById],
   );
 
   const onNodesChange = (changes: NodeChange[]) => {

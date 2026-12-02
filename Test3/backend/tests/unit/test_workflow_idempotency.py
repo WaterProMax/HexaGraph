@@ -67,7 +67,10 @@ def _stub_design(monkeypatch, bench) -> dict:
         return _Doc()
 
     async def fake_run_design(run):
-        return {"status": "need_human", "gate": {"kind": "DESIGN基线确认"}}
+        gate = {"id": f"G-{run.artifacts.get('design_attempt')}", "kind": "DESIGN基线确认", "status": "pending", "payload": {}}
+        run.gates.append(gate)
+        run.status = "waiting"
+        return {"status": "need_human", "gate": gate}
 
     monkeypatch.setattr(planning, "structure_spec", fake_structure_spec)
     monkeypatch.setattr(bench, "run_design", fake_run_design)
@@ -87,11 +90,14 @@ async def test_concurrent_design_creates_one_run(tmp_path, monkeypatch) -> None:
     record = _record()
     await _seed(bench, record)
 
-    first, second = await asyncio.gather(
+    (first, first_started), (second, second_started) = await asyncio.gather(
         planning.prepare_design_run(bench, record), planning.prepare_design_run(bench, record)
     )
+    await planning.wait_discussion_design(bench, first)
 
     assert first == second == planning.run_id_for(record.session_id)
+    assert first_started is True
+    assert second_started is False
     assert calls["n"] == 1
     assert list(bench.runs) == [first]
     assert bench.runs[first].engine.current == "5"
@@ -103,14 +109,17 @@ async def test_restart_reuses_persisted_design_run(tmp_path, monkeypatch) -> Non
     calls = _stub_design(monkeypatch, bench)
     record = _record()
     await _seed(bench, record)
-    run_id = await planning.prepare_design_run(bench, record)
+    run_id, started = await planning.prepare_design_run(bench, record)
+    assert started is True
+    await planning.wait_discussion_design(bench, run_id)
     await bench.close()
 
     restored = _bench(tmp_path)
     _stub_design(monkeypatch, restored)
-    again = await planning.prepare_design_run(restored, record)
+    again, again_started = await planning.prepare_design_run(restored, record)
 
     assert again == run_id
+    assert again_started is False
     assert calls["n"] == 1
     assert run_id in restored.runs
     assert restored.runs[run_id].artifacts["discussion_session_id"] == record.session_id
@@ -133,6 +142,143 @@ async def test_existing_run_for_another_project_is_rejected(tmp_path, monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_active_design_can_be_interrupted_and_retried_without_waiting(tmp_path, monkeypatch) -> None:
+    bench = _bench(tmp_path)
+    record = _record()
+    await _seed(bench, record)
+    entered = asyncio.Event()
+    calls = {"design": 0}
+
+    async def fake_structure_spec(_bench, _record):
+        return _Doc()
+
+    async def fake_run_design(run):
+        calls["design"] += 1
+        if calls["design"] == 1:
+            entered.set()
+            await asyncio.Event().wait()
+        gate = {"id": "G-current", "kind": "DESIGN基线确认", "status": "pending", "payload": {}}
+        run.gates.append(gate)
+        run.status = "waiting"
+        return {"status": "need_human", "gate": gate}
+
+    monkeypatch.setattr(planning, "structure_spec", fake_structure_spec)
+    monkeypatch.setattr(bench, "run_design", fake_run_design)
+    run_id, started = await planning.prepare_design_run(bench, record)
+    assert started is True
+    await asyncio.wait_for(entered.wait(), timeout=1)
+
+    reused, reused_started = await planning.prepare_design_run(bench, record)
+    assert reused == run_id
+    assert reused_started is False
+
+    retried, retry_started = await planning.prepare_design_run(bench, record, retry=True)
+    assert retried == run_id
+    assert retry_started is True
+    await planning.wait_discussion_design(bench, run_id)
+
+    assert calls["design"] == 2
+    assert bench.runs[run_id].artifacts["design_attempt"] == 2
+    assert bench.runs[run_id].artifacts["design_progress"]["status"] == "awaiting_confirmation"
+
+
+@pytest.mark.asyncio
+async def test_stale_blocked_design_without_pending_gate_is_retryable(tmp_path, monkeypatch) -> None:
+    bench = _bench(tmp_path)
+    record = _record()
+    await _seed(bench, record)
+    _stub_design(monkeypatch, bench)
+    run_id = planning.run_id_for(record.session_id)
+    run = bench.create_discussion_design_run(record, None, run_id)
+    run.status = "waiting"
+    run.artifacts["design_attempt"] = 1
+    run.artifacts["design_progress"] = {
+        "status": "blocked",
+        "step": "review_arch",
+        "attempt": 1,
+        "message": "设计评审需要人工处理",
+        "error_category": "design_review_blocked",
+    }
+    run.gates.append({"id": "G-cr", "kind": "变更决定", "status": "rejected", "payload": {}})
+
+    _, plain = await planning.prepare_design_run(bench, record)
+    assert plain is False
+    _, retry = await planning.prepare_design_run(bench, record, retry=True)
+    assert retry is True
+    await planning.wait_discussion_design(bench, run_id)
+    assert run.artifacts["design_attempt"] == 2
+    assert run.artifacts["design_progress"]["status"] == "awaiting_confirmation"
+
+
+@pytest.mark.asyncio
+async def test_events_only_design_restores_as_retryable_failure(tmp_path, monkeypatch) -> None:
+    record = _record()
+    run_id = planning.run_id_for(record.session_id)
+    folder = tmp_path / "runs" / run_id
+    folder.mkdir(parents=True)
+    (folder / "events.jsonl").write_text(json.dumps({
+        "seq": 1,
+        "kind": "design.started",
+        "payload": {
+            "project_id": record.project_id,
+            "session_id": record.session_id,
+            "attempt": 1,
+            "idea": record.requirement_text,
+        },
+    }) + "\n", encoding="utf-8")
+
+    restored = _bench(tmp_path)
+    run = restored.runs[run_id]
+    assert run.project_id == record.project_id
+    assert run.artifacts["design_progress"]["status"] == "failed"
+    assert (folder / "snapshot.json").exists()
+
+    _stub_design(monkeypatch, restored)
+    _, plain_started = await planning.prepare_design_run(restored, record)
+    assert plain_started is False
+    _, retry_started = await planning.prepare_design_run(restored, record, retry=True)
+    assert retry_started is True
+    await planning.wait_discussion_design(restored, run_id)
+    assert run.artifacts["design_attempt"] == 2
+    assert run.gates[-1]["kind"] == "DESIGN基线确认"
+    assert run.engine.current == "5"
+    assert run.execution_profile == "legacy"
+
+    async def fake_generate_plan(run_state):
+        run_state.artifacts["plan"] = {"tasks": [], "work_packages": []}
+        return restored._gate(run_state, "PLAN基线确认", {"plan": run_state.artifacts["plan"]})
+
+    monkeypatch.setattr(restored, "_generate_plan", fake_generate_plan)
+    await restored.resolve_gate(run, run.gates[-1]["id"], "approve", {})
+    assert run.gates[-2]["status"] == "approved"
+    assert run.engine.current == "6"
+    assert run.gates[-1]["kind"] == "PLAN基线确认"
+
+
+@pytest.mark.asyncio
+async def test_orphan_design_events_do_not_create_empty_active_run(tmp_path, monkeypatch) -> None:
+    record = _record()
+    run_id = planning.run_id_for(record.session_id)
+    folder = tmp_path / "runs" / run_id
+    folder.mkdir(parents=True)
+    (folder / "events.jsonl").write_text(json.dumps({
+        "seq": 1, "kind": "design.started", "payload": {"attempt": 1},
+    }) + "\n", encoding="utf-8")
+
+    restored = _bench(tmp_path)
+    assert run_id not in restored.runs
+    assert not (folder / "snapshot.json").exists()
+
+    _stub_design(monkeypatch, restored)
+    created, started = await planning.prepare_design_run(restored, record)
+    assert created == run_id
+    assert started is True
+    await planning.wait_discussion_design(restored, run_id)
+    assert restored.runs[run_id].project_id == record.project_id
+    assert restored.runs[run_id].artifacts["discussion_session_id"] == record.session_id
+
+
+@pytest.mark.asyncio
 async def test_plan_requires_design_run_and_baseline(tmp_path, monkeypatch) -> None:
     bench = _bench(tmp_path)
     _stub_design(monkeypatch, bench)
@@ -143,7 +289,9 @@ async def test_plan_requires_design_run_and_baseline(tmp_path, monkeypatch) -> N
     with pytest.raises(ValidationFailed):
         await planning.prepare_run(bench, record)
 
-    run_id = await planning.prepare_design_run(bench, record)
+    run_id, started = await planning.prepare_design_run(bench, record)
+    assert started is True
+    await planning.wait_discussion_design(bench, run_id)
     run = bench.runs[run_id]
     # 设计运行存在但 DESIGN 基线未确认：仍拒绝。
     with pytest.raises(ValidationFailed):

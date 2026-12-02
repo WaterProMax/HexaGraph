@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "../../api/client";
 import type { TaskAssignment } from "../../api/types";
@@ -90,15 +90,22 @@ describe("TaskAssignmentBoard dispatch (A2)", () => {
     vi.spyOn(api, "assignTask").mockRejectedValue(new ApiError("revision mismatch", { status: 409, category: "revision_conflict" }));
     const refresh = vi.spyOn(api, "tasks").mockResolvedValue([
       { code: "T-01", state: "ready", revision: 5, assignment: assignmentOf("bot-b", "Member B") },
-      { code: "T-02", state: "pending", revision: 2, assignment: assignmentOf("bot-b", "Member B") },
+      { code: "T-02", state: "pending", revision: 6, assignment: assignmentOf("bot-b", "Member B") },
     ] as any);
-    renderBoard();
+    renderBoard({
+      tasks: [
+        { code: "T-01", title: "实现登录", role: "coder", dependsOn: [], status: "ready", revision: 3, assignment: null },
+        { code: "T-02", title: "接通验收", role: "tester", dependsOn: ["T-01"], status: "pending", revision: 2, assignment: assignmentOf("bot-a", "Member A") },
+      ],
+    });
 
     fireEvent.change(screen.getByTestId("assignment-select-T-01"), { target: { value: "bot-a" } });
 
     await waitFor(() => expect(screen.getByTestId("assignment-error").textContent).toContain("冲突"));
     await waitFor(() => expect(refresh).toHaveBeenCalledWith("run-1"));
     await waitFor(() => expect(screen.getByTestId("assignment-assignee-T-01").textContent).toContain("Member B"));
+    // The same GET refreshes every row, not just the task being edited.
+    await waitFor(() => expect(screen.getByTestId("assignment-assignee-T-02").textContent).toContain("Member B"));
   });
 
   it("marks unassigned tasks honestly and explains the role/assignee split", () => {
@@ -130,6 +137,25 @@ describe("TaskAssignmentBoard dispatch (A2)", () => {
     );
     resolveOld({ code: "T-01", state: "ready", revision: 4, assignment: assignmentOf("bot-a", "Member A") });
     await waitFor(() => expect(screen.getByTestId("assignment-assignee-T-01").textContent).toContain("尚未派发"));
+  });
+
+  it("keeps the dense row free of a repeated 派发给 label", () => {
+    renderBoard();
+    const board = screen.getByTestId("assignment-board");
+    expect(within(board).queryByText("派发给")).toBeNull();
+    // Accessibility still names the select itself.
+    expect(screen.getByTestId("assignment-select-T-01").getAttribute("aria-label")).toBe("派发 T-01");
+  });
+
+  it("pre-disables dispatch for a static snapshot project, even for the Leader", () => {
+    const assign = vi.spyOn(api, "assignTask");
+    renderBoard({ staticReadOnly: true, actorIsLeader: true, actorBotId: "bot-leader" });
+
+    const select = screen.getByTestId("assignment-select-T-01") as HTMLSelectElement;
+    expect(select.disabled).toBe(true);
+    expect(screen.getAllByTestId("assignment-readonly-note")[0].textContent).toContain("只读快照");
+    fireEvent.change(select, { target: { value: "bot-a" } });
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it("is read-only once the run is done or terminated", () => {

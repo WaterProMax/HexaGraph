@@ -11,6 +11,16 @@
 /** "awaiting" is a human gate that is simply waiting; "error" is a failure that needs handling. */
 export type ItemStatus = "completed" | "in_progress" | "awaiting" | "pending" | "error" | "skipped";
 
+/** 状态文案单一来源：阶段条、节点圆点 title 与 stageStateLabel 共用。 */
+export const STATUS_META: Record<ItemStatus, { label: string }> = {
+  completed: { label: "已完成" },
+  in_progress: { label: "进行中" },
+  awaiting: { label: "待确认" },
+  pending: { label: "待开始" },
+  error: { label: "失败/需处理" },
+  skipped: { label: "不适用" },
+};
+
 export interface PhaseTaskItem {
   id: string;
   code: string;
@@ -61,6 +71,12 @@ function rollupStatus(items: PhaseTaskItem[]): ItemStatus {
   if (items.some((item) => item.status === "error")) return "error";
   if (items.some((item) => item.status !== "pending")) return "in_progress";
   return "pending";
+}
+
+function taskModule(item: PhaseTaskItem): string {
+  const detail = item.detail as { card?: { module?: unknown }; module?: unknown } | undefined;
+  const module = detail?.card?.module ?? detail?.module;
+  return typeof module === "string" ? module : "";
 }
 
 export function buildWorkstationItems({ run, artifacts, tasks, pendingGate, isDesignRun }: WorkstationInput): {
@@ -277,8 +293,30 @@ export function buildWorkstationItems({ run, artifacts, tasks, pendingGate, isDe
     });
   }
 
-  const planPackages = Array.isArray(artifacts?.plan?.work_packages) ? artifacts.plan.work_packages : [];
+  const declaredPackages = Array.isArray(artifacts?.plan?.work_packages) ? artifacts.plan.work_packages : [];
   const leafTasks = p4Items.filter((item) => item.kind === "task");
+  const declaredCodes = new Set(declaredPackages.map((pkg: any) => String(pkg?.code || "")).filter(Boolean));
+  const moduleName = new Map(
+    designModules.map((module) => [String(module?.code || ""), typeof module?.name === "string" ? module.name : ""]),
+  );
+  const undeclared = new Map<string, PhaseTaskItem[]>();
+  for (const item of leafTasks) {
+    if (!item.parent || declaredCodes.has(item.parent)) continue;
+    const group = undeclared.get(item.parent) || [];
+    group.push(item);
+    undeclared.set(item.parent, group);
+  }
+  const synthesized = [...undeclared.keys()].sort().map((code) => {
+    const children = undeclared.get(code) || [];
+    const modules = [...new Set(children.map((item) => taskModule(item)).filter(Boolean))];
+    const only = modules.length === 1 ? modules[0] : "";
+    return {
+      code,
+      title: (only && moduleName.get(only)) || code,
+      module: only,
+    };
+  });
+  const planPackages = [...declaredPackages, ...synthesized];
   const workPackages: PhaseTaskItem[] = planPackages.map((pkg: any) => {
     const children = leafTasks.filter((item) => item.parent === pkg.code);
     const done = children.filter((item) => item.status === "completed" || item.status === "skipped").length;
@@ -303,6 +341,17 @@ export function buildWorkstationItems({ run, artifacts, tasks, pendingGate, isDe
     { key: "phase4", no: "Phase 4", title: "编排执行与验收", items: p4Items },
   ];
   return { phases, allItems: phases.flatMap((p) => p.items), workPackages };
+}
+
+/**
+ * 节点列表早期组收起条件（v5）：已有 PLAN，且 Phase 1/2 的每个节点都已完成或跳过。
+ * 只影响列表渲染；phases/allItems/主图/进度口径一律不变。
+ */
+export function shouldCollapseEarlyPhases(phases: PhaseDef[], artifacts: any): boolean {
+  if (!artifacts?.plan) return false;
+  return phases
+    .filter((phase) => phase.key === "phase1" || phase.key === "phase2")
+    .every((phase) => phase.items.every((item) => item.status === "completed" || item.status === "skipped"));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -350,6 +399,34 @@ export function buildStageOverview(allItems: PhaseTaskItem[], run: any): Overvie
   ];
   const currentIndex = run ? stages.findIndex((s) => s.status !== "completed" && s.status !== "skipped") : -1;
   return stages.map((s, index) => ({ ...s, current: index === currentIndex }));
+}
+
+/**
+ * 阶段条显示切分（v7）：collapseEarly（= shouldCollapseEarlyPhases）为真时，
+ * 把 current 之前的已完成/跳过前缀收起来；没有 current 时视为落在最后一段「验收」。
+ * 只影响渲染；buildStageOverview 的 7 段数据与 current 规则不变。
+ */
+export function stageStripDisplay(
+  overview: OverviewStage[],
+  collapseEarly: boolean,
+): { prefix: OverviewStage[]; steps: OverviewStage[] } {
+  if (!collapseEarly) return { prefix: [], steps: overview };
+  const currentIndex = overview.findIndex((stage) => stage.current);
+  const cut = currentIndex >= 0 ? currentIndex : overview.length - 1;
+  return { prefix: overview.slice(0, cut), steps: overview.slice(cut) };
+}
+
+/** 需要处理的开发任务数：只数 kind === "task" 且 status === "error"（v8，原状态行同一口径）。 */
+export function taskErrorCount(allItems: PhaseTaskItem[]): number {
+  return allItems.filter((item) => item.kind === "task" && item.status === "error").length;
+}
+
+/** 阶段条可见状态：仅「执行 + error + 有计数」时带 · n；其余仍是 STATUS_META 文案。 */
+export function stageStateLabel(stage: OverviewStage, errorCount: number): string {
+  if (stage.key === "S-EXEC" && stage.status === "error" && errorCount > 0) {
+    return `${STATUS_META.error.label} · ${errorCount}`;
+  }
+  return STATUS_META[stage.status].label;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -404,23 +481,31 @@ export function buildMainGraph(
       );
       return { kind: "tasks", items: children, edges };
     }
+    const packageIds = new Set(workPackages.map((item) => item.id));
     const parentOf = new Map(tasks.map((item) => [item.id, item.parent || ""]));
+    const loose = tasks.filter((item) => !packageIds.has(item.parent || ""));
+    const shown = new Set([...packageIds, ...loose.map((item) => item.id)]);
+    const groupOf = (taskId: string) => {
+      const parent = parentOf.get(taskId) || "";
+      if (packageIds.has(parent)) return parent;
+      return parentOf.has(taskId) ? taskId : "";
+    };
     const packageEdges = new Map<string, GraphEdgeSpec>();
     for (const item of tasks) {
-      const target = item.parent || "";
+      const target = groupOf(item.id);
       if (!target) continue;
       for (const dep of item.dependsOn) {
-        const source = parentOf.get(dep) || "";
-        if (!source || source === target) continue;
+        const source = groupOf(dep);
+        if (!source || source === target || !shown.has(source) || !shown.has(target)) continue;
         const id = `e-${source}-${target}`;
         packageEdges.set(id, { id, source, target });
       }
     }
-    const known = new Set(workPackages.map((item) => item.id));
-    const direct = [...packageEdges.values()].filter(
-      (edge) => known.has(edge.source) && known.has(edge.target),
-    );
-    return { kind: "packages", items: workPackages, edges: transitiveReduction(direct) };
+    return {
+      kind: "packages",
+      items: [...workPackages, ...loose],
+      edges: transitiveReduction([...packageEdges.values()]),
+    };
   }
   if (tasks.length > 0) {
     const known = new Set(tasks.map((item) => item.id));
@@ -507,9 +592,9 @@ export function runStatusLine(opts: {
   }
   if (run.paused) return { text: "运行已暂停", tone: "awaiting" };
   if (pendingGate) return { text: `等待你确认：${pendingGate.kind}`, tone: "awaiting" };
-  const failed = allItems.filter((item) => item.kind === "task" && item.status === "error").length;
-  if (failed > 0) return { text: `${failed} 个任务需要处理`, tone: "error" };
-  if (allItems.some((item) => item.kind === "task" && item.rawState === "ready")) {
+  // v8：「N 个任务需要处理」已移除，报红由阶段条「执行 · n」与节点 error 圆点承担。
+  // 有 error 任务时也不走「有任务已就绪，等待调度」，落到阶段进行中。
+  if (taskErrorCount(allItems) === 0 && allItems.some((item) => item.kind === "task" && item.rawState === "ready")) {
     return { text: "有任务已就绪，等待调度", tone: "awaiting" };
   }
   return { text: `阶段 ${run.stage} 进行中`, tone: "progress" };

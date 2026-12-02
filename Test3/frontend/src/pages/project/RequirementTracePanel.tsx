@@ -33,7 +33,7 @@ export function normalizeTraceLinks(raw: unknown): TraceLink[] {
 /**
  * Requirements/spec-items → tasks orchestration trace, backed by the existing
  * `GET /api/runs/{run_id}/trace` API (`TraceGraph.matrix()`). This is NOT the
- * execution-step view: step-level traces live in 执行监控.
+ * execution-step view: step-level traces live in the 执行 view.
  */
 export function RequirementTracePanel({ runId }: { runId: string }) {
   const [state, setState] = useState<TraceLoadState>("loading");
@@ -86,7 +86,7 @@ export function RequirementTracePanel({ runId }: { runId: string }) {
         <span className="hint">需求 / 规格项 → 任务</span>
       </div>
       <p className="muted" style={{ margin: "0 0 12px" }}>
-        这是需求/规格项到任务的编排追溯，执行步骤见执行监控。
+        这是需求/规格项到任务的编排追溯，执行步骤见「执行」栏。
       </p>
 
       {state === "loading" && (
