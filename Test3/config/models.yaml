@@ -1,3 +1,7 @@
+# 工作台模型配置（当前指向阿里云百炼，key 用 .env 的 DASHSCOPE_API_KEY，值填阿里云 key）。
+# 回退到 DeepSeek：base_url 改回 https://api.deepseek.com，模型改回 deepseek-v4-pro / deepseek-flash，
+# max_tokens 旗舰槽位改回 32768，并在 .env 的 DASHSCOPE_API_KEY 放 DeepSeek key。
+# 注意：阿里云模型 max_tokens 上限 8192；计划生成已拆分为多次小输出，8192 够用。
 provider: dashscope
 base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
 api_key_env: DASHSCOPE_API_KEY
@@ -6,21 +10,24 @@ limits:
   requests_per_minute: 120
 slots:
   flagship:
-    model: deepseek-v4.1-flash-1017
-    temperature: 0.3
-    max_tokens: 65536
-    fallback: qwen3.8-max-0902
-    json_mode: true
-    tool_calls: true
-    context_window: 1000000
-    price_per_1k_in: 0.0
-    price_per_1k_out: 0.0
-    extra_body: {}
-  flagship_alt:
-    model: kimi-k3
+    model: qwen-max
     temperature: 0.3
     max_tokens: 8192
-    fallback: qwen3.8-max-0902
+    fallback: qwen-plus
+    json_mode: true
+    tool_calls: true
+    context_window: 32768
+    price_per_1k_in: 0.0
+    price_per_1k_out: 0.0
+    # 关闭思考模式：qwen-max 的思考时长不可预测（实测同一请求快则 50s，
+    # 慢则超过 13 分钟仍未返回），会把设计尝试拖过 10 分钟看门狗。
+    # 非思考模式输出质量经实测可通过结构校验与业务检查。
+    extra_body: {"enable_thinking": false}
+  flagship_alt:
+    model: qwen-plus
+    temperature: 0.3
+    max_tokens: 8192
+    fallback: qwen-flash
     json_mode: true
     tool_calls: true
     context_window: 65536
@@ -28,10 +35,10 @@ slots:
     price_per_1k_out: 0.0
     extra_body: {}
   coder:
-    model: qwen3-coder-flash
+    model: qwen-plus
     temperature: 0.2
     max_tokens: 8192
-    fallback: qwen3.7-plus
+    fallback: qwen-flash
     json_mode: true
     tool_calls: true
     context_window: 131072
@@ -39,10 +46,10 @@ slots:
     price_per_1k_out: 0.0
     extra_body: {}
   balanced:
-    model: qwen3.7-plus
+    model: qwen-flash
     temperature: 0.3
     max_tokens: 4096
-    fallback: qwen3.8-max-0902
+    fallback: qwen-plus
     json_mode: true
     tool_calls: false
     context_window: 32768
@@ -50,10 +57,10 @@ slots:
     price_per_1k_out: 0.0
     extra_body: {}
   fast:
-    model: qwen-mt-flash
+    model: qwen-flash
     temperature: 0.1
     max_tokens: 4096
-    fallback: qwen3.7-plus
+    fallback: ""                    # 原 qwen3.7-plus
     json_mode: true
     tool_calls: false
     context_window: 32768
@@ -61,7 +68,7 @@ slots:
     price_per_1k_out: 0.0
     extra_body: {}
   embedding:
-    model: text-embedding-v4
+    model: text-embedding-v4        # 仅百炼可用；DeepSeek 模式下环境监听聚类会失败
     dimensions: 1024
     fallback: ""
     json_mode: false

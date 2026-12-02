@@ -243,21 +243,48 @@ def test_no_secret_in_logs(tmp_path: Path, monkeypatch) -> None:
 
 
 class _FakeCompletions:
-    """Capture chat.completions.create kwargs; never touches a real endpoint."""
+    """Capture chat.completions.create/stream kwargs; never touches a real endpoint."""
 
     def __init__(self) -> None:
         self.kwargs: dict | None = None
+        self.finish_reason = "stop"
+        self.stream_used = False
 
-    async def create(self, **kwargs):
+    def _completion(self, model: str):
         from types import SimpleNamespace
 
-        self.kwargs = kwargs
         message = SimpleNamespace(content="{}", tool_calls=None)
         return SimpleNamespace(
-            choices=[SimpleNamespace(message=message, finish_reason="stop")],
+            choices=[SimpleNamespace(message=message, finish_reason=self.finish_reason)],
             usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1),
-            model=kwargs["model"],
+            model=model,
         )
+
+    async def create(self, **kwargs):
+        self.kwargs = kwargs
+        self.stream_used = False
+        return self._completion(kwargs["model"])
+
+    def stream(self, **kwargs):
+        self.kwargs = kwargs
+        self.stream_used = True
+        return _FakeStream(self._completion(kwargs["model"]))
+
+
+class _FakeStream:
+    """Async context manager mirroring the openai SDK streaming helper."""
+
+    def __init__(self, completion) -> None:
+        self._completion = completion
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def get_final_completion(self):
+        return self._completion
 
 
 def _fake_dashscope(monkeypatch, *, tool_calls: bool):
@@ -297,12 +324,53 @@ async def test_dashscope_tools_disable_json_object(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
+async def test_dashscope_retains_truncation_reason(monkeypatch) -> None:
+    provider, completions = _fake_dashscope(monkeypatch, tool_calls=False)
+    completions.finish_reason = "length"
+    result = await provider.complete("coder", [{"role": "user", "content": "hi"}])
+    assert result.finish_reason == "length"
+
+
+@pytest.mark.asyncio
+async def test_gateway_persists_output_diagnostics_without_expanding_preview(tmp_path: Path) -> None:
+    import json
+
+    result = LLMResult(text="x" * 5000, finish_reason="length", tokens_in=12, tokens_out=8192)
+    gateway = Gateway(load_models(), ScriptedProvider([result]), data_dir=tmp_path)
+    await gateway.complete("coder", [{"role": "user", "content": "hi"}])
+    saved = json.loads((tmp_path / "llm" / "0001-coder.json").read_text(encoding="utf-8"))
+    assert saved["finish_reason"] == "length"
+    assert saved["tokens_out"] == 8192
+    assert saved["result_chars"] == 5000
+    assert saved["result_preview_truncated"] is True
+    assert len(saved["result"]) == 4000
+
+
+@pytest.mark.asyncio
 async def test_dashscope_without_tools_keeps_json_mode(monkeypatch) -> None:
     provider, completions = _fake_dashscope(monkeypatch, tool_calls=True)
     await provider.complete("coder", [{"role": "user", "content": "hi"}])
     assert completions.kwargs is not None
     assert completions.kwargs["response_format"] == {"type": "json_object"}
     assert "tools" not in completions.kwargs
+    # 工作台端点默认走流式请求，read timeout 只对卡死生效。
+    assert completions.stream_used is True
+    assert completions.kwargs["stream_options"] == {"include_usage": True}
+
+
+@pytest.mark.asyncio
+async def test_dashscope_schema_enforcement_uses_json_schema_format(monkeypatch) -> None:
+    provider, completions = _fake_dashscope(monkeypatch, tool_calls=False)
+    schema = {"type": "object", "properties": {"a": {"type": "string"}}}
+    await provider.complete(
+        "coder", [{"role": "user", "content": "hi"}],
+        schema=schema, use_json_schema=True, schema_name="DesignDoc",
+    )
+    assert completions.kwargs is not None
+    assert completions.kwargs["response_format"] == {
+        "type": "json_schema",
+        "json_schema": {"name": "DesignDoc", "schema": schema, "strict": False},
+    }
 
 
 @pytest.mark.asyncio

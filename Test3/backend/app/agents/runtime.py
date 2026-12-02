@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from pydantic import BaseModel, ValidationError
 
+from app.agents.design_output import normalize_design_output
 from app.bots.snapshot import BotPinError, get_frozen_pin
 from app.errors import AgentOutputError
 from app.llm.bot_secrets import BotSecretStore
@@ -146,6 +147,13 @@ async def call_agent(
     role = registry.get(name)
     messages = render_prompt(role, inputs)
     schema_cls = SCHEMA_MAP.get(schema_name or role.output_schema)
+    if schema_cls is doc_schemas.DesignDoc:
+        # Providers may only support json_object rather than strict json_schema.
+        # Put the actual contract in the prompt too, so it reaches every endpoint.
+        messages[0]["content"] += (
+            "\n\n输出 JSON Schema（必须遵守，列表使用 []，不能使用逗号拼接字符串）：\n"
+            + json.dumps(schema_cls.model_json_schema(), ensure_ascii=False)
+        )
     pin_kwargs: dict[str, Any] = {}
     if bot_id is not None:
         if not run_id:
@@ -173,12 +181,32 @@ async def call_agent(
     truncated = False
     for attempt in range(2):
         schema = schema_cls.model_json_schema() if schema_cls else None
+        output_slot = role.slot
+        if (
+            attempt > 0
+            and schema_cls is doc_schemas.DesignDoc
+            and bot_id is None
+            and role.slot == "flagship"
+            and "flagship_alt" in gateway.models.slots
+        ):
+            # Avoid repeating a malformed representation from the same model.
+            # Explicit bot pins remain authoritative; only unpinned role calls switch.
+            output_slot = "flagship_alt"
+        # DesignDoc 走服务端 json_schema 强制：qwen 系模型经常无视提示词里的
+        # schema 说明，把数组字段写成逗号拼接字符串（modules[].sources、
+        # interfaces[].inputs 等）。仅对未钉住模型的工作台调用生效；
+        # Bot 自带端点保持提示词约束（能力未知，不做假设）。
+        enforce_schema = (
+            schema_cls is doc_schemas.DesignDoc and bot_id is None and schema is not None
+        )
         result = await gateway.complete(
-            role.slot,
+            output_slot,
             messages,
             role=name,
             temperature=role.temperature,
             schema=schema,
+            use_json_schema=enforce_schema,
+            schema_name="DesignDoc",
             **pin_kwargs,
         )
         truncated = (getattr(result, "finish_reason", "") or "") == "length"
@@ -189,13 +217,25 @@ async def call_agent(
             except json.JSONDecodeError:
                 payload = None
         if schema_cls and payload is not None:
+            if schema_cls is doc_schemas.DesignDoc:
+                payload = normalize_design_output(payload)
             try:
                 return schema_cls.model_validate(payload)
             except ValidationError as exc:
-                last_error = str(exc)
+                last_error = "; ".join(
+                    f"{'.'.join(str(part) for part in issue['loc']) or schema_cls.__name__} ({issue['type']})"
+                    for issue in exc.errors(include_input=False, include_context=False, include_url=False)[:8]
+                )
+                repair_hint = ""
+                if schema_cls is doc_schemas.DesignDoc:
+                    repair_hint = (
+                        '。inputs/outputs 必须是字段对象数组，例如 [{"name":"amount_cents","type":"integer"}]；'
+                        'errors 必须是字符串数组，例如 ["invalid_amount"]；无字段时使用 []。'
+                        '只修正格式，不删除字段或 SPEC 功能。'
+                    )
                 messages = messages + [
                     {"role": "assistant", "content": result.text},
-                    {"role": "user", "content": f"输出不符合格式，错误：{last_error}，请按格式重新输出"},
+                    {"role": "user", "content": f"输出不符合格式，错误：{last_error}{repair_hint}，请按格式重新输出"},
                 ]
                 continue
         if payload is not None and schema_cls is None:
@@ -210,7 +250,12 @@ async def call_agent(
             "模型输出达到 max_tokens 上限被截断，任务图不完整；请重试或精简计划",
             category="invalid_structure",
         )
-    raise AgentOutputError("模型输出未通过结构校验", category="invalid_structure")
+    # Paths/types contain no model values or upstream exception text.
+    raise AgentOutputError(
+        "模型输出未通过结构校验",
+        category="invalid_structure",
+        validation_details=last_error if last_error not in {"unparseable", "truncated"} else "回复不是完整合法的 JSON",
+    )
 
 
 #: 工具循环与外层服务共用的失败文案：模型没有给出可执行的工具调用，
