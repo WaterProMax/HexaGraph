@@ -4674,6 +4674,19 @@ class Workbench:
                     self._set_state(run, task, "defect_repair", extra=extra)
                 return await self.execute_task(run, card.code)
         elif kind == "任务描述问题":
+            # 流程图中途不再停给人看代码。失败留在任务上，跳过并放行下游，
+            # 由后续 tester 任务验收。
+            if can_transition(task["state"], "human_skip"):
+                self._set_state(
+                    run,
+                    task,
+                    "human_skip",
+                    reason="任务未完成，交给后续测试任务",
+                    extra=extra,
+                )
+                run.skip_continue.add(str(task.get("code") or card.code))
+                self._refresh_ready(run)
+                return {"state": task["state"], "kind": kind, "deferred": "tester"}
             event = "task_issue" if can_transition(task["state"], "task_issue") else "budget_or_stuck"
             self._set_state(run, task, event, extra=extra)
             result = self._gate(run, "重排提案", {"task": card.code, "kind": kind})

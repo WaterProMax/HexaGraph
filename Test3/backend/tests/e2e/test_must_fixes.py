@@ -84,10 +84,12 @@ async def test_denied_acceptance_cannot_be_done(tmp_path: Path) -> None:
     bench, provider = _bench(tmp_path, [{"done": True, "summary": "I finished", "files": ["tests/test_feature.py"]}])
     run = _ready_run(bench, card)
     result = await bench.execute_task(run, card.code)
-    assert run.tasks[card.code]["state"] != "done"
-    assert result.get("state") != "done"
+    assert run.tasks[card.code]["state"] == "skipped"
+    assert result.get("state") == "skipped"
     assert result["kind"] == "任务描述问题"
-    assert result.get("gate", {}).get("kind") == "重排提案"
+    assert result.get("deferred") == "tester"
+    assert card.code in run.skip_continue
+    assert not any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
 
 
 @pytest.mark.asyncio
