@@ -6,18 +6,18 @@
   "tasks": [
     {
       "code": "W1-01",
-      "state": "ready",
-      "revision": 2
+      "state": "failed",
+      "revision": 5
     },
     {
       "code": "W1-02",
-      "state": "pending",
-      "revision": 1
+      "state": "blocked",
+      "revision": 2
     },
     {
       "code": "W1-03",
-      "state": "pending",
-      "revision": 1
+      "state": "blocked",
+      "revision": 2
     },
     {
       "code": "W1-04",
