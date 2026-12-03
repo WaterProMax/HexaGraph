@@ -1,5 +1,8 @@
 {
   "id": "dd62d532-d20b-4c94-95ca-9f597f990fed",
   "name": "摄氏转华氏",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "sszhs",
+  "slug": "sszhs-dd62d532",
+  "git_branch": "project/sszhs-dd62d532"
 }
