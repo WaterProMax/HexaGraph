@@ -1,5 +1,8 @@
 {
   "id": "234b3e7b-8fcc-4135-b612-f2accfa0f3de",
   "name": "活动报名助手",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "hdbmzs",
+  "slug": "hdbmzs-234b3e7b",
+  "git_branch": "project/hdbmzs-234b3e7b"
 }
