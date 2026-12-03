@@ -1,5 +1,8 @@
 {
   "id": "a8e59c40-7f1a-480a-9f9a-7c15bfe0f54e",
   "name": "个人博客系统",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "grbkxt",
+  "slug": "grbkxt-a8e59c40",
+  "git_branch": "project/grbkxt-a8e59c40"
 }
