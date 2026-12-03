@@ -1,0 +1,105 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "文章管理服务",
+      "responsibility": "提供文章的增删改查、状态控制（草稿/发布）及联动更新能力，支撑 F-01、F-02、F-05、F-06、F-08、F-10、N-05",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-05",
+        "F-06",
+        "F-08",
+        "F-10",
+        "N-05"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M2",
+      "name": "前台内容服务",
+      "responsibility": "提供首页、文章详情、标签归档、站内搜索、RSS、sitemap 等公开端读取能力，确保仅返回已发布文章并满足 N-01/N-04/N-06/N-08",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-06",
+        "F-09",
+        "F-10",
+        "N-01",
+        "N-04",
+        "N-06",
+        "N-08"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M3",
+      "name": "安全与渲染服务",
+      "responsibility": "执行 Markdown 渲染时 XSS 过滤（移除 script 标签与事件属性）、图片 alt 属性校验（保存前拦截空 alt 并报错）、响应头安全加固（HttpOnly/Secure Cookie），支撑 F-03、F-08、N-03",
+      "sources": [
+        "F-03",
+        "F-08",
+        "N-03"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M4",
+      "name": "站点配置服务",
+      "responsibility": "支持运行时动态读取站点标题、作者名、简介、导航链接等配置项，变更后无需重启或重新构建即可生效，支撑 F-11",
+      "sources": [
+        "F-11"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M5",
+      "name": "导出与备份服务",
+      "responsibility": "提供文章 Markdown 导出（含元数据）、数据库与图片全量备份脚本，支撑 F-12、F-13、N-07、N-09",
+      "sources": [
+        "F-12",
+        "F-13",
+        "N-07",
+        "N-09"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M6",
+      "name": "部署与访问控制服务",
+      "responsibility": "实现作者登录鉴权（单账号环境变量初始化）、会话管理、后台路由保护、静态资源服务，支撑 F-07、N-05、N-08",
+      "sources": [
+        "F-07",
+        "N-05",
+        "N-08"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    }
+  ],
+  "interfaces": [],
+  "data": [],
+  "decisions": [],
+  "contingencies": [],
+  "appendix": ""
+}
