@@ -6,13 +6,13 @@
   "tasks": [
     {
       "code": "W1-01",
-      "state": "ready",
-      "revision": 2
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W1-02",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 5
     },
     {
       "code": "W1-03",
@@ -56,23 +56,23 @@
     },
     {
       "code": "W2-01",
+      "state": "skipped",
+      "revision": 6
+    },
+    {
+      "code": "W2-02",
       "state": "ready",
       "revision": 2
     },
     {
-      "code": "W2-02",
-      "state": "pending",
-      "revision": 1
-    },
-    {
       "code": "W2-03",
-      "state": "pending",
-      "revision": 1
+      "state": "ready",
+      "revision": 2
     },
     {
       "code": "W2-04",
-      "state": "pending",
-      "revision": 1
+      "state": "ready",
+      "revision": 2
     },
     {
       "code": "W2-05",
