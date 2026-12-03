@@ -6,43 +6,43 @@
   "tasks": [
     {
       "code": "W1-01",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W1-02",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W1-03",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W1-04",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W1-05",
-      "state": "skipped",
-      "revision": 7
+      "state": "failed",
+      "revision": 10
     },
     {
       "code": "W1-06",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W1-07",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W1-08",
-      "state": "ready",
-      "revision": 2
+      "state": "done",
+      "revision": 6
     },
     {
       "code": "W1-09",
@@ -56,53 +56,53 @@
     },
     {
       "code": "W2-01",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W2-02",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W2-03",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W2-04",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W2-05",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W2-06",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W2-07",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W2-08",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W2-09",
-      "state": "skipped",
-      "revision": 7
+      "state": "failed",
+      "revision": 10
     },
     {
       "code": "W2-10",
-      "state": "skipped",
-      "revision": 6
+      "state": "failed",
+      "revision": 8
     },
     {
       "code": "W3-01",
