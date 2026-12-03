@@ -138,7 +138,7 @@ async def test_unrepairable_design_reports_paths_without_model_values() -> None:
 
 
 @pytest.mark.asyncio
-async def test_design_format_retry_switches_to_configured_alternate_slot() -> None:
+async def test_design_format_retry_stays_on_design_author() -> None:
     bad = _model_output()
     bad["interfaces"][0]["inputs"] = "amount: {type: integer}"
     provider = ScriptedProvider([bad, _model_output()])
@@ -146,4 +146,4 @@ async def test_design_format_retry_switches_to_configured_alternate_slot() -> No
         "architect", {"spec": {}}, registry=RoleRegistry(load_roles()), gateway=Gateway(load_models(), provider)
     )
     assert isinstance(result, DesignDoc)
-    assert [call["slot"] for call in provider.calls] == ["flagship", "flagship_alt"]
+    assert [call["slot"] for call in provider.calls] == ["design_author", "design_author"]

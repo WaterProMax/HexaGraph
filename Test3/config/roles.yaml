@@ -154,7 +154,7 @@ roles:
     visible: [design_input]
     tools: []
   architect:
-    slot: flagship
+    slot: design_author
     temperature: 0.3
     prompt: prompts/design/architect.md
     output_schema: DesignDoc
@@ -168,14 +168,14 @@ roles:
     visible: [design_input, spec]
     tools: []
   review_arch:
-    slot: flagship_alt
+    slot: flagship
     temperature: 0.2
     prompt: prompts/design/review_arch.md
     output_schema: ReviewSheet
     visible: [spec, design]
     tools: []
   review_quality:
-    slot: flagship_alt
+    slot: flagship
     temperature: 0.2
     prompt: prompts/design/review_quality.md
     output_schema: ReviewSheet

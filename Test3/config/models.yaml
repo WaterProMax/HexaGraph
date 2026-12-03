@@ -23,6 +23,18 @@ slots:
     # 慢则超过 13 分钟仍未返回），会把设计尝试拖过 10 分钟看门狗。
     # 非思考模式输出质量经实测可通过结构校验与业务检查。
     extra_body: {"enable_thinking": false}
+  # 只给架构师写设计规格。评审仍走 flagship（qwen-max）。
+  design_author:
+    model: deepseek-v4.1-flash-1017
+    temperature: 0.3
+    max_tokens: 32768
+    fallback: ""
+    json_mode: true
+    tool_calls: true
+    context_window: 1000000
+    price_per_1k_in: 0.0
+    price_per_1k_out: 0.0
+    extra_body: {"enable_thinking": false}
   flagship_alt:
     model: qwen-plus
     temperature: 0.3
