@@ -1,0 +1,68 @@
+{
+  "run_id": "12302623-1f53-5c96-876b-9bebb8e48e7c",
+  "project_id": "d4dcd2ab-f5a6-4a99-9e4a-2b00c85b5186",
+  "status": "waiting",
+  "stage": "7",
+  "tasks": [
+    {
+      "code": "T1",
+      "state": "needs_human",
+      "revision": 25
+    },
+    {
+      "code": "T2",
+      "state": "blocked",
+      "revision": 2
+    },
+    {
+      "code": "T3",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T4",
+      "state": "blocked",
+      "revision": 2
+    },
+    {
+      "code": "T5",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T6",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T7",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T8",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T9",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T10",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T11",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T12",
+      "state": "pending",
+      "revision": 1
+    }
+  ]
+}

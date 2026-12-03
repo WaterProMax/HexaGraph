@@ -1,0 +1,500 @@
+{
+  "tasks": [
+    {
+      "code": "T1",
+      "title": "项目脚手架与基础结构",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08"
+      ],
+      "description": "初始化前后端项目目录、配置、依赖和基础测试框架。",
+      "inputs": [],
+      "write_set": [
+        "package.json",
+        "requirements.txt",
+        "app.py",
+        "src/__init__.py",
+        "tests/__init__.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest"
+          ],
+          "pass_criteria": "测试套件可运行（0 个测试通过）",
+          "from_criterion": "项目可启动"
+        }
+      ],
+      "depends_on": [],
+      "points": 2,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T2",
+      "title": "认证模块实现",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-01",
+        "N-05"
+      ],
+      "description": "实现注册、登录、退出接口，密码哈希存储，会话管理和鉴权中间件。",
+      "inputs": [],
+      "write_set": [
+        "auth.py",
+        "auth_service.py",
+        "session.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_auth.py"
+          ],
+          "pass_criteria": "注册、登录、退出和未授权场景测试通过",
+          "from_criterion": "验收标准第 1、4 条"
+        }
+      ],
+      "depends_on": [
+        "T1"
+      ],
+      "points": 3,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T3",
+      "title": "认证模块测试",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-01"
+      ],
+      "description": "编写认证模块单元与接口测试（注册、登录、退出、未授权）。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_auth.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_auth.py"
+          ],
+          "pass_criteria": "所有认证测试通过",
+          "from_criterion": "F-01 验收"
+        }
+      ],
+      "depends_on": [
+        "T2"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T4",
+      "title": "图片存储与处理实现",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-02",
+        "N-03"
+      ],
+      "description": "实现图片上传、格式与大小校验、存储接口。",
+      "inputs": [],
+      "write_set": [
+        "image_storage.py",
+        "image_validator.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_image_storage.py"
+          ],
+          "pass_criteria": "图片上传、校验和失败场景测试通过",
+          "from_criterion": "验收标准第 5 条"
+        }
+      ],
+      "depends_on": [
+        "T1"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T5",
+      "title": "图片存储与处理测试",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-02"
+      ],
+      "description": "编写图片上传、格式、大小、中断和损坏场景的测试。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_image_storage.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_image_storage.py"
+          ],
+          "pass_criteria": "所有图片存储测试通过",
+          "from_criterion": "F-02 图片相关验收"
+        }
+      ],
+      "depends_on": [
+        "T4"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T6",
+      "title": "用户与内容服务实现",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-08",
+        "N-01"
+      ],
+      "description": "实现笔记创建、信息流查询、笔记详情、个人主页数据接口。",
+      "inputs": [],
+      "write_set": [
+        "content_service.py",
+        "note_repository.py",
+        "user_profile.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_content.py"
+          ],
+          "pass_criteria": "发布、信息流、详情、个人主页相关接口测试通过",
+          "from_criterion": "验收标准第 1、5 条"
+        }
+      ],
+      "depends_on": [
+        "T2",
+        "T4"
+      ],
+      "points": 8,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T7",
+      "title": "用户与内容服务测试",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-08"
+      ],
+      "description": "编写笔记发布、信息流、详情、个人主页的接口测试。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_content.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_content.py"
+          ],
+          "pass_criteria": "所有内容服务测试通过",
+          "from_criterion": "F-02、F-03、F-04、F-08 验收"
+        }
+      ],
+      "depends_on": [
+        "T6"
+      ],
+      "points": 5,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T8",
+      "title": "互动服务实现",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "F-06",
+        "N-05"
+      ],
+      "description": "实现点赞、取消点赞、收藏、取消收藏、评论及删除评论接口。",
+      "inputs": [],
+      "write_set": [
+        "interaction_service.py",
+        "comment_service.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_interaction.py"
+          ],
+          "pass_criteria": "点赞、收藏、评论相关接口测试通过",
+          "from_criterion": "验收标准第 2、4 条"
+        }
+      ],
+      "depends_on": [
+        "T6"
+      ],
+      "points": 3,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T9",
+      "title": "互动服务测试",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "F-06"
+      ],
+      "description": "编写点赞、收藏、评论及删除评论的接口测试。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_interaction.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_interaction.py"
+          ],
+          "pass_criteria": "所有互动测试通过",
+          "from_criterion": "F-05、F-06 验收"
+        }
+      ],
+      "depends_on": [
+        "T8"
+      ],
+      "points": 2,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T10",
+      "title": "搜索服务实现",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-07"
+      ],
+      "description": "实现基于标题和话题标签的关键词查询接口。",
+      "inputs": [],
+      "write_set": [
+        "search_service.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_search.py"
+          ],
+          "pass_criteria": "搜索接口测试通过（含空状态）",
+          "from_criterion": "验收标准第 3 条"
+        }
+      ],
+      "depends_on": [
+        "T6"
+      ],
+      "points": 2,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T11",
+      "title": "搜索服务测试",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-07"
+      ],
+      "description": "编写搜索接口的测试，覆盖命中与无结果场景。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_search.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_search.py"
+          ],
+          "pass_criteria": "所有搜索测试通过",
+          "from_criterion": "F-07 验收"
+        }
+      ],
+      "depends_on": [
+        "T10"
+      ],
+      "points": 2,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T12",
+      "title": "前端集成",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08"
+      ],
+      "description": "将前端页面与后端接口集成，实现完整用户流程。",
+      "inputs": [],
+      "write_set": [
+        "web/index.html",
+        "web/app.js",
+        "web/style.css"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest"
+          ],
+          "pass_criteria": "端到端冒烟测试通过",
+          "from_criterion": "全部功能验收"
+        }
+      ],
+      "depends_on": [
+        "T2",
+        "T6",
+        "T8",
+        "T10"
+      ],
+      "points": 3,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "notes": "总点数 36，未超过容量 40。",
+  "capacity": 40
+}

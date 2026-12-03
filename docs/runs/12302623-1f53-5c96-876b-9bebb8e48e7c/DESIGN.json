@@ -1,0 +1,263 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "前端应用",
+      "responsibility": "提供注册登录、发布、信息流、详情、互动、搜索、个人主页的移动端 Web 用户界面，调用后端接口。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M2",
+        "M3",
+        "M4",
+        "M6"
+      ],
+      "data": []
+    },
+    {
+      "code": "M2",
+      "name": "认证与权限",
+      "responsibility": "处理注册、登录、退出、会话保持、接口鉴权与权限校验。",
+      "sources": [
+        "F-01",
+        "N-05"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M7"
+      ],
+      "data": []
+    },
+    {
+      "code": "M3",
+      "name": "用户与内容服务",
+      "responsibility": "管理用户资料、笔记发布与查询、信息流、笔记详情和个人主页数据。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-08",
+        "N-01",
+        "N-03"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M7",
+        "M5"
+      ],
+      "data": []
+    },
+    {
+      "code": "M4",
+      "name": "互动服务",
+      "responsibility": "处理点赞、取消点赞、收藏、取消收藏、评论及删除评论。",
+      "sources": [
+        "F-05",
+        "F-06",
+        "N-05"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M7"
+      ],
+      "data": []
+    },
+    {
+      "code": "M5",
+      "name": "图片存储与处理",
+      "responsibility": "图片上传、格式与大小校验、存储与访问。",
+      "sources": [
+        "F-02",
+        "N-03"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M7"
+      ],
+      "data": []
+    },
+    {
+      "code": "M6",
+      "name": "搜索服务",
+      "responsibility": "基于标题和话题标签的关键词查询。",
+      "sources": [
+        "F-07"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M7"
+      ],
+      "data": []
+    },
+    {
+      "code": "M7",
+      "name": "数据持久化",
+      "responsibility": "数据库模型、ORM 映射、迁移与数据访问层。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "N-06"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C2",
+      "provider": "M3",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C4",
+      "provider": "M3",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C5",
+      "provider": "M4",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C7",
+      "provider": "M3",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C8",
+      "provider": "M5",
+      "consumers": [
+        "M1",
+        "M3"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "table": "users",
+      "fields": [
+        "id",
+        "email",
+        "password_hash",
+        "nickname",
+        "avatar_url"
+      ]
+    },
+    {
+      "table": "notes",
+      "fields": [
+        "id",
+        "author_id",
+        "title",
+        "body",
+        "tags",
+        "created_at"
+      ]
+    },
+    {
+      "table": "comments",
+      "fields": [
+        "id",
+        "note_id",
+        "author_id",
+        "content",
+        "created_at"
+      ]
+    },
+    {
+      "table": "likes",
+      "fields": [
+        "user_id",
+        "note_id"
+      ]
+    },
+    {
+      "table": "collections",
+      "fields": [
+        "user_id",
+        "note_id"
+      ]
+    }
+  ],
+  "decisions": [],
+  "contingencies": [],
+  "appendix": ""
+}
