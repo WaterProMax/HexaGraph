@@ -1,0 +1,13 @@
+{
+  "raw": "只做一个最小的 Python 小工具：仓库里只有一个 hello.py，运行后打印一行 hello。不要做网站、不要做平台、不要做账号或社交功能，不要扩展任何其他特性。 使用者是本机开发者，用来验证工具调用能否真正执行。要解决的问题是：在最小范围内让系统创建并运行 hello.py，打印一行 hello。没有付费用户，不做任何扩展。",
+  "user": "本机开发者",
+  "problem": "在最小范围内验证工具调用能否真正执行：创建并运行 hello.py，打印一行 hello。",
+  "needs_payer": false,
+  "payer": "",
+  "approach": "写一个仅含 hello.py 的最小 Python 工具，运行后打印一行 hello，用于本机验证工具调用能否真正执行。",
+  "features": [
+    "提供单个 hello.py 文件（事实：资料明确仓库只有一个 hello.py）",
+    "运行 hello.py 后打印一行 hello（事实：资料明确目标输出）"
+  ],
+  "supplements": []
+}
