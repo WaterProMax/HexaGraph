@@ -36,8 +36,8 @@
     },
     {
       "code": "W1-07",
-      "state": "running",
-      "revision": 16
+      "state": "skipped",
+      "revision": 17
     },
     {
       "code": "W1-08",
@@ -51,13 +51,13 @@
     },
     {
       "code": "W1-10",
-      "state": "pending",
-      "revision": 3
+      "state": "ready",
+      "revision": 4
     },
     {
       "code": "W2-01",
       "state": "running",
-      "revision": 12
+      "revision": 13
     },
     {
       "code": "W2-02",
