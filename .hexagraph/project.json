@@ -1,5 +1,8 @@
 {
   "id": "75915f7f-099e-486f-a474-f05d4ed8ed91",
   "name": "记账本",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "jzb",
+  "slug": "jzb-75915f7f",
+  "git_branch": "project/jzb-75915f7f"
 }
