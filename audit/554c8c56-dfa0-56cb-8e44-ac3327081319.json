@@ -26,13 +26,13 @@
     },
     {
       "code": "W1-05",
-      "state": "running",
-      "revision": 12
+      "state": "skipped",
+      "revision": 13
     },
     {
       "code": "W1-06",
-      "state": "failed",
-      "revision": 8
+      "state": "running",
+      "revision": 10
     },
     {
       "code": "W1-07",
