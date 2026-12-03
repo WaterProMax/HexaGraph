@@ -1,0 +1,433 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "用户与认证模块",
+      "responsibility": "处理邮箱密码注册、登录、会话管理和基础权限校验",
+      "sources": [
+        "F-01"
+      ],
+      "provides": [
+        "用户注册接口",
+        "用户登录接口",
+        "会话校验"
+      ],
+      "depends_on": [],
+      "data": [
+        "用户表"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "文件存储模块",
+      "responsibility": "接收图片上传，存储原图并生成缩略图，提供可访问 URL",
+      "sources": [
+        "F-02"
+      ],
+      "provides": [
+        "图片上传接口",
+        "缩略图生成"
+      ],
+      "depends_on": [],
+      "data": [
+        "图片文件"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "笔记模块",
+      "responsibility": "图文笔记发布、公开信息流分页展示、笔记详情展示",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-05"
+      ],
+      "provides": [
+        "笔记发布接口",
+        "信息流列表接口",
+        "笔记详情接口"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "笔记表",
+        "标签"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "互动模块",
+      "responsibility": "点赞、收藏、评论的管理及计数更新",
+      "sources": [
+        "F-06",
+        "F-07"
+      ],
+      "provides": [
+        "点赞/取消点赞接口",
+        "收藏/取消收藏接口",
+        "评论发布/列表/删除接口"
+      ],
+      "depends_on": [
+        "M1",
+        "M3"
+      ],
+      "data": [
+        "点赞表",
+        "收藏表",
+        "评论表"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "搜索模块",
+      "responsibility": "按关键词对笔记标题、正文、标签进行匹配，返回结果",
+      "sources": [
+        "F-08"
+      ],
+      "provides": [
+        "笔记搜索接口"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "data": [
+        "搜索索引"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "个人主页模块",
+      "responsibility": "展示用户资料、公开笔记列表、获赞/收藏统计，并支持本人编辑资料",
+      "sources": [
+        "F-09"
+      ],
+      "provides": [
+        "个人主页信息接口",
+        "资料编辑接口"
+      ],
+      "depends_on": [
+        "M1",
+        "M3"
+      ],
+      "data": [
+        "用户资料表"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "移动 H5 前端模块",
+      "responsibility": "聚合后端接口，渲染注册登录、信息流、详情、互动、搜索、个人主页等页面",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09"
+      ],
+      "provides": [
+        "移动 H5 Web 页面"
+      ],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M3",
+        "M4",
+        "M6",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "email",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "password",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "nickname",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "token",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "errors": [
+        "邮箱已存在",
+        "密码错误"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "file",
+          "type": "binary",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "thumbnail_url",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "errors": [
+        "文件过大",
+        "格式不支持"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M4",
+        "M5",
+        "M6",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "content",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "images",
+          "type": "array",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "tags",
+          "type": "array",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "note_id",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "errors": [
+        "标题为空",
+        "图片数量不合法",
+        "未登录"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "note_id",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "count",
+          "type": "integer",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "errors": [
+        "未登录",
+        "重复操作"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "results",
+          "type": "array",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "profile",
+          "type": "object",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "notes",
+          "type": "array",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "stats",
+          "type": "object",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "name": "User",
+      "description": "用户实体，包含 email、password_hash、nickname、avatar、bio 等字段"
+    },
+    {
+      "name": "Note",
+      "description": "笔记实体，包含 author_id、title、content、images、tags、created_at 等字段"
+    },
+    {
+      "name": "Comment",
+      "description": "评论实体，包含 note_id、user_id、content、created_at、is_deleted 等字段"
+    },
+    {
+      "name": "Like",
+      "description": "点赞记录，包含 note_id、user_id、created_at"
+    },
+    {
+      "name": "Favorite",
+      "description": "收藏记录，包含 note_id、user_id、created_at"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "采用关系型数据库存储用户、笔记、评论、点赞、收藏等结构化数据，图片文件使用对象存储",
+      "reason": "数据关系明确，需要事务一致性和关系查询"
+    },
+    {
+      "decision": "前后端通过 RESTful API 通信，接口版本化（如 /api/v1/）",
+      "reason": "符合可维护性要求，便于独立测试和后续迭代"
+    },
+    {
+      "decision": "图片上传后异步生成缩略图，前端优先加载缩略图",
+      "reason": "满足性能要求，降低列表页加载时间"
+    }
+  ],
+  "contingencies": [
+    {
+      "risk": "首页信息流加载超过 3 秒",
+      "plan": "引入 CDN 加速静态资源、优化数据库索引、增加缓存层"
+    },
+    {
+      "risk": "图片上传量过大导致存储成本上升",
+      "plan": "对图片进行尺寸压缩和格式转换，限制单张体积，定期清理无效文件"
+    },
+    {
+      "risk": "搜索性能下降",
+      "plan": "为笔记标题、正文、标签建立全文索引或使用搜索引擎"
+    }
+  ],
+  "appendix": ""
+}

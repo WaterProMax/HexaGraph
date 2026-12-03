@@ -1,0 +1,701 @@
+{
+  "tasks": [
+    {
+      "code": "T1",
+      "title": "实现用户与认证模块",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01"
+      ],
+      "description": "实现邮箱密码注册、登录、会话管理和权限校验的后端逻辑",
+      "inputs": [],
+      "write_set": [
+        "backend/auth/views.py",
+        "backend/auth/services.py",
+        "backend/auth/models.py",
+        "backend/auth/urls.py",
+        "backend/auth/validators.py"
+      ],
+      "outputs": [
+        "backend/auth/views.py",
+        "backend/auth/services.py",
+        "backend/auth/models.py",
+        "backend/auth/urls.py",
+        "backend/auth/validators.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "compileall",
+            "backend/auth"
+          ],
+          "pass_criteria": "编译无错误",
+          "from_criterion": "F-01"
+        }
+      ],
+      "depends_on": [],
+      "points": 2,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T2",
+      "title": "测试用户与认证模块",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01"
+      ],
+      "description": "编写用户注册、登录、重复注册拒绝、未登录权限拦截的测试用例",
+      "inputs": [],
+      "write_set": [
+        "tests/test_auth.py"
+      ],
+      "outputs": [
+        "tests/test_auth.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_auth.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-01"
+        }
+      ],
+      "depends_on": [
+        "T1"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T3",
+      "title": "实现文件存储模块",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02"
+      ],
+      "description": "实现图片上传、格式校验、大小校验、存储和缩略图生成",
+      "inputs": [],
+      "write_set": [
+        "backend/storage/views.py",
+        "backend/storage/services.py",
+        "backend/storage/models.py",
+        "backend/storage/urls.py"
+      ],
+      "outputs": [
+        "backend/storage/views.py",
+        "backend/storage/services.py",
+        "backend/storage/models.py",
+        "backend/storage/urls.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "compileall",
+            "backend/storage"
+          ],
+          "pass_criteria": "编译无错误",
+          "from_criterion": "F-02"
+        }
+      ],
+      "depends_on": [],
+      "points": 2,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T4",
+      "title": "测试文件存储模块",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02"
+      ],
+      "description": "测试上传成功返回 URL、缩略图生成、大小和格式校验",
+      "inputs": [],
+      "write_set": [
+        "tests/test_storage.py"
+      ],
+      "outputs": [
+        "tests/test_storage.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_storage.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-02"
+        }
+      ],
+      "depends_on": [
+        "T3"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T5",
+      "title": "实现笔记模块",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-05"
+      ],
+      "description": "实现笔记发布（标题、正文、图片、标签）、信息流分页查询、笔记详情查询",
+      "inputs": [],
+      "write_set": [
+        "backend/notes/views.py",
+        "backend/notes/services.py",
+        "backend/notes/models.py",
+        "backend/notes/urls.py",
+        "backend/notes/serializers.py"
+      ],
+      "outputs": [
+        "backend/notes/views.py",
+        "backend/notes/services.py",
+        "backend/notes/models.py",
+        "backend/notes/urls.py",
+        "backend/notes/serializers.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "compileall",
+            "backend/notes"
+          ],
+          "pass_criteria": "编译无错误",
+          "from_criterion": "F-03"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "compileall",
+            "backend/notes"
+          ],
+          "pass_criteria": "编译无错误",
+          "from_criterion": "F-04"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "compileall",
+            "backend/notes"
+          ],
+          "pass_criteria": "编译无错误",
+          "from_criterion": "F-05"
+        }
+      ],
+      "depends_on": [
+        "T1",
+        "T3"
+      ],
+      "points": 3,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T6",
+      "title": "测试笔记模块",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-05"
+      ],
+      "description": "测试发布边界（标题为空、图片数量）、信息流倒序分页、详情展示",
+      "inputs": [],
+      "write_set": [
+        "tests/test_notes.py"
+      ],
+      "outputs": [
+        "tests/test_notes.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_notes.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-03"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_notes.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-04"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_notes.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-05"
+        }
+      ],
+      "depends_on": [
+        "T5"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T7",
+      "title": "实现互动模块",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-06",
+        "F-07"
+      ],
+      "description": "实现点赞/取消点赞、收藏/取消收藏、评论发布、列表、删除（仅作者）及计数更新",
+      "inputs": [],
+      "write_set": [
+        "backend/interactions/views.py",
+        "backend/interactions/services.py",
+        "backend/interactions/models.py",
+        "backend/interactions/urls.py"
+      ],
+      "outputs": [
+        "backend/interactions/views.py",
+        "backend/interactions/services.py",
+        "backend/interactions/models.py",
+        "backend/interactions/urls.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "compileall",
+            "backend/interactions"
+          ],
+          "pass_criteria": "编译无错误",
+          "from_criterion": "F-06"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "compileall",
+            "backend/interactions"
+          ],
+          "pass_criteria": "编译无错误",
+          "from_criterion": "F-07"
+        }
+      ],
+      "depends_on": [
+        "T1",
+        "T5"
+      ],
+      "points": 3,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T8",
+      "title": "测试互动模块",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-06",
+        "F-07"
+      ],
+      "description": "测试点赞/收藏计数变化、刷新保持、取消恢复；评论发表、删除权限",
+      "inputs": [],
+      "write_set": [
+        "tests/test_interactions.py"
+      ],
+      "outputs": [
+        "tests/test_interactions.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_interactions.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-06"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_interactions.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-07"
+        }
+      ],
+      "depends_on": [
+        "T7"
+      ],
+      "points": 2,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T9",
+      "title": "实现搜索模块",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-08"
+      ],
+      "description": "实现按关键词匹配笔记标题、正文、标签，返回结果列表",
+      "inputs": [],
+      "write_set": [
+        "backend/search/views.py",
+        "backend/search/services.py",
+        "backend/search/urls.py"
+      ],
+      "outputs": [
+        "backend/search/views.py",
+        "backend/search/services.py",
+        "backend/search/urls.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "compileall",
+            "backend/search"
+          ],
+          "pass_criteria": "编译无错误",
+          "from_criterion": "F-08"
+        }
+      ],
+      "depends_on": [
+        "T5"
+      ],
+      "points": 2,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T10",
+      "title": "测试搜索模块",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-08"
+      ],
+      "description": "测试关键词命中标题、正文、标签，无结果时空态",
+      "inputs": [],
+      "write_set": [
+        "tests/test_search.py"
+      ],
+      "outputs": [
+        "tests/test_search.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_search.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-08"
+        }
+      ],
+      "depends_on": [
+        "T9"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T11",
+      "title": "实现个人主页模块",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-09"
+      ],
+      "description": "实现个人主页信息聚合：用户资料、公开笔记列表、获赞/收藏统计、本人资料编辑",
+      "inputs": [],
+      "write_set": [
+        "backend/profiles/views.py",
+        "backend/profiles/services.py",
+        "backend/profiles/urls.py"
+      ],
+      "outputs": [
+        "backend/profiles/views.py",
+        "backend/profiles/services.py",
+        "backend/profiles/urls.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "compileall",
+            "backend/profiles"
+          ],
+          "pass_criteria": "编译无错误",
+          "from_criterion": "F-09"
+        }
+      ],
+      "depends_on": [
+        "T1",
+        "T5"
+      ],
+      "points": 2,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T12",
+      "title": "测试个人主页模块",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-09"
+      ],
+      "description": "测试个人主页展示、统计准确性、本人编辑资料权限",
+      "inputs": [],
+      "write_set": [
+        "tests/test_profiles.py"
+      ],
+      "outputs": [
+        "tests/test_profiles.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_profiles.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-09"
+        }
+      ],
+      "depends_on": [
+        "T11"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T13",
+      "title": "实现移动 H5 前端模块",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09"
+      ],
+      "description": "实现前端页面和交互逻辑：注册登录、信息流、详情、点赞收藏评论、搜索、个人主页",
+      "inputs": [],
+      "write_set": [
+        "frontend/index.html",
+        "frontend/js/app.js",
+        "frontend/css/style.css",
+        "frontend/pages/feed.js",
+        "frontend/pages/note_detail.js",
+        "frontend/pages/profile.js",
+        "frontend/pages/login.js",
+        "frontend/pages/register.js"
+      ],
+      "outputs": [
+        "frontend/index.html",
+        "frontend/js/app.js",
+        "frontend/css/style.css",
+        "frontend/pages/feed.js",
+        "frontend/pages/note_detail.js",
+        "frontend/pages/profile.js",
+        "frontend/pages/login.js",
+        "frontend/pages/register.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "frontend/js/app.js"
+          ],
+          "pass_criteria": "JavaScript 语法检查通过",
+          "from_criterion": "F-01"
+        }
+      ],
+      "depends_on": [
+        "T1",
+        "T3",
+        "T5",
+        "T7",
+        "T9",
+        "T11"
+      ],
+      "points": 5,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T14",
+      "title": "测试移动 H5 前端模块",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09"
+      ],
+      "description": "编写前端端到端或单元测试，验证页面渲染、交互流程和接口调用",
+      "inputs": [],
+      "write_set": [
+        "tests/test_frontend.py"
+      ],
+      "outputs": [
+        "tests/test_frontend.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_frontend.py"
+          ],
+          "pass_criteria": "所有测试用例通过",
+          "from_criterion": "F-01"
+        }
+      ],
+      "depends_on": [
+        "T13"
+      ],
+      "points": 3,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "notes": "",
+  "capacity": 40
+}
