@@ -1,5 +1,8 @@
 {
   "id": "e620ce5c-25b5-43ed-868a-ce2c39ed20c7",
   "name": "自习室空位查询小程序",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "zxskwcxxcx",
+  "slug": "zxskwcxxcx-e620ce5c",
+  "git_branch": "project/zxskwcxxcx-e620ce5c"
 }
