@@ -1,5 +1,8 @@
 {
   "id": "a1cf08d1-2606-40be-9e00-91188a858793",
   "name": "小红书",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "xhs",
+  "slug": "xhs-a1cf08d1",
+  "git_branch": "project/xhs-a1cf08d1"
 }
