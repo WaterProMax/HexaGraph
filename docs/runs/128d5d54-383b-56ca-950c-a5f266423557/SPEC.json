@@ -1,0 +1,371 @@
+{
+  "users": [
+    {
+      "id": "U1",
+      "profile": "在本地批改或汇总成绩的老师，用 Python 脚本或交互式解释器一次性拿到全班统计结果。",
+      "assumption": "本机已安装 Python 3.9 及以上，能自行运行脚本或 pytest，不需要任何服务端或界面。"
+    },
+    {
+      "id": "U2",
+      "profile": "协助录入成绩的助教，需要靠明确的异常信息定位是哪一条记录、哪个字段有问题。",
+      "assumption": "能读取异常类型与消息（含下标或 student_id），并据此回到原始数据修正后重跑。"
+    },
+    {
+      "id": "U3",
+      "profile": "把成绩统计嵌入已有脚本的 Python 调用方（开发者）。",
+      "assumption": "只通过函数返回值消费结果，按固定字段名读取，不依赖命令行入口或持久化产物。"
+    }
+  ],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "老师汇总一个班的成绩",
+      "text": "老师把一学期某次测验的成绩整理成记录列表，调用一次主入口，直接拿到总人数、平均分、及格率和 A/B/C/D/F 人数，用于填写成绩单。"
+    },
+    {
+      "code": "S2",
+      "title": "助教录入出错时定位记录",
+      "text": "助教录入时出现空 student_id、分数写成字符串、两位小数或 100.1 之类的越界值，模块整体报错并在消息里指出出错下标或 student_id，助教据此修正后重跑，而不是拿到一份悄悄漏掉坏数据的统计。"
+    },
+    {
+      "code": "S3",
+      "title": "调用方在脚本中嵌入统计",
+      "text": "开发者在自己已有的 Python 脚本里导入模块，按固定字段名读取结果对象，并把结果对象当作不可变值继续往下传，避免被下游意外改写。"
+    },
+    {
+      "code": "S4",
+      "title": "用 pytest 反复验证行为",
+      "text": "维护者在无网络环境下跑测试套件，逐个场景确认正常统计与各类非法输入的行为稳定可回归。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "title": "统计主入口",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "老师与调用方一次调用即可拿到全部四项统计指标，无需多次遍历或自行拼装结果。",
+      "acceptance": [
+        "给定合法成绩列表，当调用 compute_grade_stats 时，则返回对象含 total、average_score、pass_rate、grade_counts 四项。",
+        "给定 [{\"student_id\":\"a\",\"score\":90},{\"student_id\":\"b\",\"score\":80.5}]，当调用时，则 average_score == 85.25、pass_rate == 1.0、grade_counts[\"A\"] == 1、grade_counts[\"B\"] == 1。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "title": "输入校验与明确报错",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "任何非法记录都会整体失败并指出出错位置，避免坏数据被静默忽略后产出错误统计。",
+      "acceptance": [
+        "给定空列表 []，当调用时，则抛 EmptyRecordsError，不返回任何统计结果。",
+        "给定任一记录缺 student_id 或缺 score，当调用时，则抛 MissingFieldError，消息点名缺失字段与出错下标或 student_id。",
+        "给定任一记录 student_id 为空串，当调用时，则抛 EmptyStudentIdError。",
+        "给定任一记录 score 非数值（如字符串 \"90\" 或布尔值），当调用时，则抛 InvalidScoreTypeError，不自动转换。",
+        "给定任一记录 score 为 89.55 或 60.25，当调用时，则抛 InvalidPrecisionError，消息含该值，不进入统计。",
+        "给定任一记录 score == -1，当调用时，则抛 ScoreOutOfRangeError，消息含该值；给定 score == 100.1 时同样抛 ScoreOutOfRangeError，消息含该值，两者为彼此独立的用例。",
+        "给定同一列表既有合法记录又有越界记录，当调用时，则整体失败抛异常，不返回部分结果。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "title": "平均分计算",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "平均分按统一舍入口径量化到 2 位小数，避免不同机器或不同写法产生不一致结果。",
+      "acceptance": [
+        "给定 [{\"student_id\":\"a\",\"score\":80},{\"student_id\":\"b\",\"score\":90}]，当调用时，则 average_score == 85.0。",
+        "给定成绩 2.6、2.7、2.7、2.7，当调用时，则 average_score == 2.68（验证 ROUND_HALF_UP 而非截断或银行家舍入）。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "title": "及格率计算",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "及格率以 0–1 的 4 位小数呈现，让老师能直接抄进成绩单而不必二次换算。",
+      "acceptance": [
+        "给定 [60, 59.9] 的成绩列表，当调用时，则 pass_rate == 0.5；给定 [50, 60, 70]，则 pass_rate == 0.6667；全部低于 60 则 0.0，全部不低于 60 则 1.0。",
+        "给定合法成绩列表，当调用时，则 pass_rate 为 0–1 间量化到 4 位的结果。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-05",
+      "kind": "功能",
+      "title": "等级分布统计",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "等级区间集中定义且互不重叠，保证五级人数之和恒等于总人数，不重复不遗漏。",
+      "acceptance": [
+        "给定成绩中含 89.5、60、59.9，当统计完成时，则分别计入 B、D、F，五级人数之和等于 total，无重复无遗漏。",
+        "给定合法成绩列表，当调用时，则 grade_counts 五键人数之和等于 total。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-06",
+      "kind": "功能",
+      "title": "结果契约",
+      "story": null,
+      "scenario": "S3",
+      "priority": "P0",
+      "impact": "调用方按固定字段名与类型读取结果，且结果不可变，避免下游误改导致统计口径漂移。",
+      "acceptance": [
+        "给定结果对象，当读取时，则 grade_counts 按 A/B/C/D/F 含全部五个键，未出现等级为 0；当对其字段赋值时，则抛异常。",
+        "结果对象字段名与类型固定为 total: int、average_score: float、pass_rate: float、grade_counts: dict[str, int]。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-07",
+      "kind": "功能",
+      "title": "pytest 测试套件",
+      "story": null,
+      "scenario": "S4",
+      "priority": "P1",
+      "impact": "所有已定行为都有可回归的用例覆盖，需求变更时能立刻发现破坏。",
+      "acceptance": [
+        "在无网络环境执行 pytest，则 F-07 列出的八类场景用例与 89.5 / 60 / 59.9 边界断言全部通过，且被测模块仅依赖标准库。",
+        "八类必备场景各一独立用例——正常样例、空列表、缺 student_id、缺 score、student_id 为空串、score = -1、score = 100.1、score = 89.55（多位小数），用例名可逐一映射到某一场景。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [
+    {
+      "code": "OOS-01",
+      "text": "不做 Web 界面、HTTP/API 接口、CLI 入口、配置文件与任何网络请求。"
+    },
+    {
+      "code": "OOS-02",
+      "text": "不做成绩持久化（文件、数据库、缓存），不读写本地数据文件。"
+    },
+    {
+      "code": "OOS-03",
+      "text": "不做中位数、标准差、最高分/最低分、分数段直方图、班级间对比、报告导出与多语言输出。"
+    },
+    {
+      "code": "OOS-04",
+      "text": "不校验 student_id 是否重复，不做去重合并（仅校验非空）。"
+    },
+    {
+      "code": "OOS-05",
+      "text": "不提供“跳过非法记录继续统计”的容错模式。"
+    },
+    {
+      "code": "OOS-06",
+      "text": "不重复接受多位小数输入：小数位超过一位一律报错，不按数值直接参与计算。"
+    },
+    {
+      "code": "OOS-07",
+      "text": "不承诺流式或分片处理，本版按内存列表处理。"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "title": "依赖仅限标准库",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "模块可在任意干净的 Python 环境直接运行，不引入额外安装成本。",
+      "acceptance": [
+        "被测模块仅使用 Python 标准库（dataclasses、decimal、typing），测试仅依赖 pytest，不引入数据库、HTTP 或 CLI 框架。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "title": "对外接口面收敛与版本兼容",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "调用方只需了解少量公开符号，升级 Python 小版本时不易被破坏。",
+      "acceptance": [
+        "对外暴露的只有主入口函数、结果 dataclass 与六个异常类，且支持 Python 3.9 及以上。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "title": "精度与舍入口径统一",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "同一份输入在任何环境下都得到逐位一致的结果，避免浮点误差导致的争议。",
+      "acceptance": [
+        "统一以 Decimal(str(x)) 构造并求和，禁止 Decimal(float) 与直接对 float 量化；小数位以 Decimal(str(x)).as_tuple().exponent >= -1 判定，布尔值先于数值判断排除；舍入统一 ROUND_HALF_UP。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "title": "单次线性遍历的性能",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "大规模成绩单也能一次性算完，不会让批改后的汇总步骤明显变慢。",
+      "acceptance": [
+        "单次线性遍历，10 万条记录单次调用 ≤ 1 秒；测法为 time.perf_counter 前后计时，人工执行并记录结果，不纳入 CI 断言。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "title": "数据量适用范围",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "明确能力边界，避免调用方误用在不支持的分片场景上。",
+      "acceptance": [
+        "按内存列表处理，10 万条量级无压力；不承诺流式或分片。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "title": "隐私与权限",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "学生成绩不外泄、不落盘，异常信息也不会顺带打印全班数据。",
+      "acceptance": [
+        "纯内存计算，不落盘、不访问网络、不打印成绩明细到日志或标准输出；异常消息只带下标或 student_id，不带全班数据。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-07",
+      "kind": "非功能",
+      "title": "可维护性",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "等级区间与精度规则集中可改，待定结论落定后改动成本低。",
+      "acceptance": [
+        "等级区间、精度位数、舍入方式以模块级常量集中定义；每个异常类只对应一种失败原因。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [
+    {
+      "code": "Q-01",
+      "text": "F-05 保留“89.55 归入 C”，与 F-02 及验收标准中“89.55 抛 InvalidScoreTypeError”直接矛盾；我坚持保留拒绝多位小数的判定，删除 F-05 中的 89.55 归属表述。"
+    },
+    {
+      "code": "Q-02",
+      "text": "F-05 将 F 级区间写作 [0,59]，与验收标准中“59.9 归入 F”不一致；我认为应写成 [0,60) 才能自洽。"
+    },
+    {
+      "code": "Q-03",
+      "text": "89.55 的等级归属存在分歧：方案在 F-05 与验收标准中判为 C，但按其自身 80<=s<90 的区间应归 B，我主张归 B 并统一口径。"
+    },
+    {
+      "code": "Q-04",
+      "text": "多位小数成绩是否合法存在分歧：需求限定整数或一位小数，方案选择全部接受并列为待定，我主张应明确拒绝或明确标注为偏离需求。"
+    },
+    {
+      "code": "Q-05",
+      "text": "需求明确限制 score 为整数或一位小数，方案却在验收标准中测试两位小数（89.55）并标记为待定，应在输入校验中直接拒绝多位小数。"
+    },
+    {
+      "code": "Q-06",
+      "text": "验收标准中出现了 F-07（结果对象不可变），但功能清单中缺失 F-07 的定义，属于凭空增加需求。"
+    },
+    {
+      "code": "Q-07",
+      "text": "在多位小数成绩的处理上存在分歧：方案 F-02 规定超过一位小数抛 InvalidPrecisionError，却在 F-03 用 2.75、F-05 和验收标准用 89.55 作为正常统计样例，我主张统一为拒绝多位小数并改写这两处用例。"
+    },
+    {
+      "code": "Q-08",
+      "text": "在“一位小数”约束的适用上存在未解决分歧：F-03 用含两位小数的 2.75 作合法样例，而 F-02 规定多位小数必须抛错，我坚持该样例不合法，需改样例或放宽校验规则，二者只能择一。"
+    },
+    {
+      "code": "Q-09",
+      "text": "需求写明 student_id 非空，方案既未在 F-02 加入空字符串校验与对应测试，也未在“本版不做”中排除，我认为应作为必校验项纳入本版。"
+    }
+  ],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
