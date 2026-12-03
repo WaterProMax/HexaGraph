@@ -1,0 +1,118 @@
+{
+  "features": [
+    {
+      "code": "F1",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/HexaGraph-Test3-agent-v1/Test3/data/runs/5a526e70-f15e-4d44-ab9c-3849502ec055/repo/accept-T4.log",
+      "manual": false,
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4"
+      ],
+      "reason": "F401 [*] `pytest` imported but unused\n --> tests/test_convert.py:1:8\n  |\n1 | import pytest\n  |        ^^^^^^\nhelp: Remove unused import: `pytest`\n  |\n  - import pytest\n1 |\n  |\n\nPIE790 [*] Unnecessary `pass` statement\n --> tests/test_convert.py:9:5\n  |\n7 |     \"\"\"\n8 |     # TODO: Add actual tests once the function is implemented\n9 |     pass\n  |     ^^^^\nhelp: Remove unnecessary `pass`\n  |\n8 |     # TODO: Add actual tests once the function is implemented\n  -     pass\n  |\n\nFound 2 errors.\n[*] 2 fixable with `--fix`.\n"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "NF1",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/HexaGraph-Test3-agent-v1/Test3/data/runs/5a526e70-f15e-4d44-ab9c-3849502ec055/repo/accept-T4.log",
+      "manual": false,
+      "tasks": [
+        "T3",
+        "T4"
+      ],
+      "reason": "F401 [*] `pytest` imported but unused\n --> tests/test_convert.py:1:8\n  |\n1 | import pytest\n  |        ^^^^^^\nhelp: Remove unused import: `pytest`\n  |\n  - import pytest\n1 |\n  |\n\nPIE790 [*] Unnecessary `pass` statement\n --> tests/test_convert.py:9:5\n  |\n7 |     \"\"\"\n8 |     # TODO: Add actual tests once the function is implemented\n9 |     pass\n  |     ^^^^\nhelp: Remove unnecessary `pass`\n  |\n8 |     # TODO: Add actual tests once the function is implemented\n  -     pass\n  |\n\nFound 2 errors.\n[*] 2 fixable with `--fix`.\n"
+    }
+  ],
+  "open_questions": [],
+  "leftovers": [],
+  "matrix": [
+    {
+      "from": "F1",
+      "to": "T1",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M1",
+      "to": "T1",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "T1",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F1",
+      "to": "T2",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "T2",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "T2",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F1",
+      "to": "T3",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M1",
+      "to": "T3",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "T3",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "NF1",
+      "to": "T3",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F1",
+      "to": "T4",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "T4",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "NF1",
+      "to": "T4",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    }
+  ],
+  "cost": {},
+  "manual_passes": []
+}

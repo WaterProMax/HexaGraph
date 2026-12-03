@@ -1,0 +1,28 @@
+{
+  "run_id": "5a526e70-f15e-4d44-ab9c-3849502ec055",
+  "project_id": "368c0632-79c0-4d50-a000-72eb7f14b608",
+  "status": "done",
+  "stage": "done",
+  "tasks": [
+    {
+      "code": "T1",
+      "state": "done",
+      "revision": 6
+    },
+    {
+      "code": "T2",
+      "state": "skipped",
+      "revision": 8
+    },
+    {
+      "code": "T3",
+      "state": "skipped",
+      "revision": 8
+    },
+    {
+      "code": "T4",
+      "state": "skipped",
+      "revision": 5
+    }
+  ]
+}
