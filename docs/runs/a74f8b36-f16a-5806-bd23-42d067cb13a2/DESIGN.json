@@ -1,0 +1,365 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "记账模块",
+      "responsibility": "提供记一笔（收入/支出）的功能，包括金额格式校验。",
+      "sources": [
+        "F-01",
+        "F-02"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "流水页模块",
+      "responsibility": "展示用户的全部历史记录，并支持编辑与删除操作。",
+      "sources": [
+        "F-05",
+        "F-06"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M4"
+      ],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "分类管理模块",
+      "responsibility": "管理收支的分类，支持新增、改名和隐藏。",
+      "sources": [
+        "F-03"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [],
+      "data": [
+        "D3"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "统计模块",
+      "responsibility": "提供月度统计信息及近6个月的支出趋势折线。",
+      "sources": [
+        "F-07",
+        "F-08"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M2"
+      ],
+      "data": [
+        "D4"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "设置模块",
+      "responsibility": "处理首次引导说明及清空本机数据功能。",
+      "sources": [
+        "F-09"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [],
+      "data": [
+        "D5"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "amount",
+          "type": "number",
+          "required": true,
+          "description": "用户输入的金额"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "选择的分类"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": true,
+          "description": "备注"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": true,
+          "description": "记录日期"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "收支类型"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "recordId",
+          "type": "string",
+          "required": true,
+          "description": "生成的记录ID"
+        }
+      ],
+      "errors": [
+        "invalid_amount",
+        "invalid_category",
+        "invalid_date",
+        "invalid_type"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "recordId",
+          "type": "string",
+          "required": true,
+          "description": "要修改或删除的记录ID"
+        },
+        {
+          "name": "newAmount",
+          "type": "number",
+          "required": true,
+          "description": "新的金额"
+        },
+        {
+          "name": "newCategory",
+          "type": "string",
+          "required": true,
+          "description": "新的分类"
+        },
+        {
+          "name": "newNote",
+          "type": "string",
+          "required": true,
+          "description": "新的备注"
+        },
+        {
+          "name": "newDate",
+          "type": "date",
+          "required": true,
+          "description": "新的日期"
+        },
+        {
+          "name": "newType",
+          "type": "string",
+          "required": true,
+          "description": "新的收支类型"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "操作是否成功"
+        }
+      ],
+      "errors": [
+        "record_not_found",
+        "update_failed",
+        "delete_failed"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M1",
+        "M2",
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "操作类型：add, rename, hide"
+        },
+        {
+          "name": "categoryName",
+          "type": "string",
+          "required": true,
+          "description": "分类名称"
+        },
+        {
+          "name": "newName",
+          "type": "string",
+          "required": true,
+          "description": "新名称（仅用于rename操作）"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "操作是否成功"
+        }
+      ],
+      "errors": [
+        "category_not_found",
+        "category_already_exists",
+        "operation_failed"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "month",
+          "type": "date",
+          "required": true,
+          "description": "所选月份"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "totalExpense",
+          "type": "number",
+          "required": true,
+          "description": "总支出"
+        },
+        {
+          "name": "totalIncome",
+          "type": "number",
+          "required": true,
+          "description": "总收入"
+        },
+        {
+          "name": "balance",
+          "type": "number",
+          "required": true,
+          "description": "结余"
+        },
+        {
+          "name": "averageDailyExpense",
+          "type": "number",
+          "required": true,
+          "description": "日均支出"
+        },
+        {
+          "name": "categoryStats",
+          "type": "array",
+          "required": true,
+          "description": "各分类金额与占比"
+        },
+        {
+          "name": "trendData",
+          "type": "array",
+          "required": true,
+          "description": "近6个月支出趋势数据"
+        }
+      ],
+      "errors": [
+        "no_data_for_month",
+        "calculation_error"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M1",
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "操作类型：show_guide, clear_data"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "操作是否成功"
+        }
+      ],
+      "errors": [
+        "clear_data_confirmation_required",
+        "guide_shown"
+      ]
+    }
+  ],
+  "data": [],
+  "decisions": [],
+  "contingencies": [
+    {
+      "code": "Q1",
+      "text": "跨设备同步是否在后续版本引入：本版已整体移出（四份评审一致主张移出，且当前得分最高 18.5 的方案已移出），该争议按原样保留，待后续版本决策。"
+    },
+    {
+      "code": "Q2",
+      "text": "跨设备同步若后续引入，账号体系、冲突合并与云端清空的口径如何定义，本版未定。"
+    },
+    {
+      "code": "Q3",
+      "text": "数据只存本机且不提供导出，用户换机或卸载导致数据丢失的风险与“请自行抄录”提示的充分性，是否需要进一步的产品文案说明，尚未定。"
+    },
+    {
+      "code": "Q4",
+      "text": "单条记录的金额上限未定（仅确定金额须大于 0、最多两位小数）。"
+    },
+    {
+      "code": "Q5",
+      "text": "隐藏分类在统计中的展示方式（计入合计与占比但不出现在记账页）是否需要在界面加说明文案，尚未定。"
+    }
+  ],
+  "appendix": ""
+}
