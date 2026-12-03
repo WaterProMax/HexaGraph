@@ -181,7 +181,10 @@ describe("TaskAssignmentBoard team visibility (A3)", () => {
     expect(team.textContent).toContain("Alice Leader");
     expect(team.textContent).toContain("Member A");
     expect(team.textContent).toContain("Leader");
-    fireEvent.click(screen.getByTestId("assignment-back-to-discussion"));
+    const back = screen.getByTestId("assignment-back-to-discussion");
+    expect(back.className).toContain("assignment-back-to-discussion");
+    expect(back.querySelector(".anticon-arrow-left")).toBeTruthy();
+    fireEvent.click(back);
     expect(onShowDiscussion).toHaveBeenCalledTimes(1);
   });
 

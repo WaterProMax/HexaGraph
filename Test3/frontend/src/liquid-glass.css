@@ -104,6 +104,7 @@
 .shell .ws-page .disc-conversation:has(.disc-design-history) { display: flex; flex-direction: column; height: auto; align-self: stretch; }
 .shell .ws-page .disc-conversation-head { padding: 18px 20px; }
 .shell .ws-page .disc-design-workspace { display: flex; flex-direction: column; flex: 1 0 auto; height: auto; padding: 0 20px 20px; gap: 20px; }
+.shell .ws-page .disc-design-workspace--approving { justify-content: center; align-items: center; min-height: 220px; }
 .shell .ws-page .disc-design-process { display: flex; flex-direction: column; flex: 1; height: auto; padding: 18px; border: 0; border-radius: 18px; background: rgba(245, 253, 255, .66); box-shadow: none; gap: 20px; }
 .shell .ws-page .disc-design-step-list { height: auto; flex: 1; gap: 8px; align-content: start; padding: 0; }
 .shell .ws-page .disc-design-step-list li { position: relative; grid-template-columns: 28px minmax(0, 1fr); padding: 10px 8px; min-height: 48px; gap: 8px; }

@@ -1,4 +1,4 @@
-import type { DiscussionDesignProgress } from "../../../api/types";
+import type { DesignStatus } from "./DiscussionDesign";
 import type { DiscussionStage } from "./deriveStage";
 
 export type { DiscussionStage };
@@ -22,7 +22,7 @@ export type StageBarProps = {
   round?: number;
   planReady?: boolean;
   planFailed?: boolean;
-  designStatus?: DiscussionDesignProgress["status"] | "unknown";
+  designStatus?: DesignStatus;
 };
 
 function stageSubtitle(stage: DiscussionStage, round: number): string | null {
@@ -70,6 +70,8 @@ export function StageBar({ stage, round, planReady = false, planFailed = false, 
               ? "评审需要处理"
               : designStatus === "awaiting_confirmation"
                 ? "等待你确认"
+                : designStatus === "approving"
+                  ? "已确认，正在拆解任务"
                 : designStatus === "unknown"
                   ? "正在读取状态"
                   : "正在生成与评审";

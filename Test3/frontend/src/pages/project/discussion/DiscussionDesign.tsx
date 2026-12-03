@@ -7,7 +7,7 @@ import type {
   DiscussionWorkflow,
 } from "../../../api/types";
 
-export type DesignStatus = DiscussionDesignProgress["status"] | "unknown";
+export type DesignStatus = DiscussionDesignProgress["status"] | "unknown" | "approving";
 
 type Gate = {
   id: string;
@@ -145,11 +145,12 @@ export function DiscussionDesign({
       failedGate || run?.status === "stopped" || run?.status === "terminated" ? "failed" :
         otherGate ? "blocked" : run ? "running" : "unknown"
   );
+  const displayStatus: DesignStatus = busy === "approve" ? "approving" : status;
   const states = stepStates(progress, status);
 
   useEffect(() => {
-    stateRef.current(status);
-  }, [sessionId, status]);
+    stateRef.current(displayStatus);
+  }, [sessionId, displayStatus]);
 
   useEffect(() => {
     if (!runId || status !== "running") return;
@@ -208,7 +209,6 @@ export function DiscussionDesign({
       onApproved();
     } catch (err) {
       setRequestError(actionErrorText(err));
-    } finally {
       setBusy("");
     }
   };
@@ -236,7 +236,17 @@ export function DiscussionDesign({
 
   if (!actorBotId) return <p>请设置项目 Leader。</p>;
   if (busy === "approve") {
-    return <p className="disc-spec-waiting" role="status" data-testid="disc-design-wait">设计已确认，Leader 正在拆解任务和编排依赖…</p>;
+    return (
+      <div className="disc-design-workspace disc-design-workspace--approving" data-testid="disc-design-workspace" data-status="approving">
+        <div className="disc-design-approval-progress" role="status" data-testid="disc-design-wait">
+          <span className="disc-design-approval-mark" aria-hidden="true">✓</span>
+          <div>
+            <strong>设计已确认</strong>
+            <p>Leader 正在拆解任务和编排依赖…</p>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const failureMessage = progress?.message || failedGate?.payload?.errors?.join("；") || "设计规格生成失败";
@@ -280,8 +290,10 @@ export function DiscussionDesign({
           <div className="disc-design-live-reviews" aria-label="设计评审结果">
             {reviews.map((review, index) => (
               <section key={`${review.role || review.reviewer}-${index}`} data-review-role={review.role || ""}>
-                <strong>{reviewLabel(review, index)} · {review.score} 分</strong>
-                <span>{review.dimension}</span>
+                <div className="disc-design-review-head">
+                  <strong>{reviewLabel(review, index)} · {review.score} 分</strong>
+                  <span>{review.dimension}</span>
+                </div>
                 {review.opinions?.length > 0 && (
                   <ul>{review.opinions.map((opinion, opinionIndex) => <li key={opinionIndex}>{String(opinion.text || "")}</li>)}</ul>
                 )}
@@ -320,11 +332,13 @@ export function DiscussionDesign({
         {status === "unknown" && !requestError && <p role="status">正在读取权威设计状态…</p>}
         {status === "running" && (
           <div className="disc-design-running-actions">
-            <p className="disc-design-meta" role="status" data-testid="disc-design-wait">{progress?.message || "正在建立设计运行"}</p>
+            <div className="disc-design-running-copy">
+              <p className="disc-design-meta" role="status" data-testid="disc-design-wait">{progress?.message || "正在建立设计运行"}</p>
+              <small>仅在任务挂起时使用；已发出的上游请求可能仍计费。</small>
+            </div>
             <button type="button" className="disc-button-secondary" onClick={retry} disabled={Boolean(busy)}>
               {busy === "retry" ? "正在重新启动…" : "中断并重试"}
             </button>
-            <small>仅在任务挂起时使用；已发出的上游请求可能仍计费。</small>
           </div>
         )}
       </section>

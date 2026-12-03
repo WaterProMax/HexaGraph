@@ -147,7 +147,12 @@ function DiscussionPlan({ sessionId, actorBotId, workflow, onStatusChange }: {
   };
 
   if (!actorBotId) return <p>请设置项目 Leader。</p>;
-  if (!result) return <p className="disc-spec-waiting" role="status">{existingRunId ? "正在读取任务计划状态…" : "Leader 正在拆解任务和编排依赖…"}</p>;
+  if (!result) return (
+    <div className="disc-plan-state" role="status">
+      <span className="disc-plan-state-dot" aria-hidden="true" />
+      <span>{existingRunId ? "正在读取任务计划状态…" : "Leader 正在拆解任务和编排依赖…"}</span>
+    </div>
+  );
   if (result.state === "read_error") return (
     <div className="disc-plan-result">
       <p role="alert" className="disc-view-error">{result.error}</p>
@@ -411,6 +416,8 @@ export function DiscussionView({
     : stage === "design" ? "unknown" : undefined;
   const designStatusLabel = designStatus === "awaiting_confirmation"
     ? "设计待确认"
+    : designStatus === "approving"
+      ? "设计已确认"
     : designStatus === "failed"
       ? "设计生成失败"
       : designStatus === "blocked"

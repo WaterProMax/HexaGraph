@@ -474,7 +474,8 @@ describe("DiscussionView approved spec", () => {
     setHookState({ session, sessions: [session] });
     renderView();
 
-    expect(screen.getByText(/正在读取任务计划状态/)).toBeTruthy();
+    const loading = screen.getByText(/正在读取任务计划状态/).closest(".disc-plan-state");
+    expect(loading?.getAttribute("role")).toBe("status");
     expect(screen.getByRole("button", { name: "查看设计规格" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "查看架构图" })).toBeNull();
   });
@@ -570,6 +571,7 @@ describe("DiscussionView approved spec", () => {
     setHookState({ session, sessions: [session] });
     renderView();
     const start = await screen.findByRole("button", { name: "开始任务拆解" });
+    expect(start.closest(".disc-plan-result")?.textContent).toContain("任务计划尚未生成");
     expect(apiMock.planDiscussion).not.toHaveBeenCalled();
     fireEvent.click(start);
     expect(await screen.findByRole("link", { name: "查看任务编排" })).toBeTruthy();
@@ -634,6 +636,26 @@ describe("DiscussionView design stage", () => {
       expect(apiMock.resolveGate).toHaveBeenCalledWith("gate-design", "approve", {}),
     );
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("shows a contained approval status while the plan is being prepared", async () => {
+    const pending = deferred<{ status: string }>();
+    apiMock.designDiscussion.mockResolvedValue({ run_id: "design-run" });
+    apiMock.run.mockResolvedValue(DESIGN_RUN);
+    apiMock.resolveGate.mockReturnValue(pending.promise);
+    const session = designSession();
+    setHookState({ session, sessions: [session] });
+    renderView();
+
+    fireEvent.click(await screen.findByRole("button", { name: "批准设计基线" }));
+    const workspace = await screen.findByTestId("disc-design-workspace");
+    expect(workspace.getAttribute("data-status")).toBe("approving");
+    expect(within(workspace).getByRole("status").textContent).toContain("Leader 正在拆解任务和编排依赖");
+    expect(document.querySelector(".disc-conversation-head .disc-tag")?.textContent).toBe("设计已确认");
+    expect(within(screen.getByTestId("disc-stage-bar")).getByText("已确认，正在拆解任务")).toBeTruthy();
+
+    await act(async () => { pending.resolve({ status: "need_human" }); });
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("requires a reason before rejecting and refetches the rewritten design", async () => {
@@ -707,7 +729,9 @@ describe("DiscussionView design stage", () => {
     setHookState({ session, sessions: [session], timeline: [{ type: "divider", key: "d1", text: "第 1 次讨论" }] });
     renderView();
 
-    expect((await screen.findByTestId("disc-design-wait")).textContent).toContain("质量评审正在进行");
+    const waiting = await screen.findByTestId("disc-design-wait");
+    expect(waiting.textContent).toContain("质量评审正在进行");
+    expect(waiting.closest(".disc-design-running-actions")?.textContent).toContain("中断并重试");
     expect(screen.getByText(/架构评审 · 5 分/)).toBeTruthy();
     expect(screen.getByTestId("disc-design-workspace").getAttribute("data-status")).toBe("running");
     expect(screen.getByRole("heading", { name: "设计规格" })).toBeTruthy();

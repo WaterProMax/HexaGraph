@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ArrowLeftOutlined } from "@ant-design/icons";
 import type { MonitorTask, TaskAssignment } from "../../api/types";
 import { TeamStrip, type TeamMember } from "./TeamStrip";
 import { TaskAssignmentControl, ASSIGNMENT_SEMANTICS_NOTE } from "./TaskAssignmentControl";
@@ -120,8 +121,9 @@ export function TaskAssignmentBoard({
           {members.length > 0 ? members.map((member) => member.display_name).join("、") : "暂无成员"}
         </span>
         {onShowDiscussion && (
-          <button type="button" className="chip" data-testid="assignment-back-to-discussion" onClick={onShowDiscussion}>
-            回到项目讨论
+          <button type="button" className="assignment-back-to-discussion" data-testid="assignment-back-to-discussion" onClick={onShowDiscussion}>
+            <ArrowLeftOutlined aria-hidden="true" />
+            <span>回到项目讨论</span>
           </button>
         )}
       </div>
