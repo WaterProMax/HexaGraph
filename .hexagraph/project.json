@@ -1,5 +1,8 @@
 {
   "id": "2856da18-bf00-4c08-be19-ebc554e35097",
   "name": "测试",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "cs",
+  "slug": "cs-2856da18",
+  "git_branch": "project/cs-2856da18"
 }
