@@ -1,5 +1,8 @@
 {
   "id": "c5cfcf1a-4526-450a-ab32-f35052a166f9",
   "name": "社区活动报名微信小程序",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "sqhdbmwxxcx",
+  "slug": "sqhdbmwxxcx-c5cfcf1a",
+  "git_branch": "project/sqhdbmwxxcx-c5cfcf1a"
 }
