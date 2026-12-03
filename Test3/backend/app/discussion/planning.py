@@ -30,6 +30,10 @@ class LeaderOutline(BaseModel):
     work_packages: list[WorkPackage]
 
 
+class PackageOutline(BaseModel):
+    work_packages: list[WorkPackage]
+
+
 class TaskBatch(BaseModel):
     tasks: list[TaskCard]
 
@@ -187,16 +191,17 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
     task_instructions = _system_for(bot, memory, files, "leader_tasks.md")
 
     if initial or not work_packages:
+        outline_schema = LeaderOutline if initial else PackageOutline
         material = {
             "approved_specification": package.body_md,
             "capacity_points": capacity,
-            "schema": LeaderOutline.model_json_schema(),
+            "schema": outline_schema.model_json_schema(),
         }
         if not initial:
             material.update(
                 spec=spec.model_dump(),
                 design=design.model_dump(),
-                note="已有批准的 SPEC/DESIGN；请保持它们不变，只生成 work_packages。",
+                note="SPEC/DESIGN 已批准；只输出 work_packages，不要重复返回文档。",
             )
         errors: list[str] = []
         for _ in range(2):
@@ -217,8 +222,11 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
                 checkpoint=False,
             )
             try:
+                if result.finish_reason == "length":
+                    errors = ["工作包输出达到模型长度上限；只返回 work_packages，缩短 summary，保留所有必填字段。"]
+                    continue
                 parsed = result.parsed if isinstance(result.parsed, dict) else _extract_json(result.text)
-                outline = LeaderOutline.model_validate(parsed)
+                outline = outline_schema.model_validate(parsed)
             except ValidationError as exc:
                 errors = _schema_errors(exc)
                 continue
@@ -283,6 +291,9 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
                     checkpoint=False,
                 )
                 try:
+                    if result.finish_reason == "length":
+                        errors = [f"输出达到模型长度上限；只写 {target} 个任务，缩短描述，但每条验收必须保留 cmd、pass_criteria、from_criterion。"]
+                        continue
                     parsed = result.parsed if isinstance(result.parsed, dict) else _extract_json(result.text)
                     batch = PackageTaskBatch.model_validate(parsed)
                 except ValidationError as exc:
@@ -582,6 +593,13 @@ async def prepare_run(bench, record: DiscussionSession) -> str:
         _ensure_binding(existing, record)
         if existing.artifacts.get("plan"):
             return run_id
+        if any(
+            gate.get("kind") == "文档检查失败"
+            and gate.get("status") == "pending"
+            and (gate.get("payload") or {}).get("retry") == "plan"
+            for gate in existing.gates
+        ):
+            raise ValidationFailed("任务计划校验失败；请在工作台查看错误并确认重试")
         if "DESIGN" not in (getattr(existing, "approved_baseline_hashes", None) or {}):
             raise ValidationFailed("需先确认设计规格基线")
         await bench._generate_plan(existing)

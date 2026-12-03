@@ -21,6 +21,7 @@ SPEC.features 是已批准功能的权威清单。评审意见和历史争议只
 - 顶层字段：`chapters: string[]`、`modules: Module[]`、`interfaces: Interface[]`、`data: object[]`、`decisions: object[]`、`contingencies: object[]`、`appendix: string`。后五类数组及 `appendix` 可省略，省略时分别为 `[]` 和 `""`；`chapters` 必须包含 `["概述", "模块", "接口", "数据", "决策", "预案", "附录"]`。
 - `modules` 最多 10 项。每项必填 `code: string`、`name: string`、`responsibility: string`、`sources: string[]`；可选 `provides: string[]`、`depends_on: string[]`、`data: string[]`，省略时均为 `[]`。
 - `modules[].code` 是本次设计中唯一的模块编号（如 `M1`），**不是程序源码、模块对象或布尔值**。`sources` 必须非空并引用输入中真实存在的 SPEC 条目或争议编号；每个 P0/P1 功能编号至少出现在一个模块的 `sources` 中。`provides` 填接口编号，`depends_on` 只能填已定义的模块编号且不得成环。
+- 逐一检查模块之间是否确实调用接口、读取对方数据或依赖对方的交付结果；有真实依赖时在消费方的 `depends_on` 写提供方模块编号，并在 `interfaces` 记录跨模块接口。独立模块可以留空，不要为了流程图连线虚构依赖。
 - `interfaces[]` 每项必填 `code: string`、`provider: string`、`consumers: string[]`；可选 `inputs: DataField[]`、`outputs: DataField[]`、`errors: string[]`，省略时均为 `[]`。
 - `interfaces[].provider` 是一个已定义的 `modules[].code`，不是模块对象，也不是模型服务商。`consumers` 是已定义模块编号组成的非空数组，不能写成单个字符串或模块对象。接口提供方模块的 `provides` 应包含该接口编号。
 - `DataField` 的形状为 `{"name":"字段名","type":"string","required":true,"description":"说明"}`；只有 `name` 必填，`type`、`required`、`description` 省略时分别为 `"string"`、`true`、`""`。只描述 SPEC 已要求行为所需的数据，不虚构外部 API、业务字段或第三方服务。

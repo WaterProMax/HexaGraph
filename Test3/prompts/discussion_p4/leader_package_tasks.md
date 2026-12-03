@@ -4,7 +4,7 @@
 
 ## 粒度要求（最重要）
 
-- 必须产出 **至少 target_count 个任务**；建议多写 2–4 个作为缓冲。每个任务只做一件能单独判断完成/未完成的事。
+- 产出 **恰好 target_count 个任务**，避免输出超限。每个任务只做一件能单独判断完成/未完成的事。
 - 每个任务 `points` 固定为 **1**。总点数会随任务数量增长，容量已按此放宽。
 - 禁止“实现整个模块”“完成账号系统”“搭建全部测试”这类大任务。要拆到例如：初始化目录、写依赖文件、建配置读取、建数据库连接、建用户表迁移、写注册接口、写登录接口、写鉴权中间件、写 401 用例、写密码哈希单测……
 - 环境、依赖、配置、脚本、文档、测试数据、单测都各自成为独立任务，不要假设它们已完成。
@@ -22,7 +22,7 @@
 
 - `title` 写动作；`description` 写做什么、边界和完成定义。
 - `module` 必须是 design 中已有模块；`kind` 用 scaffold/stub/impl/test/integration/spike/doc；`role` 用 coder 或 tester；`priority` 用 P0/P1/P2。
-- `acceptance` 至少一条，含 cmd（非空）、pass_criteria、from_criterion。
+- 每个任务的每条 `acceptance` 都必须完整包含 cmd（非空）、pass_criteria、from_criterion；后半段任务也不能省略字段。
 - `parent` 留空字符串，后端会按当前工作包补齐。
 - `depends_on_packages` 固定输出空数组。
 

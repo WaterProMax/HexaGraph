@@ -225,6 +225,7 @@ export function buildWorkstationItems({ run, artifacts, tasks, pendingGate, isDe
   const planTasks: any[] = artifacts?.plan?.tasks || [];
   const runtimeTaskList: any[] = Array.isArray(tasks) ? tasks : [];
   const runtimeByCode = new Map(runtimeTaskList.map((t: any) => [t.code, t]));
+  const planFailed = gateKind === "文档检查失败" && pendingGate?.payload?.retry === "plan";
 
   const p3Items: PhaseTaskItem[] = [
     {
@@ -233,17 +234,19 @@ export function buildWorkstationItems({ run, artifacts, tasks, pendingGate, isDe
       title: "任务分解与 DAG 校验",
       subtitle: hasPlan
         ? `${planTasks.length} 个开发任务 · 容量 ${artifacts?.plan?.capacity || 40} 点`
-        : "尚未生成 PLAN",
+        : planFailed ? "任务计划校验失败，查看关卡错误" : "尚未生成 PLAN",
       status: !run
         ? "pending"
         : stageNum >= 7
           ? "completed"
+          : planFailed
+            ? "error"
           : stageNum === 6 || hasPlan
             ? gateKind === "PLAN基线确认"
               ? "awaiting"
               : "in_progress"
             : "pending",
-      rawState: artifacts?.baseline_PLAN ? `v${artifacts.baseline_PLAN}` : hasPlan ? "await_gate" : "pending",
+      rawState: artifacts?.baseline_PLAN ? `v${artifacts.baseline_PLAN}` : planFailed ? "validation_failed" : hasPlan ? "await_gate" : "pending",
       phaseKey: "phase3",
       dependsOn: ["S-DESIGN"],
       kind: "stage",

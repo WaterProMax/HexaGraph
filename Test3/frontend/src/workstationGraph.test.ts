@@ -83,6 +83,17 @@ describe("main graph: modules", () => {
   });
 });
 
+it("marks PLAN as failed when the current gate is a plan validation failure", () => {
+  const { allItems, overview } = build({
+    run: designRun({ origin: "discussion_plan", stage: "6" }),
+    artifacts: { design: { modules, interfaces: [] } },
+    gate: { kind: "文档检查失败", payload: { retry: "plan" } },
+    isDesignRun: false,
+  });
+  expect(item(allItems, "S-PLAN").status).toBe("error");
+  expect(overview.find((stage) => stage.key === "S-PLAN")?.status).toBe("error");
+});
+
 describe("main graph: tasks", () => {
   const cards = [
     { code: "T-01", title: "骨架", depends_on: [] },

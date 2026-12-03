@@ -211,6 +211,10 @@ beforeEach(() => {
   );
   apiMock.startDiscussionRound.mockResolvedValue(makeSession({ status: "round_n_revise", current_round: 2 }));
   apiMock.runDiscussion.mockResolvedValue({ running: true });
+  apiMock.run.mockResolvedValue({
+    gates: [{ kind: "PLAN基线确认", status: "pending", payload: {} }],
+    workflow: { stage: "plan_pending" },
+  });
 });
 
 afterEach(() => {
@@ -392,12 +396,12 @@ describe("DiscussionView approved spec", () => {
     setHookState({ session, sessions: [session] });
     renderView();
 
-    expect(await screen.findByText("生成失败，等待重试")).toBeTruthy();
+    expect(await screen.findByText("计划未就绪，需处理")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "重新生成任务计划" }));
     const link = await screen.findByRole("link", { name: "查看任务编排" });
     expect(link.getAttribute("href")).toBe("/workstation/planned-run");
     expect(apiMock.planDiscussion).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText("生成失败，等待重试")).toBeNull();
+    expect(screen.queryByText("计划未就绪，需处理")).toBeNull();
   });
 
   it("shows only the spec actions and opens the spec viewer", () => {
@@ -454,23 +458,23 @@ describe("DiscussionView approved spec", () => {
     // 不跳工作台：按钮不是链接，页面也没有指向规格栏的新链接。
     expect(screen.queryByRole("link", { name: "查看设计规格" })).toBeNull();
     expect(document.querySelectorAll('a[href*="view=spec"]')).toHaveLength(0);
-    // 打开弹窗不触发新的 design/plan 调用（plan 仅由 DiscussionPlan 自动生成一次）。
+    // 打开弹窗和返回讨论页都不重新生成已有计划。
     expect(apiMock.designDiscussion).not.toHaveBeenCalled();
-    expect(apiMock.planDiscussion).toHaveBeenCalledTimes(1);
+    expect(apiMock.planDiscussion).not.toHaveBeenCalled();
     expect(apiMock.artifacts).toHaveBeenCalledWith("design-run");
   });
 
-  it("shows the design spec button while the plan is still generating", () => {
+  it("shows the design spec button while reading the existing plan", () => {
     const session = makeSession({
       status: "approved",
       decision_package: DECISION_PACKAGE,
       workflow: { stage: "plan_pending", design_approved: true, run_id: "design-run" } as DiscussionSession["workflow"],
     });
-    apiMock.planDiscussion.mockReturnValue(new Promise(() => {}));
+    apiMock.run.mockReturnValue(new Promise(() => {}));
     setHookState({ session, sessions: [session] });
     renderView();
 
-    expect(screen.getByText(/Leader 正在拆解/)).toBeTruthy();
+    expect(screen.getByText(/正在读取任务计划状态/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "查看设计规格" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "查看架构图" })).toBeNull();
   });
@@ -507,7 +511,7 @@ describe("DiscussionView approved spec", () => {
 
     expect(await screen.findByText("座位查询")).toBeTruthy();
     expect(apiMock.artifacts).toHaveBeenCalledTimes(2);
-    expect(apiMock.planDiscussion).toHaveBeenCalledTimes(1);
+    expect(apiMock.planDiscussion).not.toHaveBeenCalled();
     expect(apiMock.designDiscussion).not.toHaveBeenCalled();
   });
 
@@ -532,6 +536,44 @@ describe("DiscussionView approved spec", () => {
     fireEvent.click(screen.getByRole("button", { name: "查看设计规格" }));
     await screen.findByTestId("disc-design-spec-dialog");
     expect(screen.queryByTestId("disc-spec-dialog")).toBeNull();
+  });
+
+  it("shows the persisted PLAN failure after remount without another generation", async () => {
+    const session = makeSession({
+      status: "approved",
+      decision_package: DECISION_PACKAGE,
+      workflow: { stage: "planning", design_approved: true, run_id: "design-run" },
+    });
+    apiMock.run.mockResolvedValue({
+      gates: [{ kind: "文档检查失败", status: "pending", payload: { retry: "plan", errors: ["验收标准缺少必填字段"] } }],
+      workflow: { stage: "planning" },
+    });
+    setHookState({ session, sessions: [session] });
+    const view = renderView();
+    expect(await screen.findByText("验收标准缺少必填字段")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "查看错误并确认重试" }).getAttribute("href")).toBe("/workstation/design-run");
+    view.unmount();
+    renderView();
+    expect(await screen.findByText("验收标准缺少必填字段")).toBeTruthy();
+    expect(apiMock.run).toHaveBeenCalledTimes(2);
+    expect(apiMock.planDiscussion).not.toHaveBeenCalled();
+  });
+
+  it("only starts an ungenerated PLAN after an explicit click", async () => {
+    const session = makeSession({
+      status: "approved",
+      decision_package: DECISION_PACKAGE,
+      workflow: { stage: "planning", design_approved: true, run_id: "design-run" },
+    });
+    apiMock.run.mockResolvedValueOnce({ gates: [], workflow: { stage: "planning" } });
+    apiMock.planDiscussion.mockResolvedValue({ run_id: "design-run" });
+    setHookState({ session, sessions: [session] });
+    renderView();
+    const start = await screen.findByRole("button", { name: "开始任务拆解" });
+    expect(apiMock.planDiscussion).not.toHaveBeenCalled();
+    fireEvent.click(start);
+    expect(await screen.findByRole("link", { name: "查看任务编排" })).toBeTruthy();
+    expect(apiMock.planDiscussion).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -760,6 +802,7 @@ describe("DiscussionView design stage", () => {
     expect(stageBarStage()).toBe("approved");
     expect(await screen.findByRole("link", { name: "查看任务编排" })).toBeTruthy();
     expect(apiMock.designDiscussion).not.toHaveBeenCalled();
+    expect(apiMock.planDiscussion).not.toHaveBeenCalled();
     // v3：批准后仍能回看设计规格；架构图链接已删除。
     expect(screen.queryByRole("link", { name: "查看架构图" })).toBeNull();
     expect(screen.getByRole("button", { name: "查看设计规格" })).toBeTruthy();

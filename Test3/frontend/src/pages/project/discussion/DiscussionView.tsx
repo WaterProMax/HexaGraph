@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CommentOutlined, SendOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../../../api/client";
-import type { BotInstance } from "../../../api/types";
+import type { BotInstance, DiscussionWorkflow } from "../../../api/types";
 import type { TeamMember } from "../TeamStrip";
 import { ApprovalBanner } from "./ApprovalBanner";
 import { DesignSpecViewer } from "./DesignSpecViewer";
@@ -76,48 +76,102 @@ function classifyControlError(err: unknown): { text: string; refresh: boolean } 
 
 type PlanStatus = "running" | "failed" | "ready";
 
-function DiscussionPlan({ sessionId, actorBotId, onStatusChange }: {
+function DiscussionPlan({ sessionId, actorBotId, workflow, onStatusChange }: {
   sessionId: string;
   actorBotId: string;
+  workflow?: DiscussionWorkflow;
   onStatusChange: (status: PlanStatus, runId?: string) => void;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ runId: string; error: string } | null>(null);
+  const [result, setResult] = useState<{ runId: string; error: string; state: "ready" | "failed" | "missing" | "read_error" } | null>(null);
   const statusRef = useRef(onStatusChange);
   statusRef.current = onStatusChange;
+  const existingRunId = workflow?.run_id || "";
 
   useEffect(() => {
     let active = true;
     setResult(null);
     if (!actorBotId) return;
     statusRef.current("running");
-    const generate = async () => {
+    const load = async () => {
       try {
+        if (existingRunId) {
+          const run = await api.run(existingRunId);
+          const gates: Array<{ kind: string; status: string; payload?: { retry?: string; errors?: string[] } }> = run.gates || [];
+          const latestPlanGate = [...gates].reverse().find(
+            (gate) => gate.kind === "PLAN基线确认" || (
+              gate.kind === "文档检查失败" && gate.status === "pending" && gate.payload?.retry === "plan"
+            ),
+          );
+          if (!active) return;
+          if (latestPlanGate?.kind === "PLAN基线确认" || run.workflow?.plan_approved) {
+            setResult({ runId: existingRunId, error: "", state: "ready" });
+            statusRef.current("ready", existingRunId);
+          } else if (latestPlanGate) {
+            setResult({ runId: existingRunId, error: latestPlanGate.payload?.errors?.[0] || "任务计划校验失败", state: "failed" });
+            statusRef.current("failed", existingRunId);
+          } else {
+            setResult({ runId: existingRunId, error: "", state: "missing" });
+            statusRef.current("failed", existingRunId);
+          }
+          return;
+        }
+        // Older sessions without a linked design run retain their legacy entry.
         const plan = await api.planDiscussion(sessionId, actorBotId);
         if (!plan?.run_id) throw new Error("后端未返回任务计划，请重试。");
         if (active) {
-          setResult({ runId: plan.run_id, error: "" });
+          setResult({ runId: plan.run_id, error: "", state: "ready" });
           statusRef.current("ready", plan.run_id);
         }
       } catch (err) {
         if (active) {
-          setResult({ runId: "", error: actionErrorText(err) });
+          setResult({ runId: existingRunId, error: actionErrorText(err), state: existingRunId ? "read_error" : "failed" });
           statusRef.current("failed");
         }
       }
     };
-    void generate();
+    void load();
     return () => { active = false; };
-  }, [sessionId, actorBotId, attempt]);
+  }, [sessionId, actorBotId, existingRunId, attempt]);
+
+  const startPlan = async () => {
+    setResult(null);
+    statusRef.current("running");
+    try {
+      await api.planDiscussion(sessionId, actorBotId);
+      setAttempt((previous) => previous + 1);
+    } catch (err) {
+      setResult({ runId: existingRunId, error: actionErrorText(err), state: "failed" });
+      statusRef.current("failed", existingRunId);
+    }
+  };
 
   if (!actorBotId) return <p>请设置项目 Leader。</p>;
-  if (!result) return <p className="disc-spec-waiting" role="status">Leader 正在拆解任务和编排依赖…</p>;
-  if (result.error) return (
+  if (!result) return <p className="disc-spec-waiting" role="status">{existingRunId ? "正在读取任务计划状态…" : "Leader 正在拆解任务和编排依赖…"}</p>;
+  if (result.state === "read_error") return (
     <div className="disc-plan-result">
       <p role="alert" className="disc-view-error">{result.error}</p>
       <button type="button" className="disc-button-secondary" onClick={() => setAttempt((previous) => previous + 1)}>
-        重新生成任务计划
+        重新读取状态
       </button>
+    </div>
+  );
+  if (result.state === "missing") return (
+    <div className="disc-plan-result">
+      <p role="status">任务计划尚未生成</p>
+      <button type="button" className="disc-button-secondary" onClick={() => void startPlan()}>开始任务拆解</button>
+    </div>
+  );
+  if (result.error) return (
+    <div className="disc-plan-result">
+      <p role="alert" className="disc-view-error">{result.error}</p>
+      {result.runId ? (
+        <Link className="disc-button-secondary" to={`/workstation/${result.runId}`}>查看错误并确认重试</Link>
+      ) : (
+        <button type="button" className="disc-button-secondary" onClick={() => setAttempt((previous) => previous + 1)}>
+          重新生成任务计划
+        </button>
+      )}
     </div>
   );
   // v3：架构图链接已删除；设计规格改由摘要区的「查看设计规格」本页弹窗回看。
@@ -566,6 +620,7 @@ export function DiscussionView({
                   key={sessionId}
                   sessionId={sessionId}
                   actorBotId={actorBotId}
+                  workflow={session?.workflow}
                   onStatusChange={(status, runId) => {
                     setPlanState({ sessionId, status, runId });
                     if (status === "ready") onPlanReady?.();

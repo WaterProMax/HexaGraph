@@ -160,6 +160,7 @@
 .ws-left .gate-card { padding: 16px; gap: 14px; background: linear-gradient(135deg, #fff9eff5, #fff3e6db); }
 .ws-left .gate-card .gate-kicker { margin-bottom: 7px; color: #91501e; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; }
 .ws-left .gate-card .gate-head { font-size: 16px; font-weight: 650; }
+.ws-left .gate-errors { margin: 0; padding: 10px 12px 10px 28px; border-radius: 10px; background: #fff4e9; color: #7a3c20; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .ws-left .gate-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ws-left .gate-actions > .ant-btn { flex: 1; }
 .ws-left .notice { padding: 14px; gap: 12px; border-radius: var(--glass-radius-item); background: #e8f5ffed; color: #24587c; flex-wrap: wrap; }
@@ -2769,15 +2770,30 @@
 }
 :is(.ws, .ws-page) .disc-spec-summary-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  gap: 8px;
+  gap: 12px;
 }
 :is(.ws, .ws-page) .disc-spec-summary-actions > * {
+  min-width: 0;
   width: 100%;
-  padding-inline: 10px;
-  white-space: nowrap;
+  min-height: 40px;
+  padding: 8px 12px;
+  white-space: normal;
+  line-height: 1.4;
+  text-align: center;
   text-decoration: none;
+}
+:is(.ws, .ws-page) .disc-spec-summary-actions > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+:is(.ws, .ws-page) .disc-spec-summary-actions > .disc-spec-waiting {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 :is(.ws, .ws-page) .disc-spec-summary-actions .disc-button-secondary { margin-left: 0; }
 :is(.ws, .ws-page) .disc-spec-waiting {
@@ -2954,8 +2970,10 @@
 /* 设计规格确认（讨论流第 5 步）：模块摘要 + 批准/驳回，沿用 disc 分区令牌。 */
 :is(.ws, .ws-page) .disc-design-review {
   display: grid;
-  gap: 8px;
+  gap: 16px;
   min-width: 0;
+  padding: 20px;
+  align-content: start;
 }
 :is(.ws, .ws-page) .disc-design-heading {
   margin: 0;
@@ -2965,21 +2983,22 @@
 }
 :is(.ws, .ws-page) .disc-design-modules {
   display: grid;
-  gap: 4px;
+  gap: 8px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 14px 16px;
   list-style: none;
   border-radius: var(--glass-radius-field);
   background: var(--glass-field);
-  max-height: 180px;
+  max-height: 260px;
   overflow-y: auto;
 }
 :is(.ws, .ws-page) .disc-design-modules li {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 12px;
   min-width: 0;
   font-size: 12px;
+  line-height: 1.6;
   color: var(--glass-secondary);
 }
 :is(.ws, .ws-page) .disc-design-modules .mono {
@@ -2988,9 +3007,8 @@
   font-size: 11px;
 }
 :is(.ws, .ws-page) .disc-design-module-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 :is(.ws, .ws-page) .disc-design-meta {
   margin: 0;
@@ -3000,18 +3018,20 @@
 }
 :is(.ws, .ws-page) .disc-design-reject-field {
   display: grid;
-  gap: 4px;
+  gap: 8px;
   color: var(--glass-secondary);
   font-size: 11.5px;
 }
 :is(.ws, .ws-page) .disc-design-reject-field textarea {
   width: 100%;
-  padding: 6px 10px;
+  min-height: 72px;
+  padding: 10px 14px;
   border: 1px solid rgba(82, 115, 140, 0.28);
   border-radius: var(--glass-radius-field);
   background: var(--glass-field);
   color: var(--glass-ink);
   font-size: 12px;
+  line-height: 1.6;
   resize: vertical;
 }
 :is(.ws, .ws-page) .disc-design-reject-field textarea:focus-visible {
@@ -3021,14 +3041,19 @@
 :is(.ws, .ws-page) .disc-design-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 12px;
 }
 :is(.ws, .ws-page) .disc-design-actions > * {
+  min-width: 0;
   width: 100%;
-  padding-inline: 10px;
-  white-space: nowrap;
+  min-height: 44px;
+  padding: 8px 12px;
+  white-space: normal;
+  line-height: 1.4;
+  text-align: center;
 }
 :is(.ws, .ws-page) .disc-design-actions .disc-button-secondary { margin-left: 0; }
+:is(.ws, .ws-page) .disc-design-review > .disc-btn { min-height: 42px; }
 :is(.ws, .ws-page) .disc-design-full-link {
   color: var(--glass-accent);
   font-size: 11.5px;

@@ -349,8 +349,8 @@ export default function Workstation() {
       if (opts.autoToExec) {
         for (let step = 0; step < 8; step++) {
           const r = await api.run(currentRunId);
-          const pendingGate = (r.gates || []).find((g: any) => g.status === "pending");
-          if (!pendingGate) break;
+          const pendingGate = [...(r.gates || [])].reverse().find((g: any) => g.status === "pending");
+          if (!pendingGate || pendingGate.kind === "文档检查失败") break;
           await api.resolveGate(pendingGate.id, "approve", { reason: "Workstation 一键推进基线确认" });
           if (pendingGate.kind === "PLAN基线确认") {
             await api.schedule(currentRunId);
@@ -371,7 +371,7 @@ export default function Workstation() {
   });
 
   const pendingGate = useMemo(
-    () => (run?.gates || []).find((g: any) => g.status === "pending"),
+    () => [...(run?.gates || [])].reverse().find((g: any) => g.status === "pending"),
     [run?.gates],
   );
 
@@ -424,7 +424,11 @@ export default function Workstation() {
       return api.resolveGate(pendingGate.id, decision, payload);
     },
     onSuccess: (_data, vars) => {
-      message.success(vars.decision === "approve" ? "已批准并推进" : "已驳回");
+      message.success(
+        vars.decision === "approve"
+          ? pendingGate?.kind === "文档检查失败" ? "重试已完成，请查看最新关卡" : "已批准并推进"
+          : "已驳回",
+      );
       setGateReason("");
       setSupplementText("");
       refreshAll();
@@ -497,6 +501,7 @@ export default function Workstation() {
   useEffect(() => {
     if (!activeRunId || !run) return;
     if (
+      pendingGate?.kind === "文档检查失败" ||
       !autoAdvanceAllowed({
         autoAdvance: autoAdvanceActive,
         hasPendingGate: Boolean(pendingGate),
@@ -643,7 +648,7 @@ export default function Workstation() {
     : mainGraph.kind === "tasks"
       ? `任务依赖图 · ${mainGraph.items.length} 个任务`
       : mainGraph.kind === "modules"
-        ? `设计模块 · ${mainGraph.items.length} 个（仅属于 DESIGN）`
+        ? `设计模块 · ${mainGraph.items.length} 个（${mainGraph.edges.length ? "仅属于 DESIGN" : "未声明模块依赖"}）`
         : "暂无可展示的图";
 
   const hasReadyTasks = useMemo(
@@ -994,6 +999,11 @@ export default function Workstation() {
                   {pendingGate.kind}
                 </h2>
               </div>
+              {pendingGate.kind === "文档检查失败" && Array.isArray(pendingGate.payload?.errors) && (
+                <ul className="gate-errors" role="alert">
+                  {pendingGate.payload.errors.map((error: string, index: number) => <li key={`${index}-${error}`}>{error}</li>)}
+                </ul>
+              )}
               {pendingGate.kind === "想法补充" && (
                 <Input.TextArea
                   rows={2}
@@ -1018,7 +1028,7 @@ export default function Workstation() {
                 <Button
                   type="primary"
                   size="small"
-                  aria-label="批准并推进"
+                  aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : "批准并推进"}
                   loading={resolveGateMut.isPending && resolveGateMut.variables?.decision === "approve"}
                   disabled={
                     gatesLocked ||
@@ -1026,7 +1036,7 @@ export default function Workstation() {
                   }
                   onClick={() => resolveGateMut.mutate({ decision: "approve" })}
                 >
-                  批准并推进
+                  {pendingGate.kind === "文档检查失败" ? "确认重试" : "批准并推进"}
                 </Button>
                 <Button
                   size="small"

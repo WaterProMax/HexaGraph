@@ -3734,6 +3734,7 @@ class Workbench:
                     return self._doc_check_failed(run, retry="plan", errors=[message])
                 run.artifacts["plan"] = graph.model_dump()
                 run.artifacts["plan_errors"] = []
+                self._supersede_plan_failures(run)
                 return self._gate(
                     run, "PLAN基线确认", {"plan": graph.model_dump(), "design": run.artifacts["design"]},
                 )
@@ -5675,7 +5676,20 @@ class Workbench:
         except Exception:  # noqa: BLE001
             return [[idx] for idx in range(len(texts))]
 
+    def _supersede_plan_failures(self, run: RunState) -> None:
+        for gate in run.gates:
+            if (
+                gate.get("kind") == "文档检查失败"
+                and gate.get("status") == "pending"
+                and (gate.get("payload") or {}).get("retry") == "plan"
+            ):
+                gate["status"] = "superseded"
+                gate["decision"] = {"reason": "已有更新的任务计划生成结果"}
+                gate["resolved_at"] = datetime.now(timezone.utc).isoformat()
+
     def _doc_check_failed(self, run: RunState, *, retry: str, errors: list[str], extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        if retry == "plan":
+            self._supersede_plan_failures(run)
         payload = {"retry": retry, "errors": errors, **(extra or {})}
         return self._gate(run, "文档检查失败", payload)
 

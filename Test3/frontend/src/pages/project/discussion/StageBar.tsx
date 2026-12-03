@@ -93,7 +93,7 @@ export function StageBar({ stage, round, planReady = false, planFailed = false, 
               {stage === "design" && index === 5 && (current || designFailed || designBlocked) && (
                 <span className="disc-stage-note">{designNote}</span>
               )}
-              {waiting && <span className="disc-stage-note">{planFailed ? "生成失败，等待重试" : "生成任务与依赖"}</span>}
+              {waiting && <span className="disc-stage-note">{planFailed ? "计划未就绪，需处理" : "生成任务与依赖"}</span>}
             </li>
           );
         })}

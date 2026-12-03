@@ -99,7 +99,7 @@ def _design_queue() -> list[dict]:
 
 
 def _plan_queue() -> list[dict]:
-    """LeaderOutline（保持 SPEC/DESIGN）→ scripted TaskBatch。"""
+    """PackageOutline → scripted TaskBatch."""
     return [
         {"spec": copy.deepcopy(SPEC), "design": copy.deepcopy(DESIGN), "work_packages": copy.deepcopy(PACKAGES)},
         {"tasks": copy.deepcopy(TASKS)},
@@ -530,6 +530,10 @@ async def test_design_approval_then_plan_reaches_plan_pending(app) -> None:
     assert run.artifacts["baseline_DESIGN"] == "1.0"
     assert "DESIGN" in run.approved_baseline_hashes
     assert run.artifacts["plan"]["tasks"]
+    outline_input = json.loads(provider.calls[4]["messages"][-1]["content"])
+    assert set(outline_input["schema"]["properties"]) == {"work_packages"}
+    assert outline_input["spec"] == SPEC
+    assert outline_input["design"] == DESIGN
 
     run_view = await client.get(f"/api/runs/{run_id}")
     assert run_view.json()["workflow"]["stage"] == "plan_pending"
@@ -558,6 +562,55 @@ async def test_design_approval_then_plan_reaches_plan_pending(app) -> None:
     )
     item = listed.json()["items"][0]
     assert item["workflow"]["design_approved"] is True
+
+
+@pytest.mark.asyncio
+async def test_failed_plan_requires_gate_retry_and_supersedes_old_failures(app) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend(_design_queue() + [{"invalid": True}, {"invalid": True}])
+    client, project_id, leader = await _project_with_leader(app)
+    session_id = await _seed_session(bench, project_id, leader, approved=True)
+
+    design = await client.post(
+        f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader}
+    )
+    run_id = design.json()["run_id"]
+    await planning.wait_discussion_design(bench, run_id)
+    run = bench.runs[run_id]
+    approved = await client.post(
+        f"/api/gates/{run.gates[-1]['id']}/resolve", json={"decision": "approve", "payload": {}}
+    )
+    assert approved.json()["gate"]["kind"] == "文档检查失败"
+    first_failure = run.gates[-1]
+    calls_before = len(provider.calls)
+
+    for _ in range(2):
+        repeated = await client.post(
+            f"/api/discussion-sessions/{session_id}/plan", headers={"X-Bot-Id": leader}
+        )
+        assert repeated.status_code == 422
+    assert len(provider.calls) == calls_before
+    assert run.gates[-1] is first_failure
+
+    provider.queue.extend([{"invalid": True}, {"invalid": True}])
+    retried = await client.post(
+        f"/api/gates/{first_failure['id']}/resolve",
+        json={"decision": "approve", "payload": {}},
+    )
+    assert retried.json()["gate"]["kind"] == "文档检查失败"
+    assert first_failure["status"] == "approved"
+    legacy_failure = copy.deepcopy(run.gates[-1])
+    legacy_failure["id"] = "legacy-duplicate"
+    run.gates.insert(-1, legacy_failure)
+    provider.queue.extend(_plan_queue())
+    resolved = await client.post(
+        f"/api/gates/{run.gates[-1]['id']}/resolve",
+        json={"decision": "approve", "payload": {}},
+    )
+    assert resolved.json()["gate"]["kind"] == "PLAN基线确认"
+    assert legacy_failure["status"] == "superseded"
+    assert [gate["kind"] for gate in run.gates if gate["status"] == "pending"] == ["PLAN基线确认"]
 
 
 @pytest.mark.asyncio

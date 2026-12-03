@@ -321,6 +321,7 @@
   .shell .ws-page .ws-page-bar .page-head.ws-title-menu { gap: 8px 14px; }
   .shell .ws-page .ws-title-trigger { max-width: 100%; }
   .shell .ws-page .disc-design-workspace { padding: 0 12px 14px; }
+  .shell .ws-page .disc-design-review { padding: 16px; }
   .shell .ws-page .disc-design-history-bar { padding-inline: 12px; }
   .ws .task-plan-preview { padding: 14px; }
   .ws .task-plan-card { padding-inline: 12px; }

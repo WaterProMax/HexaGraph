@@ -314,6 +314,26 @@ describe("Workstation design-spec entry", () => {
 });
 
 describe("Workstation buttons follow backend status", () => {
+  it("shows the latest plan error and never auto-retries it", async () => {
+    api.run.mockResolvedValue(designRun({
+      origin: "discussion_plan",
+      stage: "6",
+      gates: [
+        { id: "old", kind: "文档检查失败", status: "pending", payload: { retry: "plan", errors: ["旧错误"] } },
+        { id: "latest", kind: "文档检查失败", status: "pending", payload: { retry: "plan", errors: ["验收字段缺失"] } },
+      ],
+    }));
+    renderWorkstation();
+    expect(await screen.findByText("验收字段缺失")).toBeTruthy();
+    expect(screen.queryByText("旧错误")).toBeNull();
+    expect(screen.getByTestId("stage-overview").textContent).toContain("失败/需处理");
+    fireEvent.click(screen.getByRole("switch", { name: "自动过关" }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    expect(api.resolveGate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "确认重试" }));
+    await waitFor(() => expect(api.resolveGate).toHaveBeenCalledWith("latest", "approve", {}));
+  });
+
   it.each(["stopped", "terminated", "done"])("does not offer pause or resume when the run is %s", async (status) => {
     api.run.mockResolvedValue(designRun({ status, gates: [], paused: false }));
     renderWorkstation();
