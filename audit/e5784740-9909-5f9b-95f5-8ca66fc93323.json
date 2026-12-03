@@ -31,8 +31,8 @@
     },
     {
       "code": "W1-06",
-      "state": "running",
-      "revision": 5
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W1-07",
