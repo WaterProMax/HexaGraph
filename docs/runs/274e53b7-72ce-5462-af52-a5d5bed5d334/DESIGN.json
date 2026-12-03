@@ -1,0 +1,617 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "活动服务",
+      "responsibility": "承载活动发布、活动列表浏览、活动详情与报名截止时间判定，提供活动状态机集中定义；发布时校验必填项与人数上限边界（默认 500，N-03）。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-06",
+        "N-03",
+        "N-06"
+      ],
+      "provides": [
+        "C1",
+        "C2"
+      ],
+      "depends_on": [
+        "M4"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "报名服务",
+      "responsibility": "承载报名、名额上限控制、取消报名、报名名单管理与我的报名；名额扣减与报名记录写入为原子操作，以有效报名记录数为准（N-01），报名状态机集中定义（N-06）。",
+      "sources": [
+        "F-04",
+        "F-05",
+        "F-07",
+        "F-08",
+        "F-09",
+        "N-01",
+        "N-06"
+      ],
+      "provides": [
+        "C3",
+        "C4"
+      ],
+      "depends_on": [
+        "M1",
+        "M4"
+      ],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "权限与身份服务",
+      "responsibility": "提供登录态身份、组织者资格判定（未确认前由管理员白名单手工授予，Q-08）与越权访问拒绝；保证名单仅活动发布者可见、普通用户只能看到自己的报名信息（N-04）。",
+      "sources": [
+        "F-10",
+        "N-04"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M4"
+      ],
+      "data": [
+        "D3"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "数据访问与事务层",
+      "responsibility": "提供活动与报名数据的持久化访问、事务与唯一约束能力，为名额扣减与报名写入提供原子性保障（N-01、Q-11）；数据结构预留签到等扩展位（OOS-11、N-06）。",
+      "sources": [
+        "N-01",
+        "N-06",
+        "OOS-11"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1",
+        "D2",
+        "D3"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "界面层",
+      "responsibility": "呈现活动列表（按开始时间升序、仅报名中、分页 20 条/页）、活动详情、报名入口可用性、我的报名分页与名单管理页；提供加载中状态与失败重试（N-02），并按权限隐藏发布入口与管理按钮。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-10",
+        "N-02"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "活动标题"
+        },
+        {
+          "name": "start_time",
+          "type": "string",
+          "required": true,
+          "description": "活动开始时间"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "活动地点"
+        },
+        {
+          "name": "capacity",
+          "type": "integer",
+          "required": true,
+          "description": "人数上限，须在 1 至 500 之间（N-03）"
+        },
+        {
+          "name": "signup_deadline",
+          "type": "string",
+          "required": true,
+          "description": "报名截止时间"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": true,
+          "description": "活动简介"
+        },
+        {
+          "name": "status_filter",
+          "type": "string",
+          "required": false,
+          "description": "列表筛选状态，如「报名中」"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "分页页码，单页不超过 20 条（N-02）"
+        },
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": false,
+          "description": "详情查询的活动编号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动编号"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "活动状态，发布后为「报名中」"
+        },
+        {
+          "name": "activities",
+          "type": "array",
+          "required": true,
+          "description": "按开始时间升序、仅报名中的活动列表，分页返回"
+        },
+        {
+          "name": "detail",
+          "type": "object",
+          "required": true,
+          "description": "活动完整信息、已报名人数 M、人数上限 N、剩余名额 N−M"
+        },
+        {
+          "name": "signup_open",
+          "type": "boolean",
+          "required": true,
+          "description": "当前是否可报名，依据报名截止时间判定"
+        }
+      ],
+      "errors": [
+        "missing_required_field",
+        "capacity_out_of_range",
+        "not_found"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "待校验的活动编号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "activity_status",
+          "type": "string",
+          "required": true,
+          "description": "活动状态"
+        },
+        {
+          "name": "signup_deadline",
+          "type": "string",
+          "required": true,
+          "description": "报名截止时间"
+        },
+        {
+          "name": "capacity",
+          "type": "integer",
+          "required": true,
+          "description": "人数上限 N"
+        },
+        {
+          "name": "signup_open",
+          "type": "boolean",
+          "required": true,
+          "description": "报名截止时间未到且活动为报名中"
+        }
+      ],
+      "errors": [
+        "not_found"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "报名目标活动编号"
+        },
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前登录用户身份"
+        },
+        {
+          "name": "signup_id",
+          "type": "string",
+          "required": false,
+          "description": "取消报名或名单移除的目标报名编号"
+        },
+        {
+          "name": "status_filter",
+          "type": "string",
+          "required": false,
+          "description": "名单按报名状态筛选"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "名单与我的报名分页，20 条/页（N-02）"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "signup_id",
+          "type": "string",
+          "required": true,
+          "description": "报名记录编号"
+        },
+        {
+          "name": "signup_status",
+          "type": "string",
+          "required": true,
+          "description": "报名状态：有效或已取消"
+        },
+        {
+          "name": "effective_count",
+          "type": "integer",
+          "required": true,
+          "description": "有效报名记录数 M"
+        },
+        {
+          "name": "remaining",
+          "type": "integer",
+          "required": true,
+          "description": "剩余名额 N−M"
+        },
+        {
+          "name": "roster",
+          "type": "array",
+          "required": true,
+          "description": "名单条目：昵称、报名时间、状态"
+        },
+        {
+          "name": "my_signups",
+          "type": "array",
+          "required": true,
+          "description": "我的全部报名记录及状态"
+        }
+      ],
+      "errors": [
+        "capacity_full",
+        "signup_closed",
+        "duplicate_signup",
+        "not_found",
+        "forbidden"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "统计有效报名数的活动编号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "effective_count",
+          "type": "integer",
+          "required": true,
+          "description": "该活动有效报名记录数，作为已报名人数唯一依据（N-01）"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C5",
+      "provider": "M3",
+      "consumers": [
+        "M1",
+        "M2",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前登录用户身份"
+        },
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": false,
+          "description": "待校验归属的活动编号"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "待校验操作，如发布活动、管理名单"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "确认后的用户身份"
+        },
+        {
+          "name": "is_organizer",
+          "type": "boolean",
+          "required": true,
+          "description": "是否为组织者（白名单授予，Q-08）"
+        },
+        {
+          "name": "is_owner",
+          "type": "boolean",
+          "required": true,
+          "description": "是否为该活动发布者"
+        },
+        {
+          "name": "allowed",
+          "type": "boolean",
+          "required": true,
+          "description": "是否允许执行该操作"
+        }
+      ],
+      "errors": [
+        "unauthenticated",
+        "forbidden"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M4",
+      "consumers": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "entity",
+          "type": "string",
+          "required": true,
+          "description": "实体类型：活动、报名或组织者白名单"
+        },
+        {
+          "name": "operation",
+          "type": "string",
+          "required": true,
+          "description": "读、写或条件写入"
+        },
+        {
+          "name": "payload",
+          "type": "object",
+          "required": true,
+          "description": "实体字段值"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "事务是否提交成功"
+        },
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "查询结果集"
+        },
+        {
+          "name": "affected",
+          "type": "integer",
+          "required": true,
+          "description": "受影响记录数"
+        }
+      ],
+      "errors": [
+        "conflict",
+        "transaction_failed"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "D1",
+      "entity": "活动",
+      "fields": [
+        "activity_id",
+        "title",
+        "start_time",
+        "location",
+        "capacity",
+        "signup_deadline",
+        "description",
+        "status",
+        "organizer_id",
+        "extension_slots"
+      ],
+      "notes": "status 由集中状态机约束（N-06）；extension_slots 为签到等后续字段预留（OOS-11）；capacity 默认上限 500（N-03）。"
+    },
+    {
+      "name": "D2",
+      "entity": "报名记录",
+      "fields": [
+        "signup_id",
+        "activity_id",
+        "user_id",
+        "nickname",
+        "phone_optional",
+        "signup_time",
+        "status",
+        "extension_slots"
+      ],
+      "notes": "status 为有效或已取消，取消与移除均置为已取消而非删除（F-07、F-08）；phone_optional 选填且仅组织者可见（N-04、Q-13）；有效记录数即已报名人数（N-01）。"
+    },
+    {
+      "name": "D3",
+      "entity": "组织者白名单",
+      "fields": [
+        "user_id",
+        "granted_by",
+        "granted_at"
+      ],
+      "notes": "Q-08 未确认前由管理员手工维护，用于判定组织者资格。"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "已报名人数与剩余名额一律以有效报名记录数计算，不使用独立计数器（N-01、F-03、F-05）。"
+    },
+    {
+      "id": "DEC-02",
+      "text": "名额扣减与报名写入通过 M4 的事务与唯一约束原子完成，唯一约束兜底重复提交（N-01、F-04、Q-06、Q-11）。"
+    },
+    {
+      "id": "DEC-03",
+      "text": "取消报名与名单移除均将状态置为「已取消」并保留记录，不物理删除（F-07、F-08）。"
+    },
+    {
+      "id": "DEC-04",
+      "text": "活动状态与报名状态由集中状态机定义，非法迁移在代码层拒绝（N-06）。"
+    },
+    {
+      "id": "DEC-05",
+      "text": "权限校验在服务端执行，前端隐藏入口仅作体验优化，绕过前端请求同样被拒绝（F-10）。"
+    },
+    {
+      "id": "DEC-06",
+      "text": "活动列表仅返回报名中活动、按开始时间升序、单页不超过 20 条；名单与我的报名分页 20 条/页（F-02、N-02）。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "plan": "默认按微信小程序实现；若确认其他平台，仅调整 M5 界面层与发布流程，服务端接口不变。"
+    },
+    {
+      "code": "Q-02",
+      "plan": "报名记录仅保存平台昵称；若确认需额外姓名或联系方式，在 D2 增加字段并调整报名接口输入。"
+    },
+    {
+      "code": "Q-03",
+      "plan": "本版按提交即成功实现；若需审核，报名状态机增加「待审核」，名额占用规则与 F-04、F-05 验收需重写。"
+    },
+    {
+      "code": "Q-04",
+      "plan": "按「谁发布谁管理」实现；若需社团统一管理，扩展 M3 权限判定与 F-10 验收。"
+    },
+    {
+      "code": "Q-05",
+      "plan": "本版不提供整场活动取消；组织者只能逐条移除报名（F-08）。"
+    },
+    {
+      "code": "Q-06",
+      "plan": "由 DEC-02 的条件写入与唯一约束兜底，并发下有效报名数不超过上限。"
+    },
+    {
+      "code": "Q-07",
+      "plan": "本版取消报名不设截止时间；若确认需开始前 X 小时截止，在 M2 增加取消时间校验并调整 F-07 验收。"
+    },
+    {
+      "code": "Q-08",
+      "plan": "未确认前组织者资格由管理员白名单（D3）手工授予；若改为自助申请或邀请码，扩展 M3 授予流程。"
+    },
+    {
+      "code": "Q-09",
+      "plan": "同 Q-03，本版先到先得，不实现审核。"
+    },
+    {
+      "code": "Q-10",
+      "plan": "本版规则为截止前可自助取消、截止后需联系组织者；若改为随时可取消，调整 M2 取消校验与 F-07 验收。"
+    },
+    {
+      "code": "Q-11",
+      "plan": "依赖 M4 提供事务或唯一约束；若技术方案不支持，需在上线前更换方案或降低并发不超员承诺。"
+    },
+    {
+      "code": "Q-12",
+      "plan": "本版不做通知推送（OOS-04），状态变化仅通过「我的报名」与详情页主动查看。"
+    },
+    {
+      "code": "Q-13",
+      "plan": "手机号选填，仅组织者可见；若改为必填，需补充隐私说明与授权流程并调整报名接口。"
+    },
+    {
+      "code": "Q-14",
+      "plan": "争议未裁决，本版不实现整场活动取消（OOS-10）；若确认纳入，新增活动取消状态与报名批量置为「活动已取消」的迁移，并扩展 M1、M2 状态机。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1、M5；F-02→M1、M5；F-03→M1、M5；F-04→M2、M5；F-05→M2；F-06→M1、M2、M5；F-07→M2、M5；F-08→M2、M5；F-09→M2、M5；F-10→M3、M5。非功能：N-01→M2、M4；N-02→M5；N-03→M1；N-04→M3；N-06→M1、M2、M4。OOS-11 由 M4 数据结构预留扩展位落实。"
+}
