@@ -6,8 +6,8 @@
   "tasks": [
     {
       "code": "W1-01",
-      "state": "failed",
-      "revision": 8
+      "state": "running",
+      "revision": 10
     },
     {
       "code": "W1-02",
