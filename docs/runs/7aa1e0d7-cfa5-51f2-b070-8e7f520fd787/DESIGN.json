@@ -1,0 +1,578 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "活动查询服务",
+      "responsibility": "提供活动列表与详情查询：按开始时间升序分页返回活动卡片数据（标题、时间、地点纯文本、已报人数/总名额、状态标签），并返回详情字段；状态由服务端统一计算下发。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-08",
+        "N-01",
+        "N-06"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [
+        "M2",
+        "M4"
+      ],
+      "data": [
+        "活动",
+        "报名记录"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "活动状态计算器",
+      "responsibility": "依据服务端当前时间、报名截止时间、开始时间、名额与取消标记，统一计算活动状态（报名中/已满/已截止/已结束/已取消），供查询与报名拦截共用，不依赖客户端本地时间。",
+      "sources": [
+        "F-08",
+        "N-06"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [],
+      "data": [
+        "活动"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "报名服务",
+      "responsibility": "处理提交报名与取消报名：校验姓名与11位手机号、备注可选；原子校验名额与重复报名、截止与结束状态；取消报名释放名额并置记录为已取消；提供我的报名记录查询。",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "N-02",
+        "N-04"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M2",
+        "M4"
+      ],
+      "data": [
+        "报名记录",
+        "活动"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "数据存储与并发控制",
+      "responsibility": "持久化活动与报名记录；通过条件更新/事务与唯一索引保证单活动并发50次提交不超卖、不重复，并保证已报人数与名单条数一致。",
+      "sources": [
+        "F-05",
+        "F-11",
+        "N-02",
+        "N-03"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [],
+      "data": [
+        "活动",
+        "报名记录"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "管理员活动管理",
+      "responsibility": "管理员发布、编辑与取消活动：校验必填项（标题/开始时间/名额上限/报名截止时间）及截止时间不晚于开始时间，字段级错误提示；取消活动后用户端显示已取消并关闭报名入口。",
+      "sources": [
+        "F-09",
+        "F-10"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M4",
+        "M6"
+      ],
+      "data": [
+        "活动"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "身份与权限校验",
+      "responsibility": "识别当前微信用户身份，按配置文件白名单判定管理员；对所有管理接口在服务端校验身份，拒绝普通用户访问发布页/名单页且不返回任何报名人手机号。",
+      "sources": [
+        "F-12",
+        "N-04"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [],
+      "data": [
+        "管理员白名单"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "管理员名单服务",
+      "responsibility": "按活动返回报名名单（姓名、手机号、备注、报名时间），提供与页面一致的复制文本；支持移除单个报名以释放名额，移除后名单条数与已报人数一致。",
+      "sources": [
+        "F-11",
+        "N-04"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [
+        "M4",
+        "M6"
+      ],
+      "data": [
+        "报名记录",
+        "活动"
+      ]
+    },
+    {
+      "code": "M8",
+      "name": "小程序用户端界面",
+      "responsibility": "呈现活动列表、活动详情、报名表单、我的报名记录与取消报名入口；展示服务端下发的状态标签与按钮可用性，提供每步可见反馈。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-06",
+        "F-07",
+        "N-05",
+        "N-07"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M3"
+      ],
+      "data": []
+    },
+    {
+      "code": "M9",
+      "name": "小程序管理端界面",
+      "responsibility": "为管理员提供发布/编辑/取消活动表单与报名名单页，展示字段级校验提示与复制文本；普通用户界面不出现管理入口。",
+      "sources": [
+        "F-09",
+        "F-10",
+        "F-11",
+        "F-12"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M5",
+        "M7"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "分页页码，每页20条"
+        },
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": false,
+          "description": "详情查询时的活动编号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "activities",
+          "type": "array",
+          "required": true,
+          "description": "按开始时间升序的活动卡片列表：标题、开始时间、地点纯文本、已报人数、总名额、状态标签"
+        },
+        {
+          "name": "detail",
+          "type": "object",
+          "required": false,
+          "description": "详情：标题、说明、时间、地点文字、名额上限、报名截止时间、组织者、已报人数、状态、报名按钮可用性"
+        }
+      ],
+      "errors": [
+        "activity_not_found"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M1",
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "activity",
+          "type": "object",
+          "required": true,
+          "description": "活动的时间、名额、已报人数与取消标记"
+        },
+        {
+          "name": "server_now",
+          "type": "datetime",
+          "required": true,
+          "description": "服务端当前时间"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "报名中/已满/已截止/已结束/已取消"
+        },
+        {
+          "name": "registration_open",
+          "type": "boolean",
+          "required": true,
+          "description": "当前是否允许报名"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动编号"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "报名人姓名"
+        },
+        {
+          "name": "phone",
+          "type": "string",
+          "required": true,
+          "description": "11位中国大陆手机号"
+        },
+        {
+          "name": "remark",
+          "type": "string",
+          "required": false,
+          "description": "可选备注，不占名额"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "是否成功"
+        },
+        {
+          "name": "registered_count",
+          "type": "integer",
+          "required": true,
+          "description": "成功后活动已报人数"
+        },
+        {
+          "name": "my_records",
+          "type": "array",
+          "required": false,
+          "description": "我的报名：活动名、活动时间、报名状态（报名成功/已取消/活动已结束/活动已取消）"
+        }
+      ],
+      "errors": [
+        "full",
+        "deadline_passed",
+        "already_registered",
+        "activity_ended",
+        "activity_cancelled",
+        "invalid_phone",
+        "invalid_name"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M1",
+        "M3",
+        "M5",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动编号"
+        },
+        {
+          "name": "expected_count",
+          "type": "integer",
+          "required": false,
+          "description": "条件更新时的期望已报人数"
+        },
+        {
+          "name": "record",
+          "type": "object",
+          "required": false,
+          "description": "报名记录写入或状态变更内容"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "affected",
+          "type": "integer",
+          "required": true,
+          "description": "受影响行数，0表示条件不满足"
+        },
+        {
+          "name": "records",
+          "type": "array",
+          "required": false,
+          "description": "查询返回的活动或报名记录"
+        }
+      ],
+      "errors": [
+        "conflict",
+        "duplicate_record"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M9"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "活动标题"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": "活动说明"
+        },
+        {
+          "name": "start_time",
+          "type": "datetime",
+          "required": true,
+          "description": "开始时间"
+        },
+        {
+          "name": "location_text",
+          "type": "string",
+          "required": false,
+          "description": "地点纯文本"
+        },
+        {
+          "name": "capacity",
+          "type": "integer",
+          "required": true,
+          "description": "名额上限"
+        },
+        {
+          "name": "deadline",
+          "type": "datetime",
+          "required": true,
+          "description": "报名截止时间，不得晚于开始时间"
+        },
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": false,
+          "description": "编辑或取消时的活动编号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "saved",
+          "type": "boolean",
+          "required": true,
+          "description": "是否保存成功"
+        },
+        {
+          "name": "field_errors",
+          "type": "object",
+          "required": false,
+          "description": "字段级错误提示"
+        }
+      ],
+      "errors": [
+        "unauthorized",
+        "missing_required_field",
+        "deadline_after_start"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M5",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "openid",
+          "type": "string",
+          "required": true,
+          "description": "当前微信用户标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "is_admin",
+          "type": "boolean",
+          "required": true,
+          "description": "是否白名单管理员"
+        }
+      ],
+      "errors": [
+        "unauthorized"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M7",
+      "consumers": [
+        "M9"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动编号"
+        },
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": false,
+          "description": "移除报名时的记录编号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "roster",
+          "type": "array",
+          "required": true,
+          "description": "名单：姓名、手机号、备注、报名时间"
+        },
+        {
+          "name": "copy_text",
+          "type": "string",
+          "required": true,
+          "description": "与页面名单一致的复制文本"
+        },
+        {
+          "name": "registered_count",
+          "type": "integer",
+          "required": true,
+          "description": "移除后已报人数"
+        }
+      ],
+      "errors": [
+        "unauthorized",
+        "record_not_found"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "活动",
+      "fields": [
+        "activity_id",
+        "title",
+        "description",
+        "start_time",
+        "location_text",
+        "capacity",
+        "deadline",
+        "organizer",
+        "registered_count",
+        "cancelled"
+      ]
+    },
+    {
+      "name": "报名记录",
+      "fields": [
+        "record_id",
+        "activity_id",
+        "openid",
+        "name",
+        "phone",
+        "remark",
+        "registered_at",
+        "status"
+      ]
+    },
+    {
+      "name": "管理员白名单",
+      "fields": [
+        "openid"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-01",
+      "text": "活动状态由服务端统一计算下发（M2），客户端不依据本地时间判断，满足 N-06。"
+    },
+    {
+      "id": "D-02",
+      "text": "名额扣减采用条件更新/事务与唯一索引（M4），保证并发50次提交不超卖、不重复，满足 F-05 与 N-02。"
+    },
+    {
+      "id": "D-03",
+      "text": "管理接口在服务端校验白名单身份（M6），不依赖前端隐藏入口，满足 F-12 与 N-04。"
+    },
+    {
+      "id": "D-04",
+      "text": "本版按配置文件白名单、单一管理员实现（Q-01 未定部分），多管理员与白名单维护方式不在本版承诺。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "若后续确认需支持多管理员或白名单在线维护，则在 M6 扩展白名单来源与判定逻辑，接口 C6 输出保持 is_admin 不变，其余模块不受影响。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01/F-02→M1、M8；F-03/F-06/F-07→M3、M8；F-04/F-05→M3、M4；F-08→M1、M2；F-09/F-10→M5、M9；F-11→M7、M9；F-12→M6；N-01/N-06→M1、M2；N-02/N-03→M4；N-04→M3、M6、M7；N-05/N-07→M8。Q-01 见预案。"
+}
