@@ -1,0 +1,2612 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "初始化项目骨架与 TypeScript 配置",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "N-06"
+      ],
+      "description": "创建 package.json（脚本 test=vitest run、typecheck=tsc --noEmit、migrate=tsx scripts/migrate.ts；依赖 typescript、tsx、vitest、better-sqlite3）与 tsconfig.json（strict、ES2020、moduleResolution=node）。不写任何业务或数据访问代码。",
+      "inputs": [],
+      "write_set": [
+        "package.json",
+        "tsconfig.json"
+      ],
+      "outputs": [
+        "可安装可类型检查的工程基座"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npm install --no-audit --no-fund",
+            "npx tsc --noEmit"
+          ],
+          "pass_criteria": "npm install 退出码 0 且生成 node_modules；tsc --noEmit 退出码 0、strict 已开启。",
+          "from_criterion": "N-06 可维护性：项目需有集中定义与可类型检查的工程基座"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "配置测试基座与 vitest 运行环境",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "N-01"
+      ],
+      "description": "新增 vitest.config.ts（include tests/**/*.test.ts、node 环境、全局超时）与 tests/setup.ts（每个用例使用 ':memory:' 数据库的连接/关闭钩子占位）。不写具体测试用例。",
+      "inputs": [],
+      "write_set": [
+        "vitest.config.ts",
+        "tests/setup.ts"
+      ],
+      "outputs": [
+        "可运行的测试基座"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run --passWithNoTests"
+          ],
+          "pass_criteria": "退出码 0；无用例时输出 No test files found 且不报错，说明配置被正确加载。",
+          "from_criterion": "N-01 一致性：名额与写入一致性必须能被自动化测试验证"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "实现数据库连接模块",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C6",
+        "N-01"
+      ],
+      "description": "实现 src/db/connection.ts：导出 openDatabase(path)（支持 ':memory:'，开启 foreign_keys、WAL）与 closeDatabase(db)；统一封装连接创建，不实现任何实体读写。",
+      "inputs": [],
+      "write_set": [
+        "src/db/connection.ts"
+      ],
+      "outputs": [
+        "openDatabase / closeDatabase"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx tsc --noEmit",
+            "npx tsx -e \"import {openDatabase} from './src/db/connection'; const db = openDatabase(':memory:'); console.log(JSON.stringify(db.prepare('select 1 as x').get()));\""
+          ],
+          "pass_criteria": "两条命令退出码均为 0，第二条输出 {\"x\":1}，证明内存库可打开并执行语句。",
+          "from_criterion": "N-01 一致性：事务能力需建立在可用的持久化连接之上"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "实现迁移运行器脚本",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4"
+      ],
+      "description": "实现 scripts/migrate.ts：按文件名顺序执行 migrations/*.sql，把已执行文件名写入 schema_migrations 表，重复执行幂等（仅执行未应用文件），并在迁移失败时报错退出。",
+      "inputs": [],
+      "write_set": [
+        "scripts/migrate.ts"
+      ],
+      "outputs": [
+        "npm run migrate 可用的迁移运行器"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx tsx scripts/migrate.ts",
+            "npx tsx scripts/migrate.ts"
+          ],
+          "pass_criteria": "两次运行退出码均为 0；第二次输出 applied 0（不重复执行）；运行后库里存在 schema_migrations 表。",
+          "from_criterion": "M4 数据访问层需提供可重复执行的表结构迁移（D1/D2/D3）"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "编写活动表迁移脚本",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "N-06",
+        "M4"
+      ],
+      "description": "新增 migrations/001_activities.sql：建 activities 表，字段 activity_id 主键、title、start_time、location、capacity（CHECK 1..500）、signup_deadline、description、status、organizer_id、extension_slots（预留给签到等后续字段），并建 (status, start_time) 索引。",
+      "inputs": [],
+      "write_set": [
+        "migrations/001_activities.sql"
+      ],
+      "outputs": [
+        "activities 表结构"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx tsx scripts/migrate.ts",
+            "npx tsx -e \"import {openDatabase} from './src/db/connection'; const db = openDatabase('dev.db'); const cols = db.prepare('pragma table_info(activities)').all().map((c:any)=>c.name); const need = ['activity_id','title','start_time','location','capacity','signup_deadline','description','status','organizer_id','extension_slots']; const miss = need.filter(n=>!cols.includes(n)); if (miss.length) { console.error('missing', miss); process.exit(1); } const bad = db.prepare(\\\"insert into activities(activity_id,title,start_time,location,capacity,signup_deadline,description,status,organizer_id,extension_slots) values('x','t','2025-01-01','l',501,'2025-01-01','d','signup_open','u','{}')\\\").run(); console.log('no-check'); db.close();\""
+          ],
+          "pass_criteria": "迁移退出码 0；字段检查全部存在；插入 capacity=501 时被 CHECK 约束拒绝（脚本以非 0 退出并报 CHECK 错误）。",
+          "from_criterion": "N-03 数据量边界：单活动人数上限默认 500，超出时拒绝；OOS-11 预留扩展位"
+        }
+      ],
+      "depends_on": [
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "编写报名记录表迁移与唯一约束",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "N-01",
+        "F-04",
+        "F-05"
+      ],
+      "description": "新增 migrations/002_signups.sql：建 signups 表（signup_id 主键、activity_id 外键、user_id、nickname、phone_optional 可空、signup_time、status、extension_slots），并建部分唯一索引 uniq_active_signup ON signups(activity_id, user_id) WHERE status='active'，用于兜底重复提交。",
+      "inputs": [],
+      "write_set": [
+        "migrations/002_signups.sql"
+      ],
+      "outputs": [
+        "signups 表结构与唯一约束"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx tsx scripts/migrate.ts",
+            "npx tsx -e \"import {openDatabase} from './src/db/connection'; const db = openDatabase('dev.db'); const cols = db.prepare('pragma table_info(signups)').all().map((c:any)=>c.name); const need = ['signup_id','activity_id','user_id','nickname','phone_optional','signup_time','status','extension_slots']; const miss = need.filter(n=>!cols.includes(n)); if (miss.length) { console.error('missing', miss); process.exit(1); } const idx:any = db.prepare(\\\"select sql from sqlite_master where type='index' and name='uniq_active_signup'\\\").get(); if (!idx || !/status/i.test(idx.sql)) { console.error('no partial unique index'); process.exit(1); } console.log('ok');\""
+          ],
+          "pass_criteria": "迁移退出码 0；signups 字段齐全；存在名为 uniq_active_signup 的唯一索引且其定义包含 status 条件。",
+          "from_criterion": "N-01 与 F-04/F-05：同一用户对同一活动只有一条有效报名，唯一约束兜底重复提交与并发超员"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "编写组织者白名单表迁移",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4"
+      ],
+      "description": "新增 migrations/003_organizers.sql：建 organizer_whitelist 表（user_id 主键、granted_by、granted_at），供权限服务判定组织者资格。不做任何授予逻辑。",
+      "inputs": [],
+      "write_set": [
+        "migrations/003_organizers.sql"
+      ],
+      "outputs": [
+        "organizer_whitelist 表结构"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx tsx scripts/migrate.ts",
+            "npx tsx -e \"import {openDatabase} from './src/db/connection'; const db = openDatabase('dev.db'); const cols = db.prepare('pragma table_info(organizer_whitelist)').all().map((c:any)=>c.name); const need = ['user_id','granted_by','granted_at']; const miss = need.filter(n=>!cols.includes(n)); if (miss.length) { console.error('missing', miss); process.exit(1); } console.log('ok');\""
+          ],
+          "pass_criteria": "迁移退出码 0；organizer_whitelist 的三个字段全部存在。",
+          "from_criterion": "M4/D3：组织者资格由白名单表持久化，供 M3 权限判定读取"
+        }
+      ],
+      "depends_on": [
+        "W1-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "集中定义活动与报名状态机",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "N-06",
+        "M4"
+      ],
+      "description": "实现 src/domain/status.ts：导出 ACTIVITY_STATUS、SIGNUP_STATUS 常量集合、activityTransitions/signupTransitions 表、canTransition(from,to) 与 assertTransition(from,to)（非法迁移抛错）。不涉及数据库读写。",
+      "inputs": [],
+      "write_set": [
+        "src/domain/status.ts"
+      ],
+      "outputs": [
+        "状态常量与 assertTransition"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx tsc --noEmit",
+            "npx tsx -e \"import {assertTransition, ACTIVITY_STATUS, SIGNUP_STATUS} from './src/domain/status'; try { assertTransition(ACTIVITY_STATUS.cancelled, ACTIVITY_STATUS.signup_open); console.error('should have thrown'); process.exit(1); } catch (e) { console.log('rejected'); } try { assertTransition(SIGNUP_STATUS.active, SIGNUP_STATUS.cancelled); console.log('ok'); } catch (e) { console.error('valid transition rejected'); process.exit(1); }\""
+          ],
+          "pass_criteria": "tsc 退出码 0；脚本输出 rejected 与 ok，即非法迁移（已取消→报名中）被拒绝、合法迁移（有效→已取消）被放行。",
+          "from_criterion": "N-06 可维护性：活动状态与报名状态用集中状态机描述，非法状态迁移在代码层被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "实现数据访问层事务与条件写入接口",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "C6",
+        "M4",
+        "N-01",
+        "F-05",
+        "F-04"
+      ],
+      "description": "实现 src/db/repository.ts：导出 withTransaction、insertSignupIfCapacity（事务内校验活动可报名、有效报名数 < capacity、无有效重复报名后写入，失败返回明确错误码）、countEffectiveSignups、cancelSignup（置状态为已取消，不物理删除）、listRoster、listMySignups（分页 20 条/页）。不做权限判定与界面。",
+      "inputs": [],
+      "write_set": [
+        "src/db/repository.ts"
+      ],
+      "outputs": [
+        "C6 数据访问与事务接口"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx tsc --noEmit",
+            "grep -q 'export function withTransaction' src/db/repository.ts",
+            "grep -q 'export function insertSignupIfCapacity' src/db/repository.ts",
+            "grep -q 'export function countEffectiveSignups' src/db/repository.ts",
+            "grep -q 'export function cancelSignup' src/db/repository.ts"
+          ],
+          "pass_criteria": "全部命令退出码 0；repository.ts 中四个关键导出均存在且类型检查通过。",
+          "from_criterion": "N-01 一致性：名额扣减与报名写入必须是原子操作，人数以有效报名记录为准；C6 事务与条件写入接口"
+        }
+      ],
+      "depends_on": [
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "编写数据层事务与唯一约束测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "N-01",
+        "N-06",
+        "F-04",
+        "F-05"
+      ],
+      "description": "新增 tests/db/datalayer.test.ts，用 ':memory:' 库覆盖：有效报名数即已报名人数、同一用户重复提交只留一条有效记录、容量满时写入被拒且记录数不变、顺序提交 N+1 次不超员、事务内失败整体回滚无半条记录、取消后记录保留且状态为已取消、非法状态迁移被 assertTransition 拒绝。",
+      "inputs": [],
+      "write_set": [
+        "tests/db/datalayer.test.ts"
+      ],
+      "outputs": [
+        "数据层一致性测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/db/datalayer.test.ts"
+          ],
+          "pass_criteria": "退出码 0，0 failed；用例数 ≥ 6，且包含重复提交只产生一条有效报名、容量满拒绝写入、取消后记录保留为已取消三条断言。",
+          "from_criterion": "N-01 一致性验收与 F-04/F-05：并发与重复提交下有效报名记录数是最终判定依据"
+        }
+      ],
+      "depends_on": [
+        "W1-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "创建权限模块目录骨架与类型常量定义",
+      "parent": "W2",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C5",
+        "F-10"
+      ],
+      "description": "在 server/src/modules/auth/ 下建立权限与身份服务模块骨架，并提供 types.ts：集中定义 Actor（user_id、nickname、is_organizer）、Action 枚举（publish_activity、manage_roster、view_roster、view_own_signups）、AuthzResult（allowed、is_organizer、is_owner、reason）以及错误码联合类型（unauthenticated、forbidden）。目录中另建 index.ts 仅做命名导出，不含业务逻辑。完成定义：tsc 通过，index.ts 能从 types.ts 导出上述类型与常量。",
+      "inputs": [],
+      "write_set": [
+        "server/src/modules/auth/types.ts",
+        "server/src/modules/auth/index.ts"
+      ],
+      "outputs": [
+        "Actor/Action/AuthzResult 类型定义",
+        "模块统一导出入口"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx tsc --noEmit"
+          ],
+          "pass_criteria": "编译无错误，且 server/src/modules/auth/index.ts 导出的 Action 至少包含 publish_activity、manage_roster、view_roster、view_own_signups 四个值",
+          "from_criterion": "C5 输入 action 与非功能 N-04 权限动作需要集中定义"
+        }
+      ],
+      "depends_on": [
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "实现登录态身份解析与未登录拒绝",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C5",
+        "F-10"
+      ],
+      "description": "实现 identity.ts：从请求上下文（平台登录态 header/ctx）解析出 user_id 与 nickname，返回 Actor；解析不到合法身份或身份为空串时抛出 AuthError('unauthenticated')。不在此文件中做任何组织者判断，也不访问数据库。完成定义：给定合法 ctx 返回 Actor，给定空 ctx 抛 unauth enticated 错误。",
+      "inputs": [],
+      "write_set": [
+        "server/src/modules/auth/identity.ts"
+      ],
+      "outputs": [
+        "resolveIdentity(ctx): Actor"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx tsc --noEmit"
+          ],
+          "pass_criteria": "identity.ts 编译通过，导出的 resolveIdentity 在 ctx 无登录态时抛出 code 为 unauthenticated 的错误，在 ctx 有 user_id 时返回携带该 user_id 的 Actor",
+          "from_criterion": "C5 errors 含 unauthenticated；F-10 要求服务端识别身份后再授权"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "封装组织者白名单数据访问",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C6"
+      ],
+      "description": "实现 organizerRegistry.ts：通过 W1 提供的数据访问接口（C6）读取组织者白名单 D3（user_id、granted_by、granted_at），提供 isInWhitelist(user_id): Promise<boolean>。只做查询封装，不实现授权决策与缓存失效策略之外的业务。完成定义：能按 user_id 命中白名单记录返回 true，未命中返回 false，查询异常向上抛出 transaction_failed/conflict 而不吞掉。",
+      "inputs": [],
+      "write_set": [
+        "server/src/modules/auth/organizerRegistry.ts"
+      ],
+      "outputs": [
+        "isInWhitelist(user_id)"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx tsc --noEmit"
+          ],
+          "pass_criteria": "organizerRegistry.ts 编译通过，isInWhitelist 在白名单中存在该 user_id 时 resolve 为 true、不存在时 resolve 为 false",
+          "from_criterion": "D3 组织者白名单用于判定组织者资格；Q-08 未确认前由管理员手工维护白名单"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "实现组织者资格判定 isOrganizer",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C5",
+        "F-10"
+      ],
+      "description": "实现 organizer.ts：isOrganizer(user_id) 基于 L3 白名单查询判定组织者资格，输出 is_organizer 布尔值；未登录或无 user_id 时抛 unauthenticated。只做资格判定，不判断活动归属。完成定义：白名单内用户返回 true，白名单外用户返回 false。",
+      "inputs": [],
+      "write_set": [
+        "server/src/modules/auth/organizer.ts"
+      ],
+      "outputs": [
+        "isOrganizer(user_id): Promise<boolean>"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx tsc --noEmit"
+          ],
+          "pass_criteria": "organizer.ts 编译通过；isOrganizer 对白名单内 user_id 返回 true、对白名单外 user_id 返回 false、对空 user_id 抛 unauthenticated",
+          "from_criterion": "C5 输出 is_organizer；F-10 要求普通用户被拒绝发布活动"
+        }
+      ],
+      "depends_on": [
+        "W2-02",
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "实现活动归属判定 isOwner",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C5",
+        "C6",
+        "F-10"
+      ],
+      "description": "实现 ownership.ts：isOwner(user_id, activity_id) 通过数据访问层（C6）读取活动 D1 的 organizer_id，与传入 user_id 比较返回 is_owner；活动不存在时抛 not_found。实现「谁发布谁管理」的归属判定，不涉及白名单判断。完成定义：organizer_id 与 user_id 相同返回 true，不同返回 false。",
+      "inputs": [],
+      "write_set": [
+        "server/src/modules/auth/ownership.ts"
+      ],
+      "outputs": [
+        "isOwner(user_id, activity_id): Promise<boolean>"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx tsc --noEmit"
+          ],
+          "pass_criteria": "ownership.ts 编译通过；构造 organizer_id=A 的活动，isOwner('A', id) 为 true、isOwner('B', id) 为 false，查询不存在的 activity_id 抛 not_found",
+          "from_criterion": "C5 输出 is_owner；F-10 要求组织者 A 不能管理组织者 B 的活动"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "实现统一授权入口 authorize",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C5",
+        "F-10",
+        "N-04"
+      ],
+      "description": "实现 authorize.ts，即 C5 的服务端落地：authorize(user_id, action, activity_id?) 组合 L4 与 L5 结果，返回 AuthzResult（allowed、is_organizer、is_owner、reason）。规则：publish_activity 需 is_organizer；manage_roster/view_roster 需 is_owner；view_own_signups 仅需已登录。不满足时 allowed=false 且 reason 取 forbidden。完成定义：四类 action 的允许/拒绝组合均可由该函数直接判定。",
+      "inputs": [],
+      "write_set": [
+        "server/src/modules/auth/authorize.ts"
+      ],
+      "outputs": [
+        "authorize(user_id, action, activity_id?): Promise<AuthzResult>"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx tsc --noEmit"
+          ],
+          "pass_criteria": "authorize.ts 编译通过；对同一活动的非发布者调用 manage_roster 返回 allowed=false 且 reason 为 forbidden，对发布者返回 allowed=true；对白名单外用户调用 publish_activity 返回 allowed=false",
+          "from_criterion": "C5 输出 allowed/is_organizer/is_owner；F-10 越权访问必须被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W2-04",
+        "W2-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "实现权限错误码与统一错误响应映射",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C5",
+        "F-10"
+      ],
+      "description": "实现 errors.ts：定义 AuthError 类与 toAuthResponse(err) 映射，将 unauthenticated 映射为 401、forbidden 映射为 403、not_found 映射为 404，响应体统一含 code 与 message，且不泄露名单等他人数据。完成定义：三类错误分别产出对应 HTTP 状态码与 code。",
+      "inputs": [],
+      "write_set": [
+        "server/src/modules/auth/errors.ts"
+      ],
+      "outputs": [
+        "AuthError 类",
+        "toAuthResponse(err)"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx tsc --noEmit"
+          ],
+          "pass_criteria": "errors.ts 编译通过；toAuthResponse(new AuthError('unauthenticated')) 返回 status=401，forbidden 返回 403，not_found 返回 404，响应体均含 code 字段",
+          "from_criterion": "C5 errors 含 unauthenticated、forbidden；F-10 越权请求结果需与页面行为一致"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "实现服务端鉴权中间件 requireOrganizer 与 requireOwner",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C5",
+        "F-10"
+      ],
+      "description": "实现 authGuard.ts：requireOrganizer 与 requireOwner(activity_id) 两个中间件，内部调用 L2 解析身份、L6 做授权判定，拒绝时通过 L7 输出 401/403 并终止后续处理，通过时把 Actor 挂到 ctx 上。仅服务端强制校验，不依赖前端隐藏入口。完成定义：绕过前端直接请求受保护路由时返回 401/403 且业务处理函数未被调用。",
+      "inputs": [],
+      "write_set": [
+        "server/src/modules/auth/authGuard.ts"
+      ],
+      "outputs": [
+        "requireOrganizer 中间件",
+        "requireOwner 中间件"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx tsc --noEmit"
+          ],
+          "pass_criteria": "authGuard.ts 编译通过；无登录态请求受保护路由返回 401，白名单外用户请求发布路由返回 403，非活动发布者请求 roster 路由返回 403，且三种情况下后续处理函数均未被调用",
+          "from_criterion": "DEC-05 权限校验在服务端执行，绕过前端请求同样被拒绝（F-10）"
+        }
+      ],
+      "depends_on": [
+        "W2-06",
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "实现名单与报名记录可见性判定",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "N-04",
+        "F-08",
+        "F-09",
+        "C3"
+      ],
+      "description": "实现 visibility.ts：canViewRoster(user_id, activity_id) 仅当 is_owner 为 true 时允许；canViewSignup(user_id, owner_id) 仅本人或活动发布者可见。用于 M2 查询结果过滤，普通用户不得看到他人名单。完成定义：普通用户对他人活动名单返回 false，对自己报名记录返回 true。",
+      "inputs": [],
+      "write_set": [
+        "server/src/modules/auth/visibility.ts"
+      ],
+      "outputs": [
+        "canViewRoster(user_id, activity_id)",
+        "canViewSignup(user_id, signup_user_id, organizer_id)"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx tsc --noEmit"
+          ],
+          "pass_criteria": "visibility.ts 编译通过；canViewRoster 对非发布者返回 false、对发布者返回 true；canViewSignup 在调用者为报名本人或活动发布者时返回 true，其他人返回 false",
+          "from_criterion": "N-04 名单仅活动发布者可见，普通用户只能看到自己的报名信息"
+        }
+      ],
+      "depends_on": [
+        "W2-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "编写权限与越权场景单元测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C5",
+        "F-10",
+        "N-04"
+      ],
+      "description": "在 server/test/auth/ 下编写单元测试，覆盖：未登录请求被拒（unauthenticated）；白名单外用户 publish_activity 被拒；组织者 A 对组织者 B 的活动 manage_roster 被拒；活动发布者 manage_roster 通过；普通用户 view_own_signups 通过；名单可见性对非发布者返回 false。数据访问与白名单查询使用测试替身，不依赖真实数据库。完成定义：测试全部通过且每个用例断言明确。",
+      "inputs": [],
+      "write_set": [
+        "server/test/auth/authorize.test.ts"
+      ],
+      "outputs": [
+        "权限与越权用例测试文件"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "cd server && npx vitest run test/auth/authorize.test.ts"
+          ],
+          "pass_criteria": "测试全部通过，输出中至少包含 6 个通过用例，分别对应未登录被拒、白名单外发布被拒、非发布者管理名单被拒、发布者管理名单通过、本人查看我的报名通过、非发布者查看名单为 false",
+          "from_criterion": "F-10 越权访问被拒绝；N-04 名单仅活动发布者可见"
+        }
+      ],
+      "depends_on": [
+        "W2-08",
+        "W2-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "创建活动服务模块目录与活动/校验结果类型定义",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-01"
+      ],
+      "description": "在活动服务目录下建立入口文件，定义活动实体类型（activity_id、title、start_time、location、capacity、signup_deadline、description、status、organizer_id、extension_slots）与发布/列表/详情/前置校验的返回类型及错误码联合类型（missing_required_field、capacity_out_of_range、not_found、signup_closed）。不写业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/services/activity/types.ts"
+      ],
+      "outputs": [
+        "活动实体与结果类型导出"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx tsc --noEmit src/services/activity/types.ts"
+          ],
+          "pass_criteria": "类型检查通过，导出 Activity、PublishResult、ActivityListItem、ActivityDetail、PrecheckResult 与 ActivityError 错误码联合类型，字段与 D1 一致且含 extension_slots。",
+          "from_criterion": "F-01 必填项齐全发布成功；D1 活动实体字段"
+        }
+      ],
+      "depends_on": [
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "实现活动状态机集中定义与非法迁移拒绝",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-06",
+        "F-01"
+      ],
+      "description": "集中定义活动状态枚举（报名中、已过期等本版所需状态）与合法迁移表，提供 canTransition(from,to) 与 assertTransition，非法迁移抛出错误。状态字符串不散落在业务文件中。",
+      "inputs": [],
+      "write_set": [
+        "src/services/activity/stateMachine.ts"
+      ],
+      "outputs": [
+        "活动状态机 API"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/activity/stateMachine.test.ts"
+          ],
+          "pass_criteria": "状态枚举导出齐全；canTransition 对合法迁移返回 true，对非法迁移（如已取消变回报名中）返回 false，assertTransition 非法时抛错。",
+          "from_criterion": "N-06 非法状态迁移在代码层被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现发布活动字段校验（必填项与人数上限 1–500）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "F-01",
+        "N-03"
+      ],
+      "description": "实现 validatePublishInput：逐字段检查标题、开始时间、地点、人数上限、报名截止时间、简介是否缺失，返回缺失字段名列表；capacity 必须为 1–500 整数，超界返回 capacity_out_of_range。纯函数，不写库。",
+      "inputs": [],
+      "write_set": [
+        "src/services/activity/validatePublish.ts"
+      ],
+      "outputs": [
+        "校验函数与错误结构"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/activity/validatePublish.test.ts"
+          ],
+          "pass_criteria": "缺任一必填项时 ok=false 且 missingFields 精确包含该字段名；capacity 为 0、501、非整数时返回 capacity_out_of_range；全部合法时 ok=true。",
+          "from_criterion": "F-01 缺任一必填项不允许发布并提示具体缺失字段；人数上限超出边界时在发布阶段即提示（N-03 上限 500）"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "实现发布活动落库与状态置为报名中",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-01",
+        "N-06"
+      ],
+      "description": "实现 publishActivity：先调用 L3 校验，校验失败直接返回错误不写库；通过后经数据访问层写入活动记录，status 置为「报名中」，organizer_id 取当前登录用户，返回 activity_id 与 status。写库异常向上抛出。",
+      "inputs": [],
+      "write_set": [
+        "src/services/activity/publish.ts"
+      ],
+      "outputs": [
+        "publishActivity 接口"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/activity/publish.test.ts"
+          ],
+          "pass_criteria": "合法输入时返回 activity_id 且记录 status 为「报名中」、organizer_id 为当前用户；缺字段或 capacity 越界时返回对应错误码且数据库中活动记录数不增加。",
+          "from_criterion": "F-01 发布成功后该活动出现在公开列表且状态为「报名中」；缺项或超界不允许发布"
+        }
+      ],
+      "depends_on": [
+        "W3-02",
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "实现活动列表查询（仅报名中、开始时间升序、筛选与分页）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-02",
+        "N-02"
+      ],
+      "description": "实现 listActivities：默认只返回 status 为「报名中」且未过期的活动，按 start_time 升序；支持 status_filter 参数；page 分页且每页不超过 20 条，返回 activities 与总数。已过期活动不出现在可报名列表。",
+      "inputs": [],
+      "write_set": [
+        "src/services/activity/list.ts"
+      ],
+      "outputs": [
+        "listActivities 接口"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/activity/list.test.ts"
+          ],
+          "pass_criteria": "混合数据下返回结果只含报名中活动且 start_time 升序；已过期活动不出现；status_filter=报名中 时结果全部为报名中；单页条数不超过 20。",
+          "from_criterion": "F-02 只展示报名中活动、按开始时间升序；N-02 单页不超过 20 条、需分页"
+        }
+      ],
+      "depends_on": [
+        "W3-01",
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现活动详情聚合（已报名数、上限、剩余名额、可报名状态）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-03"
+      ],
+      "description": "实现 getActivityDetail：读取活动 D1 记录，通过 C4 获取有效报名记录数 M 作为已报名人数，返回 detail 含已报名人数 M、人数上限 N、剩余名额 N−M，不出现负数；活动不存在返回 not_found。不使用独立计数器。",
+      "inputs": [],
+      "write_set": [
+        "src/services/activity/detail.ts"
+      ],
+      "outputs": [
+        "getActivityDetail 接口"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/activity/detail.test.ts"
+          ],
+          "pass_criteria": "N=10、M=3 时返回已报名 3、剩余 7；M=0 时剩余等于 N；M 等于 N 时剩余为 0；不存在的 activity_id 返回 not_found。",
+          "from_criterion": "F-03 显示已报名人数为 M、剩余名额为 N−M，与该活动有效报名记录数一致"
+        }
+      ],
+      "depends_on": [
+        "W3-01",
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "实现报名截止判定与报名前置校验接口（C2）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C2",
+        "F-06"
+      ],
+      "description": "实现 isSignupOpen(activity) 依据 signup_deadline 与当前时间及活动状态判定；实现 getActivityForSignup(activity_id) 返回活动状态、截止时间、capacity 与 signup_open，活动不存在返回 not_found，供报名服务在服务端强制校验。",
+      "inputs": [],
+      "write_set": [
+        "src/services/activity/signupWindow.ts",
+        "src/services/activity/precheck.ts"
+      ],
+      "outputs": [
+        "isSignupOpen",
+        "getActivityForSignup（C2）"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/activity/precheck.test.ts"
+          ],
+          "pass_criteria": "截止时间晚于当前时刻返回 signup_open=true；等于或早于当前时刻返回 false；getActivityForSignup 返回 capacity 与 signup_deadline 原值，不存在活动返回 not_found。",
+          "from_criterion": "F-06 报名截止时间到点后服务端拒绝新报名，不依赖前端隐藏"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "编写发布活动与字段校验单测（F-01、N-03、N-06）",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-03",
+        "N-06"
+      ],
+      "description": "覆盖：必填项逐个缺失的提示字段、capacity 为 0/501/非整数、合法发布后状态为「报名中」且字段与提交内容一致、校验失败不写库、状态机非法迁移被拒绝。",
+      "inputs": [],
+      "write_set": [
+        "tests/activity/publish.spec.ts"
+      ],
+      "outputs": [
+        "发布与校验测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/activity/publish.spec.ts"
+          ],
+          "pass_criteria": "全部用例通过；逐字段缺失时错误信息包含对应字段名；capacity 越界用例返回 capacity_out_of_range；成功用例断言活动记录 status 为「报名中」且六个字段与入参一致；失败用例断言活动记录数未增加。",
+          "from_criterion": "F-01 发布成功出现在公开列表且状态报名中、缺项或超限不允许发布；N-03 上限 500；N-06 非法迁移拒绝"
+        }
+      ],
+      "depends_on": [
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "编写活动列表与详情单测（F-02、F-03）",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-02"
+      ],
+      "description": "覆盖：报名中与已过期活动混合时列表只含报名中且升序、status_filter 生效、单页不超过 20 条且翻页不重复不遗漏、详情剩余名额等于 N−M 且随有效报名数变化。",
+      "inputs": [],
+      "write_set": [
+        "tests/activity/listDetail.spec.ts"
+      ],
+      "outputs": [
+        "列表与详情测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/activity/listDetail.spec.ts"
+          ],
+          "pass_criteria": "全部用例通过；列表用例断言无过期活动、start_time 严格升序、每页 ≤20 条；详情用例断言 M=3、N=10 时剩余 7，取消一条有效报名后剩余变 8。",
+          "from_criterion": "F-02 只展示报名中、按开始时间升序；F-03 已报名 M、剩余 N−M 与有效报名记录一致"
+        }
+      ],
+      "depends_on": [
+        "W3-05",
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "编写报名截止判定与 C2 前置校验测试（F-06）",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-06",
+        "C2"
+      ],
+      "description": "用可控时钟覆盖：截止时间前 signup_open=true、到点及之后为 false、getActivityForSignup 返回字段完整、活动不存在返回 not_found；并断言截止后判定不依赖任何前端参数。",
+      "inputs": [],
+      "write_set": [
+        "tests/activity/signupWindow.spec.ts"
+      ],
+      "outputs": [
+        "截止判定与 C2 接口测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx vitest run tests/activity/signupWindow.spec.ts"
+          ],
+          "pass_criteria": "全部用例通过；截止前一秒为 true，截止时刻与之后为 false；getActivityForSignup 返回 activity_status、signup_deadline、capacity、signup_open 四字段齐全；不存在活动返回 not_found。",
+          "from_criterion": "F-06 报名截止时间到点后报名入口不可用且服务端拒绝；C2 输出字段 signup_open"
+        }
+      ],
+      "depends_on": [
+        "W3-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "创建报名服务骨架与报名状态机",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-06",
+        "F-04"
+      ],
+      "description": "在 src/services/signup/ 建立模块入口与集中式报名状态机。报名状态仅定义“有效/已取消”，取消与移除只能置为已取消，禁止物理删除；数据结构预留 extension_slots 扩展位。",
+      "inputs": [],
+      "write_set": [
+        "src/services/signup/state.js",
+        "src/services/signup/index.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "-e",
+            "const s=require('./src/services/signup/state'); if(typeof s.canTransition!=='function') process.exit(1); if(!s.canTransition('active','cancelled')) process.exit(2); if(s.canTransition('cancelled','active')) process.exit(3)"
+          ],
+          "pass_criteria": "模块可加载；canTransition 允许 有效→已取消，拒绝 已取消→有效；index.js 导出报名服务入口。",
+          "from_criterion": "N-06 状态机集中定义且非法迁移被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W1-10",
+        "W3-08",
+        "W3-09",
+        "W3-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "实现报名提交与原子名额条件写入",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C4",
+        "F-04",
+        "F-05",
+        "F-06",
+        "N-01"
+      ],
+      "description": "实现 submitSignup：校验活动可报名与截止时间，按有效报名数做名额条件写入，并与报名记录写入放在同一事务；用唯一约束兜底同一用户重复提交；人数以有效报名记录数为准，不使用独立计数器。",
+      "inputs": [],
+      "write_set": [
+        "src/services/signup/signup.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "-e",
+            "const {submitSignup}=require('./src/services/signup/signup'); if(typeof submitSignup!=='function') process.exit(1)"
+          ],
+          "pass_criteria": "导出 submitSignup；实现中包含事务/条件写入与唯一约束处理，拒绝名额已满与截止后报名，成功时写入一条有效报名记录。",
+          "from_criterion": "N-01 名额扣减与报名写入原子完成；F-04/F-05/F-06 校验名额、重复与截止"
+        }
+      ],
+      "depends_on": [
+        "W1-10",
+        "W3-08",
+        "W3-09",
+        "W3-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "测试重复提交只产生一条有效报名",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-04",
+        "C3"
+      ],
+      "description": "编写测试：同一用户对同一活动连续快速提交两次报名，断言只存在一条有效报名记录，第二次请求不报错。",
+      "inputs": [],
+      "write_set": [
+        "tests/signup/duplicate.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "npm",
+            "test",
+            "--",
+            "tests/signup/duplicate.test.js"
+          ],
+          "pass_criteria": "测试通过；两次提交后该用户有效报名记录数为 1，第二次请求未抛出异常。",
+          "from_criterion": "F-04 同一用户对同一活动始终只有一条有效报名，重复提交不产生第二条记录且页面不报错"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "测试名额已满时拒绝报名",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-05",
+        "C4"
+      ],
+      "description": "编写测试：人数上限 N 的活动已有 N 条有效报名，第 N+1 次报名被拒绝并提示“名额已满”，有效报名记录数仍为 N。",
+      "inputs": [],
+      "write_set": [
+        "tests/signup/capacity-full.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "npm",
+            "test",
+            "--",
+            "tests/signup/capacity-full.test.js"
+          ],
+          "pass_criteria": "测试通过；第 N+1 次报名返回拒绝且提示“名额已满”，有效报名记录数保持 N。",
+          "from_criterion": "F-05 报名人数达到上限后不再接受新报名且不产生报名记录"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "测试 N+1 并发报名不超员",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-05",
+        "N-01"
+      ],
+      "description": "编写并发测试：人数上限 N 的活动在 1 秒内并发提交 N+1 个报名请求，断言有效报名数不超过 N、剩余名额不为负，且最终以写入的有效报名记录为准。",
+      "inputs": [],
+      "write_set": [
+        "tests/signup/concurrency.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "npm",
+            "test",
+            "--",
+            "tests/signup/concurrency.test.js"
+          ],
+          "pass_criteria": "测试通过；并发 N+1 后有效报名记录数 ≤ N，剩余名额 ≥ 0，无独立计数器参与判定。",
+          "from_criterion": "F-05 并发报名有效报名数不超过 N；N-01 名额扣减与写入原子完成"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "实现取消报名并保留记录",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-07",
+        "C3"
+      ],
+      "description": "实现 cancelSignup：用户取消自己的报名，将状态置为“已取消”并保留记录，不物理删除；已报名人数按有效记录数自然减 1，释放名额，不影响其他用户记录。",
+      "inputs": [],
+      "write_set": [
+        "src/services/signup/cancel.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "-e",
+            "const {cancelSignup}=require('./src/services/signup/cancel'); if(typeof cancelSignup!=='function') process.exit(1)"
+          ],
+          "pass_criteria": "导出 cancelSignup；调用后目标记录状态为“已取消”且记录仍存在，有效计数减 1。",
+          "from_criterion": "F-07 取消后状态变为已取消、人数减 1、名额释放，名单中标记为已取消而非删除"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "实现报名名单查询与状态筛选",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-08",
+        "C3"
+      ],
+      "description": "实现 listRoster：仅活动发布者可查询本活动名单，返回昵称、报名时间、状态，支持按状态筛选与 20 条/页分页。",
+      "inputs": [],
+      "write_set": [
+        "src/services/signup/roster.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "-e",
+            "const {listRoster}=require('./src/services/signup/roster'); if(typeof listRoster!=='function') process.exit(1)"
+          ],
+          "pass_criteria": "导出 listRoster；支持 status_filter 与 page 参数，返回条目含昵称、报名时间、状态，单页不超过 20 条。",
+          "from_criterion": "F-08 组织者查看本活动报名名单，可按状态筛选"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "实现组织者把报名移出名单",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-08",
+        "C3"
+      ],
+      "description": "实现 removeFromRoster：仅活动发布者可操作，将指定报名状态置为“已取消”并保留记录；移出后有效条数减 1、该用户不占名额。",
+      "inputs": [],
+      "write_set": [
+        "src/services/signup/roster-remove.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "-e",
+            "const {removeFromRoster}=require('./src/services/signup/roster-remove'); if(typeof removeFromRoster!=='function') process.exit(1)"
+          ],
+          "pass_criteria": "导出 removeFromRoster；移出后目标记录状态为“已取消”且仍存在，有效条数减 1。",
+          "from_criterion": "F-08 移除某条报名后名单有效条数减 1、该用户状态变为已取消且不占名额"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "实现我的报名分页查询",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-09",
+        "C3"
+      ],
+      "description": "实现 listMySignups：按当前用户返回其全部报名记录及状态，分页展示，状态值与对应活动详情页一致。",
+      "inputs": [],
+      "write_set": [
+        "src/services/signup/my-signups.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "-e",
+            "const {listMySignups}=require('./src/services/signup/my-signups'); if(typeof listMySignups!=='function') process.exit(1)"
+          ],
+          "pass_criteria": "导出 listMySignups；按 user_id 返回全部报名记录与状态，支持分页，记录状态与报名状态机一致。",
+          "from_criterion": "F-09 我的报名列出该用户全部报名记录，状态与活动详情页一致"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "测试取消、名单移除与我的报名一致性",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-07",
+        "F-08",
+        "F-09",
+        "C3"
+      ],
+      "description": "编写综合测试：取消报名后有效计数减 1、状态为已取消；组织者移除后有效条数减 1、不占名额；我的报名状态与详情页一致；非发布者移除返回 forbidden 且数据不变。",
+      "inputs": [],
+      "write_set": [
+        "tests/signup/cancel-roster-my.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "npm",
+            "test",
+            "--",
+            "tests/signup/cancel-roster-my.test.js"
+          ],
+          "pass_criteria": "测试通过；取消与移除均保留已取消记录且释放名额，我的报名状态与详情一致，非发布者移除被拒绝且无数据变更。",
+          "from_criterion": "F-07 取消报名一致性；F-08 名单移除一致性；F-09 我的报名状态一致；C3 forbidden 越权拒绝"
+        }
+      ],
+      "depends_on": [
+        "W4-06",
+        "W4-08",
+        "W4-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "搭建界面层页面骨架并注册路由",
+      "parent": "W5",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-09",
+        "F-08"
+      ],
+      "description": "创建 miniprogram/pages 下五个页面目录（activity-list、activity-detail、my-signups、publish、roster）的占位文件，并在 miniprogram/app.json 的 pages 数组中按顺序注册这五个页面路径，保证小程序能编译启动、可跳转到各页面空壳。本任务只做目录与路由，不实现任何业务逻辑。完成定义：app.json 可被 JSON 解析且 pages 含全部五个页面路径。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/app.json"
+      ],
+      "outputs": [
+        "可解析且含五个页面路由的 app.json"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const a=require(\"./miniprogram/app.json\");const need=[\"pages/activity-list/index\",\"pages/activity-detail/index\",\"pages/my-signups/index\",\"pages/publish/index\",\"pages/roster/index\"];const miss=need.filter(p=>!a.pages.includes(p));if(miss.length){console.error(\"缺少路由:\"+miss.join(\",\"));process.exit(1)}console.log(\"ok\")'"
+          ],
+          "pass_criteria": "命令退出码为 0 且输出 ok；app.json 可被 JSON.parse，pages 数组包含 activity-list、activity-detail、my-signups、publish、roster 五个页面路径。",
+          "from_criterion": "F-01/F-02/F-03/F-08/F-09 对应的界面承载页面需存在并可路由访问"
+        }
+      ],
+      "depends_on": [
+        "W2-10",
+        "W3-08",
+        "W3-09",
+        "W3-10",
+        "W4-01",
+        "W4-03",
+        "W4-04",
+        "W4-05",
+        "W4-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "实现列表状态公共组件（加载中/失败重试/分页触底）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "N-02",
+        "F-02",
+        "F-09",
+        "F-08"
+      ],
+      "description": "实现 components/list-state 组件，暴露 loading（加载中）、error（失败提示，可点击重试并触发 retry 事件）、hasMore（是否还有下一页，触底触发 loadmore 事件）三个状态与两个事件，供活动列表、我的报名、名单管理页复用。组件本身不发请求，只做状态呈现与事件上报。完成定义：组件 JS 中定义了 loading/error/hasMore 属性与 retry/loadmore 事件处理。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/components/list-state/index.js",
+        "miniprogram/components/list-state/index.wxml"
+      ],
+      "outputs": [
+        "可复用的列表状态组件"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const s=require(\"fs\").readFileSync(\"miniprogram/components/list-state/index.js\",\"utf8\");[\"loading\",\"error\",\"hasMore\",\"retry\",\"loadmore\"].forEach(k=>{if(!s.includes(k)){console.error(\"缺少 \"+k);process.exit(1)}});console.log(\"ok\")'"
+          ],
+          "pass_criteria": "命令退出码 0；组件文件同时出现 loading、error、hasMore 属性名与 retry、loadmore 事件名。",
+          "from_criterion": "N-02 列表与详情页需有加载中状态、请求失败可重试"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "实现活动列表页（仅报名中、升序、状态筛选、分页 20 条）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C1",
+        "F-02",
+        "N-02"
+      ],
+      "description": "实现 pages/activity-list 页面：调用活动服务 C1 获取活动列表，默认只请求状态为「报名中」的活动并按 start_time 升序渲染，提供状态下拉筛选，pageSize 固定 20 且触底加载下一页，接入 L2 的 list-state 组件展示加载中与失败重试。页面不自行计算名额或排序，完全以接口返回为准。完成定义：页面脚本中存在 pageSize=20、默认 statusFilter=报名中、调用 C1 列表接口、触底翻页四段逻辑。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity-list/index.js",
+        "miniprogram/pages/activity-list/index.wxml"
+      ],
+      "outputs": [
+        "活动列表页"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const s=require(\"fs\").readFileSync(\"miniprogram/pages/activity-list/index.js\",\"utf8\");[\"pageSize\",\"20\",\"报名中\",\"onReachBottom\",\"listActivities\"].forEach(k=>{if(!s.includes(k)){console.error(\"缺少 \"+k);process.exit(1)}});console.log(\"ok\")'"
+          ],
+          "pass_criteria": "命令退出码 0；页面脚本包含 pageSize=20、默认筛选「报名中」、触底加载处理器与活动列表接口调用。",
+          "from_criterion": "F-02 活动列表只展示报名中活动、按开始时间升序；N-02 单页不超过 20 条需分页或滚动加载"
+        }
+      ],
+      "depends_on": [
+        "W5-01",
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现活动详情页（完整信息、已报名 M、上限 N、剩余 N−M、我的状态）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C1",
+        "F-03",
+        "N-02"
+      ],
+      "description": "实现 pages/activity-detail 页面：调用 C1 详情接口展示标题、活动时间、地点、人数上限、报名截止时间、简介，并展示已报名人数 M、人数上限 N、剩余名额 N−M 与当前用户报名状态。所有数字直接取接口返回值，前端不做加减计算，避免与有效报名记录数不一致。同时接入加载中与失败重试。完成定义：模板渲染 effective_count、capacity、remaining、my_signup_status 四个字段。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity-detail/index.js",
+        "miniprogram/pages/activity-detail/index.wxml"
+      ],
+      "outputs": [
+        "活动详情页"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const s=require(\"fs\").readFileSync(\"miniprogram/pages/activity-detail/index.wxml\",\"utf8\");[\"effective_count\",\"capacity\",\"remaining\",\"my_signup_status\",\"signup_deadline\"].forEach(k=>{if(!s.includes(k)){console.error(\"缺少 \"+k);process.exit(1)}});console.log(\"ok\")'"
+          ],
+          "pass_criteria": "命令退出码 0；详情模板同时渲染已报名人数、人数上限、剩余名额、我的报名状态与报名截止时间。",
+          "from_criterion": "F-03 详情页展示已报名人数 M、上限 N、剩余名额 N−M 与当前用户报名状态"
+        }
+      ],
+      "depends_on": [
+        "W5-01",
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "实现报名/取消交互与报名入口可用性控制",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C1",
+        "C3",
+        "F-04",
+        "F-06",
+        "F-07"
+      ],
+      "description": "实现详情页的报名动作模块（独立文件 pages/activity-detail/signup-actions.js）：根据接口返回的 signup_open 控制报名按钮可用性（截止后置灰不可点并提示已截止），点击报名时置 submitting 标记防重复提交（重复点击直接返回），调用报名服务 C3 并根据 capacity_full、signup_closed、duplicate_signup 分别提示「名额已满」「报名已截止」与静默成功，取消报名成功后刷新详情页人数与状态。不在此处做任何服务端校验替代。完成定义：模块导出报名与取消两个方法且包含 submitting 防重与三类错误码处理。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity-detail/signup-actions.js"
+      ],
+      "outputs": [
+        "报名/取消交互模块"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const s=require(\"fs\").readFileSync(\"miniprogram/pages/activity-detail/signup-actions.js\",\"utf8\");[\"signup_open\",\"submitting\",\"capacity_full\",\"signup_closed\",\"duplicate_signup\",\"cancelSignup\"].forEach(k=>{if(!s.includes(k)){console.error(\"缺少 \"+k);process.exit(1)}});console.log(\"ok\")'"
+          ],
+          "pass_criteria": "命令退出码 0；模块含 signup_open 入口可用性判断、submitting 防重复提交、capacity_full/signup_closed/duplicate_signup 三类错误处理与取消报名方法。",
+          "from_criterion": "F-04 连续快速点击两次只产生一条有效报名且页面不报错；F-06 截止后报名入口不可用；F-07 用户可自助取消报名"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "实现我的报名页（分页展示全部报名记录与状态）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C3",
+        "F-09",
+        "N-02"
+      ],
+      "description": "实现 pages/my-signups 页面：调用报名服务 C3 的我的报名能力，分页（20 条/页）列出当前用户全部报名记录，每条显示活动标题、活动时间与报名状态（有效/已取消），状态文本直接取接口返回值以与活动详情页保持一致；提供空列表提示、加载中与失败重试。完成定义：页面脚本含分页加载、状态渲染与空态分支。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/my-signups/index.js",
+        "miniprogram/pages/my-signups/index.wxml"
+      ],
+      "outputs": [
+        "我的报名页"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const s=require(\"fs\").readFileSync(\"miniprogram/pages/my-signups/index.js\",\"utf8\");[\"mySignups\",\"20\",\"signup_status\",\"已取消\",\"hasMore\"].forEach(k=>{if(!s.includes(k)){console.error(\"缺少 \"+k);process.exit(1)}});console.log(\"ok\")'"
+          ],
+          "pass_criteria": "命令退出码 0；页面脚本调用我的报名接口、页大小 20、渲染 signup_status 含「已取消」分支并处理是否还有下一页。",
+          "from_criterion": "F-09 我的报名列出该用户全部报名记录，各条状态与对应活动详情页一致；N-02 我的报名分页展示"
+        }
+      ],
+      "depends_on": [
+        "W5-01",
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "实现发布活动表单页（必填校验与人数上限 1–500 提示）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C1",
+        "F-01",
+        "N-03"
+      ],
+      "description": "实现 pages/publish 页面：表单含标题、活动时间、地点、人数上限、报名截止时间、简介六项；提交前做前端必填校验并逐项提示具体缺失字段，人数上限非 1 至 500 整数时提示超限，校验通过后调用 C1 发布接口，服务端返回 missing_required_field 或 capacity_out_of_range 时同样按字段提示。发布成功后跳转活动详情页。完成定义：页面含六字段绑定、必填校验、1–500 边界校验与发布接口调用。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/publish/index.js",
+        "miniprogram/pages/publish/index.wxml"
+      ],
+      "outputs": [
+        "发布活动表单页"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const s=require(\"fs\").readFileSync(\"miniprogram/pages/publish/index.js\",\"utf8\");[\"title\",\"start_time\",\"location\",\"capacity\",\"signup_deadline\",\"description\",\"500\",\"missing_required_field\",\"capacity_out_of_range\"].forEach(k=>{if(!s.includes(k)){console.error(\"缺少 \"+k);process.exit(1)}});console.log(\"ok\")'"
+          ],
+          "pass_criteria": "命令退出码 0；页面脚本包含六个必填字段、500 上限判断，并处理 missing_required_field 与 capacity_out_of_range 两类错误提示。",
+          "from_criterion": "F-01 缺少必填项或人数上限超出边界时不允许发布并提示具体字段；N-03 单活动报名上限默认 500，超出时发布阶段即提示"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "实现名单管理页（分页 20 条、状态筛选、移除报名、仅发布者可见按钮）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C3",
+        "C5",
+        "F-08",
+        "F-10",
+        "N-04"
+      ],
+      "description": "实现 pages/roster 页面：调用 C3 名单接口按 20 条/页分页展示昵称、报名时间与状态，支持按报名状态筛选，每条有效记录提供「移出名单」操作（二次确认后调用移除，成功后刷新名单与有效条数）；页面根据 C5 返回的 is_owner 决定是否渲染移除按钮与操作区，非发布者不渲染管理控件，接口返回 forbidden 时展示无权限页。完成定义：页面含分页、筛选、移除确认、is_owner 控制渲染与 forbidden 处理。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/roster/index.js",
+        "miniprogram/pages/roster/index.wxml"
+      ],
+      "outputs": [
+        "名单管理页"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const s=require(\"fs\").readFileSync(\"miniprogram/pages/roster/index.js\",\"utf8\");[\"roster\",\"20\",\"statusFilter\",\"removeSignup\",\"is_owner\",\"forbidden\"].forEach(k=>{if(!s.includes(k)){console.error(\"缺少 \"+k);process.exit(1)}});console.log(\"ok\")'"
+          ],
+          "pass_criteria": "命令退出码 0；页面脚本含名单分页 20、状态筛选、移除报名调用、is_owner 渲染控制与 forbidden 分支。",
+          "from_criterion": "F-08 组织者移除某条报名后名单有效条数减 1 且不占名额；F-10 普通用户看不到管理按钮、非发布者请求被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W5-01",
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "编写活动列表、详情与报名交互的界面单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-06",
+        "N-02"
+      ],
+      "description": "为 L3、L4、L5 编写单元测试，用 mock 的 C1/C3 返回值断言：列表页只渲染报名中活动且按开始时间升序、pageSize 为 20、按状态筛选后只出现报名中项；详情页渲染的已报名人数、上限、剩余名额与接口返回一致（剩余名额不前端计算）；signup_open 为 false 时报名按钮不可点；连续两次触发报名只发起一次请求且无报错提示。测试只依赖 mock，不访问真实服务。完成定义：测试文件存在且全部用例通过。",
+      "inputs": [],
+      "write_set": [
+        "test/activity-list.test.js",
+        "test/activity-detail.test.js"
+      ],
+      "outputs": [
+        "列表/详情/报名交互单测"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest test/activity-list.test.js test/activity-detail.test.js --runInBand"
+          ],
+          "pass_criteria": "jest 退出码 0，全部用例通过；覆盖升序与筛选、剩余名额展示、截止后入口禁用、重复点击只发一次请求四类断言，且用例中无真实网络请求。",
+          "from_criterion": "F-02 列表仅报名中且升序；F-03 剩余名额与有效报名数一致；F-04 重复提交只产生一条有效报名不报错；F-06 截止后入口不可用"
+        }
+      ],
+      "depends_on": [
+        "W5-03",
+        "W5-04",
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "编写我的报名、发布表单、名单管理与权限隐藏的界面单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-01",
+        "F-08",
+        "F-09",
+        "F-10",
+        "N-04"
+      ],
+      "description": "为 L6、L7、L8 编写单元测试：我的报名页渲染全部记录且状态文案与接口返回一致；发布表单缺任一必填项或人数上限为 0/501 时阻断提交并提示具体字段；名单页在 is_owner 为 false 或接口返回 forbidden 时不渲染移除按钮；普通用户视角下发布入口与管理按钮不出现。全部使用 mock 数据。完成定义：测试文件存在且全部用例通过。",
+      "inputs": [],
+      "write_set": [
+        "test/my-signups.test.js",
+        "test/roster.test.js"
+      ],
+      "outputs": [
+        "我的报名/发布/名单/权限隐藏单测"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest test/my-signups.test.js test/roster.test.js --runInBand"
+          ],
+          "pass_criteria": "jest 退出码 0，全部用例通过；覆盖必填缺失与人数上限越界阻断、我的报名状态一致性、is_owner 为 false 时无管理按钮、普通用户看不到发布入口四类断言。",
+          "from_criterion": "F-01 缺必填项或上限超边界不允许发布并提示具体字段；F-09 我的报名状态与详情页一致；F-08 名单移除后有效条数减 1；F-10 普通用户看不到发布入口与管理按钮"
+        }
+      ],
+      "depends_on": [
+        "W5-06",
+        "W5-07",
+        "W5-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "搭建端到端验收测试基座与种子数据",
+      "parent": "W6",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C3",
+        "C5"
+      ],
+      "description": "建立 e2e 测试目录与公共 fixture：启动服务、初始化数据库、写入组织者白名单与普通用户的种子数据、提供活动与报名的造数工具。只做基座，不写具体验收用例。完成定义：空跑一个占位用例通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/conftest.py",
+        "tests/e2e/seed.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e",
+            "-q",
+            "--collect-only"
+          ],
+          "pass_criteria": "目录存在、fixture 可导入、收集到占位用例且无报错",
+          "from_criterion": "N-01 名额与写入的一致性需可重复验证的测试基座"
+        }
+      ],
+      "depends_on": [
+        "W2-10",
+        "W3-08",
+        "W3-09",
+        "W3-10",
+        "W4-01",
+        "W4-03",
+        "W4-04",
+        "W4-05",
+        "W4-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "主链路冒烟：发布→列表→详情",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C1",
+        "F-01",
+        "F-02",
+        "F-03"
+      ],
+      "description": "写一条端到端冒烟用例：组织者发布活动，活动出现在公开列表且状态为「报名中」，详情页字段与提交内容一致、剩余名额等于上限。不做并发与权限分支。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_main_flow.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e/test_main_flow.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过；列表首条为刚发布活动、状态「报名中」；详情 capacity 与 remaining 与提交一致",
+          "from_criterion": "F-01/F-02/F-03 发布、列表、详情验收标准"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "报名成功与重复提交幂等用例",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C3",
+        "F-04"
+      ],
+      "description": "验证用户报名成功后有效报名数 +1；同一用户连续快速提交两次只产生一条有效报名且响应不报错。断言以有效报名记录数为准。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_signup_idempotent.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e/test_signup_idempotent.py",
+            "-q"
+          ],
+          "pass_criteria": "首次报名成功；第二次请求返回成功或幂等提示且无异常；有效报名记录数等于 1",
+          "from_criterion": "F-04 同一用户对同一活动始终只有一条有效报名"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "名额已满拒绝用例",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C3",
+        "F-05"
+      ],
+      "description": "构造上限 N 的活动并写满 N 条有效报名，再提交第 N+1 次报名。断言被拒绝、提示「名额已满」、有效报名记录数仍为 N。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_capacity_full.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e/test_capacity_full.py",
+            "-q"
+          ],
+          "pass_criteria": "第 N+1 次报名返回 capacity_full；有效报名记录数等于 N；无新增记录",
+          "from_criterion": "F-05 报名人数达到上限后不再接受新报名"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "并发 N+1 请求不超员用例",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C3",
+        "F-05",
+        "N-01"
+      ],
+      "description": "用多线程或异步并发在同一秒内提交 N+1 个报名请求，统计写入结果。断言有效报名数不超过 N、剩余名额不为负、以写入的有效记录为最终判定依据。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_concurrent_signup.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e/test_concurrent_signup.py",
+            "-q"
+          ],
+          "pass_criteria": "并发结束后有效报名记录数小于等于 N；详情 remaining 大于等于 0；成功数与记录数一致",
+          "from_criterion": "F-05 并发验收：N+1 个请求在 1 秒内提交，有效报名数不超过 N"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "报名截止后拒绝报名用例",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C3",
+        "F-06"
+      ],
+      "description": "构造报名截止时间已过的活动，绕过前端直接请求报名接口。断言服务端拒绝、返回 signup_closed 且不产生报名记录；详情接口 signup_open 为 false。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_signup_closed.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e/test_signup_closed.py",
+            "-q"
+          ],
+          "pass_criteria": "接口返回 signup_closed；该用户无新增报名记录；详情 signup_open 为 false",
+          "from_criterion": "F-06 截止时间到点后服务端拒绝新报名，不依赖前端隐藏"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "取消报名与名单移除后状态和名额一致性用例",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C3",
+        "F-07",
+        "F-08"
+      ],
+      "description": "用户取消自己的报名后，人数减 1、名额释放、本人状态「已取消」，其他用户记录不变；组织者移出某条报名后有效条数减 1 且该条标记已取消而非删除。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_cancel_and_remove.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e/test_cancel_and_remove.py",
+            "-q"
+          ],
+          "pass_criteria": "取消后 effective_count 减 1 且状态为「已取消」；记录仍可查；移除后名单有效条数减 1",
+          "from_criterion": "F-07/F-08 取消与移除均保留记录、释放名额"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "我的报名状态一致性用例",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C3",
+        "F-09"
+      ],
+      "description": "用户存在有效报名与已取消报名各一条，检查「我的报名」列表包含全部记录，且每条状态与对应活动详情页展示一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_my_signups.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e/test_my_signups.py",
+            "-q"
+          ],
+          "pass_criteria": "列表条数等于该用户全部报名记录数；每条状态与详情页一致",
+          "from_criterion": "F-09 我的报名列出全部记录且状态与详情页一致"
+        }
+      ],
+      "depends_on": [
+        "W6-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "越权访问拒绝用例",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-10",
+        "N-04"
+      ],
+      "description": "组织者 A 直接请求组织者 B 活动的名单管理与移除接口，普通用户直接请求发布接口。断言均被拒绝（forbidden/unauthenticated）、无数据变更。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_forbidden.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e/test_forbidden.py",
+            "-q"
+          ],
+          "pass_criteria": "越权请求返回 forbidden 或 unauthenticated；目标活动报名记录数不变",
+          "from_criterion": "F-10 绕过前端直接请求接口同样被拒绝且不产生数据变更"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "分页与加载态回归及验收报告汇总",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C1",
+        "F-02",
+        "N-02"
+      ],
+      "description": "验证活动列表单页不超过 20 条、名单与我的报名分页 20 条/页，加载中与失败重试状态存在；汇总前面各用例结果形成一份验收记录。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_pagination.py",
+        "docs/e2e-acceptance.md"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "pytest",
+            "tests/e2e",
+            "-q"
+          ],
+          "pass_criteria": "分页用例通过且每页条数小于等于 20；整轮 e2e 全绿；验收记录列出各验收项与结果",
+          "from_criterion": "N-02 单页不超过 20 条、分页与加载中状态"
+        }
+      ],
+      "depends_on": [
+        "W6-05",
+        "W6-06",
+        "W6-08",
+        "W6-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "工程骨架与数据访问/事务层",
+      "module": "M4",
+      "summary": "搭建小程序项目骨架、测试基座与数据访问层：活动、报名、组织者白名单三类实体的表结构与迁移，事务与唯一约束能力（名额扣减原子化的底层支撑），状态机集中定义的落点，以及签到等后续字段的扩展位预留；本包同时产出可跑通的本地开发与测试环境。",
+      "sources": [
+        "M4",
+        "C6",
+        "N-01",
+        "N-06"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "权限与身份服务",
+      "module": "M3",
+      "summary": "实现登录态身份识别、组织者资格判定（管理员白名单手工授予）与越权访问拒绝；保证名单仅活动发布者可见、普通用户只能看到自己的报名信息，服务端强制校验，前端隐藏入口仅作体验优化。",
+      "sources": [
+        "M3",
+        "C5",
+        "F-10",
+        "N-04"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "活动服务",
+      "module": "M1",
+      "summary": "实现活动发布（必填项与人数上限 1–500 边界校验）、按开始时间升序且仅报名中的活动列表与状态筛选分页、活动详情（已报名数、上限、剩余名额）、报名截止时间判定与活动状态机；对外提供活动信息与报名前置校验接口。",
+      "sources": [
+        "M1",
+        "C1",
+        "C2",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-06",
+        "N-03",
+        "N-06"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "报名服务",
+      "module": "M2",
+      "summary": "实现报名提交、名额上限控制（含并发不超员）、取消报名、报名名单管理与我的报名；名额扣减与报名写入原子完成、唯一约束兜底重复提交，取消与移除均置为「已取消」保留记录，人数一律以有效报名记录数为准。",
+      "sources": [
+        "M2",
+        "C3",
+        "C4",
+        "F-04",
+        "F-05",
+        "F-07",
+        "F-08",
+        "F-09",
+        "N-01",
+        "N-06"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "界面层页面与交互",
+      "module": "M5",
+      "summary": "实现活动列表、活动详情与报名入口可用性、我的报名、发布活动表单与名单管理页；包含加载中状态、失败重试、分页加载与按权限隐藏发布入口与管理按钮，并对接活动、报名、权限三个服务的接口。",
+      "sources": [
+        "M5",
+        "C1",
+        "C3",
+        "C5",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-10",
+        "N-02"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "端到端联调与验收",
+      "module": "M5",
+      "summary": "串联发布→浏览→报名→取消→名单管理→我的报名全链路，覆盖重复提交、名额已满、并发 N+1 请求、截止后报名、越权访问等验收场景，并验证绕过前端直接请求接口时结果与页面一致且不产生数据变更。",
+      "sources": [
+        "M1",
+        "M2",
+        "M3",
+        "M5",
+        "C3",
+        "C5",
+        "F-05",
+        "F-06",
+        "F-10",
+        "N-01",
+        "N-02"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
