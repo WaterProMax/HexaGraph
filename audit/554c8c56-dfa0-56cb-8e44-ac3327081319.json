@@ -61,13 +61,13 @@
     },
     {
       "code": "W2-02",
-      "state": "running",
-      "revision": 10
+      "state": "skipped",
+      "revision": 11
     },
     {
       "code": "W2-03",
       "state": "running",
-      "revision": 9
+      "revision": 10
     },
     {
       "code": "W2-04",
