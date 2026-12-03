@@ -1,0 +1,91 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "温度转换",
+      "responsibility": "在 src/convert.py 中实现纯函数 celsius_to_fahrenheit(celsius)，按公式 摄氏 * 9 / 5 + 32 计算并返回 float。",
+      "sources": [
+        "F1"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M2",
+      "name": "测试",
+      "responsibility": "在 tests/test_convert.py 中调用 C1，验证 0→32.0、100→212.0 及返回 float，可通过 python -m pytest -q tests/test_convert.py 执行。",
+      "sources": [
+        "F1"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "celsius",
+          "type": "float",
+          "required": true,
+          "description": "摄氏温度值"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fahrenheit",
+          "type": "float",
+          "required": true,
+          "description": "按 摄氏 * 9 / 5 + 32 计算得到的华氏温度值"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [],
+  "decisions": [
+    {
+      "code": "D1",
+      "decision": "函数直接返回 float 结果，不做输入类型校验或异常抛出",
+      "reason": "原文明确没有错误码，且未要求校验行为；保持最简实现不影响范围与验收"
+    },
+    {
+      "code": "D2",
+      "decision": "测试仅覆盖原文给出的 0→32.0、100→212.0 两个例子并断言返回类型为 float",
+      "reason": "原文只给出这两个例子作为验收依据，未限定更多用例"
+    },
+    {
+      "code": "D3",
+      "decision": "测试通过 from src.convert import celsius_to_fahrenheit 直接导入被测函数",
+      "reason": "原文未规定导入方式，属内部实现细节"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "R1",
+      "trigger": "若 python -m pytest -q tests/test_convert.py 因 src 不是包而无法导入模块",
+      "response": "在测试中按标准库方式调整导入路径（如 sys.path 处理），不新增依赖、不改变验收命令"
+    }
+  ],
+  "appendix": ""
+}
