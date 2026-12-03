@@ -1,0 +1,107 @@
+{
+  "users": [],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "开发者在测试中调用换算函数",
+      "description": "开发者在测试中调用换算函数，验证摄氏转华氏的计算结果。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F1",
+      "kind": "功能",
+      "title": "摄氏转华氏",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "这是本版唯一的核心功能，直接决定项目目标能否达成。",
+      "acceptance": [
+        "celsius_to_fahrenheit(celsius) 按公式 华氏 = 摄氏 * 9 / 5 + 32 计算，返回 float。",
+        "输入 0 得到 32.0。",
+        "输入 100 得到 212.0。",
+        "实现文件为 src/convert.py，测试文件为 tests/test_convert.py。",
+        "验收命令只能是 python -m pytest -q tests/test_convert.py。",
+        "不安装新依赖，只用 Python 标准库和已经装好的 pytest。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F1",
+        "场景/S1",
+        "接口/C1"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [
+    {
+      "code": "N1",
+      "title": "不做命令行"
+    },
+    {
+      "code": "N2",
+      "title": "不做 Web"
+    },
+    {
+      "code": "N3",
+      "title": "不做批量换算"
+    },
+    {
+      "code": "N4",
+      "title": "不做华氏转摄氏"
+    },
+    {
+      "code": "N5",
+      "title": "不要网页、数据库、登录、文件存储或外部服务"
+    },
+    {
+      "code": "N6",
+      "title": "不要第三个模块"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "NF1",
+      "kind": "非功能",
+      "title": "不安装新依赖",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": null,
+      "acceptance": [
+        "不安装新依赖，只用 Python 标准库和已经装好的 pytest。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F1"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "NF2",
+      "kind": "非功能",
+      "title": "验收命令限定",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": null,
+      "acceptance": [
+        "验收命令只能是 python -m pytest -q tests/test_convert.py。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F1"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "温度转换",
+      "responsibility": "在 src/convert.py 中实现纯函数 celsius_to_fahrenheit(celsius)，按 华氏 = 摄氏 * 9 / 5 + 32 计算并返回 float。",
+      "sources": [
+        "F1"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M2",
+      "name": "测试",
+      "responsibility": "在 tests/test_convert.py 中调用 C1，验证 0→32.0、100→212.0 等换算结果，可通过 python -m pytest -q tests/test_convert.py 执行。",
+      "sources": [
+        "F1"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "celsius",
+          "type": "float",
+          "required": true,
+          "description": "摄氏温度值"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fahrenheit",
+          "type": "float",
+          "required": true,
+          "description": "按 摄氏 * 9 / 5 + 32 计算得到的华氏温度值"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [],
+  "decisions": [
+    {
+      "code": "D1",
+      "decision": "函数直接返回 float 结果，不包装为对象或字典",
+      "reason": "原文明确输出字段 fahrenheit 类型为 float，且无错误码；此为原文明确要求"
+    },
+    {
+      "code": "D2",
+      "decision": "测试用例覆盖原文给出的 0→32.0 与 100→212.0 两个例子，不额外扩展业务场景",
+      "reason": "原文仅给出这两个示例作为验收依据，未限定其他测试数据"
+    },
+    {
+      "code": "D3",
+      "decision": "不定义任何错误码或异常分支",
+      "reason": "原文明确“没有错误码”，且未要求输入校验行为"
+    },
+    {
+      "code": "D4",
+      "decision": "仅使用 Python 标准库与已安装的 pytest，不新增依赖",
+      "reason": "原文明确要求，属原文明确约束"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "P1",
+      "risk": "浮点计算结果与 32.0/212.0 精确比较可能因浮点表示产生偏差",
+      "response": "测试按原文示例值断言；若出现浮点精度问题，可在测试中使用 pytest.approx 进行近似比较，不改变函数公式"
+    },
+    {
+      "code": "P2",
+      "risk": "运行环境未安装 pytest 导致验收命令失败",
+      "response": "按原文约束不安装新依赖，由用户确认环境中已装好 pytest"
+    }
+  ],
+  "appendix": ""
+}
