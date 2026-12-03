@@ -101,8 +101,8 @@
     },
     {
       "code": "W2-10",
-      "state": "running",
-      "revision": 11
+      "state": "skipped",
+      "revision": 12
     },
     {
       "code": "W3-01",
