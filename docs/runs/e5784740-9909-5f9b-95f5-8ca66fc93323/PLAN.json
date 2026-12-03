@@ -1,0 +1,3705 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "初始化微信小程序工程骨架与页面路由配置",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1"
+      ],
+      "description": "创建 miniprogram/ 目录结构，写 project.config.json（miniprogramRoot 指向 miniprogram/、appid 占位）与 miniprogram/app.json（注册 pages/index/index、pages/login/login 两个页面与基础 window 配置）。边界：本任务只做工程骨架与路由声明，不写任何页面业务逻辑、不写请求封装。完成定义：两个配置文件的 JSON 可被解析，pages 数组至少包含首页与登录页，project.config.json 的 miniprogramRoot 为 miniprogram/。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/app.json",
+        "project.config.json"
+      ],
+      "outputs": [
+        "可解析的小程序工程配置与页面路由声明"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const a=require('./miniprogram/app.json');if(!Array.isArray(a.pages))process.exit(1);if(a.pages.indexOf('pages/index/index')<0)process.exit(1);if(a.pages.indexOf('pages/login/login')<0)process.exit(1);\""
+          ],
+          "pass_criteria": "命令退出码为 0：miniprogram/app.json 可解析，pages 同时包含 pages/index/index 与 pages/login/login",
+          "from_criterion": "F-01 微信小程序端交付；M1 工程骨架"
+        },
+        {
+          "cmd": [
+            "node -e \"const c=require('./project.config.json');if(c.miniprogramRoot!=='miniprogram/')process.exit(1);\""
+          ],
+          "pass_criteria": "project.config.json 存在且 miniprogramRoot 字段值为 miniprogram/",
+          "from_criterion": "M1 工程骨架（小程序端）"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "实现环境配置读取（后端 baseUrl 与环境切换）",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1"
+      ],
+      "description": "新增 miniprogram/config/env.js，导出 dev 与 prod 两套配置（各自的 baseUrl、appName），并提供按运行环境返回当前配置的函数。边界：只做配置读取，不发请求、不读本地会话。完成定义：模块可被 require，dev.baseUrl 与 prod.baseUrl 均为非空字符串，页面与请求封装可直接引用。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/config/env.js"
+      ],
+      "outputs": [
+        "env.js 环境配置模块"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const e=require('./miniprogram/config/env.js');if(!e.dev||typeof e.dev.baseUrl!=='string'||!e.dev.baseUrl)process.exit(1);if(!e.prod||typeof e.prod.baseUrl!=='string'||!e.prod.baseUrl)process.exit(1);if(typeof e.getEnv!=='function')process.exit(1);\""
+          ],
+          "pass_criteria": "命令退出码为 0：env.js 导出 dev、prod 且 baseUrl 均为非空字符串，并导出 getEnv 函数",
+          "from_criterion": "F-01 登录请求需要可配置的服务端地址；M1 工程骨架"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "实现统一请求封装并注入会话凭证",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1"
+      ],
+      "description": "新增 miniprogram/utils/request.js，封装 wx.request：拼接 env 中的 baseUrl、默认 JSON 头、从本地会话读取 session_token 并放入请求头 session_token、非 2xx 与网络失败统一 reject 并带 code 与 message、导出 request 方法。边界：不实现重试与刷新 token，不处理具体业务错误文案。完成定义：模块导出 request，源码中出现 session_token 头注入与 wx.request 调用，非 2xx 分支会 reject。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/utils/request.js"
+      ],
+      "outputs": [
+        "统一请求封装 request 函数"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const fs=require('fs');const s=fs.readFileSync('miniprogram/utils/request.js','utf8');if(!/wx\\.request/.test(s))process.exit(1);if(!/session_token/.test(s))process.exit(1);if(!/module\\.exports/.test(s))process.exit(1);\""
+          ],
+          "pass_criteria": "request.js 存在，源码包含 wx.request 调用、session_token 请求头注入与 module.exports 导出",
+          "from_criterion": "F-01 登录后以会话身份调用接口；C1 会话凭证使用"
+        },
+        {
+          "cmd": [
+            "node -e \"const fs=require('fs');const s=fs.readFileSync('miniprogram/utils/request.js','utf8');if(!/statusCode/.test(s))process.exit(1);if(!/reject/.test(s))process.exit(1);\""
+          ],
+          "pass_criteria": "源码包含 statusCode 判断与 reject 调用，说明非 2xx 会被统一失败处理",
+          "from_criterion": "C1 错误处理（login_failed / invalid_code 可被上层拿到）"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "实现本地会话存储与身份读取",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1",
+        "N-04"
+      ],
+      "description": "新增 miniprogram/utils/session.js，提供 setSession(session)、getSession()、clearSession()、isLoggedIn()，持久化 user_id、nickname、session_token 三个字段。边界：只存这三个字段，不存手机号、身份证等敏感信息；不做服务端校验。完成定义：四个函数均导出，getSession 在无数据时返回 null，存入后可原样读回。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/utils/session.js"
+      ],
+      "outputs": [
+        "会话读写工具模块"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const m=require('./miniprogram/utils/session.js');['setSession','getSession','clearSession','isLoggedIn'].forEach(k=>{if(typeof m[k]!=='function')process.exit(1)});if(m.getSession()!==null)process.exit(1);m.setSession({user_id:'u1',nickname:'n1',session_token:'t1'});const s=m.getSession();if(!s||s.user_id!=='u1'||s.nickname!=='n1'||s.session_token!=='t1')process.exit(1);m.clearSession();if(m.getSession()!==null)process.exit(1);\""
+          ],
+          "pass_criteria": "命令退出码为 0：导出四个函数；空态返回 null；写入后能读回 user_id/nickname/session_token；clear 后回到 null",
+          "from_criterion": "F-01 同一微信再次进入时仍是同一账号（本地会话复用）；N-04 不收集手机号与身份证"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "定义用户与登录上下文的数据结构",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1"
+      ],
+      "description": "新增 server/db/schema.js，定义 D-USER 用户表结构（user_id 主键、openid 唯一、nickname、created_at），并导出建表与按 openid 查询用的字段清单常量。边界：只定义结构与字段白名单，不实现登录逻辑、不实现数据库驱动连接。完成定义：模块可 require，users 字段含 user_id、openid、nickname、created_at，openid 标记为唯一，且不包含 phone/real_name 等字段。",
+      "inputs": [],
+      "write_set": [
+        "server/db/schema.js"
+      ],
+      "outputs": [
+        "users 表结构定义与字段白名单"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const s=require('./server/db/schema.js');const t=s.tables&&s.tables.users;if(!t)process.exit(1);['user_id','openid','nickname','created_at'].forEach(f=>{if(!t.fields[f])process.exit(1)});if(t.fields.openid.unique!==true)process.exit(1);if(t.fields.phone||t.fields.real_name)process.exit(1);\""
+          ],
+          "pass_criteria": "命令退出码为 0：users 表含 user_id/openid/nickname/created_at，openid unique 为 true，且不存在 phone、real_name 字段",
+          "from_criterion": "F-01 用户身份归属；N-04 不收集手机号、身份证；D-USER 字段口径"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "实现微信登录接口与会话签发（C1）",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1"
+      ],
+      "description": "新增 server/routes/auth.js，实现 POST /api/auth/login：入参 login_code（必填）与 return_context（可选，原活动标识），调用微信 code2session 换取 openid，按 openid 在 D-USER 中 upsert 用户，签发 session_token，返回 C1 的 user_id、nickname、session_token 与回传 return_context。错误分支：login_code 缺失或换取失败返回 invalid_code / login_failed。边界：不做手机号绑定、不做推送。完成定义：路由模块导出处理函数，成功与两个错误分支均有返回结构。",
+      "inputs": [],
+      "write_set": [
+        "server/routes/auth.js"
+      ],
+      "outputs": [
+        "登录接口处理函数（返回 C1 三字段 + return_context）"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const m=require('./server/routes/auth.js');if(typeof m.login!=='function')process.exit(1);\""
+          ],
+          "pass_criteria": "auth.js 可 require 并导出 login 处理函数",
+          "from_criterion": "F-01 微信授权登录；C1 提供 user_id/nickname/session_token"
+        },
+        {
+          "cmd": [
+            "node -e \"const fs=require('fs');const s=fs.readFileSync('server/routes/auth.js','utf8');['openid','session_token','return_context','invalid_code','login_failed'].forEach(k=>{if(s.indexOf(k)<0)process.exit(1)});\""
+          ],
+          "pass_criteria": "源码同时包含 openid、session_token、return_context、invalid_code、login_failed 五个关键标识，说明登录流程、回跳上下文与错误码均已实现",
+          "from_criterion": "F-01 登录后回到原活动；C1 错误 login_failed / invalid_code"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "实现登录页与未登录点击报名的引导回跳",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1"
+      ],
+      "description": "实现 miniprogram/pages/login 页面：登录按钮调用 wx.login 取 code，携带页面参数 return_context（活动 id）调用 C1 登录接口，成功后用 L4 写入会话，再按 return_context 跳回原活动详情页并触发继续报名；未登录用户点“报名”时由详情页跳转到本页并把活动 id 作为 return_context 传入。边界：不实现报名业务本身，只负责登录与回跳。完成定义：login.js 读取 return_context、调用登录接口、成功后写入会话并跳转；login.wxml 含授权登录按钮。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/login/login.js",
+        "miniprogram/pages/login/login.wxml"
+      ],
+      "outputs": [
+        "登录页与登录后回跳逻辑"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const fs=require('fs');const s=fs.readFileSync('miniprogram/pages/login/login.js','utf8');['return_context','wx.login','setSession','navigateTo'].forEach(k=>{if(s.indexOf(k)<0)process.exit(1)});\""
+          ],
+          "pass_criteria": "login.js 源码包含 return_context、wx.login、setSession、navigateTo，说明登录成功后写会话并按上下文回跳",
+          "from_criterion": "验收标准第 1 条：未登录点报名被引导登录，登录后回到原活动并可继续报名"
+        },
+        {
+          "cmd": [
+            "node -e \"const fs=require('fs');const s=fs.readFileSync('miniprogram/pages/login/login.wxml','utf8');if(s.indexOf('bindtap')<0)process.exit(1);\""
+          ],
+          "pass_criteria": "login.wxml 存在且含 bindtap 触发登录的按钮",
+          "from_criterion": "F-01 微信授权登录入口"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "搭建自动化测试基座（jest 配置与 npm 脚本）",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "F-01"
+      ],
+      "description": "新增 jest.config.js（testEnvironment node、roots 指向 tests/）与 package.json 的 scripts.test（jest）及 jest 开发依赖声明，提供 wx 全局对象的测试替身以便小程序模块在 node 下被 require。边界：只搭基座，不写任何具体用例断言。完成定义：npx jest 可启动且因无匹配用例给出“无测试用例”结果而非配置报错。",
+      "inputs": [],
+      "write_set": [
+        "jest.config.js",
+        "package.json"
+      ],
+      "outputs": [
+        "可运行的 jest 测试基座与 npm test 脚本"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const c=require('./jest.config.js');if(c.testEnvironment!=='node')process.exit(1);if(!c.setupFilesAfterEach&&!c.setupFiles)process.exit(1);\"",
+            "npx jest --listTests"
+          ],
+          "pass_criteria": "jest.config.js 可解析且 testEnvironment 为 node、配置了 setup 文件；npx jest --listTests 正常退出（不因配置错误失败）",
+          "from_criterion": "M1 测试基座；F-01 需可自动化验证登录与会话"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "编写会话存储与请求封装单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1",
+        "N-04"
+      ],
+      "description": "在 tests/unit 下编写 session.test.js 与 request.test.js：覆盖 setSession/getSession/clearSession/isLoggedIn 的正常与空态、会话只含 user_id/nickname/session_token 三字段；覆盖 request 在发起请求时把 session_token 放入请求头、非 2xx 响应被 reject 并携带状态码。边界：用 wx.request 替身，不发真实网络请求。完成定义：两个测试文件全部用例通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/unit/session.test.js",
+        "tests/unit/request.test.js"
+      ],
+      "outputs": [
+        "会话与请求封装单元测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest tests/unit/session.test.js tests/unit/request.test.js"
+          ],
+          "pass_criteria": "jest 运行退出码 0，且用例数 ≥ 4（覆盖会话空态、写入读回、清除、请求头注入、非 2xx reject）",
+          "from_criterion": "F-01 会话身份复用；C1 请求需带会话凭证；N-04 会话不存敏感字段"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "编写登录接口测试（同一微信同账号与回跳上下文）",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1"
+      ],
+      "description": "在 tests/unit/auth.test.js 中编写登录接口用例：同一 openid 两次登录返回相同 user_id、不同 openid 返回不同 user_id；login_code 缺失返回 invalid_code、换取失败返回 login_failed；传入 return_context 时响应原样回传该活动标识（供登录后回到原活动继续报名）。边界：mock 微信 code2session 与用户存储，不连真实数据库。完成定义：用例全部通过且覆盖上述五个断言点。",
+      "inputs": [],
+      "write_set": [
+        "tests/unit/auth.test.js"
+      ],
+      "outputs": [
+        "登录接口单元测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest tests/unit/auth.test.js"
+          ],
+          "pass_criteria": "jest 退出码 0，用例覆盖：同 openid 两次登录 user_id 相同、login_code 缺失返回 invalid_code、换取失败返回 login_failed、return_context 原样回传，且成功响应含 user_id/nickname/session_token 三字段",
+          "from_criterion": "验收标准第 1 条（登录后回到原活动可继续报名）；F-01 同一微信再次进入仍是同一账号；C1 输出与错误定义"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "定义活动数据模型与状态常量（D-ACTIVITY）",
+      "parent": "W2",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-10",
+        "M2"
+      ],
+      "description": "在 server/modules/activity/model.js 中定义活动数据结构与状态常量：字段包含 activity_id、title、start_time、location、capacity、signup_deadline、description、creator_user_id、status；status 仅允许 published 与 offline 两个取值，并按 DEC-02 明确不引入活动结束时间字段。同时导出 createEmptyActivity() 工厂便于测试。不写校验逻辑、不写存储逻辑。",
+      "inputs": [],
+      "write_set": [
+        "server/modules/activity/model.js"
+      ],
+      "outputs": [
+        "ACTIVITY_STATUS 常量",
+        "createEmptyActivity()"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const m=require('./server/modules/activity/model.js'); if(!m.ACTIVITY_STATUS||m.ACTIVITY_STATUS.published!=='published'||m.ACTIVITY_STATUS.offline!=='offline') process.exit(1); const a=m.createEmptyActivity(); ['title','start_time','location','capacity','signup_deadline','description','creator_user_id','status'].forEach(k=>{if(!(k in a)) process.exit(1)}); if('end_time' in a) process.exit(1); console.log('ok')\""
+          ],
+          "pass_criteria": "命令输出 ok 且退出码为 0；模型含 8 个必需字段且不含 end_time/结束时间字段。",
+          "from_criterion": "F-02 必填字段定义；DEC-02 已结束状态仅由下线与截止驱动，不引入活动结束时间字段"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "实现必填字段校验",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2",
+        "C2"
+      ],
+      "description": "在 server/modules/activity/validate-required.js 中实现 validateRequired(input)，对 title、start_time、location、capacity、signup_deadline、description 六个必填项逐项判空（null/undefined/空串/纯空白视为空），返回字段级错误数组 [{field, message}]，顺序与字段定义一致；全部通过时返回空数组。不处理数值与时间先后规则（留给 L3）。",
+      "inputs": [],
+      "write_set": [
+        "server/modules/activity/validate-required.js"
+      ],
+      "outputs": [
+        "validateRequired(input) -> errors[]"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const v=require('./server/modules/activity/validate-required.js'); const e=v.validateRequired({title:'  ',start_time:'2024-06-01 10:00'}); const fs=e.map(x=>x.field); if(fs.indexOf('title')<0||fs.indexOf('location')<0||fs.indexOf('description')<0||fs.indexOf('capacity')<0) process.exit(1); const ok=v.validateRequired({title:'t',start_time:'2024-06-01 10:00',location:'l',capacity:5,signup_deadline:'2024-06-01 09:00',description:'d'}); if(ok.length!==0) process.exit(1); console.log('ok')\""
+          ],
+          "pass_criteria": "缺字段输入返回的错误数组包含 title/location/capacity/description 对应条目；完整输入返回空数组；命令输出 ok。",
+          "from_criterion": "F-02 任一必填项为空则无法发布并提示对应字段（验收标准第 2 条）"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "实现人数上限正整数与截止时间先后校验",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2",
+        "C2"
+      ],
+      "description": "在 server/modules/activity/validate-rules.js 中实现 validateCapacity(value) 与 validateDeadline(signup_deadline, start_time)。validateCapacity 要求可解析为整数且 >0，拒绝 0、负数、小数（如 2.5）、非数字字符串（如 'abc'），返回 {ok, field:'capacity', message}；validateDeadline 在报名截止时间晚于开始时间时返回 {ok:false, field:'signup_deadline', message}，等于或早于开始时间视为通过。",
+      "inputs": [],
+      "write_set": [
+        "server/modules/activity/validate-rules.js"
+      ],
+      "outputs": [
+        "validateCapacity(value)",
+        "validateDeadline(signup_deadline, start_time)"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const v=require('./server/modules/activity/validate-rules.js'); if(v.validateCapacity('0').ok!==false||v.validateCapacity('-1').ok!==false||v.validateCapacity('2.5').ok!==false||v.validateCapacity('abc').ok!==false||v.validateCapacity('3').ok!==true) process.exit(1); if(v.validateDeadline('2024-06-02 10:00','2024-06-01 10:00').ok!==false) process.exit(1); if(v.validateDeadline('2024-06-01 09:00','2024-06-01 10:00').ok!==true) process.exit(1); console.log('ok')\""
+          ],
+          "pass_criteria": "0/-1/2.5/'abc' 判为不通过，'3' 判为通过；截止晚于开始判为不通过，截止早于开始判为通过；命令输出 ok。",
+          "from_criterion": "F-02 人数上限不是正整数、报名截止时间晚于开始时间时无法发布（验收标准第 2 条）"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "实现发布校验聚合入口 validateActivityInput",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2",
+        "C2"
+      ],
+      "description": "在 server/modules/activity/validate.js 中聚合 L2、L3：先做必填校验，仅当必填全部通过后再做容量与截止时间规则校验（避免空值触发时间解析异常），统一返回 {ok:boolean, errors:[{field,message}]}；同时导出错误码常量 missing_required_field、invalid_capacity、deadline_after_start，供 C2 错误映射。",
+      "inputs": [],
+      "write_set": [
+        "server/modules/activity/validate.js"
+      ],
+      "outputs": [
+        "validateActivityInput(input)",
+        "VALIDATION_ERRORS 常量"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const v=require('./server/modules/activity/validate.js'); const bad=v.validateActivityInput({}); if(bad.ok!==false||bad.errors.length<6) process.exit(1); const badCap=v.validateActivityInput({title:'t',start_time:'2024-06-01 10:00',location:'l',capacity:'abc',signup_deadline:'2024-06-01 09:00',description:'d'}); if(badCap.ok!==false) process.exit(1); const good=v.validateActivityInput({title:'t',start_time:'2024-06-01 10:00',location:'l',capacity:5,signup_deadline:'2024-06-01 09:00',description:'d'}); if(good.ok!==true||good.errors.length!==0) process.exit(1); if(!v.VALIDATION_ERRORS||!v.VALIDATION_ERRORS.invalid_capacity) process.exit(1); console.log('ok')\""
+          ],
+          "pass_criteria": "空输入返回 ok=false 且错误数≥6；capacity='abc' 返回 ok=false；合法输入返回 ok=true 且 errors 为空；导出 VALIDATION_ERRORS.invalid_capacity；命令输出 ok。",
+          "from_criterion": "F-02 全部校验规则统一返回字段级提示（验收标准第 2 条）"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "实现活动数据存取仓储层",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-10",
+        "M2"
+      ],
+      "description": "在 server/modules/activity/repository.js 中实现 createActivityRecord(doc)、updateActivityRecord(activity_id, patch)、setActivityStatus(activity_id, status)、findById(activity_id) 四个存取函数；创建时生成 activity_id 并写入 status=published，更新时只允许改 title/start_time/location/capacity/signup_deadline/description，不允许改 creator_user_id 与 activity_id。存储介质用可替换的内存实现，便于后续接真实数据库；本任务不做业务校验。",
+      "inputs": [],
+      "write_set": [
+        "server/modules/activity/repository.js"
+      ],
+      "outputs": [
+        "createActivityRecord",
+        "updateActivityRecord",
+        "setActivityStatus",
+        "findById"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const r=require('./server/modules/activity/repository.js'); ['createActivityRecord','updateActivityRecord','setActivityStatus','findById'].forEach(k=>{if(typeof r[k]!=='function') process.exit(1)}); Promise.resolve(r.createActivityRecord({title:'t',start_time:'2024-06-01 10:00',location:'l',capacity:5,signup_deadline:'2024-06-01 09:00',description:'d',creator_user_id:'u1'})).then(d=>{ if(!d.activity_id||d.status!=='published'||d.creator_user_id!=='u1') process.exit(1); return Promise.resolve(r.updateActivityRecord(d.activity_id,{title:'t2',creator_user_id:'hack'})); }).then(()=>{ console.log('ok'); })\""
+          ],
+          "pass_criteria": "四个函数均导出；创建返回含 activity_id、status=published、creator_user_id 正确；更新后 creator_user_id 不被改写；命令输出 ok。",
+          "from_criterion": "F-02 发布成功后成为可查询的活动记录；F-10 编辑只改活动信息、创建者归属不变"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "实现发布、编辑与下线服务（接口 C2）",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-10",
+        "M2",
+        "C2"
+      ],
+      "description": "在 server/modules/activity/service.js 中实现对应 C2 的三个服务函数：createActivity(input) 调用 validateActivityInput，失败时返回 {ok:false, errors}，成功时落库并返回 {ok:true, activity_id, creator_user_id, status}；editActivity(activity_id, operator_user_id, patch) 先校验 patch 中出现的字段，再校验 operator_user_id===creator_user_id，否则返回错误码 not_creator 且不改数据；offlineActivity(activity_id, operator_user_id) 同样做创建者校验，通过后把 status 置为 offline（已下线再下线幂等成功）。",
+      "inputs": [],
+      "write_set": [
+        "server/modules/activity/service.js"
+      ],
+      "outputs": [
+        "createActivity",
+        "editActivity",
+        "offlineActivity"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const s=require('./server/modules/activity/service.js'); ['createActivity','editActivity','offlineActivity'].forEach(k=>{if(typeof s[k]!=='function') process.exit(1)}); Promise.resolve(s.createActivity({title:'',start_time:'2024-06-01 10:00',location:'l',capacity:2,signup_deadline:'2024-06-01 09:00',description:'d',operator_user_id:'u1'})).then(bad=>{ if(bad.ok!==false) process.exit(1); return Promise.resolve(s.createActivity({title:'t',start_time:'2024-06-01 10:00',location:'l',capacity:2,signup_deadline:'2024-06-01 09:00',description:'d',operator_user_id:'u1'})); }).then(ok=>{ if(ok.ok!==true||!ok.activity_id) process.exit(1); return Promise.resolve(s.editActivity(ok.activity_id,'u2',{title:'x'})).then(f=>{ if(f.ok!==false||f.error!=='not_creator') process.exit(1); return Promise.resolve(s.offlineActivity(ok.activity_id,'u1')); }); }).then(off=>{ if(off.ok!==true||off.status!=='offline') process.exit(1); console.log('ok'); })\""
+          ],
+          "pass_criteria": "三个服务函数存在；缺必填时 createActivity 返回 ok=false；合法输入返回 activity_id 与 status=published；非创建者 editActivity 返回 error=not_creator；创建者 offlineActivity 后 status=offline；命令输出 ok。",
+          "from_criterion": "F-02 校验失败不可发布、成功后可被查询（验收标准第 2、3 条）；F-10 创建者可编辑与下线（验收标准第 14、15 条）"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "实现发布活动页表单与字段级错误提示",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2",
+        "C2"
+      ],
+      "description": "创建小程序发布活动页 miniprogram/pages/activity/publish.js 与 publish.wxml：表单包含标题、开始时间、地点、人数上限、报名截止时间、活动说明六项；提交时调用 validateActivityInput 做前端预校验，把 {field: message} 渲染到对应输入项下方，必填为空/人数上限非正整数/截止晚于开始分别给出对应字段提示；校验通过后调用 createActivity，成功后跳转该活动详情页。不做编辑与下线（留给 L8）。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity/publish.js",
+        "miniprogram/pages/activity/publish.wxml"
+      ],
+      "outputs": [
+        "发布活动页"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test -f miniprogram/pages/activity/publish.js",
+            "test -f miniprogram/pages/activity/publish.wxml",
+            "grep -q 'signup_deadline' miniprogram/pages/activity/publish.wxml",
+            "grep -q 'validateActivityInput' miniprogram/pages/activity/publish.js",
+            "grep -q 'errors' miniprogram/pages/activity/publish.js"
+          ],
+          "pass_criteria": "两个文件存在；wxml 含六个表单字段（含 signup_deadline）；js 调用 validateActivityInput 并把 errors 映射到字段提示；全部命令退出码为 0。",
+          "from_criterion": "F-02 任一必填项为空、人数上限不是正整数、报名截止时间晚于开始时间时无法发布并提示对应字段（验收标准第 2 条）"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "实现创建者编辑与下线操作入口",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-10",
+        "M2",
+        "C2"
+      ],
+      "description": "创建小程序活动管理页 miniprogram/pages/activity/manage.js：仅当当前登录 user_id 等于活动 creator_user_id 时渲染编辑与下线按钮；编辑复用发布表单字段并调用 editActivity，下线按钮二次确认后调用 offlineActivity，处理 not_creator 时给出无权限提示且不刷新本地数据；操作成功后回写本地活动对象使界面与后端一致。不重复实现发布页。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity/manage.js"
+      ],
+      "outputs": [
+        "编辑与下线操作入口"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test -f miniprogram/pages/activity/manage.js",
+            "grep -q 'editActivity' miniprogram/pages/activity/manage.js",
+            "grep -q 'offlineActivity' miniprogram/pages/activity/manage.js",
+            "grep -q 'creator_user_id' miniprogram/pages/activity/manage.js",
+            "grep -q 'not_creator' miniprogram/pages/activity/manage.js"
+          ],
+          "pass_criteria": "文件存在；含有 editActivity、offlineActivity 调用；按 creator_user_id 判断按钮可见性；处理 not_creator 错误；全部命令退出码为 0。",
+          "from_criterion": "F-10 组织者编辑活动信息或下线活动（验收标准第 14、15 条）；C2 错误码 not_creator"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "编写发布校验单元测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2",
+        "C2"
+      ],
+      "description": "在 server/tests/activity-validate.test.js 中覆盖 validateActivityInput：六个必填项分别为空/null/纯空白时均返回对应字段错误；capacity 为 0、-1、2.5、'abc' 时返回 invalid_capacity；signup_deadline 晚于 start_time 返回 deadline_after_start，等于与早于时通过；完整合法输入返回 ok=true。仅测校验层，不测存取与页面。",
+      "inputs": [],
+      "write_set": [
+        "server/tests/activity-validate.test.js"
+      ],
+      "outputs": [
+        "校验单元测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest server/tests/activity-validate.test.js --silent"
+          ],
+          "pass_criteria": "jest 运行通过，退出码 0；用例覆盖六字段必填、四种非法 capacity、截止时间晚于/等于/早于开始、合法输入通过共不少于 10 条断言。",
+          "from_criterion": "F-02 必填项为空、人数上限不是正整数、截止晚于开始时间均不可发布（验收标准第 2 条）"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "发布—编辑—下线集成测试",
+      "parent": "W2",
+      "kind": "integration",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-10",
+        "M2",
+        "C2"
+      ],
+      "description": "在 server/tests/activity-publish-edit-offline.test.js 中串联 service 与 repository：发布合法活动后按 activity_id 能查到且 status=published（对应列表可见的数据基础）；创建者编辑标题与地点后重新查询内容一致；非创建者编辑/下线返回 not_creator 且数据未变；创建者下线后 status=offline，查询结果中该活动标记为已下线（列表过滤与详情已结束提示的依据）。不重复校验层单测内容。",
+      "inputs": [],
+      "write_set": [
+        "server/tests/activity-publish-edit-offline.test.js"
+      ],
+      "outputs": [
+        "发布-编辑-下线集成用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest server/tests/activity-publish-edit-offline.test.js --silent"
+          ],
+          "pass_criteria": "jest 通过，退出码 0；至少断言发布后可查、编辑后字段一致、非创建者操作被拒且数据不变、下线后 status=offline 四项。",
+          "from_criterion": "F-02 发布成功后活动可被查询（验收标准第 3 条）；F-10 编辑后内容一致、下线后不再作为可报名活动（验收标准第 14、15 条）"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "创建活动列表页面配置骨架",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "M3"
+      ],
+      "description": "新建小程序活动列表页配置文件，声明页面标题为「活动列表」并使用默认导航栏；不含任何业务逻辑。完成定义：文件存在且为合法 JSON。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity-list/index.json"
+      ],
+      "outputs": [
+        "活动列表页配置"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test -f miniprogram/pages/activity-list/index.json",
+            "node -e 'const c=JSON.parse(require(`fs`).readFileSync(`miniprogram/pages/activity-list/index.json`,`utf8`));if(!c.navigationBarTitleText)process.exit(1)'"
+          ],
+          "pass_criteria": "文件存在且可解析为 JSON，含非空 navigationBarTitleText 字段",
+          "from_criterion": "F-03"
+        }
+      ],
+      "depends_on": [
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "实现列表查询构造（未下线过滤+时间升序+分页）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3",
+        "N-03"
+      ],
+      "description": "在云函数内实现 buildListQuery：仅取 status=published 的活动，按 start_time 升序，支持 page 分页（每页 20 条）。只返回查询与排序结果，不做人数聚合与关键词处理（分别由 L3、L4 负责）。",
+      "inputs": [
+        "C3"
+      ],
+      "write_set": [
+        "cloudfunctions/activityList/lib/query.js"
+      ],
+      "outputs": [
+        "buildListQuery(collection, page)"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const q=require(`./cloudfunctions/activityList/lib/query.js`);if(typeof q.buildListQuery!==`function`)process.exit(1)'",
+            "npx jest tests/unit/activityList.query.test.js"
+          ],
+          "pass_criteria": "导出 buildListQuery；单测显示下线活动不出现、结果按 start_time 升序、第 2 页返回第 21 条起的数据",
+          "from_criterion": "验收标准第 4、15 条（F-03）"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现已报名人数与剩余名额聚合",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3"
+      ],
+      "description": "实现 enrichActivities：按活动 activity_id 统计状态为有效的报名记录数作为 registered_count，并计算 remaining_slots = capacity - registered_count（最小为 0）。不修改活动文档本身。",
+      "inputs": [],
+      "write_set": [
+        "cloudfunctions/activityList/lib/enrich.js"
+      ],
+      "outputs": [
+        "enrichActivities(activities)"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const e=require(`./cloudfunctions/activityList/lib/enrich.js`);if(typeof e.enrichActivities!==`function`)process.exit(1)'"
+          ],
+          "pass_criteria": "导出 enrichActivities；对 capacity=3 且 2 条有效报名的活动返回 registered_count=2、remaining_slots=1；已取消/被移除记录不计入",
+          "from_criterion": "验收标准第 4 条（F-03）"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "实现关键词搜索过滤",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3"
+      ],
+      "description": "实现 applyKeyword：按关键词对活动的标题与地点做包含匹配（去首尾空格、空关键词返回原列表、不区分大小写）。仅做内存侧过滤，不改动查询构造。",
+      "inputs": [],
+      "write_set": [
+        "cloudfunctions/activityList/lib/search.js"
+      ],
+      "outputs": [
+        "applyKeyword(activities, keyword)"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const s=require(`./cloudfunctions/activityList/lib/search.js`);if(typeof s.applyKeyword!==`function`)process.exit(1)'"
+          ],
+          "pass_criteria": "导出 applyKeyword；关键词命中标题或地点时保留该活动，未命中时返回空数组，关键词为空字符串时返回原列表",
+          "from_criterion": "验收标准第 4 条（F-03）"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "组装 C3 列表云函数入口并返回 empty 标记",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3"
+      ],
+      "description": "在云函数入口串联 L2/L3/L4：取分页数据、过滤关键词、聚合人数，返回 { activities, empty }；无数据时 empty=true 且 activities 为空数组，不抛错。",
+      "inputs": [],
+      "write_set": [
+        "cloudfunctions/activityList/index.js"
+      ],
+      "outputs": [
+        "C3 接口实现"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const h=require(`./cloudfunctions/activityList/index.js`);if(typeof h.main!==`function`)process.exit(1)'"
+          ],
+          "pass_criteria": "导出 main；库中无活动时返回 { activities: [], empty: true }；有活动时每条含 title、start_time、location、registered_count、remaining_slots",
+          "from_criterion": "验收标准第 4、5 条（F-03）"
+        }
+      ],
+      "depends_on": [
+        "W3-02",
+        "W3-03",
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现列表页数据加载与刷新逻辑",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3"
+      ],
+      "description": "页面 JS 调用 activityList 云函数获取列表，保存 activities/empty/keyword 到 data，支持关键词输入触发重新查询与下拉刷新；请求失败时设置错误提示而非白屏。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity-list/index.js"
+      ],
+      "outputs": [
+        "列表页 JS 逻辑"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e 'const p=require(`./miniprogram/pages/activity-list/index.js`);const f=p.Page?null:null;if(!p||typeof p!==`object`)process.exit(1)'"
+          ],
+          "pass_criteria": "页面脚本导出含 onLoad、onPullDownRefresh、setKeyword 三个方法的对象；调用云函数名称为 activityList；data 初始含 activities: [] 与 empty: false",
+          "from_criterion": "验收标准第 4、5 条（F-03）"
+        }
+      ],
+      "depends_on": [
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "实现列表项与空状态视图",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03"
+      ],
+      "description": "编写列表页 wxml：每条展示标题、开始时间、地点、已报名人数与剩余名额，点击进入详情页；empty=true 时展示「暂无活动」空状态文案；不含逻辑代码。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity-list/index.wxml"
+      ],
+      "outputs": [
+        "列表页视图"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test -f miniprogram/pages/activity-list/index.wxml",
+            "grep -c 'wx:for' miniprogram/pages/activity-list/index.wxml",
+            "grep -c '暂无活动' miniprogram/pages/activity-list/index.wxml"
+          ],
+          "pass_criteria": "文件存在；含 wx:for 遍历 activities；含「暂无活动」空状态；绑定 title、start_time、location、registered_count、remaining_slots 五个字段",
+          "from_criterion": "验收标准第 4、5 条（F-03）"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "编写列表查询排序、下线过滤与分页单测",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "N-03",
+        "C3"
+      ],
+      "description": "用 jest 对 buildListQuery 与 enrichActivities 编写单测，覆盖：已下线活动不出现、多活动按开始时间升序、第 2 页加载 20 条后的剩余记录、人数与剩余名额计算正确。",
+      "inputs": [],
+      "write_set": [
+        "tests/unit/activityList.query.test.js"
+      ],
+      "outputs": [
+        "查询层单测"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest tests/unit/activityList.query.test.js"
+          ],
+          "pass_criteria": "全部用例通过，且包含下线过滤、升序、分页、人数聚合四类断言",
+          "from_criterion": "验收标准第 4、15 条（F-03）、N-03"
+        }
+      ],
+      "depends_on": [
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "编写关键词搜索与空状态单测",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3"
+      ],
+      "description": "对 applyKeyword 与云函数入口编写单测：关键词命中标题、命中地点、无命中返回空列表，库中无活动时返回 empty=true 且不抛异常。",
+      "inputs": [],
+      "write_set": [
+        "tests/unit/activityList.search.test.js"
+      ],
+      "outputs": [
+        "搜索与空状态单测"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest tests/unit/activityList.search.test.js"
+          ],
+          "pass_criteria": "全部用例通过，含关键词命中/未命中/空关键词与空库 empty=true 四类断言",
+          "from_criterion": "验收标准第 5 条（F-03）"
+        }
+      ],
+      "depends_on": [
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "列表页端到端联调（发布可见、下线消失、搜索生效）",
+      "parent": "W3",
+      "kind": "integration",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "F-02",
+        "F-10",
+        "C3"
+      ],
+      "description": "写集成脚本：调用发布接口创建活动后查询列表可见且字段完整；将活动置为 offline 后列表不再返回该活动；按关键词查询只返回命中项。验证前后端字段一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/integration/activityList.e2e.test.js"
+      ],
+      "outputs": [
+        "列表页联调测试"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest tests/integration/activityList.e2e.test.js"
+          ],
+          "pass_criteria": "用例通过：发布后列表出现该活动且含五项展示字段；下线后列表为空；关键词搜索命中 1 条",
+          "from_criterion": "验收标准第 3、4、15 条（F-03、F-10）"
+        }
+      ],
+      "depends_on": [
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W3-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "初始化活动详情页目录与路由配置",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "M4",
+        "C4"
+      ],
+      "description": "在 miniprogram/app.json 的 pages 数组中注册 pages/activity-detail/index，并创建该页面的 index.json 配置文件（navigationBarTitleText 为“活动详情”，usingComponents 预留 activity-action-bar 组件的路径）。本任务只做目录与路由、页面配置，不写任何业务逻辑与渲染内容。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/app.json",
+        "miniprogram/pages/activity-detail/index.json"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const c=require('./miniprogram/app.json');if(!c.pages.includes('pages/activity-detail/index')){process.exit(1)}\"",
+            "test -f miniprogram/pages/activity-detail/index.json"
+          ],
+          "pass_criteria": "第一条命令退出码为 0，说明 app.json 的 pages 已包含 pages/activity-detail/index；第二条命令退出码为 0，说明详情页配置文件存在。",
+          "from_criterion": "F-04 验收标准第 6 条：用户能打开活动详情页"
+        },
+        {
+          "cmd": [
+            "node -e \"const c=require('./miniprogram/pages/activity-detail/index.json');if(c.navigationBarTitleText!=='活动详情'){process.exit(1)}\""
+          ],
+          "pass_criteria": "页面配置可被 JSON.parse，navigationBarTitleText 等于“活动详情”。",
+          "from_criterion": "F-04 验收标准第 6 条：详情页展示活动信息"
+        }
+      ],
+      "depends_on": [
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-08",
+        "W2-09",
+        "W2-10",
+        "W5-09",
+        "W5-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "封装活动详情接口 C4 的前端服务层桩",
+      "parent": "W4",
+      "kind": "stub",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "C4"
+      ],
+      "description": "新建 miniprogram/services/activityDetail.js，导出 getActivityDetail(activityId, viewerUserId) 函数，内部先返回固定骨架对象 { activity_detail, button_state, ended }，并把后端错误码 activity_not_found 映射为页面可识别的错误。函数签名与返回结构按接口 C4 定义固定，具体数据来自后续任务与后端实现。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/services/activityDetail.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const m=require('./miniprogram/services/activityDetail.js');if(typeof m.getActivityDetail!=='function'){process.exit(1)}\""
+          ],
+          "pass_criteria": "模块可被 require，且导出 getActivityDetail 函数。",
+          "from_criterion": "F-04 验收标准第 6 条：详情页数据来源为接口 C4"
+        },
+        {
+          "cmd": [
+            "node -e \"const m=require('./miniprogram/services/activityDetail.js');const p=m.getActivityDetail('a1','u1');if(typeof p.then!=='function'){process.exit(1)};p.then(r=>{if(!('button_state' in r)||!('ended' in r)){process.exit(1)}})\""
+          ],
+          "pass_criteria": "getActivityDetail 返回 Promise，resolve 结果中同时含 activity_detail、button_state、ended 三个键；错误码映射表含 activity_not_found。",
+          "from_criterion": "F-04 验收标准第 6 条：按钮状态与实际报名情况一致"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "实现服务端活动详情查询（全字段与已报名人数）",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "C4"
+      ],
+      "description": "新建 server/api/activity/detail.js，实现按 activity_id 读取活动记录（标题、开始时间、地点、人数上限、报名截止时间、活动说明、创建者、状态）并统计该活动在 D-REGISTRATION 中状态为“有效”的记录数作为 registered_count；活动不存在时返回 activity_not_found 错误。不在此任务内做按钮状态判定与前端渲染。",
+      "inputs": [],
+      "write_set": [
+        "server/api/activity/detail.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const m=require('./server/api/activity/detail.js');if(typeof m.getActivityDetail!=='function'){process.exit(1)}\""
+          ],
+          "pass_criteria": "模块导出 getActivityDetail 函数，可被接口层直接调用。",
+          "from_criterion": "F-04 验收标准第 6 条：详情页展示 F-02 全部字段与当前已报名人数"
+        },
+        {
+          "cmd": [
+            "grep -q registered_count server/api/activity/detail.js",
+            "grep -q activity_not_found server/api/activity/detail.js"
+          ],
+          "pass_criteria": "源码中出现 registered_count 计数逻辑与 activity_not_found 错误返回分支，两条 grep 退出码均为 0。",
+          "from_criterion": "F-04 验收标准第 6 条：展示当前已报名人数"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "实现按钮状态与已结束判定的纯函数",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "F-03",
+        "C4"
+      ],
+      "description": "新建 server/modules/activity/detailState.js，实现纯函数 computeDetailState({activity, registeredCount, viewerUserId, now})，返回 { button_state, ended }：ended = 活动 status 为 offline 或 now 晚于报名截止时间；button_state 取值“未报名/已报名/已满/已截止”，判定优先级为 ended→已截止、查看者有有效报名→已报名、已报名数达到上限→已满、否则未报名。不做 IO、不访问数据库。",
+      "inputs": [],
+      "write_set": [
+        "server/modules/activity/detailState.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const {computeDetailState}=require('./server/modules/activity/detailState.js');const r=computeDetailState({activity:{capacity:3,signup_deadline:new Date(0).toISOString(),status:'published'},registeredCount:0,viewerUserId:'u1',now:new Date()});if(r.button_state!=='已截止'||r.ended!==true){process.exit(1)}\""
+          ],
+          "pass_criteria": "命令退出码为 0：报名截止时间已过时返回 button_state=已截止 且 ended=true。",
+          "from_criterion": "F-04 验收标准第 6 条：按钮状态为未报名、已报名、已满、已截止之一"
+        },
+        {
+          "cmd": [
+            "node -e \"const {computeDetailState}=require('./server/modules/activity/detailState.js');const t=new Date(Date.now()+86400000).toISOString();const a={capacity:3,signup_deadline:t,status:'published'};const full=computeDetailState({activity:a,registeredCount:3,viewerUserId:'u1',now:new Date()});const mine=computeDetailState({activity:a,registeredCount:1,viewerUserId:'u1',now:new Date(),viewerRegistered:true});const free=computeDetailState({activity:a,registeredCount:1,viewerUserId:'u1',now:new Date()});if(full.button_state!=='已满'||mine.button_state!=='已报名'||free.button_state!=='未报名'){process.exit(1)}\""
+          ],
+          "pass_criteria": "命令退出码为 0：未截止时满员返回已满、查看者已报名返回已报名、无报名且未满返回未报名，三种状态互不串位。",
+          "from_criterion": "F-04 验收标准第 6 条：按钮状态与实际报名情况一致"
+        }
+      ],
+      "depends_on": [
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "实现详情页字段渲染与已报名人数展示",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "C4"
+      ],
+      "description": "新建 miniprogram/pages/activity-detail/index.js 与 index.wxml，页面 onLoad 用 services/activityDetail.js 拉取 C4 数据，渲染标题、开始时间、地点、人数上限、报名截止时间、活动说明与当前已报名人数；拉取失败或返回 activity_not_found 时展示错误态而非白屏。本任务不处理底部按钮区域。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity-detail/index.js",
+        "miniprogram/pages/activity-detail/index.wxml"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "test -f miniprogram/pages/activity-detail/index.wxml",
+            "grep -q registered miniprogram/pages/activity-detail/index.wxml"
+          ],
+          "pass_criteria": "两条命令退出码均为 0：wxml 存在且包含已报名人数绑定字段。",
+          "from_criterion": "F-04 验收标准第 6 条：详情页展示当前已报名人数"
+        },
+        {
+          "cmd": [
+            "grep -q signup_deadline miniprogram/pages/activity-detail/index.wxml",
+            "grep -q location miniprogram/pages/activity-detail/index.wxml",
+            "grep -q capacity miniprogram/pages/activity-detail/index.wxml"
+          ],
+          "pass_criteria": "三条 grep 退出码均为 0：页面模板覆盖报名截止时间、地点、人数上限等 F-02 字段。",
+          "from_criterion": "F-04 验收标准第 6 条：展示 F-02 的全部字段"
+        }
+      ],
+      "depends_on": [
+        "W4-04",
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "实现底部按钮状态栏组件",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "C4"
+      ],
+      "description": "新建自定义组件 miniprogram/components/activity-action-bar（index.js 与 index.wxml），接收 buttonState 与 ended 属性，按未报名/已报名/已满/已截止渲染文案与可点击性：未报名可点击并 triggerEvent('action')，已报名、已满、已截止为不可报名状态；ended 为 true 时整体禁用。组件不自行发请求。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/components/activity-action-bar/index.js",
+        "miniprogram/components/activity-action-bar/index.wxml"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "test -f miniprogram/components/activity-action-bar/index.js",
+            "test -f miniprogram/components/activity-action-bar/index.wxml"
+          ],
+          "pass_criteria": "两条命令退出码均为 0，组件逻辑与模板文件均存在。",
+          "from_criterion": "F-04 验收标准第 6 条：底部按钮为四种状态之一"
+        },
+        {
+          "cmd": [
+            "grep -q 已报名 miniprogram/components/activity-action-bar/index.wxml",
+            "grep -q 已满 miniprogram/components/activity-action-bar/index.wxml",
+            "grep -q 已截止 miniprogram/components/activity-action-bar/index.wxml"
+          ],
+          "pass_criteria": "三条 grep 退出码均为 0：模板中出现已报名、已满、已截止三种状态文案分支。",
+          "from_criterion": "F-04 验收标准第 6 条：状态与实际报名情况一致"
+        }
+      ],
+      "depends_on": [
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "实现已下线活动提示与报名入口禁用",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-03",
+        "F-04",
+        "C4"
+      ],
+      "description": "在活动详情页 index.wxml 中接入 activity-action-bar 组件并绑定 button_state 与 ended：当 ended 为 true（活动已下线或报名已截止）时展示“活动已结束”提示文案，且不出现可点击报名入口。依赖 L5 已建立的页面结构，按先后顺序修改同一文件。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity-detail/index.wxml"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep -q 活动已结束 miniprogram/pages/activity-detail/index.wxml",
+            "grep -q activity-action-bar miniprogram/pages/activity-detail/index.wxml"
+          ],
+          "pass_criteria": "两条 grep 退出码均为 0：模板含“活动已结束”提示且已挂载底部状态栏组件。",
+          "from_criterion": "F-03 验收标准第 15 条：直接进入已下线活动详情时提示活动已结束且无法报名"
+        },
+        {
+          "cmd": [
+            "grep -q ended miniprogram/pages/activity-detail/index.wxml"
+          ],
+          "pass_criteria": "模板中 ended 已与提示块或组件属性绑定（grep 退出码为 0）。",
+          "from_criterion": "F-04 验收标准第 6 条：按钮状态与实际报名情况一致"
+        }
+      ],
+      "depends_on": [
+        "W4-05",
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "编写详情查询接口单测（全字段、报名数、不存在）",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "C4"
+      ],
+      "description": "新建 server/api/activity/detail.test.js，用夹具构造一个活动（含 2 条有效报名与 1 条已取消报名），断言查询返回 F-02 全部字段且 registered_count 等于 2（已取消记录不计入）；再断言查询不存在的 activity_id 时返回 activity_not_found。",
+      "inputs": [],
+      "write_set": [
+        "server/api/activity/detail.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "npm test -- server/api/activity/detail.test.js"
+          ],
+          "pass_criteria": "测试退出码为 0，用例覆盖：返回字段完整、registered_count=2、已取消报名不计入、不存在 id 返回 activity_not_found。",
+          "from_criterion": "F-04 验收标准第 6 条：展示 F-02 的全部字段与当前已报名人数"
+        }
+      ],
+      "depends_on": [
+        "W4-03",
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "编写按钮状态与已结束判定单测",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "F-03",
+        "C4"
+      ],
+      "description": "新建 server/modules/activity/detailState.test.js，覆盖 computeDetailState 的四态：未报名、已报名（查看者有有效报名）、已满（有效报名数等于上限）、已截止（超过报名截止时间）；再覆盖 status 为 offline 时 ended=true 且 button_state 为已截止。每条断言固定输入输出。",
+      "inputs": [],
+      "write_set": [
+        "server/modules/activity/detailState.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "npm test -- server/modules/activity/detailState.test.js"
+          ],
+          "pass_criteria": "测试退出码为 0，四个状态用例与下线用例全部通过，且各断言唯一命中一种状态文案。",
+          "from_criterion": "F-04 验收标准第 6 条：按钮状态为未报名、已报名、已满、已截止之一"
+        },
+        {
+          "cmd": [
+            "npm test -- server/modules/activity/detailState.test.js --testNamePattern=offline"
+          ],
+          "pass_criteria": "下线用例单独运行退出码为 0，断言 ended=true 且不可报名。",
+          "from_criterion": "F-03 验收标准第 15 条：已下线活动无法报名"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "详情页端到端验收用例",
+      "parent": "W4",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "F-03",
+        "C4"
+      ],
+      "description": "新建 tests/e2e/activity-detail.e2e.test.js，串联发布活动→打开详情：断言展示全部字段与已报名人数、未报名状态；报名后刷新变为已报名；满员时新用户看到已满；报名截止后看到已截止；组织者下线后详情提示活动已结束且无可点击报名入口。用例仅覆盖本包 C4 相关验收，不重复测试报名写入逻辑本身。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/activity-detail.e2e.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "npm test -- tests/e2e/activity-detail.e2e.test.js"
+          ],
+          "pass_criteria": "端到端用例退出码为 0，覆盖未报名→已报名→已满→已截止四种按钮状态与已下线提示共 5 个断言场景。",
+          "from_criterion": "F-04 验收标准第 6 条：按钮状态与实际报名情况一致"
+        },
+        {
+          "cmd": [
+            "grep -q 活动已结束 tests/e2e/activity-detail.e2e.test.js"
+          ],
+          "pass_criteria": "用例文件中存在“活动已结束”提示的断言，grep 退出码为 0。",
+          "from_criterion": "F-03 验收标准第 15 条：下线后详情提示活动已结束且无法报名"
+        }
+      ],
+      "depends_on": [
+        "W4-05",
+        "W4-06",
+        "W4-07",
+        "W4-08",
+        "W4-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "建立报名与取消模块骨架并定义 C5 接口约定",
+      "parent": "W5",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-05"
+      ],
+      "description": "创建报名与取消模块目录与入口文件，导出 signup/cancel 两个空实现与错误码常量（full、deadline_passed、already_registered、not_registered），返回结构含 success、registered_count、reason。不实现业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "server/registration/index.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"require('./server/registration/index.js')\""
+          ],
+          "pass_criteria": "入口可被 require，导出 signup、cancel 与 ERROR_CODES（含 full、deadline_passed、already_registered、not_registered 四个键）",
+          "from_criterion": "C5 接口定义"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10",
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "实现报名记录数据模型与状态字段",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "N-06",
+        "F-05"
+      ],
+      "description": "按 D-REGISTRATION 定义报名记录结构：activity_id、user_id、报名时间、状态（active/cancelled/removed），并提供按活动与用户查询有效记录的辅助方法。不含接口逻辑。",
+      "inputs": [],
+      "write_set": [
+        "server/registration/model.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const m=require('./server/registration/model.js');console.log(m.STATUSES.join(','))\""
+          ],
+          "pass_criteria": "输出包含 active、cancelled、removed；模型提供按 activity_id+user_id 查有效记录的方法",
+          "from_criterion": "D-REGISTRATION 数据定义"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "实现报名资格判定（截止、满员、重复报名）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-05",
+        "F-06"
+      ],
+      "description": "编写纯函数判定某用户对某活动的报名资格：报名截止时间已过返回 deadline_passed；有效报名数达到上限返回 full；已存在有效报名返回 already_registered；否则可报名。不写库。",
+      "inputs": [],
+      "write_set": [
+        "server/registration/validate.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const v=require('./server/registration/validate.js');console.log(v.checkEligibility({signup_deadline:'2000-01-01T00:00:00Z',capacity:3,registered_count:3,has_active:false}))\""
+          ],
+          "pass_criteria": "截止场景返回 deadline_passed；满员返回 full；has_active 为 true 返回 already_registered；正常场景返回 ok",
+          "from_criterion": "F-05 验收第 9 条、F-06 验收第 10 条"
+        }
+      ],
+      "depends_on": [
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现原子条件更新的报名占位",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "N-01",
+        "F-05"
+      ],
+      "description": "实现 signup 的占位写库：以条件更新（registered_count < capacity 且活动未下线）方式插入有效报名记录并自增已报名人数，返回 success 与操作后 registered_count；条件更新失败不写任何记录。",
+      "inputs": [],
+      "write_set": [
+        "server/registration/signup.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const s=require('./server/registration/signup.js');console.log(typeof s.signup)\""
+          ],
+          "pass_criteria": "signup 返回 {success:true, registered_count}；条件更新不满足时不插入记录且 success 为 false",
+          "from_criterion": "N-01 名额不超发、F-05 验收第 7 条"
+        }
+      ],
+      "depends_on": [
+        "W5-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "实现满员与截止拒绝原因返回",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-05"
+      ],
+      "description": "在 signup 流程中把校验结果映射为对外拒绝原因：满员返回“名额已满”，截止返回“报名已截止”，重复报名返回 already_registered；被拒绝时不产生报名记录。",
+      "inputs": [],
+      "write_set": [
+        "server/registration/reason.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const r=require('./server/registration/reason.js');console.log(r.toRejection('full').reason)\""
+          ],
+          "pass_criteria": "full 输出“名额已满”，deadline_passed 输出“报名已截止”，其余错误码输出对应标识；调用后不写入记录",
+          "from_criterion": "F-05 验收第 7、9 条"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "实现取消报名与重复取消幂等",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-06"
+      ],
+      "description": "实现 cancel：将有效报名记录置为 cancelled 并自减已报名人数；无有效记录时直接返回 success 且不改变人数（幂等不报错）；已下线或已截止活动返回不可取消标记。",
+      "inputs": [],
+      "write_set": [
+        "server/registration/cancel.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const c=require('./server/registration/cancel.js');console.log(typeof c.cancel)\""
+          ],
+          "pass_criteria": "首次取消 registered_count 减 1；同一条记录重复取消返回 success 且 registered_count 不变、不抛错",
+          "from_criterion": "F-06 验收第 8、10 条"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "记录报名状态变更留痕",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "N-06"
+      ],
+      "description": "在报名、取消、被移除三类状态变更时写入留痕记录（谁、何时、signup/cancel/remove），并暴露按 activity_id 查询留痕的方法，供争议排查使用。",
+      "inputs": [],
+      "write_set": [
+        "server/registration/audit.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node -e \"const a=require('./server/registration/audit.js');console.log(typeof a.record, typeof a.list)\""
+          ],
+          "pass_criteria": "record 写入含 user_id、动作、时间戳的留痕；list 能按活动返回该活动的全部变更记录",
+          "from_criterion": "N-06 报名状态变更留痕"
+        }
+      ],
+      "depends_on": [
+        "W5-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "编写报名与取消单元测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-05",
+        "F-06"
+      ],
+      "description": "覆盖：上限 3 人时第 4 人报名被拒且人数为 3；取消后释放名额可再报名；过期截止报名被拒且无记录；重复取消幂等人数不变；每次变更产生留痕。",
+      "inputs": [],
+      "write_set": [
+        "tests/registration/signup-cancel.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test tests/registration/signup-cancel.test.js"
+          ],
+          "pass_criteria": "全部用例通过，输出 0 failures；至少覆盖满员拒绝、截止拒绝、取消释放、重复取消幂等、留痕 5 个断言",
+          "from_criterion": "F-05 验收第 7、8、9 条与 F-06 验收第 10 条"
+        }
+      ],
+      "depends_on": [
+        "W5-05",
+        "W5-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "编写并发报名名额不超发测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "N-01"
+      ],
+      "description": "以内存或测试存储模拟上限 N=5 的活动，同时发起 M=20 次报名，断言成功数恰为 5、失败均返回名额已满、registered_count 为 5；若存储层不支持条件更新，则输出降级说明并标注为尽力而为。",
+      "inputs": [],
+      "write_set": [
+        "tests/registration/concurrency.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test tests/registration/concurrency.test.js"
+          ],
+          "pass_criteria": "并发用例通过：成功数等于 N，失败原因均为名额已满，最终人数等于 N；不支持原子更新时测试输出降级标注且通过",
+          "from_criterion": "N-01 名额不超发"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "报名接口对接详情与个人中心的集成",
+      "parent": "W5",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "C4",
+        "C7",
+        "F-05",
+        "F-08"
+      ],
+      "description": "将 C5 的 signup/cancel 接入详情页按钮状态与个人中心两栏数据来源，编写集成测试验证：报名后详情按钮变已报名、取消后个人中心“我报名的”移出该活动而“我发布的”不受影响。",
+      "inputs": [],
+      "write_set": [
+        "server/registration/handlers.js",
+        "tests/registration/integration.test.js"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test tests/registration/integration.test.js"
+          ],
+          "pass_criteria": "集成用例通过：报名成功后 C4 按钮状态为已报名；取消后 C7 registered 栏不含该活动、published 栏条数不变",
+          "from_criterion": "F-05 验收第 7 条、F-08 验收第 16 条"
+        }
+      ],
+      "depends_on": [
+        "W5-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "搭建名单模块路由骨架并占位注册 GET/DELETE 接口",
+      "parent": "W6",
+      "kind": "scaffold",
+      "module": "M6",
+      "sources": [
+        "F-07",
+        "F-09",
+        "M6",
+        "C6"
+      ],
+      "description": "新建 server/src/routes/registrations.js，导出 express Router，声明两条路由：GET /activities/:activityId/registrations（查看名单）与 DELETE /activities/:activityId/registrations/:userId（移除报名者），当前实现只返回 501 占位，不做业务逻辑。不修改其他文件（app.js 的挂载由 W1 已有骨架负责，本任务只保证路由文件可被 require）。完成定义：文件存在、语法正确、两条路由方法+路径正确、handler 为占位。",
+      "inputs": [],
+      "write_set": [
+        "server/src/routes/registrations.js"
+      ],
+      "outputs": [
+        "registrations 路由骨架（GET 名单、DELETE 移除，501 占位）"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check server/src/routes/registrations.js",
+            "grep -q \"router.get('/activities/:activityId/registrations'\" server/src/routes/registrations.js",
+            "grep -q \"router.delete('/activities/:activityId/registrations/:userId'\" server/src/routes/registrations.js"
+          ],
+          "pass_criteria": "语法检查通过；文件中存在 GET 名单与 DELETE 移除两条路由声明，且 handler 返回 501 占位状态码。",
+          "from_criterion": "C6：名单查询与移除接口骨架（F-07、F-09）"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10",
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-08",
+        "W2-09",
+        "W2-10",
+        "W5-09",
+        "W5-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "实现创建者归属校验服务 requireActivityCreator",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-09",
+        "N-04",
+        "M6",
+        "C6"
+      ],
+      "description": "新建 server/src/services/permission.js，导出 requireActivityCreator({ activityId, operatorUserId })：按 activityId 读取 D-ACTIVITY 的 creator_user_id 与 status；活动不存在抛 ActivityNotFoundError；operatorUserId 不等于 creator_user_id 时抛 ForbiddenError（code = 'forbidden'），且该分支不得执行任何写操作。仅做归属判定，不做名单查询或移除。",
+      "inputs": [],
+      "write_set": [
+        "server/src/services/permission.js"
+      ],
+      "outputs": [
+        "requireActivityCreator 校验函数与 ForbiddenError / ActivityNotFoundError"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check server/src/services/permission.js",
+            "grep -q \"creator_user_id\" server/src/services/permission.js",
+            "grep -q \"forbidden\" server/src/services/permission.js"
+          ],
+          "pass_criteria": "文件语法通过；函数读取 activity.creator_user_id 与 operatorUserId 比较，不一致时抛出 code 为 forbidden 的错误；活动不存在时抛出独立的 not found 错误。",
+          "from_criterion": "验收标准 13：账号 B 访问账号 A 活动名单请求返回无权限（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "编写创建者归属校验单元测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-09",
+        "N-04",
+        "M6"
+      ],
+      "description": "新建 server/tests/permission.test.js，用内存或测试数据库构造活动（creator = A），覆盖三条用例：A 调用通过并返回活动；B 调用抛 forbidden 错误；B 调用后活动记录与报名记录（mock 的 count 快照）保持不变；活动不存在抛 not found。断言错误 code 字符串，不依赖具体错误消息文案。",
+      "inputs": [],
+      "write_set": [
+        "server/tests/permission.test.js"
+      ],
+      "outputs": [
+        "归属校验单测（通过 / forbidden / not found / 数据不变）"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest server/tests/permission.test.js --silent"
+          ],
+          "pass_criteria": "测试全部通过，至少包含 4 个断言用例：创建者通过、非创建者 forbidden、非创建者调用后活动与报名数据快照不变、活动不存在 not found。",
+          "from_criterion": "验收标准 13：非创建者请求返回无权限且名单与人数不变（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "实现名单查询服务（按报名先后排序、每页 20 条、总人数一致）",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-07",
+        "N-03",
+        "N-04",
+        "M6",
+        "C6"
+      ],
+      "description": "新建 server/src/services/roster.js，导出 listRegistrations({ activityId, operatorUserId, page })。先调用 L2 的 requireActivityCreator（非创建者直接抛 forbidden，不返回任何名单数据）；再查询 D-REGISTRATION 中状态为有效的报名记录，按报名时间升序排序，每页 20 条，返回 { registrations: [{ nickname, registered_at }], total_count, page, page_size: 20 }。输出只含昵称与报名时间，不含手机号、身份证等字段；total_count 为该活动有效报名记录数。",
+      "inputs": [],
+      "write_set": [
+        "server/src/services/roster.js"
+      ],
+      "outputs": [
+        "listRegistrations 服务，返回分页名单与 total_count"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check server/src/services/roster.js",
+            "grep -q \"page_size: 20\" server/src/services/roster.js",
+            "grep -q \"requireActivityCreator\" server/src/services/roster.js"
+          ],
+          "pass_criteria": "语法通过；实现中分页大小固定为 20；入口先做创建者归属校验；返回结构包含 registrations、total_count、page、page_size 四个字段，且 registrations 元素仅含 nickname 与 registered_at。",
+          "from_criterion": "验收标准 12：名单展示昵称与报名时间、按报名先后排序、总人数与有效报名记录数一致（F-07、N-03、N-04）"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "编写名单查询单元测试（排序、分页 20 条、总人数、字段最小化）",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-07",
+        "N-03",
+        "N-04",
+        "M6"
+      ],
+      "description": "新建 server/tests/roster.test.js，构造 25 条有效报名（含 1 条已取消、1 条被移除不计入），验证：第 1 页返回 20 条、第 2 页返回 5 条；total_count = 25；返回顺序按报名时间升序（断言首尾元素昵称）；元素仅含 nickname 与 registered_at；非创建者调用抛 forbidden 且不返回名单。",
+      "inputs": [],
+      "write_set": [
+        "server/tests/roster.test.js"
+      ],
+      "outputs": [
+        "名单查询单测"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest server/tests/roster.test.js --silent"
+          ],
+          "pass_criteria": "测试全部通过，覆盖排序、第一页 20 条、第二页 5 条、total_count=25（排除已取消/被移除）、返回字段仅 nickname 与 registered_at、非创建者 forbidden。",
+          "from_criterion": "验收标准 12：名单排序、分页与总人数一致（F-07、N-03、N-04）"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "实现移除报名者服务（释放名额、被移除者不再有效）",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-07",
+        "F-09",
+        "N-06",
+        "M6",
+        "C6"
+      ],
+      "description": "新建 server/src/services/roster-remove.js，导出 removeRegistration({ activityId, operatorUserId, removeUserId })。先调用 requireActivityCreator；将该活动该用户的有效报名记录状态置为已移除（保留记录以便留痕 N-06），释放一个名额，返回 { removed: true, total_count }（移除后有效报名数）。非创建者调用时抛 forbidden 且不产生任何写入；目标用户无有效报名时返回 removed: false 且 total_count 不变。",
+      "inputs": [],
+      "write_set": [
+        "server/src/services/roster-remove.js"
+      ],
+      "outputs": [
+        "removeRegistration 服务与移除结果"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check server/src/services/roster-remove.js",
+            "grep -q \"requireActivityCreator\" server/src/services/roster-remove.js",
+            "grep -q \"removed\" server/src/services/roster-remove.js"
+          ],
+          "pass_criteria": "语法通过；入口先做创建者归属校验；实现将报名记录状态改为已移除而非物理删除，并返回 removed 与移除后的 total_count；无有效报名时不报错。",
+          "from_criterion": "验收标准 11：组织者移除报名者后名单人数减 1 且名额释放（F-07、N-06）"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "编写移除报名者单元测试（人数减 1、名额释放、非创建者数据不变）",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-07",
+        "F-09",
+        "N-06",
+        "M6"
+      ],
+      "description": "新建 server/tests/roster-remove.test.js，覆盖：创建者移除某报名者后 total_count 减 1 且该用户不再出现在有效名单；被移除后该用户可重新报名（名额已释放）；重复移除同一用户返回 removed:false 且 total_count 不变；非创建者调用抛 forbidden 且名单与 total_count 与调用前快照一致；移除后原记录状态为已移除（留痕）。",
+      "inputs": [],
+      "write_set": [
+        "server/tests/roster-remove.test.js"
+      ],
+      "outputs": [
+        "移除报名者单测"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest server/tests/roster-remove.test.js --silent"
+          ],
+          "pass_criteria": "测试全部通过，至少 5 个用例：移除后总数减 1、被移除者不在有效名单、名额释放可再报名、重复移除幂等、非创建者 forbidden 且数据快照不变。",
+          "from_criterion": "验收标准 11、13：移除后人数减 1 且名额释放；非创建者请求无权限且数据不变（F-07、F-09、N-06）"
+        }
+      ],
+      "depends_on": [
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "把名单查询与移除接入路由并统一错误到 403/404/400",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-07",
+        "F-09",
+        "N-03",
+        "M6",
+        "C6"
+      ],
+      "description": "改写 server/src/routes/registrations.js 中 L1 的 501 占位：GET 读取 query 的 page（默认 1）并调用 L4 的 listRegistrations 返回 { registrations, total_count, page, page_size }；DELETE 调用 L6 的 removeRegistration 返回 { removed, total_count }。operator_user_id 统一从会话身份取（复用 W1 的登录态），不接受客户端传入。错误映射：ForbiddenError → 403 { error: 'forbidden' } 且无任何写入；ActivityNotFoundError → 404；page 非法 → 400。",
+      "inputs": [],
+      "write_set": [
+        "server/src/routes/registrations.js"
+      ],
+      "outputs": [
+        "C6 的 GET/DELETE 可用接口实现"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check server/src/routes/registrations.js",
+            "grep -q \"403\" server/src/routes/registrations.js",
+            "npx jest server/tests/registrations.api.test.js --silent --testPathPattern=403"
+          ],
+          "pass_criteria": "语法通过；路由不再返回 501 占位；ForbiddenError 映射为 403 且响应体 error 为 forbidden；page 参数有默认值与合法性校验；operator_user_id 取自会话而非请求体。",
+          "from_criterion": "验收标准 13：非创建者请求返回无权限（F-09）；验收标准 12：名单分页与总人数（F-07、N-03）"
+        }
+      ],
+      "depends_on": [
+        "W6-04",
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "编写 C6 接口级测试（跨账号 403 数据不变、A 正常分页返回）",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-07",
+        "F-09",
+        "N-03",
+        "N-04",
+        "M6",
+        "C6"
+      ],
+      "description": "新建 server/tests/registrations.api.test.js，走 HTTP 层（supertest 或等价方式）。用例：账号 A 创建活动并造 21 条有效报名，A 请求 GET 得到 200、第 1 页 20 条、total_count=21，再带 page=2 得到 1 条；账号 B 请求 GET 得 403 且响应对照调用前后名单与人数快照不变；账号 B 请求 DELETE 得 403 且被移除者为有效状态未变；A 请求 DELETE 得 200 removed=true、total_count 减 1；未登录请求得 401。",
+      "inputs": [],
+      "write_set": [
+        "server/tests/registrations.api.test.js"
+      ],
+      "outputs": [
+        "C6 接口级测试（403 数据不变 + 分页 + 移除）"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npx jest server/tests/registrations.api.test.js --silent"
+          ],
+          "pass_criteria": "测试全部通过：A 的 GET 200 且 total_count=21、两页分别为 20 与 1 条；B 的 GET 与 DELETE 均为 403 且调用前后名单与人数快照完全一致；A 的 DELETE 返回 removed=true 且 total_count 减 1；未登录为 401。",
+          "from_criterion": "验收标准 12、13：名单分页与总人数一致；非创建者请求无权限且数据不被修改（F-07、F-09、N-03）"
+        }
+      ],
+      "depends_on": [
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "实现小程序名单页与详情页名单入口可见性判断",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-07",
+        "F-09",
+        "N-03",
+        "M6",
+        "C6"
+      ],
+      "description": "新建小程序名单页 miniprogram/pages/activity-roster/index.js 与 index.json。页面接收 activityId，按每页 20 条调用 C6 的 GET 接口并在触底时加载下一页；列表项展示昵称与报名时间，头部展示总人数；提供移除按钮，移除成功后本地剔除该条并同步总人数。页面提供 isCreator 判定：非创建者不渲染名单入口与移除按钮；接口返回 403 时展示无权限提示且不渲染名单数据。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/activity-roster/index.js",
+        "miniprogram/pages/activity-roster/index.json"
+      ],
+      "outputs": [
+        "小程序报名名单页（分页 20 条、移除、入口可见性）"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check miniprogram/pages/activity-roster/index.js",
+            "grep -q \"pageSize: 20\" miniprogram/pages/activity-roster/index.js",
+            "grep -q \"isCreator\" miniprogram/pages/activity-roster/index.js",
+            "grep -q \"403\" miniprogram/pages/activity-roster/index.js"
+          ],
+          "pass_criteria": "页面脚本语法通过；分页大小 20 且支持触底加载下一页；存在 isCreator 判定控制名单入口与移除按钮渲染；403 时展示无权限提示且不展示名单数据；移除成功后总人数与列表同步更新。",
+          "from_criterion": "验收标准 12、13：名单展示昵称与报名时间并分页；非创建者不出现名单管理入口（F-07、F-09、N-03）"
+        }
+      ],
+      "depends_on": [
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-01",
+      "title": "初始化个人中心页面目录并注册路由",
+      "parent": "W7",
+      "kind": "scaffold",
+      "module": "M7",
+      "sources": [
+        "F-08",
+        "M7",
+        "C7"
+      ],
+      "description": "创建 miniprogram/pages/profile 目录，写页面配置 index.json（navigationBarTitleText 为「我的活动」），并在 miniprogram/app.json 的 pages 数组中注册 pages/profile/index。只搭空壳，不写任何数据加载、tab 或取消逻辑。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/app.json",
+        "miniprogram/pages/profile/index.json"
+      ],
+      "outputs": [
+        "pages/profile/index 路由可用",
+        "页面配置文件"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test -d miniprogram/pages/profile",
+            "test -f miniprogram/pages/profile/index.json",
+            "grep -q 'pages/profile/index' miniprogram/app.json"
+          ],
+          "pass_criteria": "三条命令退出码均为 0；app.json 为合法 JSON 且 pages 数组含 \"pages/profile/index\"；index.json 为合法 JSON 且含 navigationBarTitleText。",
+          "from_criterion": "F-08：个人中心为可进入的独立页面（M7、C7）"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10",
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-08",
+        "W2-09",
+        "W2-10",
+        "W4-01",
+        "W5-09",
+        "W5-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-02",
+      "title": "实现「我报名的」数据查询服务",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "F-08",
+        "C7"
+      ],
+      "description": "在 server/services/profileRegisteredService.js 中导出 listRegistered(userId)：从 D-REGISTRATION 取该用户状态为「有效」的报名记录，关联 D-ACTIVITY 得到活动标题、开始时间、地点、报名截止时间、作者标识，按报名时间倒序返回 items 数组；已取消/被移除的记录不返回。不涉及已结束判定与取消按钮状态。",
+      "inputs": [],
+      "write_set": [
+        "server/services/profileRegisteredService.js"
+      ],
+      "outputs": [
+        "listRegistered(userId) -> {items: [...]}"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check server/services/profileRegisteredService.js",
+            "grep -n 'listRegistered' server/services/profileRegisteredService.js"
+          ],
+          "pass_criteria": "语法检查通过；文件导出 listRegistered；函数返回对象含 items 数组，每条含 activity_id、title、start_time、location、signup_deadline、signup_time；状态为已取消或被移除的报名记录不出现在结果中。",
+          "from_criterion": "验收标准第 11 条：被移除的报名不再出现在「我报名的」"
+        },
+        {
+          "cmd": [
+            "node --test tests/placeholder-registered.test.js"
+          ],
+          "pass_criteria": "跳过：该项由 L9 的测试任务统一覆盖，本任务仅要求实现文件存在且导出符号正确。",
+          "from_criterion": "验收标准第 16 条：我报名的条数与对应数据一致"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10",
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-08",
+        "W2-09",
+        "W2-10",
+        "W5-09",
+        "W5-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-03",
+      "title": "实现「我发布的」数据查询服务",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "F-08",
+        "C7"
+      ],
+      "description": "在 server/services/profilePublishedService.js 中导出 listPublished(userId)：从 D-ACTIVITY 取 creator_user_id 等于该用户的活动，返回活动标识、标题、开始时间、地点、报名截止时间、状态（published/offline），按开始时间升序返回 items 数组。不涉及报名记录，也不受取消报名影响。",
+      "inputs": [],
+      "write_set": [
+        "server/services/profilePublishedService.js"
+      ],
+      "outputs": [
+        "listPublished(userId) -> {items: [...]}"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check server/services/profilePublishedService.js",
+            "grep -n 'listPublished' server/services/profilePublishedService.js"
+          ],
+          "pass_criteria": "语法检查通过；导出 listPublished；返回 items 中每条含 activity_id、title、start_time、location、status，且只包含 creator_user_id === userId 的活动，已下线活动仍保留在结果中。",
+          "from_criterion": "验收标准第 16 条：取消报名后「我发布的」不受影响"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W1-05",
+        "W1-06",
+        "W1-07",
+        "W1-08",
+        "W1-09",
+        "W1-10",
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-08",
+        "W2-09",
+        "W2-10",
+        "W5-09",
+        "W5-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-04",
+      "title": "实现活动已结束与取消可用性判定",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "F-08"
+      ],
+      "description": "在 server/services/activityStatusResolver.js 中导出 resolveEndedState(activity, now)：活动 status 为 offline 或 signup_deadline 早于 now 时返回 {ended: true, cancel_enabled: false}；否则返回 {ended: false, cancel_enabled: 存在有效报名}。不引入「活动结束时间」字段，判定仅由下线与报名截止驱动。",
+      "inputs": [],
+      "write_set": [
+        "server/services/activityStatusResolver.js"
+      ],
+      "outputs": [
+        "resolveEndedState(activity, now) -> {ended, cancel_enabled}"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check server/services/activityStatusResolver.js",
+            "node -e \"const r=require('./server/services/activityStatusResolver');console.log(JSON.stringify([r.resolveEndedState({status:'offline',signup_deadline:'2999-01-01T00:00:00Z'},new Date('2024-01-01')),r.resolveEndedState({status:'published',signup_deadline:'2020-01-01T00:00:00Z'},new Date('2024-01-01')),r.resolveEndedState({status:'published',signup_deadline:'2999-01-01T00:00:00Z'},new Date('2024-01-01'))]))\""
+          ],
+          "pass_criteria": "语法检查通过；第一组输出 ended=true 且 cancel_enabled=false，第二组 ended=true 且 cancel_enabled=false，第三组 ended=false；模块中不出现 end_time 相关字段判定。",
+          "from_criterion": "验收标准第 17 条：已下线或已截止活动的报名标注为已结束、取消按钮不可用"
+        }
+      ],
+      "depends_on": [
+        "W7-02",
+        "W7-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-05",
+      "title": "实现接口 C7 处理器并聚合两栏数据",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "F-08",
+        "C7"
+      ],
+      "description": "在 server/api/profileHandler.js 中导出 handleProfileQuery({user_id, tab})：校验 tab 仅允许 registered/published，缺 user_id 时返回错误码 unauthorized；registered 走 listRegistered 并逐条附加 resolveEndedState 结果（ended、cancel_enabled），published 走 listPublished；统一返回 {items, count}，count 与 items.length 一致。",
+      "inputs": [],
+      "write_set": [
+        "server/api/profileHandler.js"
+      ],
+      "outputs": [
+        "handleProfileQuery -> {items, count} | {error: 'unauthorized'}"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check server/api/profileHandler.js",
+            "grep -n 'unauthorized' server/api/profileHandler.js",
+            "grep -n 'count' server/api/profileHandler.js"
+          ],
+          "pass_criteria": "语法检查通过；文件内出现 unauthorized 与 count 关键字；tab 取非法值时返回参数错误而非抛异常；返回值中 count 恒等于 items 长度。",
+          "from_criterion": "验收标准第 16 条：两栏条数与对应数据一致"
+        }
+      ],
+      "depends_on": [
+        "W7-02",
+        "W7-03",
+        "W7-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-06",
+      "title": "实现列表项跳详情与取消报名的前端动作封装",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "F-08"
+      ],
+      "description": "在 miniprogram/utils/profileActions.js 中导出两个函数：openActivityDetail(activityId) 使用 wx.navigateTo 跳转活动详情页并携带 activity_id；cancelRegistration(activityId) 调用取消报名接口（C5，action=cancel），成功返回 {success:true}，失败返回 {success:false, reason}，不在此处改写页面数据；重复取消按幂等处理，不报错。",
+      "inputs": [
+        "C5"
+      ],
+      "write_set": [
+        "miniprogram/utils/profileActions.js"
+      ],
+      "outputs": [
+        "openActivityDetail",
+        "cancelRegistration"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check miniprogram/utils/profileActions.js",
+            "grep -n 'openActivityDetail' miniprogram/utils/profileActions.js",
+            "grep -n 'cancelRegistration' miniprogram/utils/profileActions.js"
+          ],
+          "pass_criteria": "语法检查通过；两个函数均已导出；cancelRegistration 捕获接口返回的 not_registered 错误并转换为 success 语义（幂等），不向调用方抛出异常。",
+          "from_criterion": "验收标准第 16 条：可从列表进入详情或执行取消"
+        }
+      ],
+      "depends_on": [
+        "W7-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-07",
+      "title": "实现个人中心页面逻辑：两栏切换、计数与取消刷新",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "F-08",
+        "C7"
+      ],
+      "description": "在 miniprogram/pages/profile/index.js 中实现页面逻辑：onLoad/onShow 拉取 registered 与 published 两栏数据，data 中维护 registeredItems、publishedItems、registeredCount、publishedCount、activeTab；切换 tab 不重复请求；点击列表项调用 profileActions.openActivityDetail；点击取消按钮时若 cancel_enabled 为 false 则直接返回，否则调用 profileActions.cancelRegistration 成功后仅重新拉取 registered 栏。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/profile/index.js"
+      ],
+      "outputs": [
+        "个人中心页面逻辑"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --check miniprogram/pages/profile/index.js",
+            "grep -n 'registeredCount' miniprogram/pages/profile/index.js",
+            "grep -n 'publishedCount' miniprogram/pages/profile/index.js",
+            "grep -n 'profileActions' miniprogram/pages/profile/index.js"
+          ],
+          "pass_criteria": "语法检查通过；文件内出现 registeredCount 与 publishedCount 且取值来自接口返回的 count；取消成功后的刷新只调用 registered 栏请求，不重新拉取 published 栏。",
+          "from_criterion": "验收标准第 16 条：取消报名后该活动只从「我报名的」消失，「我发布的」不受影响"
+        }
+      ],
+      "depends_on": [
+        "W7-01",
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-08",
+      "title": "实现个人中心两栏渲染、已结束标签与取消按钮禁用样式",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "F-08",
+        "N-05"
+      ],
+      "description": "编写 miniprogram/pages/profile/index.wxml 与 index.wxss：渲染「我报名的」「我发布的」两个 tab 及各自条数；列表项展示标题、开始时间、地点；registered 栏对 ended=true 的条目显示「已结束」标签，取消按钮置为 disabled 样式且不响应点击；空列表显示空状态文案；布局在 320–430px 宽度下不错位。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/profile/index.wxml",
+        "miniprogram/pages/profile/index.wxss"
+      ],
+      "outputs": [
+        "个人中心页面模板与样式"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test -f miniprogram/pages/profile/index.wxml",
+            "test -f miniprogram/pages/profile/index.wxss",
+            "grep -n '已结束' miniprogram/pages/profile/index.wxml",
+            "grep -n 'registeredCount' miniprogram/pages/profile/index.wxml"
+          ],
+          "pass_criteria": "两个文件存在；wxml 中出现「已结束」文案且绑定 ended 条件渲染；出现 registeredCount、publishedCount 绑定；取消按钮带 disabled 属性绑定 cancel_enabled；wxss 中列表项宽度使用百分比或 rpx，无固定 px 宽度导致 320px 下溢出。",
+          "from_criterion": "验收标准第 17 条：已结束活动在「我报名的」中标注已结束、取消按钮不可用"
+        }
+      ],
+      "depends_on": [
+        "W7-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-09",
+      "title": "编写两栏条数一致与取消后移出的测试",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "F-08",
+        "C7"
+      ],
+      "description": "在 tests/profile-tabs.test.js 中用 node:test 编写用例：构造用户分别有 2 条有效报名和 1 条发布记录，断言 handleProfileQuery 返回的 registered 与 published 的 count 均等于 items.length 且与构造数据条数一致；对该用户一条报名执行取消（C5 cancel）后再次查询，断言该活动不出现在 registered 栏、published 栏条数与内容不变；构造一条被组织者移除的报名，断言其不出现在 registered 栏。",
+      "inputs": [],
+      "write_set": [
+        "tests/profile-tabs.test.js"
+      ],
+      "outputs": [
+        "两栏一致性测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test tests/profile-tabs.test.js"
+          ],
+          "pass_criteria": "测试全部通过且退出码为 0；至少包含 3 个用例：两栏 count 与 items 长度一致、取消后仅 registered 栏减少一条、被移除报名不出现在 registered 栏；无 skipped 用例。",
+          "from_criterion": "验收标准第 16 条与第 11 条"
+        }
+      ],
+      "depends_on": [
+        "W7-05",
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-10",
+      "title": "编写已结束标注与取消按钮不可用的测试",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "F-08"
+      ],
+      "description": "在 tests/profile-ended.test.js 中用 node:test 编写用例：对已下线活动与报名截止时间已过的活动分别构造有效报名，断言 handleProfileQuery 的 registered 栏仍返回该活动，且 ended 为 true、cancel_enabled 为 false；对未下线且未截止的活动断言 ended 为 false、cancel_enabled 为 true；断言已下线活动仍出现在创建者的 published 栏。",
+      "inputs": [],
+      "write_set": [
+        "tests/profile-ended.test.js"
+      ],
+      "outputs": [
+        "已结束状态测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test tests/profile-ended.test.js"
+          ],
+          "pass_criteria": "测试全部通过且退出码为 0；覆盖已下线、已截止、正常三种情形的 ended 与 cancel_enabled 取值，并验证已结束活动不因状态从「我报名的」中消失；无 skipped 用例。",
+          "from_criterion": "验收标准第 17 条：已结束活动保留在「我报名的」并标注已结束、取消按钮不可用"
+        }
+      ],
+      "depends_on": [
+        "W7-08",
+        "W7-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-01",
+      "title": "搭建端到端联调测试数据种子脚本",
+      "parent": "W8",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "M1",
+        "M2",
+        "M5",
+        "M6",
+        "M7"
+      ],
+      "description": "编写可重复执行的 E2E 种子脚本，按 --check 模式校验联调基座可用：创建 3 个测试账号（1 个组织者、2 个报名者）与 2 个已发布活动，且不产生报名记录。脚本幂等，重复执行不报错，为后续端到端用例提供固定测试数据。",
+      "inputs": [],
+      "write_set": [
+        "scripts/e2e/seed.mjs"
+      ],
+      "outputs": [
+        "scripts/e2e/seed.mjs"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node scripts/e2e/seed.mjs --check"
+          ],
+          "pass_criteria": "脚本退出码 0，输出包含 users=3、activities=2、registrations=0 三个计数；连续执行两次均退出码 0 且计数不重复累加",
+          "from_criterion": "验收标准第 7、13、16 条（需要多账号、多活动测试数据）"
+        }
+      ],
+      "depends_on": [
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-08",
+        "W2-09",
+        "W2-10",
+        "W5-09",
+        "W5-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-02",
+      "title": "编写登录—发布—浏览—详情—报名—取消全链路 E2E 用例",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5"
+      ],
+      "description": "按验收标准串起主链路：未登录点报名触发登录并回到原活动、发布活动后刷新列表可见、列表按开始时间升序且展示人数与剩余名额、详情展示全部字段与按钮状态、报名成功人数 +1、取消后人数 -1。每个步骤一个独立断言，失败信息定位到具体步骤。",
+      "inputs": [
+        "scripts/e2e/seed.mjs"
+      ],
+      "write_set": [
+        "e2e/full-flow.test.js"
+      ],
+      "outputs": [
+        "e2e/full-flow.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test e2e/full-flow.test.js"
+          ],
+          "pass_criteria": "退出码 0；用例覆盖登录引导并回跳、发布校验通过、列表可见与升序、详情字段与按钮状态、报名 +1、取消 -1 共 6 个断言且全部通过，任一断言失败则退出码非 0",
+          "from_criterion": "验收标准第 1、3、4、6、10 条"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-03",
+      "title": "编写满员与截止报名拒绝 E2E 用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-05",
+        "N-01",
+        "C5"
+      ],
+      "description": "针对上限 3 人的活动用 4 个不同账号依次报名，断言前 3 人成功、第 4 人返回名额已满且详情人数为 3；再针对报名截止时间已过的活动断言报名被拒且不新增报名记录。",
+      "inputs": [
+        "e2e/full-flow.test.js"
+      ],
+      "write_set": [
+        "e2e/capacity-deadline.test.js"
+      ],
+      "outputs": [
+        "e2e/capacity-deadline.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test e2e/capacity-deadline.test.js"
+          ],
+          "pass_criteria": "退出码 0；断言上限 3 时前 3 次返回 success=true、第 4 次返回 reason=full、registered_count=3；截止后报名返回 deadline_passed 且报名记录总数不变",
+          "from_criterion": "验收标准第 7、9 条"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-04",
+      "title": "编写非创建者访问名单与移除报名者的无权限 E2E 用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-09",
+        "N-04",
+        "C6"
+      ],
+      "description": "用账号 B 对账号 A 创建的活动发起名单查询与移除报名者请求，断言两个请求均返回 forbidden、名单条数与人数在操作前后完全一致；同时断言账号 B 的活动详情响应不含名单管理入口标记。",
+      "inputs": [
+        "e2e/full-flow.test.js"
+      ],
+      "write_set": [
+        "e2e/forbidden.test.js"
+      ],
+      "outputs": [
+        "e2e/forbidden.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test e2e/forbidden.test.js"
+          ],
+          "pass_criteria": "退出码 0；账号 B 的名单查询与移除请求均返回错误码 forbidden，操作前后 total_count 与被移除者报名状态均不变，详情响应中 can_manage=false",
+          "from_criterion": "验收标准第 13 条"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-05",
+      "title": "编写活动下线后列表过滤与详情已结束提示 E2E 用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "F-10",
+        "C3",
+        "C4"
+      ],
+      "description": "组织者下线活动后，断言列表接口不再返回该 activity_id；直接按 id 打开详情时返回 ended=true 并提示活动已结束、报名按钮不可用，且提交报名请求被拒绝。",
+      "inputs": [
+        "e2e/full-flow.test.js"
+      ],
+      "write_set": [
+        "e2e/offline.test.js"
+      ],
+      "outputs": [
+        "e2e/offline.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test e2e/offline.test.js"
+          ],
+          "pass_criteria": "退出码 0；下线后列表结果不含该 activity_id，详情返回 ended=true 且 button_state 表示不可报名，报名请求返回失败且未新增报名记录",
+          "from_criterion": "验收标准第 15 条"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-06",
+      "title": "编写重复取消幂等与名额释放 E2E 用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-05",
+        "F-06",
+        "N-06",
+        "C5"
+      ],
+      "description": "对已报名用户连续发起两次取消，断言不报错、registered_count 只减 1 且第二次后保持不变；同时在满员活动取消 1 人后由新账号报名成功、人数回到上限，并校验取消动作留有可查记录。",
+      "inputs": [
+        "e2e/full-flow.test.js"
+      ],
+      "write_set": [
+        "e2e/cancel-idempotent.test.js"
+      ],
+      "outputs": [
+        "e2e/cancel-idempotent.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test e2e/cancel-idempotent.test.js"
+          ],
+          "pass_criteria": "退出码 0；两次取消均不抛错（第二次为幂等成功），registered_count 仅减少 1；取消后新账号报名成功且人数等于上限；取消动作在状态变更记录中存在",
+          "from_criterion": "验收标准第 8、10 条；N-06 状态变更留痕"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-07",
+      "title": "编写个人中心两栏一致性与已结束标注 E2E 用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "F-07",
+        "F-08",
+        "C7"
+      ],
+      "description": "构造用户在“我报名的”和“我发布的”各有若干记录，断言两栏 count 与 items 长度一致；取消报名后仅 registered 栏减少 1 且 published 栏不变；对已下线或已截止活动断言仍在“我报名的”中且带已结束标注、取消按钮不可用；组织者移除报名者后该活动从被移除者“我报名的”消失。",
+      "inputs": [
+        "e2e/full-flow.test.js"
+      ],
+      "write_set": [
+        "e2e/my-activities.test.js"
+      ],
+      "outputs": [
+        "e2e/my-activities.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test e2e/my-activities.test.js"
+          ],
+          "pass_criteria": "退出码 0；两栏 count 与 items 长度一致；取消后 registered 减 1 而 published 不变；已下线/已截止活动项 ended=true 且 cancel_enabled=false；被移除者 registered 栏不含该活动",
+          "from_criterion": "验收标准第 11、16、17 条"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-08",
+      "title": "编写并发报名不超发计数验证用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-05",
+        "N-01",
+        "C5"
+      ],
+      "description": "对上限 N=10 的活动同时发起 M=30 次报名（不同账号），断言成功数恰为 N、最终 registered_count 为 N 且无超发；若存储层不支持条件更新，用例输出 degraded=true 标记并按 N-01 降级口径判定通过，供交付说明引用。",
+      "inputs": [
+        "e2e/full-flow.test.js"
+      ],
+      "write_set": [
+        "e2e/concurrency.test.js"
+      ],
+      "outputs": [
+        "e2e/concurrency.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node --test e2e/concurrency.test.js"
+          ],
+          "pass_criteria": "退出码 0；弱一致环境下断言成功报名数 == 10 且 registered_count == 10；若输出 degraded=true，则用例显式标注降级原因并仍以退出码 0 通过",
+          "from_criterion": "N-01 名额不超发与原子计数"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-09",
+      "title": "产出首屏时延测量与 320–430px 布局兼容性报告",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "N-02",
+        "N-05",
+        "C3",
+        "C4"
+      ],
+      "description": "编写报告生成脚本：对活动列表与详情页各采集首屏耗时并计算 P95（注明为拟议值未实测或实测值），并在 320px、375px、430px 三个宽度下按检查清单核对关键元素不重叠、不横向溢出，输出 reports/perf-layout.md。",
+      "inputs": [
+        "e2e/full-flow.test.js"
+      ],
+      "write_set": [
+        "scripts/e2e/perf-layout-report.mjs",
+        "reports/perf-layout.md"
+      ],
+      "outputs": [
+        "reports/perf-layout.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node scripts/e2e/perf-layout-report.mjs",
+            "test -s reports/perf-layout.md"
+          ],
+          "pass_criteria": "退出码 0；报告含 p95_ms 字段（标注实测或拟议）、width_320、width_375、width_430 三个布局检查项且结果均为 pass，并列出未验证项说明",
+          "from_criterion": "N-02 首屏响应时延；N-05 小程序客户端兼容性"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-10",
+      "title": "输出交付说明与降级口径标注文档",
+      "parent": "W8",
+      "kind": "doc",
+      "module": "M4",
+      "sources": [
+        "N-01",
+        "N-02",
+        "N-05",
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7"
+      ],
+      "description": "汇总联调与验收结果，编写交付说明：逐条映射验收标准第 1–17 条与对应用例文件、标注原子计数是否降级及原因（Q-05）、首屏时延为实测或拟议值、iOS/Android 与 320–430px 兼容性结论、本版不做与未验证项清单。",
+      "inputs": [
+        "reports/perf-layout.md"
+      ],
+      "write_set": [
+        "docs/delivery-notes.md"
+      ],
+      "outputs": [
+        "docs/delivery-notes.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep -q '原子计数' docs/delivery-notes.md",
+            "grep -q 'P95' docs/delivery-notes.md",
+            "grep -q '320' docs/delivery-notes.md",
+            "grep -c '验收标准第' docs/delivery-notes.md"
+          ],
+          "pass_criteria": "前三条 grep 退出码 0；第四条输出计数 ≥ 17，即交付说明逐条覆盖验收标准第 1–17 条，并含原子计数降级口径、P95 数值来源标注与 320–430px 兼容性结论",
+          "from_criterion": "N-01、N-02、N-05 及验收标准第 1–17 条"
+        }
+      ],
+      "depends_on": [
+        "W8-08",
+        "W8-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "小程序工程骨架、微信登录与测试基座",
+      "module": "M1",
+      "summary": "搭建微信小程序工程骨架（页面路由、请求封装、环境配置）与自动化/手工测试基座；实现微信授权登录、会话身份识别与登录后回到原活动的上下文保留，产出接口 C1，为后续所有模块提供身份凭据。",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "活动发布、必填校验与编辑下线",
+      "module": "M2",
+      "summary": "实现组织者发布活动：标题、开始时间、地点、人数上限、报名截止时间、活动说明的录入与必填/正整数/截止时间不得晚于开始时间的校验与字段级提示；实现创建者编辑活动信息与下线活动，产出接口 C2。",
+      "sources": [
+        "F-02",
+        "F-10",
+        "M2",
+        "C2"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "活动列表浏览、排序与关键词搜索",
+      "module": "M3",
+      "summary": "实现活动列表按开始时间升序展示标题、时间、地点、已报名人数与剩余名额，支持关键词搜索，过滤已下线活动，无数据时展示空状态，产出接口 C3。",
+      "sources": [
+        "F-03",
+        "M3",
+        "C3"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "活动详情页与底部按钮状态",
+      "module": "M4",
+      "summary": "实现活动详情页展示发布时的全部字段与当前已报名人数，底部按钮状态在未报名、已报名、已满、已截止之间与实际数据一致；已下线活动提示活动已结束且不可报名，产出接口 C4。",
+      "sources": [
+        "F-04",
+        "F-03",
+        "M4",
+        "C4"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "报名占位、取消幂等与原子计数",
+      "module": "M5",
+      "summary": "实现截止前且未满员时的报名占位与满员/截止拒绝原因返回，服务端原子调整已报名人数以满足名额不超发；实现用户取消报名、重复取消幂等且名额不重复增加，并留存状态变更记录，产出接口 C5。",
+      "sources": [
+        "F-05",
+        "F-06",
+        "N-01",
+        "N-06",
+        "M5",
+        "C5"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "报名名单查看、移除与创建者权限校验",
+      "module": "M6",
+      "summary": "实现创建者按报名先后查看报名名单（昵称与报名时间、每页 20 条分页、总人数与有效记录一致）与移除报名者释放名额；服务端校验操作者是否为活动创建者，非创建者请求返回无权限且数据不变，界面不出现名单入口，产出接口 C6。",
+      "sources": [
+        "F-07",
+        "F-09",
+        "N-03",
+        "N-04",
+        "M6",
+        "C6"
+      ]
+    },
+    {
+      "code": "W7",
+      "title": "个人中心我的活动两栏",
+      "module": "M7",
+      "summary": "实现个人中心“我报名的”和“我发布的”两栏，条数与数据一致，取消后仅从“我报名的”移出；对已下线或已截止活动标注已结束且取消按钮不可用，支持进入详情与执行取消，产出接口 C7。",
+      "sources": [
+        "F-08",
+        "M7",
+        "C7"
+      ]
+    },
+    {
+      "code": "W8",
+      "title": "模块联调与端到端验收",
+      "module": "M4",
+      "summary": "打通登录—发布—浏览—详情—报名/取消—名单管理—个人中心全链路，按验收标准逐条做端到端验证（含满员/截止拒绝、跨账号无权限、下线后提示、重复取消幂等），并核对首屏时延与 iOS/Android 布局兼容性，输出交付说明（含原子计数降级口径标注）。",
+      "sources": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "N-02",
+        "N-05"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
