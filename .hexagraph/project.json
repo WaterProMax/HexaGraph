@@ -1,5 +1,8 @@
 {
   "id": "9a3652d9-afc8-4263-8289-b496e98b5b57",
   "name": "小红书制作",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "xhszz",
+  "slug": "xhszz-9a3652d9",
+  "git_branch": "project/xhszz-9a3652d9"
 }
