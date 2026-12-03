@@ -66,8 +66,8 @@
     },
     {
       "code": "W2-03",
-      "state": "running",
-      "revision": 5
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W2-04",
