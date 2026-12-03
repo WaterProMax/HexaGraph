@@ -1,0 +1,539 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "身份与权限模块",
+      "responsibility": "提供统一登录、会话识别与角色判定（学生/管理员），对受保护页面与写操作进行登录与角色校验，落实 F-01 与 N-01 的权限隔离要求。",
+      "sources": [
+        "F-01",
+        "N-01"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "失物登记模块",
+      "responsibility": "接收拾得者提交的标题、类别、地点、时间、描述与可选联系方式，校验必填项后创建状态为待认领的条目（F-02）。",
+      "sources": [
+        "F-02"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "检索与详情模块",
+      "responsibility": "提供按地点与类别筛选的未认领条目分页列表（单页不超过 20 条），以及条目详情展示与状态呈现（F-03、F-04、N-02、N-03）。",
+      "sources": [
+        "F-03",
+        "F-04",
+        "N-02",
+        "N-03"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "认领申请模块",
+      "responsibility": "对处于待认领状态的条目受理认领说明提交，驱动条目状态变为认领审核中，并拒绝同一用户重复提交（F-05）。",
+      "sources": [
+        "F-05"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M1",
+        "M3"
+      ],
+      "data": [
+        "D3"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "审核与条目管理模块",
+      "responsibility": "供管理员查看待审申请并执行通过/驳回，通过后关闭条目、驳回后条目回到待认领；同时执行违规条目下架（F-06、F-08、N-05）。",
+      "sources": [
+        "F-06",
+        "F-08",
+        "N-05"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M1",
+        "M4"
+      ],
+      "data": [
+        "D2",
+        "D3"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "我的记录模块",
+      "responsibility": "向登录用户展示其本人登记的条目与提交的认领申请及状态，严格按归属过滤，仅可见本人数据（F-07、N-01）。",
+      "sources": [
+        "F-07",
+        "N-01"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M4"
+      ],
+      "data": [
+        "D2",
+        "D3"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "session_token",
+          "type": "string",
+          "required": true,
+          "description": "登录会话标识"
+        },
+        {
+          "name": "required_role",
+          "type": "string",
+          "required": false,
+          "description": "所需角色，取值 student 或 admin"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前登录用户标识"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "description": "当前用户角色"
+        },
+        {
+          "name": "allowed",
+          "type": "boolean",
+          "required": true,
+          "description": "是否通过登录与角色校验"
+        }
+      ],
+      "errors": [
+        "not_authenticated",
+        "forbidden"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "失物标题"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "物品类别"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "拾得地点"
+        },
+        {
+          "name": "found_at",
+          "type": "string",
+          "required": true,
+          "description": "拾得时间"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": true,
+          "description": "文字描述"
+        },
+        {
+          "name": "contact",
+          "type": "string",
+          "required": false,
+          "description": "可选联系方式，仅本人与管理员可见"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": true,
+          "description": "新建条目标识"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "条目状态，新建为待认领"
+        }
+      ],
+      "errors": [
+        "missing_required_field",
+        "not_authenticated"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M4",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "location",
+          "type": "string",
+          "required": false,
+          "description": "地点筛选条件"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "类别筛选条件"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "页码，单页不超过 20 条"
+        },
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": false,
+          "description": "查看详情时的条目标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "type": "array",
+          "required": true,
+          "description": "符合条件的条目摘要列表，不含完整联系方式"
+        },
+        {
+          "name": "total",
+          "type": "integer",
+          "required": true,
+          "description": "符合条件的总条数"
+        },
+        {
+          "name": "item_detail",
+          "type": "object",
+          "required": false,
+          "description": "条目详情，含状态与是否可申请认领"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "条目状态：待认领/认领审核中/已关闭/已下架"
+        }
+      ],
+      "errors": [
+        "not_authenticated",
+        "item_not_found"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M5",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": true,
+          "description": "被申请认领的条目标识"
+        },
+        {
+          "name": "claim_text",
+          "type": "string",
+          "required": true,
+          "description": "认领说明"
+        },
+        {
+          "name": "applicant_id",
+          "type": "string",
+          "required": true,
+          "description": "申请人标识，来自 C1"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "claim_id",
+          "type": "string",
+          "required": true,
+          "description": "认领申请标识"
+        },
+        {
+          "name": "claim_status",
+          "type": "string",
+          "required": true,
+          "description": "申请状态：审核中/已通过/已驳回"
+        },
+        {
+          "name": "item_status",
+          "type": "string",
+          "required": true,
+          "description": "提交后条目状态，为认领审核中"
+        }
+      ],
+      "errors": [
+        "item_not_claimable",
+        "duplicate_claim",
+        "not_authenticated"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "claim_id",
+          "type": "string",
+          "required": true,
+          "description": "待审认领申请标识"
+        },
+        {
+          "name": "decision",
+          "type": "string",
+          "required": true,
+          "description": "审核结论：approve 或 reject"
+        },
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": false,
+          "description": "下架操作时的条目标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "claim_status",
+          "type": "string",
+          "required": true,
+          "description": "更新后的申请状态"
+        },
+        {
+          "name": "item_status",
+          "type": "string",
+          "required": true,
+          "description": "更新后的条目状态：已关闭/待认领/已下架"
+        }
+      ],
+      "errors": [
+        "forbidden",
+        "claim_not_found",
+        "invalid_transition"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前用户标识，来自 C1"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "my_items",
+          "type": "array",
+          "required": true,
+          "description": "本人登记的条目及状态"
+        },
+        {
+          "name": "my_claims",
+          "type": "array",
+          "required": true,
+          "description": "本人提交的认领申请及状态"
+        }
+      ],
+      "errors": [
+        "not_authenticated"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "用户与角色",
+      "fields": [
+        "user_id",
+        "role"
+      ],
+      "note": "角色取值 student/admin；管理员产生方式见 Q-02 预案"
+    },
+    {
+      "code": "D2",
+      "name": "失物条目",
+      "fields": [
+        "item_id",
+        "title",
+        "category",
+        "location",
+        "found_at",
+        "description",
+        "contact",
+        "status",
+        "owner_id"
+      ],
+      "note": "status 限定为待认领、认领审核中、已关闭、已下架（N-05）；contact 仅本人与管理员可见（N-01）"
+    },
+    {
+      "code": "D3",
+      "name": "认领申请",
+      "fields": [
+        "claim_id",
+        "item_id",
+        "applicant_id",
+        "claim_text",
+        "claim_status"
+      ],
+      "note": "claim_status 取值审核中/已通过/已驳回；驳回后条目回到待认领"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "条目状态机限定为待认领、认领审核中、已关闭、已下架，仅由 F-05、F-06、F-08 入口触发变更（N-05）。"
+    },
+    {
+      "id": "DEC-02",
+      "text": "列表页不展示完整联系方式，认领说明与联系方式仅提交者本人与管理员可见（N-01）。"
+    },
+    {
+      "id": "DEC-03",
+      "text": "列表分页返回，单页不超过 20 条（N-02）。"
+    },
+    {
+      "id": "DEC-04",
+      "text": "本版不提供通知，用户通过“我的记录”获知审核结果（O-04、Q-09）。"
+    },
+    {
+      "id": "DEC-05",
+      "text": "本版不提供图片上传，登记与认领均以文字描述为准（O-03、Q-10）。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "plan": "登录方式未定；M1 以可替换的认证适配层实现，先按站内账号落地，若改为校园统一身份认证仅替换适配层，C1 契约不变。"
+    },
+    {
+      "code": "Q-02",
+      "plan": "管理员产生方式未定；先由系统预置管理员角色，若需多管理员或授权流程，扩展 D1 与 M1 角色判定，不影响其他模块。"
+    },
+    {
+      "code": "Q-03",
+      "plan": "认领核验标准未定；M5 仅实现状态流转与结果记录，不实现判定规则，待标准明确后补充。"
+    },
+    {
+      "code": "Q-04",
+      "plan": "冒领风险未裁决；当前仅文字说明，若追加线下核验，在 M5 增加核验记录字段，不改动 C4 提交契约。"
+    },
+    {
+      "code": "Q-05",
+      "plan": "条目编辑与撤回未确认；未确认前不提供，M2 不开放编辑/撤回接口。"
+    },
+    {
+      "code": "Q-06",
+      "plan": "地点与类别取值未定；M2 与 M3 将取值来源抽象为可配置清单，先按自由填写实现，枚举清单确定后切换为固定枚举。"
+    },
+    {
+      "code": "Q-07",
+      "plan": "有效期与清理策略未定；本版不实现自动过期，条目状态机不新增过期状态。"
+    },
+    {
+      "code": "Q-08",
+      "plan": "联系方式公开范围未定；按 N-01 先仅本人与管理员可见，若放开需重新评估隐私约束。"
+    },
+    {
+      "code": "Q-09",
+      "plan": "通知缺失需用户接受；M6 提供状态回看，若后续引入通知需重新评估 O-04 范围。"
+    },
+    {
+      "code": "Q-10",
+      "plan": "图片上传被排除；若需凭照片认领，需重新评估 F-02、F-05 范围并扩展 D2、D3。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1；F-02→M2；F-03→M3；F-04→M3；F-05→M4；F-06→M5；F-07→M6；F-08→M5；N-01→M1、M6；N-02→M3；N-03→M3；N-05→M5。P0/P1 功能均已覆盖。"
+}
