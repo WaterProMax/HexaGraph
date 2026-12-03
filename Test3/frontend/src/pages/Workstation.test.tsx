@@ -41,6 +41,9 @@ const api = vi.hoisted(() => ({
   memories: vi.fn(),
   createMemory: vi.fn(),
   publishMemory: vi.fn(),
+  projectRepository: vi.fn(),
+  syncProjectRepository: vi.fn(),
+  prepareProjectEnvironment: vi.fn(),
 }));
 
 vi.mock("../api/client", () => ({
@@ -119,6 +122,17 @@ vi.mock("@xyflow/react", () => ({
 }));
 
 const DEFAULT_IDEA = "做一个帮同学在期末周找到有空位自习室的小程序。";
+
+const projectRepository = {
+  project_id: "proj-1",
+  repo_path: "D:\\HexaGraph\\Test3\\frontend\\projects\\zxs-12345678",
+  directory: "D:\\HexaGraph\\Test3\\frontend\\projects\\zxs-12345678",
+  git_branch: "project/zxs-12345678",
+  branch_url: "https://github.com/WaterProMax/HexaGraph/tree/project/zxs-12345678",
+  sync: { status: "synced", sha: "a".repeat(40) },
+  environment: { status: "ready" },
+  commits: [{ sha: "a".repeat(40), authored_at: "2026-12-03T08:00:00Z", subject: "initialize study room project" }],
+};
 
 function designRun(overrides: Record<string, unknown> = {}) {
   return {
@@ -216,6 +230,9 @@ beforeEach(() => {
   api.memories.mockReset().mockResolvedValue({ items: [] });
   api.createMemory.mockReset().mockResolvedValue({});
   api.publishMemory.mockReset().mockResolvedValue({});
+  api.projectRepository.mockReset().mockResolvedValue(projectRepository);
+  api.syncProjectRepository.mockReset().mockResolvedValue({ status: "synced" });
+  api.prepareProjectEnvironment.mockReset().mockResolvedValue({ status: "ready" });
 });
 
 afterEach(() => {
@@ -526,7 +543,7 @@ describe("Workstation buttons follow backend status", () => {
     expect((screen.getByLabelText("设计规格原文") as HTMLTextAreaElement).value).toBe("目标：学生查看空闲座位。");
   });
 
-  it("uses exactly five top-level views and absorbs the old six tabs", async () => {
+  it("adds repository records after the five workflow views and absorbs the old six tabs", async () => {
     api.artifacts.mockResolvedValue(
       designArtifacts({
         spec: { features: [{ code: "F1", title: "查看空闲座位" }] },
@@ -537,10 +554,10 @@ describe("Workstation buttons follow backend status", () => {
     api.tasks.mockResolvedValue([{ code: "T-01", state: "ready", revision: 1, card: { depends_on: [] } }]);
     renderWorkstation();
     await waitFor(() => expect(tabButton("流程图")).toBeTruthy());
-    for (const label of ["流程图", "规格", "任务", "派发", "执行"]) {
+    for (const label of ["流程图", "规格", "任务", "派发", "执行", "文件与 Git"]) {
       expect(tabButton(label)).toBeTruthy();
     }
-    expect(chipLabels()).toEqual(["流程图", "规格", "任务", "派发", "执行"]);
+    expect(chipLabels()).toEqual(["流程图", "规格", "任务", "派发", "执行", "文件与 Git"]);
 
     // 规格 = 需求规格 + 设计规格正文，不放架构图画布。
     fireEvent.click(tabButton("规格"));
@@ -581,6 +598,7 @@ describe("Workstation buttons follow backend status", () => {
       ["monitor", "执行"],
       ["evaluation", "执行"],
       ["graph", "流程图"],
+      ["repository", "文件与 Git"],
       ["not-a-tab", "流程图"],
     ];
     for (const [view, label] of cases) {
@@ -964,7 +982,73 @@ describe("Workstation dispatch on the graph (A2)", () => {
   });
 });
 
-describe("Workstation five-view content (迁移自项目页六标签)", () => {
+describe("Workstation project repository view", () => {
+  it("loads the current project's repository only when the new view opens", async () => {
+    renderWorkstation();
+    await screen.findByTestId("run-summary");
+    expect(api.projectRepository).not.toHaveBeenCalled();
+    fireEvent.click(tabButton("文件与 Git"));
+    const panel = await screen.findByRole("region", { name: "项目文件与 Git" });
+    expect(panel.tagName).toBe("SECTION");
+    expect(panel.querySelector("summary")).toBeNull();
+    expect(await within(panel).findByText(projectRepository.directory)).toBeTruthy();
+    expect(api.projectRepository).toHaveBeenCalledWith("proj-1");
+    expect(within(panel).getByText("依赖已就绪")).toBeTruthy();
+    expect(within(panel).getByText("initialize study room project")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: /同步项目分支/ }));
+    await waitFor(() => expect(api.syncProjectRepository).toHaveBeenCalledWith("proj-1"));
+    await waitFor(() => expect((within(panel).getByRole("button", { name: /准备项目环境/ }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(panel).getByRole("button", { name: /准备项目环境/ }));
+    await waitFor(() => expect(api.prepareProjectEnvironment).toHaveBeenCalledWith("proj-1"));
+  });
+
+  it("opens repository deep links directly without a second expand action", async () => {
+    renderWorkstation("/workstation/run-1?view=repository");
+    expect(await screen.findByRole("heading", { name: "项目文件与 Git" }, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText(projectRepository.sync.sha)).toBeTruthy();
+    expect(tabButton("文件与 Git").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByTestId("flow")).toBeNull();
+  }, 15000);
+
+  it("waits for the run's project ID before requesting a repository", async () => {
+    let resolveRun!: (value: unknown) => void;
+    api.run.mockReturnValue(new Promise((resolve) => { resolveRun = resolve; }));
+    renderWorkstation("/workstation/run-1?view=repository");
+    expect(screen.getByText("正在读取项目信息…")).toBeTruthy();
+    expect(api.projectRepository).not.toHaveBeenCalled();
+    await act(async () => { resolveRun(designRun()); });
+    expect(await screen.findByText(projectRepository.directory)).toBeTruthy();
+  });
+
+  it("shows a missing-project state without requesting an undefined repository", async () => {
+    api.run.mockResolvedValue(designRun({ project_id: null }));
+    renderWorkstation("/workstation/run-1?view=repository");
+    expect(await screen.findByText("当前运行尚未关联项目，暂无仓库记录。")).toBeTruthy();
+    expect(api.projectRepository).not.toHaveBeenCalled();
+  });
+
+  it("reports a run load failure instead of claiming the repository is missing", async () => {
+    api.run.mockRejectedValue(new Error("Run unavailable"));
+    renderWorkstation("/workstation/run-1?view=repository");
+    expect(await screen.findByText("运行读取失败，无法获取项目仓库。")).toBeTruthy();
+    expect(api.projectRepository).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["st-09182750-4271-5e8f-8228-7db27ffb26fd", "proj-1"],
+    ["run-1", "st-1958d688-c67e-4ad1-a667-5e6314ab7efd"],
+  ])("keeps static run/project repository records isolated (%s)", async (runId, projectId) => {
+    api.run.mockResolvedValue(designRun({ id: runId, project_id: projectId }));
+    renderWorkstation(`/workstation/${runId}?view=repository`);
+    expect(await screen.findByText("静态项目不包含本地仓库与上传记录。")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /同步项目分支|准备项目环境/ })).toBeNull();
+    expect(api.projectRepository).not.toHaveBeenCalled();
+    expect(api.syncProjectRepository).not.toHaveBeenCalled();
+    expect(api.prepareProjectEnvironment).not.toHaveBeenCalled();
+  });
+});
+
+describe("Workstation workflow content (迁移自项目页六标签)", () => {
   it("links back to the project discussion unless the run is a static snapshot", async () => {
     prepareTaskRun();
     // 用户这条路径：讨论 run 且无 design_input → modeBadge 本应是「完整流程」。
@@ -991,11 +1075,11 @@ describe("Workstation five-view content (迁移自项目页六标签)", () => {
     expect(screen.queryByTestId("mode-badge")).toBeNull();
     expect(within(head).queryByText("完整流程")).toBeNull();
 
-    // 右侧顶栏不再有返回链接；五个视图切换都如此。
+    // 右侧顶栏不再有返回链接；所有视图切换都如此。
     expect(screen.getAllByTestId("back-to-project")).toHaveLength(1);
     const toolbar = document.querySelector(".canvas-toolbar")!;
     expect(toolbar.querySelector('[data-testid="back-to-project"]')).toBeNull();
-    for (const label of ["流程图", "规格", "任务", "派发", "执行"]) {
+    for (const label of ["流程图", "规格", "任务", "派发", "执行", "文件与 Git"]) {
       fireEvent.click(tabButton(label));
       await waitFor(() => expect(tabButton(label).getAttribute("aria-pressed")).toBe("true"));
       expect(document.querySelector(".ws-summary-head")!.contains(screen.getByTestId("back-to-project"))).toBe(true);
@@ -1386,14 +1470,14 @@ describe("Workstation stage strip and toolbar legend (v7)", () => {
     await waitFor(() => expect(document.querySelector('[data-node-id="W1"]')).toBeTruthy());
     expect(screen.getByTestId("stage-overview-done-prefix").textContent).toBe("前段已完成");
 
-    // 其它视图本来就没有阶段条和图例；五键仍是五个。
-    for (const label of ["规格", "任务", "派发", "执行"]) {
+    // 其它视图没有阶段条和图例，仓库记录也不重复流程图状态。
+    for (const label of ["规格", "任务", "派发", "执行", "文件与 Git"]) {
       fireEvent.click(tabButton(label));
       await waitFor(() => expect(tabButton(label).getAttribute("aria-pressed")).toBe("true"));
       expect(screen.queryByTestId("stage-overview")).toBeNull();
       expect(document.querySelector(".canvas-toolbar .legend")).toBeNull();
     }
-    expect(chipLabels()).toEqual(["流程图", "规格", "任务", "派发", "执行"]);
+    expect(chipLabels()).toEqual(["流程图", "规格", "任务", "派发", "执行", "文件与 Git"]);
   }, 30000);
 
   it("keeps seven full steps without a plan and never restores the legend", async () => {

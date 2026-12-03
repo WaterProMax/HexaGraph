@@ -26,6 +26,9 @@
 |---|---|---|
 | GET | `/health` | `{status: ok, schedule_mode: auto|manual}`。`schedule_mode` 由进程是否启动 5 秒调度循环决定，不能从 `provenance.generation=preset` 推断。离线演示服务器为 `manual`；`make dev-backend` 默认 `auto`。 |
 | POST/GET | `/projects` | 建项目 / 列表；默认隐藏已归档，`?include_archived=true` 返回全部 |
+| GET | `/projects/{id}/repository?limit=50` | 只读项目 Git 历史：分支、完整提交 SHA、父提交、作者、时间、说明和引用；`limit` 为 1–200，未知项目 404 |
+| POST | `/projects/{id}/repository/sync` | 同步项目专属分支并核验远端 SHA；失败返回 `status: failed`，本地数据保留；未知项目 404 |
+| POST | `/projects/{id}/environment/prepare` | 准备项目自己的 Python 开发依赖；未知项目 404，安装失败 503 |
 | POST | `/projects/{id}/archive` | 归档项目：保留全部记录，仅从默认列表隐藏 |
 | POST | `/projects/{id}/restore` | 取消归档 |
 | POST | `/projects/{id}/runs` | 建运行并立刻 `start_idea` |
@@ -56,6 +59,57 @@
 | GET/PUT | `/config/models` | 读/写进程内槽位 |
 | POST | `/config/models/test` | 占位，返回提示用 `make check-models` |
 | POST | `/runs/{id}/schedule` | 调度一轮就绪任务 |
+
+## 项目仓库
+
+`POST /projects` 接受 `name`、`profile` 和可选 `abbreviation`（2–16 位 ASCII 字母或数字，
+以字母开头）。成功前会在 `frontend/projects/<缩写>-<8位ID>/` 初始化独立 Git 仓库、
+`project/<缩写>-<8位ID>` 分支及 `.venv`。`TEST3_PROJECTS_DIR` 可覆盖根目录。
+项目响应附带 `directory`、`repo_path`、`abbreviation`、`slug`、`git_branch`、
+`environment_path`、`remote_url`、`branch_url` 和 `sync`，同名项目不会共用目录。
+新真实执行的 run 使用该项目仓库的 worktree，任务和构建标签按 run 命名空间隔离；
+模拟任务不创建运行仓库或任务提交。归档保留项目目录和全部 Git 记录。
+
+`GET /projects/{id}/repository` 返回：
+
+```json
+{
+  "project_id": "project-id",
+  "repo_path": "/HexaGraph/Test3/frontend/projects/ca-12345678",
+  "directory": "/HexaGraph/Test3/frontend/projects/ca-12345678",
+  "abbreviation": "ca",
+  "slug": "ca-12345678",
+  "git_branch": "project/ca-12345678",
+  "remote_url": "https://github.com/WaterProMax/HexaGraph.git",
+  "branch_url": "https://github.com/WaterProMax/HexaGraph/tree/project/ca-12345678",
+  "sync": {"status": "pending"},
+  "environment": {"status": "created"},
+  "branches": [{"name": "project/ca-12345678", "sha": "<full-sha>"}],
+  "commits": [{
+    "sha": "<full-sha>",
+    "parents": [],
+    "authored_at": "2026-12-03T12:00:00+08:00",
+    "author": "Test3",
+    "subject": "chore: initialize project",
+    "refs": "HEAD -> project/ca-12345678"
+  }]
+}
+```
+
+提交查询包含所有分支和标签，按拓扑顺序返回最近 `limit` 条（默认 50），不提交、切分支或修改工作目录。
+旧项目与运行复制到新目录，原目录作为备份保留，不删除脏文件。独立副本不依赖旧
+worktree 链接。分支与标签历史导入 `legacy/<run_id>/<sha>/...` 不可变引用；旧证据中
+绑定的路径不改写，不因此绕过现有执行授权或证据校验。
+
+同步使用固定授权仓库 `WaterProMax/HexaGraph` 和项目自己的分支，HTTP 不能覆盖目标。
+没有 force-push、主分支写入或自动合并 PR。`sync.status` 为
+`pending` / `syncing` / `synced` / `failed`；仅在 `ls-remote` 的 SHA 与本地一致后
+记为 `synced`，并附 `sha`、`verified_at`。失败附安全的错误摘要，需主动重试。
+`.venv`、原始 `runs`、真实环境变量、缓存不上传，Git 历史含私密环境文件时阻止推送。
+
+环境准备安装项目独立 `.venv` 中的模板开发依赖，同时读取项目的 `requirements.txt`、
+`requirements-dev.txt` 和 `pyproject.toml` 运行依赖。返回 `status`、`python`、
+`prepared_at` 和依赖指纹；密钥不复制到项目仓库。
 
 ## 设计规格导入
 

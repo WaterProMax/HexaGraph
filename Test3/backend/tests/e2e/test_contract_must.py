@@ -419,7 +419,11 @@ async def test_idea_to_acceptance_exports_release(tmp_path: Path) -> None:
     release = Path(run.artifacts["release_dir"])
     assert (release / "code").exists()
     assert (release / "trace.json").exists()
-    assert run.artifacts.get("build_tag") == "build-1.0"
+    assert run.artifacts.get("build_tag") == f"run/{run.id}/build-1.0"
+    history = bench.project_repository(project["id"], limit=200)
+    assert f"run/{run.id}/main" in {branch["name"] for branch in history["branches"]}
+    subjects = {entry["subject"] for entry in history["commits"]}
+    assert {"T-01 attempt", "T-02 attempt"}.issubset(subjects)
 
 
 @pytest.mark.asyncio

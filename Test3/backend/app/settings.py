@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     test3_http_trust_env: bool = False
     feedback_hash_key: str = ""
     test3_data_dir: str = ""
+    test3_projects_dir: str = ""
+    test3_project_auto_push: bool = True
     test3_llm_provider: str = "scripted"
     test3_scripted_fixture: str = "study-room"
     host: str = "127.0.0.1"
@@ -69,6 +71,9 @@ class Settings(BaseSettings):
         if self.test3_data_dir:
             return Path(self.test3_data_dir)
         return ROOT / "data"
+
+    def projects_dir(self) -> Path:
+        return Path(self.test3_projects_dir) if self.test3_projects_dir else ROOT / "frontend" / "projects"
 
 
 def load_yaml(path: Path) -> Any:

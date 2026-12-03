@@ -61,7 +61,7 @@ def _spies(monkeypatch) -> list[str]:
 
         return record
 
-    monkeypatch.setattr("app.services.runtime.init_repo_sync", spy("init_repo_sync"))
+    monkeypatch.setattr("app.services.runtime.Workbench._ensure_run_repo", spy("_ensure_run_repo"))
     monkeypatch.setattr("app.services.runtime.create_worktree", spy("create_worktree"))
     monkeypatch.setattr("app.services.runtime.tag_build", spy("tag_build"))
     monkeypatch.setattr("app.services.runtime.merge", spy("merge"))

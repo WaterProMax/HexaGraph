@@ -236,7 +236,7 @@ async def test_granted_path_records_exactly_one_command_step(tmp_path: Path, mon
             )
 
         monkeypatch.setattr(runtime_module, "create_worktree", lambda *a, **k: None)
-        monkeypatch.setattr(runtime_module, "init_repo_sync", lambda *a, **k: None)
+        monkeypatch.setattr(bench, "_ensure_run_repo", lambda *a, **k: bench.data_dir / "runs" / run.id / "repo")
         monkeypatch.setattr(runtime_module, "execute_task_granted", fake_granted)
         monkeypatch.setattr(bench, "_block_unless_isolated", lambda *a, **k: None)
 

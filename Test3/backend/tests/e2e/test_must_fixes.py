@@ -172,7 +172,7 @@ async def test_accept_runs_tests_and_requires_reason(tmp_path: Path) -> None:
         await bench.resolve_gate(run, result["gate"]["id"], "approve", {})
     done = await bench.resolve_gate(run, result["gate"]["id"], "approve", {"reason": "人工确认剩余项"})
     assert done["status"] == "done"
-    assert run.artifacts.get("build_tag") == "build-1.0"
+    assert run.artifacts.get("build_tag") == f"run/{run.id}/build-1.0"
     assert (Path(run.artifacts["release_dir"]) / "acceptance.json").exists()
 
 

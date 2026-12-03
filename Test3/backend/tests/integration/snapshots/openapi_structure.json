@@ -188,6 +188,17 @@
         "422"
       ]
     },
+    "GET /api/projects/{project_id}/repository": {
+      "body": null,
+      "params": [
+        "path:project_id*",
+        "query:limit"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/runs": {
       "body": null,
       "params": [],
@@ -748,6 +759,16 @@
         "422"
       ]
     },
+    "POST /api/projects/{project_id}/environment/prepare": {
+      "body": null,
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/projects/{project_id}/memberships": {
       "body": null,
       "params": [
@@ -755,6 +776,16 @@
       ],
       "responses": [
         "201",
+        "422"
+      ]
+    },
+    "POST /api/projects/{project_id}/repository/sync": {
+      "body": null,
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
         "422"
       ]
     },
@@ -985,6 +1016,7 @@
     },
     "CreateProject": {
       "properties": {
+        "abbreviation": "string",
         "name": "string",
         "profile": "string"
       },

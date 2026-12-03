@@ -63,6 +63,17 @@ def command_allowed(cmd: list[str], whitelist: list[str], forbidden: list[str] |
     return False
 
 
+def _project_environment(cwd: Path) -> Path | None:
+    # Worktrees and acceptance commands live below their project's root.
+    # Legacy/test workspaces without a managed environment keep the old behavior.
+    for root in (cwd.resolve(), *cwd.resolve().parents):
+        if (root / ".git").is_dir() and (root / ".hexagraph/project.json").is_file():
+            environment = root / ".venv"
+            if (environment / "pyvenv.cfg").is_file():
+                return environment
+    return None
+
+
 async def run_command(
     cmd: list[str],
     *,
@@ -76,21 +87,26 @@ async def run_command(
     if not command_allowed(cmd, whitelist, forbidden):
         raise CommandDenied(f"命令不在白名单: {cmd}")
     env = {k: os.environ[k] for k in env_allow if k in os.environ}
-    # python / pytest 必须解析到服务自身的 venv（模板准备阶段安装依赖的环境），
-    # 而不是 PATH 上碰巧先命中的系统 Python（往往没有 pytest）。
+    # 优先使用项目自己的 venv；旧工作区才回退到服务环境，避免命中系统 Python。
+    environment = _project_environment(cwd) or Path(sys.prefix)
     if "PATH" in env:
-        venv_bin = Path(sys.prefix) / ("Scripts" if os.name == "nt" else "bin")
+        venv_bin = environment / ("Scripts" if os.name == "nt" else "bin")
         if venv_bin.is_dir():
             env["PATH"] = str(venv_bin) + os.pathsep + env["PATH"]
+    if environment != Path(sys.prefix):
+        env.pop("PYTHONPATH", None)
+        env["VIRTUAL_ENV"] = str(environment)
     # Windows 的 CreateProcess 对裸可执行名会先搜父进程所在目录（uv 基础解释器目录），
     # 再搜子进程 PATH；因此 python 必须显式解析成 venv 的绝对路径。
     resolved = list(cmd)
     if resolved and resolved[0] in {"python", "python3", "py"}:
-        venv_python = Path(sys.prefix) / ("Scripts" if os.name == "nt" else "bin") / (
+        venv_python = environment / ("Scripts" if os.name == "nt" else "bin") / (
             "python.exe" if os.name == "nt" else "python"
         )
         if venv_python.is_file():
             resolved[0] = str(venv_python)
+    elif resolved and resolved[0] in {"pytest", "ruff"} and environment != Path(sys.prefix):
+        resolved = [str(environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")), "-m", *resolved]
     # 不把 __pycache__ 写进工作树：并发 merge 时 dirty 工作区会被误判成合并冲突。
     env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
     proc = await asyncio.create_subprocess_exec(

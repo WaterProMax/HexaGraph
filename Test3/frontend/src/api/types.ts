@@ -6,6 +6,21 @@
 
 export type GrantStatus = "active" | "stale" | "revoked" | "consumed";
 
+export type ProjectRepository = {
+  project_id: string;
+  directory: string;
+  repo_path: string;
+  abbreviation: string;
+  slug: string;
+  git_branch: string;
+  remote_url: string;
+  branch_url: string;
+  sync: { status: "pending" | "syncing" | "synced" | "failed"; sha?: string; verified_at?: string; error?: string };
+  environment: { status: string; python?: string };
+  branches: { name: string; sha: string }[];
+  commits: { sha: string; parents: string[]; authored_at: string; author: string; subject: string; refs: string }[];
+};
+
 export type BotSkillBinding = {
   skill_id: string;
   pinned_version: string;

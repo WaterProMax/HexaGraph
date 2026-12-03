@@ -83,6 +83,59 @@ cd Test3/frontend && npm run test:e2e:discussion
 
 历史运行的 `provenance.mode === "deepseek"` 快照仍可只读查看（列表、详情、artifacts、事件、任务），但新建、重试、恢复、调度和继续生成 PLAN 会返回受控 4xx，不会回退到百炼或 scripted。通用 OpenAI 兼容模型在 Bot 的模型配置里按供应商选择；离线测试继续使用 `scripted` / `replay`。静态课堂的历史说明保留在 [静态课堂演示文档](docs/StaticClassroomDemo.md)。
 
+## 项目目录与 Git 历史
+
+每次创建项目会立即生成 `Test3/frontend/projects/<缩写>-<8位ID>/`，可用
+`TEST3_PROJECTS_DIR` 覆盖根目录。创建时可填写 2–16 位英文缩写；留空时英文名称取
+单词首字母（单个英文单词取前三位），中文名称取拼音首字母。ID 后缀避免同名、
+同缩写项目冲突，创建后路径稳定。
+
+```text
+frontend/projects/ca-12345678/
+  .git/                         独立 Git 历史
+  .hexagraph/project.json       项目身份、缩写和分支
+  .venv/                        项目专用 Python 环境（不上传）
+  environment/                  依赖声明、版本信息和 setup.py
+  src/、tests/、README.md        初始源码、测试与说明
+  .env.example                  环境变量样例，不含真实密钥
+  docs/runs/<run_id>/            需求、方案、规格、设计、计划、验收文档
+  audit/<run_id>.json            运行与任务状态摘要
+  runs/<run_id>/                快照、事件、工作区、证据及 release（不上传原始记录）
+```
+
+真实执行使用项目仓库的 worktree，运行代码为 `runs/<run_id>/repo/`，
+集成分支为 `run/<run_id>/main`，任务分支为 `run/<run_id>/task/<task_code>`，
+构建标签为 `run/<run_id>/build-<version>`。不同运行不会覆盖同名任务分支或标签。
+模拟执行不会创建运行 worktree，也不会伪造任务提交。
+
+启动时将旧项目与运行复制到新目录，原目录保留作备份；复制的 Git 仓库独立于旧
+worktree 链接。旧历史汇入 `legacy/<run_id>/<sha>/...` 不可变引用。原执行证据中的路径
+不篡改；路径绑定的旧证据不会因此自动成为新工作区的有效执行授权。
+
+项目分支为 `project/<缩写>-<8位ID>`，默认自动推送到 `WaterProMax/HexaGraph`，
+不提交或推送 HexaGraph 应用源码、不改远端 `main`、不 force-push。初次创建后同步
+初始分支，后续同步文档和审计记录；通过评审及回归的代码才汇入项目分支。Git 使用
+本机凭据管理器，认证、网络或合并失败会显示失败状态并保留本地内容，不会伪报已上传。
+历史中包含私有环境、密钥文件或原始 runs 文件时阻止推送。
+
+项目页的“项目文件与 Git”显示目录、分支、同步状态、已核验 SHA 和提交历史，并提供
+同步重试及环境准备按钮。`.venv` 在创建时生成；依赖在真实执行前或点击“准备项目环境”
+时安装，同时读取项目的 `requirements.txt`、`requirements-dev.txt` 和 `pyproject.toml`
+运行依赖。也可在项目
+目录运行 `python environment/setup.py` 重建基础环境。其它依赖也应安装到同一个
+`.venv`，不应使用工作台后端的环境。虚拟环境、`node_modules`、缓存和真实密钥
+不上传 GitHub；环境声明与重建脚本上传。
+
+通过 `GET /api/projects/<project_id>/repository?limit=50` 查看分支和提交记录，
+返回完整 SHA、父提交、作者、时间、提交说明和引用；`limit` 范围为 1–200。
+也可以在项目目录运行：
+
+```bash
+git log --all --graph --decorate --oneline
+git show <sha>
+git branch --all
+```
+
 ## 测试
 
 前端视觉维护请先读 [Ice Glass UI 设计规范](docs/design/UI-Design-System.md)；本轮修改与验证记录见 [UI 改版记录](docs/design/UI-Redesign-Log.md)。

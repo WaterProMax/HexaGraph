@@ -9,6 +9,7 @@ import { DiscussionView } from "./discussion/DiscussionView";
 import { GrantStatusBanner } from "./GrantStatusBanner";
 import { InviteBotsDialog } from "./InviteBotsDialog";
 import { ManageMembersDialog } from "./ManageMembersDialog";
+import { ProjectRepositoryPanel } from "./ProjectRepositoryPanel";
 import { TeamStrip, type TeamMember } from "./TeamStrip";
 import { buildTeamMembers } from "./teamMembers";
 
@@ -42,6 +43,7 @@ export type ProjectWorkstationProps = {
   };
   /** The project discussion remains the main path on this page. */
   discussionPanel?: ReactNode;
+  repositoryPanel?: ReactNode;
   onShowDiscussion?: () => void;
   /** Entry point into /workstation/:runId (导航或空状态提示，不在本页展开六标签). */
   onShowTasks?: () => void;
@@ -57,6 +59,7 @@ export function ProjectWorkstation({
   grantStatus,
   team,
   discussionPanel,
+  repositoryPanel,
   onShowDiscussion,
   onShowTasks,
 }: ProjectWorkstationProps) {
@@ -181,6 +184,7 @@ export function ProjectWorkstation({
         </div>
       </div>
       <GrantStatusBanner errorCategory={grantErrorCategory} status={grantStatus} />
+      {repositoryPanel}
 
       {discussionPanel ? (
         <div className="ws-discussion" data-testid="ws-discussion">
@@ -340,6 +344,7 @@ export default function ProjectWorkstationPage({ projectId = "", grantErrorCateg
             />
           ) : undefined
         }
+        repositoryPanel={<ProjectRepositoryPanel key={id} projectId={id} />}
       />
       {inviteOpen && (
         <InviteBotsDialog

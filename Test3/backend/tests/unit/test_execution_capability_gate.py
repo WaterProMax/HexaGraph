@@ -44,7 +44,7 @@ async def test_scripted_model_alone_does_not_authorize_local_execution(tmp_path,
         runtime_module, "create_worktree", lambda *a, **k: calls.__setitem__("worktree", calls["worktree"] + 1)
     )
     monkeypatch.setattr(
-        runtime_module, "init_repo_sync", lambda *a, **k: calls.__setitem__("repo", calls["repo"] + 1)
+        bench, "_ensure_run_repo", lambda *a, **k: calls.__setitem__("repo", calls["repo"] + 1)
     )
     monkeypatch.setattr(
         runtime_module, "run_command", lambda *a, **k: calls.__setitem__("command", calls["command"] + 1)

@@ -8,9 +8,10 @@ export default function Projects() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const [name, setName] = useState("");
+  const [abbreviation, setAbbreviation] = useState("");
   const close = () => nav("/bots");
   const create = useMutation({
-    mutationFn: (projectName: string) => api.createProject(projectName),
+    mutationFn: (projectName: string) => api.createProject(projectName, abbreviation.trim()),
     onSuccess: (project) => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       nav(`/projects/${project.id}`);
@@ -25,7 +26,8 @@ export default function Projects() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [nav]);
 
-  const canCreate = name.trim() !== "" && !create.isPending;
+  const abbreviationValid = !abbreviation.trim() || /^[A-Za-z][A-Za-z0-9]{1,15}$/.test(abbreviation.trim());
+  const canCreate = name.trim() !== "" && abbreviationValid && !create.isPending;
   return (
     <div className="bot-create-overlay" data-testid="project-create-overlay">
       <form
@@ -57,7 +59,18 @@ export default function Projects() {
             placeholder="例如：自习室空位查询小程序"
           />
         </label>
-        {create.isError && <p role="alert">项目创建失败，请重试。</p>}
+        <label className="project-field">
+          <span>英文缩写（可选）</span>
+          <input
+            aria-label="英文缩写"
+            value={abbreviation}
+            maxLength={16}
+            onChange={(event) => setAbbreviation(event.target.value)}
+            placeholder="CA"
+          />
+        </label>
+        {!abbreviationValid && <p role="alert">缩写需为 2–16 位英文字母或数字，且以字母开头。</p>}
+        {create.isError && <p role="alert">{create.error.message || "项目创建失败，请重试。"}</p>}
         <div className="project-create-actions">
           <button type="submit" className="chip primary" disabled={!canCreate}>
             {create.isPending ? "创建中…" : "创建项目"}

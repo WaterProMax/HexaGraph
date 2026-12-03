@@ -23,7 +23,7 @@ async def _git(cwd: Path, *args: str) -> tuple[int, str]:
 def _git_sync(cwd: Path, *args: str) -> tuple[int, str]:
     import subprocess
 
-    completed = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    completed = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return completed.returncode, completed.stdout + completed.stderr
 
 
@@ -143,6 +143,10 @@ def rollback_merge(repo: Path, before_sha: str) -> None:
 
 def tag_build(repo: Path, version: str) -> str:
     name = f"build-{version}"
+    if (repo / ".git").is_file():
+        code, branch = _git_sync(repo, "symbolic-ref", "--short", "HEAD")
+        if code == 0 and branch.strip().startswith("run/"):
+            name = f"{branch.strip().removesuffix('/main')}/{name}"
     code, out = _git_sync(repo, "tag", "-f", name)
     if code != 0:
         raise RuntimeError(out)

@@ -30,6 +30,7 @@ import { DesignSpecDocument, hasDesignContent } from "./project/discussion/Desig
 import { InputConstraintsPanel } from "./project/InputConstraintsPanel";
 import { RunMonitorPanel } from "./project/RunMonitorPanel";
 import { ProjectMemoryPanel } from "./project/ProjectMemoryPanel";
+import { ProjectRepositoryPanel } from "./project/ProjectRepositoryPanel";
 import { DiscussionReviewPanel } from "./project/DiscussionReviewPanel";
 import { DefectList } from "./project/DefectList";
 import { AgentEvaluationPanel } from "./project/AgentEvaluationPanel";
@@ -65,12 +66,12 @@ import {
 const DEFAULT_IDEA = "做一个帮同学在期末周找到有空位自习室的小程序。";
 
 /**
- * The workbench surface is exactly five non-overlapping views. The six
+ * The workbench surface separates workflow views from project repository records. The six
  * project-page tabs (详情 / 任务派发 / 执行监控 / Agent 评测 / 活动 / 任务图) were
  * folded into these: 任务图 is absorbed by 流程图, 详情 by 任务, 任务派发 by 派发,
  * 执行监控 + 评测 + 活动 by 执行, and 规格产物 is replaced by readable 规格.
  */
-export const WORKSTATION_TABS = ["graph", "spec", "task", "assign", "exec"] as const;
+export const WORKSTATION_TABS = ["graph", "spec", "task", "assign", "exec", "repository"] as const;
 export type WorkstationTab = (typeof WORKSTATION_TABS)[number];
 
 export const WORKSTATION_TAB_LABELS: Record<WorkstationTab, string> = {
@@ -79,6 +80,7 @@ export const WORKSTATION_TAB_LABELS: Record<WorkstationTab, string> = {
   task: "任务",
   assign: "派发",
   exec: "执行",
+  repository: "文件与 Git",
 };
 
 /**
@@ -91,6 +93,7 @@ const VIEW_ALIASES: Record<string, WorkstationTab> = {
   task: "task",
   assign: "assign",
   exec: "exec",
+  repository: "repository",
   // 早先的 /workstation 六芯片
   plan: "task",
   details: "task",
@@ -152,7 +155,7 @@ export default function Workstation() {
   const [assignmentOverrides, setAssignmentOverrides] = useState<
     Record<string, { assignment: TaskAssignment | null; revision: number }>
   >({});
-  const layout = useWorkstationLayout(activeTab === "assign");
+  const layout = useWorkstationLayout(activeTab === "assign" || activeTab === "repository");
   const [editSourceSignal, setEditSourceSignal] = useState(0);
   // In-memory note on the 任务 tab: never persisted, never part of task context.
   const [taskNote, setTaskNote] = useState("");
@@ -1460,6 +1463,22 @@ export default function Workstation() {
                       <RequirementTracePanel runId={activeRunId!} />
                       <AgentEvaluationPanel runId={activeRunId!} />
                     </div>
+                  </div>
+                )}
+
+                {activeTab === "repository" && (
+                  <div className="canvas-scroll" data-testid="repository-tab">
+                    {staticReadOnly ? (
+                      <p role="status">静态项目不包含本地仓库与上传记录。</p>
+                    ) : projectId ? (
+                      <ProjectRepositoryPanel key={projectId} projectId={projectId} standalone />
+                    ) : runQueryFailed ? (
+                      <p role="alert">运行读取失败，无法获取项目仓库。</p>
+                    ) : runPending ? (
+                      <p role="status">正在读取项目信息…</p>
+                    ) : (
+                      <p role="status">当前运行尚未关联项目，暂无仓库记录。</p>
+                    )}
                   </div>
                 )}
               </>

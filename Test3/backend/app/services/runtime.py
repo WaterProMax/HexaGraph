@@ -140,11 +140,24 @@ from app.workspace.gitops import (
     commit,
     create_worktree,
     dirty_files,
-    init_repo_sync,
     merge,
     remove_worktree,
     rollback_merge,
     tag_build,
+)
+from app.workspace.managed import (
+    ensure_managed_project,
+    export_run_records,
+    migrate_run,
+    prepare_environment,
+    publish_project,
+    record_project_progress,
+)
+from app.workspace.projects import (
+    create_run_worktree,
+    ensure_project_repository,
+    import_legacy_history,
+    repository_history,
 )
 
 logger = logging.getLogger(__name__)
@@ -275,6 +288,8 @@ class Workbench:
         data_dir: Path,
         *,
         execution_policy: Any | None = None,
+        projects_root: Path | None = None,
+        project_auto_push: bool = False,
     ) -> None:
         from app.execution.simulation import DEFAULT_POLICY, SimulatedExecutor
 
@@ -285,6 +300,14 @@ class Workbench:
         self.gateway = gateway
         self.registry = registry
         self.data_dir = data_dir
+        # Isolated embedders retain their data-dir layout. The application passes
+        # frontend/projects explicitly, so production never uses the legacy layout.
+        self.projects_root = projects_root.resolve() if projects_root is not None else None
+        self.project_auto_push = project_auto_push
+        self._project_sync_task: asyncio.Task[None] | None = None
+        self._project_sync_locks: dict[str, asyncio.Lock] = {}
+        self._environment_locks: dict[str, asyncio.Lock] = {}
+        self._project_sync_revisions: dict[str, int] = {}
         self.projects: dict[str, dict[str, Any]] = {}
         self.runs: dict[str, RunState] = {}
         self.limits = load_limits()
@@ -327,12 +350,19 @@ class Workbench:
             return
         self._loop_stop = asyncio.Event()
         self._loop_task = asyncio.create_task(self._schedule_loop())
+        if self.project_auto_push and self.projects_root:
+            self._project_sync_task = asyncio.create_task(self._project_sync_loop())
         self.schedule_mode = "auto"
 
     async def stop_loop(self) -> None:
         self.schedule_mode = "manual"
         if self._loop_stop:
             self._loop_stop.set()
+        if self._project_sync_task:
+            self._project_sync_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._project_sync_task
+            self._project_sync_task = None
         for import_task in list(self._import_tasks.values()):
             import_task.cancel()
         for design_task in list(self._discussion_design_tasks.values()):
@@ -344,6 +374,13 @@ class Workbench:
             except (asyncio.CancelledError, RuntimeError):
                 pass
             self._loop_task = None
+
+    async def _project_sync_loop(self) -> None:
+        while self._loop_stop and not self._loop_stop.is_set():
+            for project_id, project in list(self.projects.items()):
+                if project.get("sync", {}).get("status") == "pending":
+                    await self.sync_project_repository(project_id)
+            await asyncio.sleep(self.schedule_interval)
 
     async def _schedule_loop(self) -> None:
         stop = self._loop_stop
@@ -420,7 +457,7 @@ class Workbench:
             self._emit_now(run, event)
 
     def _persist_event(self, run: RunState, event: dict[str, Any]) -> None:
-        folder = self.data_dir / "runs" / run.id
+        folder = self.run_directory(run)
         folder.mkdir(parents=True, exist_ok=True)
         with (folder / "events.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(event, ensure_ascii=False) + "\n")
@@ -428,7 +465,7 @@ class Workbench:
             self._persist_snapshot(run)
 
     def _persist_snapshot(self, run: RunState, *, tasks_override: dict[str, Any] | None = None) -> None:
-        folder = self.data_dir / "runs" / run.id
+        folder = self.run_directory(run)
         payload = self._serialize_run(run)
         if tasks_override is not None:
             # Stage only the task map in the serialized payload: every other
@@ -440,6 +477,9 @@ class Workbench:
         payload["event_seq"] = len(run.events)
         _atomic_write(folder / "snapshot.json", json.dumps(payload, ensure_ascii=False))
         _atomic_write(self.data_dir / "projects.json", json.dumps(self.projects, ensure_ascii=False))
+        if self.projects_root and run.project_id in self.projects:
+            export_run_records(self._project_repo(run.project_id), run)
+            self._queue_project_sync(run.project_id)
 
     def _mutation_backup(self, run: RunState) -> dict[str, Any]:
         return {
@@ -612,10 +652,23 @@ class Workbench:
             self.projects.update(loaded_projects)
         elif projects_path.exists():
             self._record_recovery_failure("", "projects_corrupt")
+        for project in self.projects.values():
+            self._ensure_project(project)
+        if self.projects:
+            _atomic_write(projects_path, json.dumps(self.projects, ensure_ascii=False))
         root = self.data_dir / "runs"
-        if not root.exists():
-            return
-        for run_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+        run_dirs: dict[str, Path] = {}
+        if self.projects_root:
+            for project_id in self.projects:
+                owned = self._project_repo(project_id) / "runs"
+                for path in owned.iterdir():
+                    if path.is_dir() and not path.name.startswith("."):
+                        run_dirs[path.name] = path
+        if root.exists():
+            for path in root.iterdir():
+                if path.is_dir():
+                    run_dirs.setdefault(path.name, path)
+        for run_dir in sorted(run_dirs.values(), key=lambda path: path.name):
             snap = run_dir / "snapshot.json"
             events = self._read_jsonl(run_dir / "events.jsonl")
             data = self._read_json_file(snap)
@@ -631,6 +684,11 @@ class Workbench:
                 logger.warning("skip orphaned discussion design events for %s", run_dir.name)
                 continue
             run = self._deserialize_run(data)
+            if self.projects_root and run.project_id in self.projects:
+                destination = self.run_directory(run)
+                if destination != run_dir:
+                    migrate_run(run_dir, destination)
+                    run_dir = destination
             if events:
                 run.events = events
             self._restore_execution_profile(run, data)
@@ -648,13 +706,16 @@ class Workbench:
                 run.pending_human = False
                 run.artifacts["release_dir"] = str(release)
             repo = run_dir / "repo"
+            if run.project_id in self.projects and (repo / ".git").is_dir():
+                project_repo = self._project_repo(run.project_id)
+                import_legacy_history(project_repo, repo, run.id)
             pending = {
                 code: task["state"]
                 for code, task in run.tasks.items()
                 if task.get("state") in {"running", "verifying"}
             }
             if (repo / ".git").exists() and run.tasks:
-                recover_tasks(run.tasks, repo, lambda code: f"task/{code}")
+                recover_tasks(run.tasks, repo, lambda code: self._task_branch(run, code))
             self._mark_unknown_executions(run, pending)
             self.runs[run.id] = run
             # SQLite is the authority for grants: a fresh process must not keep
@@ -903,7 +964,7 @@ class Workbench:
                 run,
                 task,
                 selected,
-                expected_repo=self.data_dir / "runs" / run.id / "repo",
+                expected_repo=self.run_directory(run) / "repo",
             )
             if not verification.ok:
                 task.setdefault("reconciliation_history", []).append(
@@ -1294,13 +1355,128 @@ class Workbench:
         self._drain_gateway(run)
         self._emit_budget(run, task)
 
-    def create_project(self, name: str, profile: str = "python-pytest") -> dict[str, Any]:
+    def create_project(self, name: str, profile: str = "python-pytest", abbreviation: str = "") -> dict[str, Any]:
         pid = str(uuid.uuid4())
-        self.projects[pid] = {"id": pid, "name": name, "profile": profile}
+        project = {"id": pid, "name": name, "profile": profile}
+        if abbreviation:
+            project["abbreviation"] = abbreviation
+        self._ensure_project(project)
         # Projects without runs (e.g. discussion-only) never reach a run snapshot,
         # so persist the registry here or they vanish on restart.
-        _atomic_write(self.data_dir / "projects.json", json.dumps(self.projects, ensure_ascii=False))
+        _atomic_write(self.data_dir / "projects.json", json.dumps({**self.projects, pid: project}, ensure_ascii=False))
+        self.projects[pid] = project
         return self.projects[pid]
+
+    def _ensure_project(self, project: dict[str, Any]) -> Path:
+        files = load_profile(project.get("profile") or "python-pytest").get("initial_files") or {}
+        if self.projects_root:
+            return ensure_managed_project(self.data_dir, self.projects_root, project, files)
+        return ensure_project_repository(self.data_dir, project, files)
+
+    def _project_repo(self, project_id: str) -> Path:
+        return Path(self.projects[project_id]["repo_path"])
+
+    def run_directory(self, run: RunState) -> Path:
+        if self.projects_root and run.project_id in self.projects:
+            return self._project_repo(run.project_id) / "runs" / run.id
+        return self.data_dir / "runs" / run.id
+
+    def _queue_project_sync(self, project_id: str) -> None:
+        if not self.projects_root or not self.project_auto_push:
+            return
+        project = self.projects[project_id]
+        self._project_sync_revisions[project_id] = self._project_sync_revisions.get(project_id, 0) + 1
+        # Failed operations require an explicit retry, not a network request on
+        # every scheduler tick or snapshot.
+        if project.get("sync", {}).get("status") not in {"failed", "syncing"}:
+            project["sync"] = {**project.get("sync", {}), "status": "pending"}
+
+    async def prepare_project_environment(self, project_id: str, dependency_root: Path | None = None) -> dict[str, Any]:
+        project = self.projects[project_id]
+        if not self.projects_root:
+            raise ValidationFailed("managed project workspace is not configured")
+        lock = self._environment_locks.setdefault(project_id, asyncio.Lock())
+        async with lock:
+            return await asyncio.to_thread(prepare_environment, project, dependency_root)
+
+    async def sync_project_repository(self, project_id: str) -> dict[str, Any]:
+        project = self.projects[project_id]
+        if not self.projects_root or getattr(self, "simulated_executor", None) is not None:
+            raise ValidationFailed("project publication is unavailable in this workspace")
+        lock = self._project_sync_locks.setdefault(project_id, asyncio.Lock())
+        async with lock:
+            project["sync"] = {**project.get("sync", {}), "status": "syncing"}
+            revision = self._project_sync_revisions.get(project_id, 0)
+            pending = dict(project.get("pending_publish_runs") or {})
+            integrations = [
+                (self.run_directory(self.runs[run_id]) / "repo", sha)
+                for run_id, sha in pending.items() if run_id in self.runs
+            ]
+            try:
+                project["sync"] = await asyncio.to_thread(publish_project, project, integrations=integrations)
+                remaining = project.get("pending_publish_runs") or {}
+                for run_id, sha in pending.items():
+                    if remaining.get(run_id) == sha:
+                        remaining.pop(run_id)
+                if remaining or revision != self._project_sync_revisions.get(project_id, 0):
+                    project["sync"]["status"] = "pending"
+            except Exception as exc:  # noqa: BLE001 - publishing must not lose local work
+                # Only expose controlled messages. Git/credential helper output
+                # is never returned, persisted or logged.
+                message = str(exc) if isinstance(exc, (ValueError, RuntimeError)) and not str(exc).startswith("git ") else "Project synchronization failed; local files were preserved."
+                project["sync"] = {
+                    **project.get("sync", {}), "status": "failed", "error": message,
+                    "failed_at": datetime.now(timezone.utc).isoformat(),
+                }
+            _atomic_write(self._project_repo(project_id) / ".hexagraph/sync.json", json.dumps(project["sync"], ensure_ascii=False))
+            _atomic_write(self.data_dir / "projects.json", json.dumps(self.projects, ensure_ascii=False))
+            return project["sync"]
+
+    def project_repository(self, project_id: str, limit: int = 50) -> dict[str, Any]:
+        if project_id not in self.projects:
+            raise KeyError(project_id)
+        project = self.projects[project_id]
+        environment = self._project_repo(project_id) / ".hexagraph/environment-local.json"
+        return {
+            "project_id": project_id, **repository_history(self._project_repo(project_id), limit),
+            **{key: project.get(key) for key in ("directory", "abbreviation", "slug", "git_branch", "remote_url", "branch_url", "sync")},
+            "environment": self._read_json_file(environment) or {"status": "created" if self.projects_root else "legacy"},
+        }
+
+    def _ensure_run_repo(self, run: RunState) -> Path:
+        repo = self.run_directory(run) / "repo"
+        if not (repo / ".git").exists():
+            if run.project_id not in self.projects:
+                raise ValidationFailed("project not found")
+            project_repo = self._project_repo(run.project_id)
+            create_run_worktree(project_repo, repo, run.id, self.projects[run.project_id]["git_branch"])
+        return repo
+
+    def _task_branch(self, run: RunState, code: str, prefix: str = "task") -> str:
+        repo = self.run_directory(run) / "repo"
+        if (repo / ".git").is_file():
+            if prefix == "task":
+                return f"run/{run.id}/task/{code}"
+            return f"{prefix}/{run.id}/{code}"
+        return f"{prefix}/{code}"
+
+    def _sync_project_history(self, run: RunState, *, accepted: bool = False) -> None:
+        if run.project_id in self.projects:
+            import_legacy_history(
+                self._project_repo(run.project_id),
+                self.run_directory(run) / "repo",
+                run.id,
+            )
+            if self.projects_root and accepted:
+                project = self.projects[run.project_id]
+                repo = self.run_directory(run) / "repo"
+                sha = _git_head(repo)
+                project.setdefault("pending_publish_runs", {})[run.id] = sha
+                try:
+                    record_project_progress(project, [(repo, sha)])
+                except RuntimeError:
+                    project["sync"] = {"status": "failed", "error": "Project integration needs attention; run history was preserved."}
+                self._queue_project_sync(run.project_id)
 
     def set_project_archived(self, project_id: str, archived: bool) -> dict[str, Any]:
         project = self.projects.get(project_id)
@@ -1349,7 +1525,7 @@ class Workbench:
         store_approved_baseline_hash(run, "DecisionPackage", package.sha256)
         # A previous events-only recovery may have deliberately left this run out
         # of the registry. Preserve its append-only history when the same session retries.
-        events_path = self.data_dir / "runs" / run.id / "events.jsonl"
+        events_path = self.run_directory(run) / "events.jsonl"
         if events_path.exists():
             run.events = self._read_jsonl(events_path)
         self.runs[run.id] = run
@@ -2539,7 +2715,7 @@ class Workbench:
             for key in (settings.dashscope_api_key, settings.feedback_hash_key):
                 if key:
                     text = text.replace(key, "[REDACTED]")
-            folder = self.data_dir / "runs" / run.id
+            folder = self.run_directory(run)
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "import-error.txt").write_text(text, encoding="utf-8")
         except Exception:  # noqa: BLE001
@@ -2620,7 +2796,7 @@ class Workbench:
         run.artifacts["design_input_deadline_at"] = _iso_utc(started + timeout_s)
         run.artifacts["design_input_generation"] = int(run.artifacts.get("design_input_generation") or 0) + 1
         run.artifacts["design_input_message"] = "正在整理设计规格"
-        folder = self.data_dir / "runs" / run.id
+        folder = self.run_directory(run)
         _atomic_write(folder / "design-input.txt", text)
         _atomic_write(
             folder / "design-input.json",
@@ -3391,8 +3567,8 @@ class Workbench:
         }
 
     def _export_release(self, run: RunState) -> Path:
-        repo = self.data_dir / "runs" / run.id / "repo"
-        dest = self.data_dir / "runs" / run.id / "release"
+        repo = self.run_directory(run) / "repo"
+        dest = self.run_directory(run) / "release"
         dest.mkdir(parents=True, exist_ok=True)
         version = str(run.artifacts.get("baseline_BUILD") or "1.0")
         simulated = getattr(self, "simulated_executor", None) is not None
@@ -4010,7 +4186,7 @@ class Workbench:
             history.append(copy.deepcopy(current))
         card = task.get("card") or {}
         context_meta = context_meta or {}
-        repo_path = repo or (self.data_dir / "runs" / run.id / "repo")
+        repo_path = repo or (self.run_directory(run) / "repo")
         integration_ref = ""
         integration_sha = ""
         proof_reason = ""
@@ -4045,8 +4221,8 @@ class Workbench:
             "baseline_hashes": dict(run_approved_baseline_hashes(run)),
             "repo": str(repo_path),
             "repo_identity": str(repo_path.resolve()),
-            "worktree": str(self.data_dir / "runs" / run.id / "wt" / code),
-            "branch": branch or f"task/{code}",
+            "worktree": str(self.run_directory(run) / "wt" / code),
+            "branch": branch or self._task_branch(run, code),
             "write_set": list(card.get("write_set") or []),
             "base_commit": integration_sha,
             "integration_ref": integration_ref,
@@ -4237,6 +4413,9 @@ class Workbench:
             blocked = self._block_unless_isolated(run, task, code)
             if blocked is not None:
                 return blocked
+        if self.projects_root and run_execution_profile(run) != PROFILE_GRANTED:
+            dependency_root = self.run_directory(run) / "repo"
+            await self.prepare_project_environment(run.project_id, dependency_root if dependency_root.exists() else None)
         task["revision"] = int(task.get("revision") or 1) + 1
         if task["state"] == "ready":
             self._set_state(run, task, "scheduled")
@@ -4246,13 +4425,11 @@ class Workbench:
                 self._set_state(run, task, "budget_or_stuck")
             self.emit(run, "budget.exceeded", code, {"used": task.get("tokens_used")})
             return {"state": task["state"], "kind": "预算耗尽"}
-        repo = self.data_dir / "runs" / run.id / "repo"
-        if not (repo / ".git").exists():
-            init_repo_sync(repo, self.profile.get("initial_files"))
-        attempt_branch = f"task/{code}"
+        repo = self._ensure_run_repo(run)
+        attempt_branch = self._task_branch(run, code)
         integration_hint = ""
         if granted_spec is not None and grant is not None:
-            attempt_branch = f"{grant.feature_branch}/{code}"
+            attempt_branch = self._task_branch(run, code, grant.feature_branch)
             integration_hint = grant.base_branch
         # Freeze the base commit / integration ref before any worktree, write
         # or process.  Verification later uses these exact snapshots.
@@ -4267,10 +4444,10 @@ class Workbench:
         )
         if granted_spec is not None and grant is not None:
             return await self._execute_granted_task(run, code, task, card, granted_spec, grant)
-        wt = self.data_dir / "runs" / run.id / "wt" / code
+        wt = self.run_directory(run) / "wt" / code
         try:
             if not wt.exists():
-                create_worktree(repo, wt, f"task/{code}")
+                create_worktree(repo, wt, self._task_branch(run, code))
         except Exception as exc:  # noqa: BLE001
             return await self._finish_failure(run, task, card, "环境故障", str(exc), _exc_fields(exc))
         visible: dict[str, Any] = {
@@ -4374,11 +4551,9 @@ class Workbench:
         blocked = self._block_unless_isolated(run, task, code)
         if blocked is not None:
             return blocked
-        repo = self.data_dir / "runs" / run.id / "repo"
-        if not (repo / ".git").exists():
-            init_repo_sync(repo, self.profile.get("initial_files"))
-        wt = self.data_dir / "runs" / run.id / "wt" / f"granted-{code}"
-        branch = f"{grant.feature_branch}/{code}"
+        repo = self._ensure_run_repo(run)
+        wt = self.run_directory(run) / "wt" / f"granted-{code}"
+        branch = self._task_branch(run, code, grant.feature_branch)
         try:
             create_worktree(repo, wt, branch)
         except Exception as exc:  # noqa: BLE001
@@ -4462,7 +4637,7 @@ class Workbench:
         if run.status == "terminated":
             self.emit(run, "task.late_result_ignored", code, {"reason": "run terminated"}, "system")
             return {"state": task["state"], "kind": "已终止"}
-        repo = self.data_dir / "runs" / run.id / "repo"
+        repo = self.run_directory(run) / "repo"
         if not card.acceptance:
             return await self._finish_failure(run, task, card, "任务描述问题", "验收命令为空", {"exit_code": 1})
 
@@ -4506,6 +4681,7 @@ class Workbench:
         if not pending and not produced:
             return await self._finish_failure(run, task, card, "任务描述问题", "没有真实文件产出", {"exit_code": 1, "zero_tests": True})
         sha = commit(wt, f"{code} attempt")
+        self._sync_project_history(run)
         extras = []
         names = [rel for rel in (changed_files(wt, "HEAD~1") if pending else produced) if not _ignore_write_noise(rel)]
         for rel in names:
@@ -4533,13 +4709,14 @@ class Workbench:
         if judged["passed"] and verdict == "pass" and not blocking:
             regression_fail = ""
             async with self._merge_lock_for(run):
-                merged = merge(repo, f"task/{code}")
+                merged = merge(repo, self._task_branch(run, code))
                 if merged["ok"]:
                     regression = await self._run_regression(run, repo, code)
                     if not regression["ok"]:
                         rollback_merge(repo, str(merged["before"]))
                         regression_fail = str(regression["reason"] or "regression failed")
                     else:
+                        self._sync_project_history(run, accepted=True)
                         task["last_error"] = ""
                         self._set_state(run, task, "accepted")
                         task["locked_by"] = ""
@@ -4628,8 +4805,8 @@ class Workbench:
         origin = run.tasks.get(str(task.get("conflict_of") or ""))
         if not origin:
             return
-        repo = self.data_dir / "runs" / run.id / "repo"
-        wt = self.data_dir / "runs" / run.id / "wt" / origin["code"]
+        repo = self.run_directory(run) / "repo"
+        wt = self.run_directory(run) / "wt" / origin["code"]
         try:
             remove_worktree(repo, wt)
         except Exception:  # noqa: BLE001
@@ -4866,12 +5043,10 @@ class Workbench:
             if getattr(self, "simulated_executor", None) is not None:
                 task["takeover_workspace"] = f"simulated://runs/{run.id}/wt/{code}"
             else:
-                repo = self.data_dir / "runs" / run.id / "repo"
-                if not (repo / ".git").exists():
-                    init_repo_sync(repo, self.profile.get("initial_files"))
-                wt = self.data_dir / "runs" / run.id / "wt" / code
+                repo = self._ensure_run_repo(run)
+                wt = self.run_directory(run) / "wt" / code
                 if not wt.exists():
-                    create_worktree(repo, wt, f"task/{code}")
+                    create_worktree(repo, wt, self._task_branch(run, code))
                 task["takeover_workspace"] = str(wt)
         elif action == "submit-takeover":
             task["takeover_submit"] = True
@@ -4881,7 +5056,7 @@ class Workbench:
             return await self._submit_takeover(run, code)
         elif action == "force-pass":
             simulated = getattr(self, "simulated_executor", None) is not None
-            repo = self.data_dir / "runs" / run.id / "repo"
+            repo = self.run_directory(run) / "repo"
             if not simulated and repo.exists():
                 regression = await self._run_regression(run, repo)
                 if not regression["ok"]:
@@ -5102,12 +5277,10 @@ class Workbench:
                 status_code=409,
             )
         task = run.tasks[code]
-        repo = self.data_dir / "runs" / run.id / "repo"
-        if not (repo / ".git").exists():
-            init_repo_sync(repo, self.profile.get("initial_files"))
-        wt = Path(task.get("takeover_workspace") or (self.data_dir / "runs" / run.id / "wt" / code))
+        repo = self._ensure_run_repo(run)
+        wt = Path(task.get("takeover_workspace") or (self.run_directory(run) / "wt" / code))
         if not wt.exists():
-            create_worktree(repo, wt, f"task/{code}")
+            create_worktree(repo, wt, self._task_branch(run, code))
             task["takeover_workspace"] = str(wt)
         if task["state"] == "ready":
             self._set_state(run, task, "scheduled")
@@ -5165,9 +5338,9 @@ class Workbench:
             )
         self._maybe_tasks_complete(run)
         spec = SpecDoc.model_validate(run.artifacts["spec"])
-        repo = self.data_dir / "runs" / run.id / "repo"
+        repo = self.run_directory(run) / "repo"
         if getattr(self, "simulated_executor", None) is None and not (repo / ".git").exists():
-            init_repo_sync(repo, self.profile.get("initial_files"))
+            repo = self._ensure_run_repo(run)
         items: list[AcceptanceItem] = []
         for feat in list(spec.features) + list(spec.nonfunc):
             related = [t for t in run.tasks.values() if feat.code in t["card"]["sources"]]

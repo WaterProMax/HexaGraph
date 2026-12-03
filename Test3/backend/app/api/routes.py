@@ -5,11 +5,12 @@ import json
 import time
 import uuid
 from datetime import datetime, timezone
+from subprocess import TimeoutExpired
 from typing import Any, Literal
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from app.docs.checks import plan_schedule as compute_plan_schedule
 from app.errors import (
@@ -43,8 +44,9 @@ SSE_HEARTBEAT_SECONDS = 15.0
 
 
 class CreateProject(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=200)
     profile: str = "python-pytest"
+    abbreviation: str = Field(default="", pattern=r"^$|^[A-Za-z][A-Za-z0-9]{1,15}$")
 
 
 class CreateRun(BaseModel):
@@ -127,7 +129,7 @@ async def health(request: Request) -> dict[str, str]:
 
 @router.post("/projects")
 async def create_project(body: CreateProject, request: Request) -> dict[str, Any]:
-    return wb(request).create_project(body.name, body.profile)
+    return wb(request).create_project(body.name, body.profile, body.abbreviation)
 
 
 @router.get("/projects")
@@ -136,6 +138,36 @@ async def list_projects(request: Request, include_archived: bool = False) -> lis
     if include_archived:
         return projects
     return [project for project in projects if not project.get("archived")]
+
+
+@router.get("/projects/{project_id}/repository")
+async def project_repository(project_id: str, request: Request, limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+    try:
+        return wb(request).project_repository(project_id, limit)
+    except KeyError as exc:
+        raise HTTPException(404, "project not found") from exc
+
+
+@router.post("/projects/{project_id}/repository/sync")
+async def sync_project_repository(project_id: str, request: Request) -> dict[str, Any]:
+    try:
+        return await wb(request).sync_project_repository(project_id)
+    except KeyError as exc:
+        raise HTTPException(404, "project not found") from exc
+    except ValidationFailed as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/projects/{project_id}/environment/prepare")
+async def prepare_project_environment(project_id: str, request: Request) -> dict[str, Any]:
+    try:
+        return await wb(request).prepare_project_environment(project_id)
+    except KeyError as exc:
+        raise HTTPException(404, "project not found") from exc
+    except ValidationFailed as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (RuntimeError, ValueError, OSError, TimeoutError, TimeoutExpired) as exc:
+        raise HTTPException(503, "项目环境准备失败，本地文件已保留，请检查依赖源后重试") from exc
 
 
 @router.post("/projects/{project_id}/archive")

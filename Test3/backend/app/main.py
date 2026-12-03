@@ -52,6 +52,8 @@ async def lifespan(app: FastAPI):
         RoleRegistry(roles),
         settings.data_dir(),
         execution_policy=getattr(app.state, "execution_policy", None),
+        projects_root=settings.projects_dir(),
+        project_auto_push=settings.test3_project_auto_push,
     )
     app.state.settings = settings
     try:
