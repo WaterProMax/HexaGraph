@@ -1,0 +1,416 @@
+{
+  "tasks": [
+    {
+      "code": "T1",
+      "title": "项目骨架与接口桩",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "N-05"
+      ],
+      "description": "创建项目骨架、模块接口桩和统一错误码，定义 M1-M7 契约供后续实现。",
+      "inputs": [],
+      "write_set": [
+        "src/shortvideo/__init__.py",
+        "src/shortvideo/interfaces.py",
+        "src/shortvideo/modules.py",
+        "tests/__init__.py",
+        "pyproject.toml"
+      ],
+      "outputs": [
+        "src/shortvideo/__init__.py",
+        "src/shortvideo/interfaces.py",
+        "src/shortvideo/modules.py",
+        "tests/__init__.py",
+        "pyproject.toml"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "src/shortvideo/"
+          ],
+          "pass_criteria": "退出码0且无语法/风格错误",
+          "from_criterion": "N-05 验收条件：版本化 API 与统一错误码"
+        }
+      ],
+      "depends_on": [],
+      "points": 2,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 20,
+        "max_tokens": 300000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T2",
+      "title": "测试骨架",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-10",
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7"
+      ],
+      "description": "基于接口契约编写单元测试骨架，覆盖全部 P0/P1 功能的签名检查，确保收集执行。",
+      "inputs": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7"
+      ],
+      "write_set": [
+        "tests/test_core.py"
+      ],
+      "outputs": [
+        "tests/test_core.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_core.py"
+          ],
+          "pass_criteria": "退出码0且收集并执行签名测试",
+          "from_criterion": "F-01~F-10 对应验收条件中的接口可检查性"
+        }
+      ],
+      "depends_on": [
+        "T1"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 20,
+        "max_tokens": 300000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T3",
+      "title": "认证与发布实现",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-04",
+        "N-02",
+        "N-04",
+        "M1",
+        "M3",
+        "C1",
+        "C4"
+      ],
+      "description": "实现 M1 验证码登录/会话注销与 M3 视频发布逻辑，含幂等与输入校验。",
+      "inputs": [
+        "C1",
+        "C4"
+      ],
+      "write_set": [
+        "src/shortvideo/modules.py"
+      ],
+      "outputs": [
+        "src/shortvideo/modules.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_core.py"
+          ],
+          "pass_criteria": "退出码0且接口测试不破坏",
+          "from_criterion": "F-01 验收条件 V-01；F-04 验收条件 V-07/V-09"
+        }
+      ],
+      "depends_on": [
+        "T1",
+        "T2"
+      ],
+      "points": 3,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 500000,
+        "max_seconds": 900
+      }
+    },
+    {
+      "code": "T4",
+      "title": "信息流与播放实现",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-03",
+        "M2",
+        "C2"
+      ],
+      "description": "实现 M2 信息流排序展示、自动播放控制和弱网状态管理。",
+      "inputs": [
+        "C2"
+      ],
+      "write_set": [
+        "src/shortvideo/modules.py"
+      ],
+      "outputs": [
+        "src/shortvideo/modules.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_core.py"
+          ],
+          "pass_criteria": "退出码0且接口测试不破坏",
+          "from_criterion": "F-02 验收条件 V-02/V-03；F-03 验收条件 V-10"
+        }
+      ],
+      "depends_on": [
+        "T3"
+      ],
+      "points": 3,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 500000,
+        "max_seconds": 900
+      }
+    },
+    {
+      "code": "T5",
+      "title": "互动与社交实现",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "N-01",
+        "N-04",
+        "M4",
+        "M5",
+        "C1",
+        "C3",
+        "C5"
+      ],
+      "description": "实现 M4 点赞评论收藏分享与 M5 关注主页编辑逻辑，含持久化。",
+      "inputs": [
+        "C1",
+        "C3",
+        "C5"
+      ],
+      "write_set": [
+        "src/shortvideo/modules.py"
+      ],
+      "outputs": [
+        "src/shortvideo/modules.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_core.py"
+          ],
+          "pass_criteria": "退出码0且接口测试不破坏",
+          "from_criterion": "F-05/F-06/F-07 验收条件 V-04；F-08 验收条件 V-11"
+        }
+      ],
+      "depends_on": [
+        "T4"
+      ],
+      "points": 3,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 500000,
+        "max_seconds": 900
+      }
+    },
+    {
+      "code": "T6",
+      "title": "排序与下架实现",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-09",
+        "F-10",
+        "N-04",
+        "M6",
+        "M7",
+        "C2",
+        "C7"
+      ],
+      "description": "实现 M6 热度排序计算与 M7 举报下架过滤，输出最终信息流。",
+      "inputs": [
+        "C2",
+        "C7"
+      ],
+      "write_set": [
+        "src/shortvideo/modules.py"
+      ],
+      "outputs": [
+        "src/shortvideo/modules.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_core.py"
+          ],
+          "pass_criteria": "退出码0且接口测试不破坏",
+          "from_criterion": "F-09 验收条件 V-05；F-10 验收条件 V-06"
+        }
+      ],
+      "depends_on": [
+        "T5"
+      ],
+      "points": 3,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 500000,
+        "max_seconds": 900
+      }
+    },
+    {
+      "code": "T7",
+      "title": "端到端集成验证",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-10",
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7"
+      ],
+      "description": "集成测试验证登录、发布、信息流、互动、排序、下架端到端流程。",
+      "inputs": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7"
+      ],
+      "write_set": [
+        "tests/test_integration.py"
+      ],
+      "outputs": [
+        "tests/test_integration.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_integration.py"
+          ],
+          "pass_criteria": "退出码0且端到端断言通过",
+          "from_criterion": "F-01~F-10 端到端验收条件 V-01"
+        }
+      ],
+      "depends_on": [
+        "T6"
+      ],
+      "points": 5,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 40,
+        "max_tokens": 800000,
+        "max_seconds": 1200
+      }
+    }
+  ],
+  "notes": "纯 Python 环境仅验证核心业务逻辑，不包含 Android UI、真实网络与媒体处理；所有接口为内存模拟。",
+  "capacity": 40
+}

@@ -1,0 +1,68 @@
+{
+  "run_id": "e5aa8f2b-45dd-51b5-a37d-26bf6ffe7fe0",
+  "project_id": "6f99f2df-ac86-46bd-920f-cc0e8ebbb29c",
+  "status": "waiting",
+  "stage": "7",
+  "tasks": [
+    {
+      "code": "T1",
+      "state": "needs_human",
+      "revision": 28
+    },
+    {
+      "code": "T2",
+      "state": "cancelled",
+      "revision": 9
+    },
+    {
+      "code": "T3",
+      "state": "cancelled",
+      "revision": 6
+    },
+    {
+      "code": "T4",
+      "state": "cancelled",
+      "revision": 6
+    },
+    {
+      "code": "T5",
+      "state": "cancelled",
+      "revision": 6
+    },
+    {
+      "code": "T6",
+      "state": "cancelled",
+      "revision": 6
+    },
+    {
+      "code": "T7",
+      "state": "cancelled",
+      "revision": 4
+    },
+    {
+      "code": "T8",
+      "state": "cancelled",
+      "revision": 3
+    },
+    {
+      "code": "T9",
+      "state": "cancelled",
+      "revision": 3
+    },
+    {
+      "code": "T10",
+      "state": "cancelled",
+      "revision": 2
+    },
+    {
+      "code": "T11",
+      "state": "cancelled",
+      "revision": 2
+    },
+    {
+      "code": "T12",
+      "state": "cancelled",
+      "revision": 2
+    }
+  ]
+}

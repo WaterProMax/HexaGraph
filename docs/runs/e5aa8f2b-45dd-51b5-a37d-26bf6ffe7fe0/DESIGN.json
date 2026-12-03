@@ -1,0 +1,198 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "用户认证模块",
+      "responsibility": "负责用户手机验证码登录、会话管理和账号注销。",
+      "sources": [
+        "F-01",
+        "N-04"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M2",
+      "name": "信息流与播放模块",
+      "responsibility": "负责首页竖屏信息流展示、视频自动播放、播放控制和弱网处理。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-03"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M3",
+      "name": "视频发布模块",
+      "responsibility": "负责视频选择、拍摄、标题填写、上传、重试和幂等保护。",
+      "sources": [
+        "F-04",
+        "N-02",
+        "N-04"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": []
+    },
+    {
+      "code": "M4",
+      "name": "互动模块",
+      "responsibility": "负责点赞、评论、收藏与分享功能。",
+      "sources": [
+        "F-05",
+        "F-06",
+        "F-07",
+        "N-01"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": []
+    },
+    {
+      "code": "M5",
+      "name": "社交关系模块",
+      "responsibility": "负责关注、取消关注、关注列表、个人主页查看和编辑。",
+      "sources": [
+        "F-08",
+        "N-04"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": []
+    },
+    {
+      "code": "M6",
+      "name": "内容排序模块",
+      "responsibility": "负责按热度公式计算视频热度并输出排序结果。",
+      "sources": [
+        "F-09",
+        "N-01"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M2",
+        "M4"
+      ],
+      "data": []
+    },
+    {
+      "code": "M7",
+      "name": "内容审核与举报模块",
+      "responsibility": "负责用户举报、管理员后台查看和下架违规视频。",
+      "sources": [
+        "F-10",
+        "N-04"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M7"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M4",
+        "M6",
+        "M7"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C3",
+      "provider": "M4",
+      "consumers": [
+        "M2",
+        "M6"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C4",
+      "provider": "M3",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    },
+    {
+      "code": "C7",
+      "provider": "M7",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "errors": []
+    }
+  ],
+  "data": [],
+  "decisions": [],
+  "contingencies": [],
+  "appendix": ""
+}
