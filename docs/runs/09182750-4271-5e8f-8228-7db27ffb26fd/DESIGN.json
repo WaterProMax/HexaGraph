@@ -1,0 +1,691 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "账号与会话服务",
+      "responsibility": "处理邮箱/手机号加密码的注册、登录、退出，密码哈希存储，以及为所有写操作提供登录态校验。",
+      "sources": [
+        "F-01",
+        "N-04"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "用户表",
+        "会话 Token"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "笔记发布与媒体管理",
+      "responsibility": "接收标题、正文、图片、标签，校验 1-9 张图片与单图 5MB 上限，保存笔记与图片引用，支持作者删除自己的笔记。",
+      "sources": [
+        "F-02",
+        "N-02",
+        "N-04"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "笔记表",
+        "笔记图片表",
+        "标签表"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "发现流与详情查询",
+      "responsibility": "按发布时间倒序分页输出公开笔记卡片（每页 20 条，翻页不重复），并提供单篇笔记详情读取。",
+      "sources": [
+        "F-03",
+        "N-01"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M2"
+      ],
+      "data": [
+        "笔记表读取视图",
+        "分页游标"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "互动服务",
+      "responsibility": "管理点赞、收藏、评论的创建与取消，维护计数一致性，并按时间倒序返回评论列表。",
+      "sources": [
+        "F-04"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "点赞表",
+        "收藏表",
+        "评论表"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "关注与个人主页",
+      "responsibility": "维护关注关系，提供关注/取消关注、粉丝数与关注数统计，以及作者主页笔记列表查询。",
+      "sources": [
+        "F-05"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "关注关系表",
+        "用户统计计数"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "搜索与标签索引",
+      "responsibility": "对公开笔记的标题、正文、标签建立可检索索引，返回关键词或标签匹配结果，并提供无命中时的空结果状态。",
+      "sources": [
+        "F-06"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M2"
+      ],
+      "data": [
+        "搜索索引",
+        "标签聚合"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "举报与审核管理",
+      "responsibility": "接收用户举报并生成可查询记录，提供管理员下架与恢复操作，下架后笔记对普通用户不可见并在作者主页标记状态。",
+      "sources": [
+        "F-07"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "举报记录表",
+        "笔记状态字段"
+      ]
+    },
+    {
+      "code": "M8",
+      "name": "Web 前端应用",
+      "responsibility": "提供响应式页面承载浏览、发布、互动、关注、查找、举报与后台处置界面，并在未登录时引导登录。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "N-03",
+        "N-06"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7"
+      ],
+      "data": [
+        "页面路由",
+        "前端状态缓存"
+      ]
+    },
+    {
+      "code": "M9",
+      "name": "工程基座与可观测性",
+      "responsibility": "提供 Python REST API 骨架、配置管理、统一错误码、请求日志中间件与关键路径自动化测试基座。",
+      "sources": [
+        "N-05",
+        "N-01"
+      ],
+      "provides": [
+        "C8"
+      ],
+      "depends_on": [],
+      "data": [
+        "错误码表",
+        "日志格式"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M4",
+        "M5",
+        "M7",
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "account",
+          "type": "string",
+          "required": true,
+          "description": "邮箱或手机号"
+        },
+        {
+          "name": "password",
+          "type": "string",
+          "required": true,
+          "description": "明文密码，仅用于哈希校验"
+        },
+        {
+          "name": "token",
+          "type": "string",
+          "required": false,
+          "description": "登录态凭证，用于写操作鉴权"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "用户唯一标识"
+        },
+        {
+          "name": "session_token",
+          "type": "string",
+          "required": true,
+          "description": "登录成功后签发"
+        }
+      ],
+      "errors": [
+        "AUTH_ACCOUNT_EXISTS",
+        "AUTH_INVALID_CREDENTIALS",
+        "AUTH_REQUIRED"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M6",
+        "M7",
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "笔记标题"
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "required": true,
+          "description": "笔记正文"
+        },
+        {
+          "name": "images",
+          "type": "file[]",
+          "required": true,
+          "description": "1-9 张图片，单图不超过 5MB"
+        },
+        {
+          "name": "tags",
+          "type": "string[]",
+          "required": false,
+          "description": "标签列表"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "note_id",
+          "type": "string",
+          "required": true,
+          "description": "新建笔记标识"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "笔记状态：published/deleted/removed"
+        }
+      ],
+      "errors": [
+        "VALIDATION_IMAGE_COUNT",
+        "VALIDATION_IMAGE_SIZE",
+        "VALIDATION_REQUIRED_FIELD",
+        "NOTE_FORBIDDEN"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "分页游标"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "默认且固定为 20"
+        },
+        {
+          "name": "note_id",
+          "type": "string",
+          "required": false,
+          "description": "查询详情时使用"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "type": "object[]",
+          "required": true,
+          "description": "笔记卡片列表或详情"
+        },
+        {
+          "name": "next_cursor",
+          "type": "string",
+          "required": false,
+          "description": "下一页游标，无更多时为空"
+        }
+      ],
+      "errors": [
+        "NOTE_NOT_FOUND",
+        "NOTE_NOT_VISIBLE"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "note_id",
+          "type": "string",
+          "required": true,
+          "description": "目标笔记"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "like/unlike/favorite/unfavorite/comment"
+        },
+        {
+          "name": "content",
+          "type": "string",
+          "required": false,
+          "description": "评论内容"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "like_count",
+          "type": "integer",
+          "required": true,
+          "description": "最新点赞数"
+        },
+        {
+          "name": "favorite_count",
+          "type": "integer",
+          "required": true,
+          "description": "最新收藏数"
+        },
+        {
+          "name": "comments",
+          "type": "object[]",
+          "required": false,
+          "description": "按时间倒序的评论列表"
+        }
+      ],
+      "errors": [
+        "AUTH_REQUIRED",
+        "NOTE_NOT_FOUND",
+        "COMMENT_EMPTY"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "author_id",
+          "type": "string",
+          "required": true,
+          "description": "被关注作者"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "follow/unfollow"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "follower_count",
+          "type": "integer",
+          "required": true,
+          "description": "作者粉丝数"
+        },
+        {
+          "name": "following_count",
+          "type": "integer",
+          "required": true,
+          "description": "作者关注数"
+        },
+        {
+          "name": "notes",
+          "type": "object[]",
+          "required": false,
+          "description": "作者主页笔记列表，含下架标记"
+        }
+      ],
+      "errors": [
+        "AUTH_REQUIRED",
+        "USER_NOT_FOUND",
+        "FOLLOW_SELF"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "关键词，命中标题或正文"
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "required": false,
+          "description": "标签名"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "type": "object[]",
+          "required": true,
+          "description": "匹配的公开笔记，可为空数组"
+        },
+        {
+          "name": "empty_hint",
+          "type": "string",
+          "required": false,
+          "description": "无命中时的空结果提示"
+        }
+      ],
+      "errors": [
+        "SEARCH_QUERY_EMPTY"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M7",
+      "consumers": [
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "note_id",
+          "type": "string",
+          "required": true,
+          "description": "被举报笔记"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": true,
+          "description": "举报原因"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": false,
+          "description": "管理员操作：remove/restore"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report_id",
+          "type": "string",
+          "required": true,
+          "description": "举报记录标识"
+        },
+        {
+          "name": "note_status",
+          "type": "string",
+          "required": true,
+          "description": "下架后为 removed"
+        }
+      ],
+      "errors": [
+        "AUTH_REQUIRED",
+        "ADMIN_FORBIDDEN",
+        "NOTE_NOT_FOUND"
+      ]
+    },
+    {
+      "code": "C8",
+      "provider": "M9",
+      "consumers": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "request",
+          "type": "object",
+          "required": true,
+          "description": "进入 API 的原始请求"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "error_code",
+          "type": "string",
+          "required": true,
+          "description": "统一错误码"
+        },
+        {
+          "name": "request_log",
+          "type": "object",
+          "required": true,
+          "description": "请求日志条目"
+        }
+      ],
+      "errors": [
+        "INTERNAL_ERROR"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "entity": "User",
+      "fields": [
+        "id",
+        "account",
+        "password_hash",
+        "nickname",
+        "created_at"
+      ],
+      "notes": "password_hash 使用不可逆哈希；account 唯一"
+    },
+    {
+      "entity": "Note",
+      "fields": [
+        "id",
+        "author_id",
+        "title",
+        "body",
+        "tags",
+        "status",
+        "created_at"
+      ],
+      "notes": "status 取值 published/deleted/removed；发现流与查找仅返回 published"
+    },
+    {
+      "entity": "NoteImage",
+      "fields": [
+        "id",
+        "note_id",
+        "url",
+        "size_bytes",
+        "sort_order"
+      ],
+      "notes": "单篇最多 9 条，size_bytes <= 5MB"
+    },
+    {
+      "entity": "Interaction",
+      "fields": [
+        "id",
+        "note_id",
+        "user_id",
+        "type",
+        "created_at"
+      ],
+      "notes": "type 为 like/favorite，note_id+user_id+type 唯一"
+    },
+    {
+      "entity": "Comment",
+      "fields": [
+        "id",
+        "note_id",
+        "user_id",
+        "content",
+        "created_at"
+      ],
+      "notes": "详情页按 created_at 倒序展示"
+    },
+    {
+      "entity": "Follow",
+      "fields": [
+        "follower_id",
+        "author_id",
+        "created_at"
+      ],
+      "notes": "follower_id+author_id 唯一，禁止自关注"
+    },
+    {
+      "entity": "Report",
+      "fields": [
+        "id",
+        "note_id",
+        "reporter_id",
+        "reason",
+        "status",
+        "created_at"
+      ],
+      "notes": "status 为 pending/removed/restored，可查询"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-1",
+      "decision": "列表分页采用游标（发布时间 + id）而非 offset",
+      "reason": "保证翻页不重复且稳定按时间倒序，符合 F-03 验收要求"
+    },
+    {
+      "id": "D-2",
+      "decision": "笔记可见性统一由 status 字段控制",
+      "reason": "删除与下架共用同一过滤条件，避免各查询路径重复实现"
+    },
+    {
+      "id": "D-3",
+      "decision": "图片先做本地/对象存储抽象层，存储方案在 Q-03 裁决后替换实现",
+      "reason": "避免媒体方案未定阻塞发布主流程"
+    },
+    {
+      "id": "D-4",
+      "decision": "后端统一走 C8 的中间件输出错误码与请求日志",
+      "reason": "满足 N-05 的统一错误码与可维护性要求"
+    }
+  ],
+  "contingencies": [
+    {
+      "id": "R-1",
+      "risk": "图片体积导致详情与列表加载超过 1 秒",
+      "plan": "上传时生成缩略图，列表只返回缩略图地址；超阈值则压降图片尺寸"
+    },
+    {
+      "id": "R-2",
+      "risk": "点赞/收藏计数出现不一致",
+      "plan": "以关系表为准做计数校验任务，接口返回按关系表实时聚合"
+    },
+    {
+      "id": "R-3",
+      "risk": "审核边界未定导致举报流程返工",
+      "plan": "举报记录与状态机先行落地，审核策略以可插拔方式接入"
+    },
+    {
+      "id": "R-4",
+      "risk": "后续要求原生 App 导致接口不兼容",
+      "plan": "接口按 REST 语义与稳定字段命名设计，前端逻辑不写入服务端契约"
+    }
+  ],
+  "appendix": "模块依赖层次：M9/M1 为底座，M2 依赖 M1，M3/M6/M7 依赖 M2，M4 依赖 M1+M2，M5 依赖 M1，M8 聚合全部服务模块。"
+}
