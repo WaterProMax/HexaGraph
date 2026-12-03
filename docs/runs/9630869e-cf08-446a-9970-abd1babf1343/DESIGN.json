@@ -1,0 +1,91 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "温度转换",
+      "responsibility": "实现纯函数 celsius_to_fahrenheit(celsius)，按公式 华氏 = 摄氏 * 9 / 5 + 32 计算并返回 float。",
+      "sources": [
+        "F1"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M2",
+      "name": "测试",
+      "responsibility": "在 tests/test_convert.py 中调用 C1，验证 0→32.0、100→212.0 等换算结果。",
+      "sources": [
+        "F1"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "celsius",
+          "type": "float",
+          "required": true,
+          "description": "摄氏温度值"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fahrenheit",
+          "type": "float",
+          "required": true,
+          "description": "按公式 摄氏 * 9 / 5 + 32 计算得到的华氏温度值"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [],
+  "decisions": [
+    {
+      "code": "D1",
+      "decision": "函数直接返回 float 结果，不引入额外数据结构或实体",
+      "reason": "原文明确只实现一个纯函数，无数据实体要求"
+    },
+    {
+      "code": "D2",
+      "decision": "测试仅覆盖原文给出的 0→32.0 与 100→212.0 两个例子",
+      "reason": "原文未要求更多用例，不影响范围与核心验收"
+    },
+    {
+      "code": "D3",
+      "decision": "不定义错误码与异常处理",
+      "reason": "原文明确没有错误码"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "R1",
+      "condition": "若 pytest 未安装或验收命令失败",
+      "response": "按原文约束不安装新依赖，仅使用已装好的 pytest；环境问题不在设计范围内扩展"
+    }
+  ],
+  "appendix": ""
+}

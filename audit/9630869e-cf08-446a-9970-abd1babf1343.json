@@ -1,0 +1,28 @@
+{
+  "run_id": "9630869e-cf08-446a-9970-abd1babf1343",
+  "project_id": "624c8ba2-024a-4dea-be28-fefe8574ac38",
+  "status": "waiting",
+  "stage": "8",
+  "tasks": [
+    {
+      "code": "T1",
+      "state": "skipped",
+      "revision": 8
+    },
+    {
+      "code": "T2",
+      "state": "skipped",
+      "revision": 11
+    },
+    {
+      "code": "T3",
+      "state": "skipped",
+      "revision": 6
+    },
+    {
+      "code": "T4",
+      "state": "skipped",
+      "revision": 6
+    }
+  ]
+}

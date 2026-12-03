@@ -1,0 +1,118 @@
+{
+  "features": [
+    {
+      "code": "F1",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/HexaGraph-Test3-agent-v1/Test3/data/runs/9630869e-cf08-446a-9970-abd1babf1343/repo/accept-T4.log",
+      "manual": false,
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4"
+      ],
+      "reason": "/Users/cenghuanxiao/Desktop/HexaGraph-Test3-agent-v1/Test3/backend/.venv/lib/python3.13/site-packages/pytest_asyncio/plugin.py:300: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the \"fixture\" caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\nERROR: file or directory not found: tests/test_convert.py\n\n\nno tests ran in 0.00s\n"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "NF1",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/HexaGraph-Test3-agent-v1/Test3/data/runs/9630869e-cf08-446a-9970-abd1babf1343/repo/accept-T4.log",
+      "manual": false,
+      "tasks": [
+        "T3",
+        "T4"
+      ],
+      "reason": "/Users/cenghuanxiao/Desktop/HexaGraph-Test3-agent-v1/Test3/backend/.venv/lib/python3.13/site-packages/pytest_asyncio/plugin.py:300: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the \"fixture\" caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\nERROR: file or directory not found: tests/test_convert.py\n\n\nno tests ran in 0.00s\n"
+    }
+  ],
+  "open_questions": [],
+  "leftovers": [],
+  "matrix": [
+    {
+      "from": "F1",
+      "to": "T1",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M1",
+      "to": "T1",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "T1",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F1",
+      "to": "T2",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "T2",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "T2",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F1",
+      "to": "T3",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M1",
+      "to": "T3",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "T3",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "NF1",
+      "to": "T3",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F1",
+      "to": "T4",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "T4",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "NF1",
+      "to": "T4",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    }
+  ],
+  "cost": {},
+  "manual_passes": []
+}
