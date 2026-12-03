@@ -1,0 +1,28 @@
+{
+  "run_id": "c2204301-beb0-4d99-9249-d31298809941",
+  "project_id": "dd62d532-d20b-4c94-95ca-9f597f990fed",
+  "status": "waiting",
+  "stage": "7",
+  "tasks": [
+    {
+      "code": "T1",
+      "state": "skipped",
+      "revision": 6
+    },
+    {
+      "code": "T2",
+      "state": "skipped",
+      "revision": 7
+    },
+    {
+      "code": "T3",
+      "state": "done",
+      "revision": 16
+    },
+    {
+      "code": "T4",
+      "state": "pending",
+      "revision": 1
+    }
+  ]
+}

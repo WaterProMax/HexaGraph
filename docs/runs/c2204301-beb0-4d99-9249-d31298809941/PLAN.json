@@ -1,0 +1,216 @@
+{
+  "tasks": [
+    {
+      "code": "T1",
+      "title": "搭建 src 与 tests 目录及接口桩",
+      "parent": "",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F1",
+        "M1",
+        "C1"
+      ],
+      "description": "创建 src/convert.py 中 celsius_to_fahrenheit 桩函数与 tests 目录占位，仅标准库。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [
+        "src/convert.py",
+        "tests/test_convert.py"
+      ],
+      "outputs": [
+        "src/convert.py",
+        "tests/test_convert.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "src/convert.py"
+          ],
+          "pass_criteria": "退出码为 0，文件可被解析",
+          "from_criterion": "F1 实现位于 src/convert.py"
+        }
+      ],
+      "depends_on": [],
+      "points": 2,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 20,
+        "max_tokens": 800000,
+        "max_seconds": 300
+      }
+    },
+    {
+      "code": "T2",
+      "title": "编写换算测试骨架",
+      "parent": "",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F1",
+        "M2",
+        "C1"
+      ],
+      "description": "在 tests/test_convert.py 写 pytest 用例：0→32.0、100→212.0，调用 C1。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [
+        "tests/test_convert.py"
+      ],
+      "outputs": [
+        "tests/test_convert.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_convert.py"
+          ],
+          "pass_criteria": "实际收集并执行测试，退出码为 0",
+          "from_criterion": "F1 验收命令 python -m pytest -q tests/test_convert.py"
+        }
+      ],
+      "depends_on": [
+        "T1"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 20,
+        "max_tokens": 800000,
+        "max_seconds": 300
+      }
+    },
+    {
+      "code": "T3",
+      "title": "实现摄氏转华氏纯函数",
+      "parent": "",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F1",
+        "NF1",
+        "M1",
+        "C1"
+      ],
+      "description": "在 src/convert.py 实现 celsius_to_fahrenheit，按 摄氏*9/5+32 返回 float，仅标准库。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [
+        "src/convert.py"
+      ],
+      "outputs": [
+        "src/convert.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_convert.py"
+          ],
+          "pass_criteria": "退出码为 0，0→32.0 与 100→212.0 通过",
+          "from_criterion": "F1 输入 0 返回 32.0、输入 100 返回 212.0"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "src/convert.py"
+          ],
+          "pass_criteria": "退出码为 0",
+          "from_criterion": "NF1 不安装新依赖"
+        }
+      ],
+      "depends_on": [
+        "T2"
+      ],
+      "points": 3,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1000000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "T4",
+      "title": "整体验收与范围核对",
+      "parent": "",
+      "kind": "integration",
+      "module": "M2",
+      "sources": [
+        "F1",
+        "NF1",
+        "M1",
+        "M2"
+      ],
+      "description": "运行完整测试与静态检查，确认无 CLI/Web/批量/反向换算等越界内容。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [
+        "tests/test_convert.py"
+      ],
+      "outputs": [
+        "tests/test_convert.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_convert.py"
+          ],
+          "pass_criteria": "退出码为 0 且测试被实际执行",
+          "from_criterion": "F1 验收命令执行通过"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "src/convert.py",
+            "tests/test_convert.py"
+          ],
+          "pass_criteria": "退出码为 0",
+          "from_criterion": "NF1 仅用标准库与 pytest"
+        }
+      ],
+      "depends_on": [
+        "T3"
+      ],
+      "points": 2,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 20,
+        "max_tokens": 800000,
+        "max_seconds": 300
+      }
+    }
+  ],
+  "work_packages": [],
+  "notes": "仅 M1/M2 两模块；契约先行再实现；测试只覆盖原文两例；pytest 需环境预装（P2）。",
+  "capacity": 40
+}
