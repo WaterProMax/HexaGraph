@@ -87,7 +87,7 @@
     {
       "code": "W2-07",
       "state": "running",
-      "revision": 4
+      "revision": 5
     },
     {
       "code": "W2-08",
@@ -101,8 +101,8 @@
     },
     {
       "code": "W2-10",
-      "state": "running",
-      "revision": 5
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W3-01",
