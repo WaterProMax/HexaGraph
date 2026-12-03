@@ -11,13 +11,13 @@
     },
     {
       "code": "W1-02",
-      "state": "running",
-      "revision": 10
+      "state": "failed",
+      "revision": 11
     },
     {
       "code": "W1-03",
-      "state": "failed",
-      "revision": 8
+      "state": "running",
+      "revision": 10
     },
     {
       "code": "W1-04",
