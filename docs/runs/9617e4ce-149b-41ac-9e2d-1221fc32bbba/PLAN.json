@@ -1,0 +1,201 @@
+{
+  "tasks": [
+    {
+      "code": "T1",
+      "title": "创建项目骨架与接口桩",
+      "parent": "",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F1",
+        "M1",
+        "C1"
+      ],
+      "description": "建立 src/convert.py 与 tests/test_convert.py 骨架，定义 celsius_to_fahrenheit 桩函数，不实现公式。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [
+        "src/convert.py",
+        "tests/test_convert.py"
+      ],
+      "outputs": [
+        "src/convert.py",
+        "tests/test_convert.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_convert.py"
+          ],
+          "pass_criteria": "退出码为 0 或仅因桩未实现而失败，文件可导入",
+          "from_criterion": "F1 实现文件为 src/convert.py，测试文件为 tests/test_convert.py"
+        }
+      ],
+      "depends_on": [],
+      "points": 2,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 20,
+        "max_tokens": 800000,
+        "max_seconds": 300
+      }
+    },
+    {
+      "code": "T2",
+      "title": "编写换算测试骨架",
+      "parent": "",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F1",
+        "M2",
+        "C1"
+      ],
+      "description": "在 tests/test_convert.py 中编写测试：0→32.0、100→212.0 及公式验证，调用 C1。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [
+        "tests/test_convert.py"
+      ],
+      "outputs": [
+        "tests/test_convert.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_convert.py"
+          ],
+          "pass_criteria": "测试被收集并执行，当前因桩未实现而失败",
+          "from_criterion": "F1 输入 0 得到 32.0，输入 100 得到 212.0"
+        }
+      ],
+      "depends_on": [
+        "T1"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 20,
+        "max_tokens": 800000,
+        "max_seconds": 300
+      }
+    },
+    {
+      "code": "T3",
+      "title": "实现摄氏转华氏函数",
+      "parent": "",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F1",
+        "M1",
+        "C1",
+        "NF1"
+      ],
+      "description": "在 src/convert.py 实现 celsius_to_fahrenheit，按 摄氏*9/5+32 返回 float，仅用标准库。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [
+        "src/convert.py"
+      ],
+      "outputs": [
+        "src/convert.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_convert.py"
+          ],
+          "pass_criteria": "退出码为 0，全部测试通过",
+          "from_criterion": "F1 按公式计算并返回 float，0→32.0，100→212.0"
+        }
+      ],
+      "depends_on": [
+        "T2"
+      ],
+      "points": 3,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 25,
+        "max_tokens": 1000000,
+        "max_seconds": 400
+      }
+    },
+    {
+      "code": "T4",
+      "title": "集成验证与静态检查",
+      "parent": "",
+      "kind": "integration",
+      "module": "M2",
+      "sources": [
+        "F1",
+        "M1",
+        "M2",
+        "NF1"
+      ],
+      "description": "运行完整测试与 ruff 检查，确认无新依赖、无第三模块、接口 C1 行为符合规格。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_convert.py"
+          ],
+          "pass_criteria": "退出码为 0，全部测试通过",
+          "from_criterion": "F1 验收命令只能是 python -m pytest -q tests/test_convert.py"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "src",
+            "tests"
+          ],
+          "pass_criteria": "退出码为 0，无 lint 错误",
+          "from_criterion": "NF1 不安装新依赖，仅用标准库与 pytest"
+        }
+      ],
+      "depends_on": [
+        "T3"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 20,
+        "max_tokens": 800000,
+        "max_seconds": 300
+      }
+    }
+  ],
+  "work_packages": [],
+  "notes": "仅 2 个模块、1 个接口；契约先行后实现，最后集成验证。无第三方依赖，命令限于 pytest 与 ruff。",
+  "capacity": 40
+}

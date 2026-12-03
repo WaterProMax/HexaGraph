@@ -1,0 +1,85 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "温度转换",
+      "responsibility": "实现纯函数 celsius_to_fahrenheit(celsius)，按公式 华氏 = 摄氏 * 9 / 5 + 32 计算并返回 float。",
+      "sources": [
+        "F1"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M2",
+      "name": "测试",
+      "responsibility": "在 tests/test_convert.py 中调用接口 C1，验证 0→32.0、100→212.0 等换算结果。",
+      "sources": [
+        "F1"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "celsius",
+          "type": "float",
+          "required": true,
+          "description": "摄氏温度值"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fahrenheit",
+          "type": "float",
+          "required": true,
+          "description": "按公式 摄氏 * 9 / 5 + 32 计算得到的华氏温度值"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [],
+  "decisions": [
+    {
+      "code": "D1",
+      "decision": "函数直接返回 float 类型结果，不额外做输入类型校验或异常抛出",
+      "reason": "原文未定义错误码与异常行为，且不影响范围与核心验收"
+    },
+    {
+      "code": "D2",
+      "decision": "测试仅覆盖原文给出的示例（0→32.0、100→212.0）及公式本身，不引入额外测试数据形式",
+      "reason": "原文只给出这两个示例，测试数据形式属默认实现细节"
+    },
+    {
+      "code": "D3",
+      "decision": "模块内部不引入任何第三方依赖，仅使用 Python 标准库与已安装的 pytest",
+      "reason": "原文 NF1 明确要求不安装新依赖"
+    }
+  ],
+  "contingencies": [],
+  "appendix": ""
+}
