@@ -1,5 +1,8 @@
 {
   "id": "a9bbf516-f78f-43c5-ae05-10b538a3b31e",
   "name": "校园失物招领",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "xyswzl",
+  "slug": "xyswzl-a9bbf516",
+  "git_branch": "project/xyswzl-a9bbf516"
 }
