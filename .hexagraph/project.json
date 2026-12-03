@@ -1,5 +1,8 @@
 {
   "id": "1958d688-c67e-4ad1-a667-5e6314ab7efd",
   "name": "小红书项目搭建",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "xhsxmdj",
+  "slug": "xhsxmdj-1958d688",
+  "git_branch": "project/xhsxmdj-1958d688"
 }
