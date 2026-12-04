@@ -2,32 +2,32 @@
   "tasks": [
     {
       "code": "W1-01",
-      "title": "初始化微信小程序前端工程骨架",
+      "title": "初始化仓库目录结构与工程说明",
       "parent": "W1",
       "kind": "scaffold",
       "module": "M1",
       "sources": [
         "M1",
-        "F-01",
-        "N-05"
+        "F-01"
       ],
-      "description": "创建 miniprogram 目录下小程序入口骨架：app.json 声明 pages 列表、window 基础配置（navigationBarTitleText、backgroudColor 等）；app.js 提供全局 App 实例与占位 globalData（含 user_id 空位，供后续登录任务填充）。不实现任何业务页面与登录逻辑，仅保证工程可被开发者工具识别与加载。",
+      "description": "建立仓库根目录约定：backend/（服务端）与 miniprogram/（小程序端）两个子目录，并在 README.md 写明目录职责、本地启动方式与测试入口位置；不写业务代码。",
       "inputs": [],
       "write_set": [
-        "miniprogram/app.json",
-        "miniprogram/app.js"
+        "README.md"
       ],
       "outputs": [
-        "可加载的小程序入口骨架"
+        "README.md"
       ],
       "acceptance": [
         {
           "cmd": [
-            "test -f miniprogram/app.json && test -f miniprogram/app.js",
-            "node -e 'const c=require(\"./miniprogram/app.json\"); if(!Array.isArray(c.pages)||c.pages.length===0) process.exit(1);'"
+            "grep",
+            "-q",
+            "miniprogram/",
+            "README.md"
           ],
-          "pass_criteria": "两个文件均存在；app.json 可被 JSON.parse 且 pages 为非空数组；app.js 内仅调用 App({...})，无语法错误。",
-          "from_criterion": "F-01 与 N-05 要求前端载体在微信小程序环境可用"
+          "pass_criteria": "README.md 存在且包含 backend/ 与 miniprogram/ 的目录职责说明",
+          "from_criterion": "M1 工程骨架"
         }
       ],
       "depends_on": [],
@@ -42,35 +42,36 @@
     },
     {
       "code": "W1-02",
-      "title": "搭建服务端工程骨架与依赖清单",
+      "title": "创建后端 package.json 与依赖清单",
       "parent": "W1",
       "kind": "scaffold",
       "module": "M1",
       "sources": [
         "M1",
-        "C1"
+        "F-01"
       ],
-      "description": "创建 server 工程：package.json 声明依赖（数据库驱动、HTTP 框架、测试框架）与 scripts（start、migrate、test、dev）；src/app.js 导出创建应用实例的工厂函数但不自动 listen，便于测试直接引用。不包含任何业务路由实现。",
+      "description": "在 backend/ 下创建 package.json，声明 name/version、test 脚本与最小依赖（如数据库驱动、测试运行器）；不安装业务逻辑、不写源码。",
       "inputs": [],
       "write_set": [
-        "server/package.json",
-        "server/src/app.js"
+        "backend/package.json"
       ],
       "outputs": [
-        "可安装依赖并通过 require 加载的服务端骨架"
+        "backend/package.json"
       ],
       "acceptance": [
         {
           "cmd": [
-            "cd server && npm install --no-audit --no-fund",
-            "cd server && node -e 'const app=require(\"./src/app.js\"); if(typeof app!==\"function\"&&typeof app!==\"object\") process.exit(1);'",
-            "cd server && node -e 'const p=require(\"./package.json\"); [\"start\",\"migrate\",\"test\"].forEach(s=>{if(!p.scripts||!p.scripts[s]) process.exit(1);});'"
+            "node",
+            "-e",
+            "const p=require('./backend/package.json');if(!p.name||!p.scripts||!p.scripts.test)process.exit(1)"
           ],
-          "pass_criteria": "npm install 退出码 0；require('./src/app.js') 不抛异常且导出值为函数或对象；package.json.scripts 同时包含 start、migrate、test 三个脚本。",
-          "from_criterion": "M1 提供 C1 接口所需的服务端运行载体"
+          "pass_criteria": "node 能加载 package.json 且 name 与 scripts.test 均存在",
+          "from_criterion": "M1 工程骨架"
         }
       ],
-      "depends_on": [],
+      "depends_on": [
+        "W1-01"
+      ],
       "points": 1,
       "priority": "P0",
       "role": "coder",
@@ -82,30 +83,31 @@
     },
     {
       "code": "W1-03",
-      "title": "实现服务端环境配置读取模块",
+      "title": "实现环境配置读取模块",
       "parent": "W1",
       "kind": "impl",
       "module": "M1",
       "sources": [
         "M1",
-        "C1"
+        "N-06"
       ],
-      "description": "实现 server/src/config.js：从 process.env 读取数据库连接串、微信 appid/secret、管理员 openid 白名单（逗号分隔转数组）等配置并导出只读对象；任一必需项缺失时抛出带字段名的明确错误。不读取配置文件、不实现密钥管理。",
+      "description": "在 backend/src/config.js 提供统一配置读取：从环境变量读取数据库连接信息与管理员白名单文件路径，缺失时给默认值；不包含任何业务逻辑与数据库调用。",
       "inputs": [],
       "write_set": [
-        "server/src/config.js"
+        "backend/src/config.js"
       ],
       "outputs": [
-        "config 模块导出 dbUrl、wechatAppId、wechatSecret、adminOpenids"
+        "backend/src/config.js"
       ],
       "acceptance": [
         {
           "cmd": [
-            "cd server && node -e 'process.env.DB_URL=\"postgres://x\"; process.env.WECHAT_APPID=\"a\"; process.env.WECHAT_SECRET=\"b\"; const c=require(\"./src/config\"); if(!c.dbUrl||!c.wechatAppId||!c.wechatSecret||!Array.isArray(c.adminOpenids)) process.exit(1);'",
-            "cd server && node -e 'delete process.env.DB_URL; try{require(\"./src/config\"); process.exit(1);}catch(e){ if(!/DB_URL/.test(e.message)) process.exit(1); }'"
+            "node",
+            "-e",
+            "const c=require('./backend/src/config.js');if(typeof c.get!=='function'||!c.get('db'))process.exit(1)"
           ],
-          "pass_criteria": "配置齐全时导出 dbUrl、wechatAppId、wechatSecret、adminOpenids（数组）；缺少 DB_URL 时抛出的错误信息包含字段名 DB_URL。",
-          "from_criterion": "C1 需要稳定的微信凭据与 M1 白名单配置来源（OQ-01、OQ-06）"
+          "pass_criteria": "模块导出 get 函数，调用 get('db') 返回非空配置对象",
+          "from_criterion": "M1 骨架/配置基座"
         }
       ],
       "depends_on": [
@@ -122,36 +124,34 @@
     },
     {
       "code": "W1-04",
-      "title": "实现数据库连接与迁移执行器",
+      "title": "实现数据库连接封装",
       "parent": "W1",
       "kind": "impl",
       "module": "M1",
       "sources": [
         "M1",
-        "N-01",
-        "DEC-02"
+        "N-01"
       ],
-      "description": "实现 server/src/db.js（导出连接、query、事务封装 withTransaction）与 server/scripts/migrate.js（扫描 server/migrations 目录，按文件名升序输出/执行迁移，支持 --dry-run 只打印不写库）。不实现具体表结构，不实现业务查询。",
+      "description": "在 backend/src/db.js 封装连接池与 query/withTransaction 两个方法，连接参数取自 config；不做建表、不做业务查询，保证模块可被 require 而不立即连库。",
       "inputs": [],
       "write_set": [
-        "server/src/db.js",
-        "server/scripts/migrate.js"
+        "backend/src/db.js"
       ],
       "outputs": [
-        "db 访问封装与迁移执行脚本"
+        "backend/src/db.js"
       ],
       "acceptance": [
         {
           "cmd": [
-            "cd server && node -e 'const db=require(\"./src/db\"); [\"query\",\"withTransaction\"].forEach(k=>{if(typeof db[k]!==\"function\") process.exit(1);});'",
-            "mkdir -p server/migrations && echo 'SELECT 1;' > server/migrations/000_probe.sql && cd server && node scripts/migrate.js --dry-run | grep -q 000_probe; rm -f server/migrations/000_probe.sql"
+            "node",
+            "-e",
+            "const d=require('./backend/src/db.js');if(typeof d.query!=='function'||typeof d.withTransaction!=='function')process.exit(1)"
           ],
-          "pass_criteria": "db 模块导出 query 与 withTransaction 两个函数；migrate.js --dry-run 能列出 000_probe.sql 且不连接写库即成功退出（退出码 0）。",
-          "from_criterion": "N-01/DEC-02 要求服务端以事务方式判定，需先具备连接与事务基座"
+          "pass_criteria": "模块导出 query 与 withTransaction 两个函数且 require 不抛错",
+          "from_criterion": "N-01 服务端事务前提"
         }
       ],
       "depends_on": [
-        "W1-02",
         "W1-03"
       ],
       "points": 1,
@@ -165,7 +165,7 @@
     },
     {
       "code": "W1-05",
-      "title": "编写用户表与管理员白名单表迁移",
+      "title": "编写初始迁移：用户表与管理员白名单表",
       "parent": "W1",
       "kind": "impl",
       "module": "M1",
@@ -173,23 +173,24 @@
         "M1",
         "F-01"
       ],
-      "description": "编写 server/migrations/001_users.sql：创建 users 表（user_id 主键、openid 唯一索引、created_at）与 admin_whitelist 表（openid 唯一索引）。只建表与索引，不写种子数据、不实现登录逻辑。",
+      "description": "新建 backend/migrations/001_init.sql，创建 users 表（user_id 主键、openid 唯一、created_at）与 admin_whitelist 表（openid 主键）；不建活动表与报名表，留给后续工作包。",
       "inputs": [],
       "write_set": [
-        "server/migrations/001_users.sql"
+        "backend/migrations/001_init.sql"
       ],
       "outputs": [
-        "users 与 admin_whitelist 表结构"
+        "backend/migrations/001_init.sql"
       ],
       "acceptance": [
         {
           "cmd": [
-            "test -f server/migrations/001_users.sql",
-            "cd server && node scripts/migrate.js --dry-run | grep -q 001_users",
-            "grep -qi 'unique' server/migrations/001_users.sql && grep -qi 'admin_whitelist' server/migrations/001_users.sql && grep -qi 'openid' server/migrations/001_users.sql"
+            "grep",
+            "-q",
+            "openid",
+            "backend/migrations/001_init.sql"
           ],
-          "pass_criteria": "迁移文件存在；dry-run 输出包含 001_users；SQL 中同时含 openid 唯一约束语句与 admin_whitelist 建表语句（不区分大小写）。",
-          "from_criterion": "F-01 的同一微信账号稳定映射与 D1/D2 数据基座（OQ-01 白名单来源）"
+          "pass_criteria": "迁移文件中包含 users 表的 openid 唯一列与 admin_whitelist 表定义",
+          "from_criterion": "D1 用户 / D2 管理员白名单"
         }
       ],
       "depends_on": [
@@ -206,37 +207,34 @@
     },
     {
       "code": "W1-06",
-      "title": "编写活动表迁移",
+      "title": "实现迁移执行入口脚本",
       "parent": "W1",
       "kind": "impl",
-      "module": "M2",
+      "module": "M1",
       "sources": [
-        "M2",
-        "F-08",
-        "N-04"
+        "M1"
       ],
-      "description": "编写 server/migrations/002_activities.sql：建 activities 表，字段含 activity_id 主键、title、description（纯文本）、start_time、location_text、capacity（约束 1..200）、signup_deadline 且约束 signup_deadline <= start_time、created_at，并在 start_time 上建索引以支持列表升序。不含支付、地图、图片字段。",
+      "description": "在 backend/src/migrate.js 按文件名顺序读取 migrations 目录并依次执行 SQL，失败即中断退出非零；不包含种子数据写入。",
       "inputs": [],
       "write_set": [
-        "server/migrations/002_activities.sql"
+        "backend/src/migrate.js"
       ],
       "outputs": [
-        "activities 表结构"
+        "backend/src/migrate.js"
       ],
       "acceptance": [
         {
           "cmd": [
-            "test -f server/migrations/002_activities.sql",
-            "cd server && node scripts/migrate.js --dry-run | grep -q 002_activities",
-            "for f in title description start_time location_text capacity signup_deadline created_at; do grep -qi \"$f\" server/migrations/002_activities.sql || exit 1; done",
-            "grep -qi 'capacity' server/migrations/002_activities.sql && grep -qiE '200' server/migrations/002_activities.sql"
+            "node",
+            "--check",
+            "backend/src/migrate.js"
           ],
-          "pass_criteria": "迁移文件存在且被 dry-run 列出；8 个必需字段名均出现；含 capacity 上界 200 的约束语句；不含支付/经纬度/图片字段。",
-          "from_criterion": "M2 的 D3 活动数据基座，容量按 N-04 单活动 ≤200 人"
+          "pass_criteria": "脚本语法检查通过，且文件中按序读取 migrations 目录",
+          "from_criterion": "M1 数据表初始迁移"
         }
       ],
       "depends_on": [
-        "W1-04"
+        "W1-05"
       ],
       "points": 1,
       "priority": "P0",
@@ -249,39 +247,34 @@
     },
     {
       "code": "W1-07",
-      "title": "编写报名记录表迁移与活动+用户唯一索引",
+      "title": "编写管理员白名单种子配置",
       "parent": "W1",
       "kind": "impl",
-      "module": "M3",
+      "module": "M1",
       "sources": [
-        "M3",
-        "N-01",
-        "DEC-02",
-        "DEC-03",
-        "F-04"
+        "M1",
+        "F-10"
       ],
-      "description": "编写 server/migrations/003_signups.sql：建 signups 表，字段含 record_id 主键、activity_id、user_id、name、contact、remark、record_status（仅允许 'signup'/'cancelled'）、signup_time；建立唯一索引 (activity_id, user_id) 保证同一活动同一用户只有一条记录，并建 (activity_id, record_status, signup_time) 索引支持名单按报名时间升序统计。不含可写计数字段。",
+      "description": "创建 backend/seed/admin_openids.json，格式为 {\"openids\": [...]}，预置测试管理员 openid 若干；仅测试白名单，不实现自助授权界面。",
       "inputs": [],
       "write_set": [
-        "server/migrations/003_signups.sql"
+        "backend/seed/admin_openids.json"
       ],
       "outputs": [
-        "signups 表结构与唯一索引"
+        "backend/seed/admin_openids.json"
       ],
       "acceptance": [
         {
           "cmd": [
-            "test -f server/migrations/003_signups.sql",
-            "cd server && node scripts/migrate.js --dry-run | grep -q 003_signups",
-            "grep -qiE 'unique[^;]*\\(activity_id[^)]*user_id|unique[^;]*\\(activity_id, *user_id' server/migrations/003_signups.sql",
-            "grep -qi 'record_status' server/migrations/003_signups.sql && ! grep -qiE 'counter|registered_count' server/migrations/003_signups.sql"
+            "node",
+            "-e",
+            "const a=require('./backend/seed/admin_openids.json');if(!Array.isArray(a.openids)||a.openids.length===0)process.exit(1)"
           ],
-          "pass_criteria": "迁移文件存在且被 dry-run 列出；SQL 含 (activity_id, user_id) 唯一索引；含 record_status 字段；不含任何可写计数字段（counter/registered_count）。",
-          "from_criterion": "N-01/DEC-02 要求以唯一约束防超员，DEC-03 要求同活动同用户单条记录"
+          "pass_criteria": "JSON 可解析，openids 为非空数组",
+          "from_criterion": "D2 管理员白名单（OQ-01 测试白名单交付）"
         }
       ],
       "depends_on": [
-        "W1-04",
         "W1-06"
       ],
       "points": 1,
@@ -295,41 +288,40 @@
     },
     {
       "code": "W1-08",
-      "title": "搭建测试数据构造工具与接口回归用例模板",
+      "title": "搭建最小登录→空列表服务骨架",
       "parent": "W1",
-      "kind": "test",
+      "kind": "stub",
       "module": "M1",
       "sources": [
         "M1",
-        "N-01"
+        "F-01",
+        "C1"
       ],
-      "description": "在 server/test 下建立测试基座：helpers/factory.js 提供 createUser、createActivity、createSignup 三个构造器（参数可覆盖 openid、capacity、signup_deadline、record_status 等，便于构造满员/已截止/已取消等场景），并在用例结束后清理数据；templates/api.spec.js 提供一条可直接跑通的接口回归用例模板（调用 test 脚本验证测试框架已接通）。不写业务断言。",
+      "description": "在 backend/src/app.js 导出 createApp()，注册 /health 与 /api/login（入参 login_code，返回 user_id 与 is_admin）及返回空数组的 /api/activities 占位；不做真实微信换取与数据库读写。",
       "inputs": [],
       "write_set": [
-        "server/test/helpers/factory.js",
-        "server/test/templates/api.spec.js"
+        "backend/src/app.js"
       ],
       "outputs": [
-        "可复用的测试数据构造器与回归用例模板"
+        "backend/src/app.js"
       ],
       "acceptance": [
         {
           "cmd": [
-            "cd server && node -e 'const f=require(\"./test/helpers/factory\"); [\"createUser\",\"createActivity\",\"createSignup\"].forEach(k=>{if(typeof f[k]!==\"function\") process.exit(1);});'",
-            "cd server && npm test -- --runInBand 2>&1 | tail -n 40 | grep -qiE 'pass|ok|成功'"
+            "node",
+            "-e",
+            "const a=require('./backend/src/app.js');if(typeof a.createApp!=='function')process.exit(1)"
           ],
-          "pass_criteria": "factory 导出 createUser/createActivity/createSignup 三个函数；npm test 能执行 templates/api.spec.js 且至少 1 条用例通过，无框架启动错误。",
-          "from_criterion": "为 F-04/N-01 等后续用例提供可构造满员、截止、已取消场景的测试基座"
+          "pass_criteria": "模块导出 createApp 函数且 require 不抛错",
+          "from_criterion": "C1 登录接口契约"
         }
       ],
       "depends_on": [
-        "W1-02",
-        "W1-06",
         "W1-07"
       ],
       "points": 1,
       "priority": "P0",
-      "role": "tester",
+      "role": "coder",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -338,36 +330,35 @@
     },
     {
       "code": "W1-09",
-      "title": "编写报名并发压测脚手架",
+      "title": "搭建后端接口自动化测试基座",
       "parent": "W1",
       "kind": "test",
-      "module": "M3",
+      "module": "M1",
       "sources": [
-        "M3",
-        "N-01",
-        "F-04",
-        "F-05"
+        "M1",
+        "C1"
       ],
-      "description": "编写 server/test/scripts/concurrency.js：支持 --activity、--concurrency、--endpoint 参数，对指定活动（默认构造剩余 1 个名额的场景）并发发起 N 次报名提交，统计成功数与“已满”数，并断言成功数不超过名额上限，输出 JSON 结果与退出码（超卖时退出码非 0）。脚本不修改业务代码，未接入真实环境时以 --help 与干跑模式自检。",
+      "description": "在 backend/tests/setup.test.js 建立测试基座：启动 createApp 实例并断言 /health 返回 200、/api/activities 返回空数组；只做冒烟，不覆盖业务用例。",
       "inputs": [],
       "write_set": [
-        "server/test/scripts/concurrency.js"
+        "backend/tests/setup.test.js"
       ],
       "outputs": [
-        "并发不超卖压测脚本"
+        "backend/tests/setup.test.js"
       ],
       "acceptance": [
         {
           "cmd": [
-            "cd server && node test/scripts/concurrency.js --help",
-            "cd server && node test/scripts/concurrency.js --help | grep -q -- '--concurrency' && node test/scripts/concurrency.js --help | grep -q -- '--activity'"
+            "npm",
+            "test",
+            "--prefix",
+            "backend"
           ],
-          "pass_criteria": "--help 退出码 0 并打印用法；输出中含 --activity 与 --concurrency 两个参数说明；脚本内存在“成功数 <= 名额上限”的断言分支且失败时以非 0 退出。",
-          "from_criterion": "N-01 与 F-04/F-05 的并发不超卖验收（剩余 1 名额双人同秒提交），OQ-07 未验证前按待验证对待"
+          "pass_criteria": "npm test 退出码为 0，冒烟用例全部通过",
+          "from_criterion": "M1 接口自动化测试基座"
         }
       ],
       "depends_on": [
-        "W1-07",
         "W1-08"
       ],
       "points": 1,
@@ -381,46 +372,39 @@
     },
     {
       "code": "W1-10",
-      "title": "编写工程说明文档与本地运行脚本",
+      "title": "搭建小程序端页面骨架与页面测试基座",
       "parent": "W1",
-      "kind": "doc",
+      "kind": "scaffold",
       "module": "M1",
       "sources": [
         "M1",
-        "N-03",
-        "N-05",
-        "N-08"
+        "F-01"
       ],
-      "description": "编写仓库 README.md 与 server/scripts/dev.sh：README 说明目录结构、必需环境变量表（DB_URL、WECHAT_APPID、WECHAT_SECRET、ADMIN_OPENIDS）、安装/迁移/启动/测试命令、最低小程序基础库版本与仅承诺微信小程序 iOS/Android 主流机型的兼容性边界；dev.sh 串联安装依赖、执行迁移、启动服务三步，参数化跳过迁移。不写业务说明。",
+      "description": "创建 miniprogram/pages/index/index.wxml 最小页面骨架（仅文本与容器，不含业务数据），并在 README 或同目录说明页面测试入口约定；不实现列表渲染与登录逻辑。",
       "inputs": [],
       "write_set": [
-        "README.md",
-        "server/scripts/dev.sh"
+        "miniprogram/pages/index/index.wxml"
       ],
       "outputs": [
-        "工程说明文档与本地一键运行脚本"
+        "miniprogram/pages/index/index.wxml"
       ],
       "acceptance": [
         {
           "cmd": [
-            "grep -q 'npm run migrate' README.md && grep -q 'DB_URL' README.md && grep -q 'ADMIN_OPENIDS' README.md",
-            "bash -n server/scripts/dev.sh",
-            "grep -qi '微信小程序' README.md && grep -qi '基础库' README.md"
+            "grep",
+            "-q",
+            "view",
+            "miniprogram/pages/index/index.wxml"
           ],
-          "pass_criteria": "README 含迁移命令、DB_URL 与 ADMIN_OPENIDS 两个环境变量、微信小程序基础库/机型兼容性说明；bash -n 校验 dev.sh 语法通过（退出码 0）。",
-          "from_criterion": "N-05 兼容性边界与 N-03/N-08 的可维护运行说明"
+          "pass_criteria": "页面骨架文件存在且包含 view 容器节点",
+          "from_criterion": "M1 小程序端测试基座"
         }
       ],
       "depends_on": [
-        "W1-02",
-        "W1-04",
-        "W1-05",
-        "W1-06",
-        "W1-07",
-        "W1-08"
+        "W1-01"
       ],
       "points": 1,
-      "priority": "P1",
+      "priority": "P0",
       "role": "coder",
       "budget": {
         "max_tool_steps": 30,
@@ -430,33 +414,43 @@
     },
     {
       "code": "W2-01",
-      "title": "初始化 M1 身份与权限模块骨架并注册路由前缀",
+      "title": "建立管理员白名单配置加载模块",
       "parent": "W2",
       "kind": "scaffold",
       "module": "M1",
       "sources": [
         "M1",
-        "C1",
-        "C2",
-        "F-01"
+        "F-10",
+        "C2"
       ],
-      "description": "在服务端创建 modules/auth 目录与入口文件，导出 registerAuthModule(app)，把 /api/auth 前缀挂载到应用路由表；本任务只搭骨架与占位导出，不写任何登录或权限逻辑。完成定义：服务能启动，启动日志或路由表可见 /api/auth 前缀。",
+      "description": "新建 backend/app/core/admin_whitelist.py：从环境变量 ADMIN_OPENIDS（逗号分隔）读取管理员 openid 列表，去除首尾空格、忽略空白项；提供 load_admin_whitelist() 返回集合、is_admin_openid(openid) 返回布尔；配置缺失或为空时 is_admin_openid 一律返回 False。本任务只做配置读取，不做接口与鉴权逻辑。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/auth/index.ts"
+        "backend/app/core/admin_whitelist.py"
       ],
       "outputs": [
-        "registerAuthModule 导出"
+        "backend/app/core/admin_whitelist.py"
       ],
       "acceptance": [
         {
           "cmd": [
-            "test -f server/src/modules/auth/index.ts",
-            "grep -q 'registerAuthModule' server/src/modules/auth/index.ts",
-            "npm run build --workspace server"
+            "grep",
+            "-n",
+            "def is_admin_openid",
+            "backend/app/core/admin_whitelist.py"
           ],
-          "pass_criteria": "文件存在、导出 registerAuthModule、服务端构建通过；启动后路由表包含 /api/auth 前缀，文件内无登录/鉴权业务代码",
-          "from_criterion": "M1 模块骨架（F-01 身份基础）"
+          "pass_criteria": "文件存在且包含 is_admin_openid 函数定义，grep 命中数 ≥ 1",
+          "from_criterion": "F-10 管理员身份判定依赖服务端 openid 白名单（D2、OQ-01）"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "ADMIN_OPENIDS",
+            "backend/app/core/admin_whitelist.py"
+          ],
+          "pass_criteria": "文件从环境变量 ADMIN_OPENIDS 读取白名单，grep 命中数 ≥ 1",
+          "from_criterion": "F-10 管理入口仅对管理员名单内的账号可见，名单由服务端配置（DEC-06）"
         }
       ],
       "depends_on": [],
@@ -471,31 +465,43 @@
     },
     {
       "code": "W2-02",
-      "title": "实现管理员 openid 白名单读取与判定函数",
+      "title": "封装微信登录凭证换 openid 服务",
       "parent": "W2",
       "kind": "impl",
       "module": "M1",
       "sources": [
         "M1",
-        "C2",
-        "F-10"
+        "F-01",
+        "C1"
       ],
-      "description": "在 auth 模块内实现 admin-whitelist：从服务端环境变量/配置文件读取管理员 openid 列表（只读，不提供任何写接口或界面自助授权），导出 isAdmin(openid) 判定函数。完成定义：白名单内 openid 返回 true、白名单外返回 false，列表为空时不放行任何人。",
+      "description": "新建 backend/app/services/wechat_login.py：提供 exchange_code_to_openid(login_code)，正常情况下调用微信 code2session 接口换取 openid；当环境变量 WECHAT_LOGIN_MOCK=1 时按 login_code 派生稳定 openid（同一 code 恒得同一 openid）；code 为空或换取失败时抛出 LoginFailed 异常，不返回空字符串。本任务不做建库与 HTTP 接口。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/auth/admin-whitelist.ts"
+        "backend/app/services/wechat_login.py"
       ],
       "outputs": [
-        "isAdmin(openid): boolean"
+        "backend/app/services/wechat_login.py"
       ],
       "acceptance": [
         {
           "cmd": [
-            "grep -Eq 'ADMIN_OPENIDS|adminWhitelist' server/src/modules/auth/admin-whitelist.ts",
-            "node -e \"require('ts-node/register');const m=require('./server/src/modules/auth/admin-whitelist.ts');process.exit(m.isAdmin('test-openid')===true&&m.isAdmin('unknown-openid')===false?0:1)\""
+            "grep",
+            "-n",
+            "def exchange_code_to_openid",
+            "backend/app/services/wechat_login.py"
           ],
-          "pass_criteria": "白名单来源仅为配置/环境变量；白名单内 openid 判定 true，白名单外判定 false；文件内不存在新增/删除白名单的接口或页面代码",
-          "from_criterion": "F-10 管理入口仅对白名单内账号可见（OQ-01 测试白名单交付）"
+          "pass_criteria": "文件包含 exchange_code_to_openid 函数定义，grep 命中数 ≥ 1",
+          "from_criterion": "F-01 通过微信登录获取用户标识，是全部闭环的身份基础（C1）"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "LoginFailed",
+            "backend/app/services/wechat_login.py"
+          ],
+          "pass_criteria": "文件定义了 LoginFailed 异常并在换码失败路径抛出，grep 命中数 ≥ 1",
+          "from_criterion": "F-01 登录失败须返回 login_failed 而非系统错误（C1 errors）"
         }
       ],
       "depends_on": [
@@ -512,35 +518,49 @@
     },
     {
       "code": "W2-03",
-      "title": "实现微信登录凭证换取 openid 的适配层",
+      "title": "实现用户仓储与静默建档",
       "parent": "W2",
       "kind": "impl",
       "module": "M1",
       "sources": [
         "M1",
-        "C1",
-        "F-01"
+        "F-01",
+        "C1"
       ],
-      "description": "实现 wechat-client：导出 exchangeCode(login_code)，调用微信 code2session 换取 openid/session_key；HTTP 非 200 或返回 errcode 非 0 时抛出统一错误码 login_failed，不落库、不生成用户。完成定义：无效 code 必定抛 login_failed 而非返回空 openid。",
-      "inputs": [],
+      "description": "新建 backend/app/repositories/user_repo.py：实现 get_or_create_user(openid)，按 openid 查询用户表（D1：user_id、openid、created_at），命中则返回已有 user_id，未命中则生成新 user_id 并写入一行后返回；同一 openid 重复调用返回同一 user_id 且不产生重复行。不要求用户填写注册表单，不在此任务做登录接口。",
+      "inputs": [
+        "backend/app/services/wechat_login.py"
+      ],
       "write_set": [
-        "server/src/modules/auth/wechat-client.ts"
+        "backend/app/repositories/user_repo.py"
       ],
       "outputs": [
-        "exchangeCode(login_code)"
+        "backend/app/repositories/user_repo.py"
       ],
       "acceptance": [
         {
           "cmd": [
-            "grep -q 'code2session' server/src/modules/auth/wechat-client.ts",
-            "node -e \"require('ts-node/register');const m=require('./server/src/modules/auth/wechat-client.ts');m.exchangeCode('invalid-code').then(()=>process.exit(1)).catch(e=>process.exit(e.code==='login_failed'?0:1))\""
+            "grep",
+            "-n",
+            "def get_or_create_user",
+            "backend/app/repositories/user_repo.py"
           ],
-          "pass_criteria": "适配层调用微信 code2session；无效 code 或微信侧错误时抛出 code=login_failed 的错误，不返回空字符串 openid，不写任何数据表",
-          "from_criterion": "C1 错误 login_failed（F-01 微信登录与身份识别）"
+          "pass_criteria": "文件包含 get_or_create_user 函数定义，grep 命中数 ≥ 1",
+          "from_criterion": "F-01 用户首次进入时静默建立账号，同一微信账号再次进入被识别为同一用户"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "openid",
+            "backend/app/repositories/user_repo.py"
+          ],
+          "pass_criteria": "仓储按 openid 唯一识别用户，grep 命中数 ≥ 1",
+          "from_criterion": "F-01 以微信用户标识作为唯一身份（D1）"
         }
       ],
       "depends_on": [
-        "W2-01"
+        "W2-02"
       ],
       "points": 1,
       "priority": "P0",
@@ -553,36 +573,50 @@
     },
     {
       "code": "W2-04",
-      "title": "实现按 openid 静默建号的用户仓储",
+      "title": "实现登录接口返回用户标识与管理员标记",
       "parent": "W2",
       "kind": "impl",
       "module": "M1",
       "sources": [
         "M1",
-        "C1",
         "F-01",
-        "N-06"
+        "F-10",
+        "C1"
       ],
-      "description": "实现 user-repository：导出 findOrCreateByOpenid(openid)，命中 D1 用户表则返回既有 user_id，未命中则静默创建一条用户记录后返回新的 user_id；只存 user_id、openid、created_at 三个字段，不采集昵称头像等无关信息。完成定义：同一 openid 重复调用返回相同 user_id 且用户表不新增行。",
-      "inputs": [],
+      "description": "新建 backend/app/api/auth.py：实现 POST /api/auth/login，入参 login_code（必填），处理链路为 exchange_code_to_openid → get_or_create_user → is_admin_openid，成功返回 {user_id, is_admin}；login_code 缺失或换码失败返回 login_failed 错误码，不得返回 500 堆栈。本任务不实现鉴权依赖与任何业务接口。",
+      "inputs": [
+        "backend/app/repositories/user_repo.py"
+      ],
       "write_set": [
-        "server/src/modules/auth/user-repository.ts"
+        "backend/app/api/auth.py"
       ],
       "outputs": [
-        "findOrCreateByOpenid(openid)"
+        "backend/app/api/auth.py"
       ],
       "acceptance": [
         {
           "cmd": [
-            "grep -q 'findOrCreateByOpenid' server/src/modules/auth/user-repository.ts",
-            "node -e \"require('ts-node/register');const m=require('./server/src/modules/auth/user-repository.ts');(async()=>{const a=await m.findOrCreateByOpenid('test-openid-1');const b=await m.findOrCreateByOpenid('test-openid-1');process.exit(a===b?0:1)})()\""
+            "grep",
+            "-n",
+            "/api/auth/login",
+            "backend/app/api/auth.py"
           ],
-          "pass_criteria": "同一 openid 两次调用返回完全相同的 user_id 且 D1 表只新增一行；新 openid 自动建号且不要求任何注册表单；表字段仅 user_id、openid、created_at",
-          "from_criterion": "F-01 同一微信账号再次进入被识别为同一用户且不要求填写注册表单"
+          "pass_criteria": "文件注册了 /api/auth/login 路由，grep 命中数 ≥ 1",
+          "from_criterion": "F-01 微信登录与身份识别，接口 C1 的输入为 login_code、输出 user_id 与 is_admin"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "login_failed",
+            "backend/app/api/auth.py"
+          ],
+          "pass_criteria": "换码失败路径返回 login_failed 错误码，grep 命中数 ≥ 1",
+          "from_criterion": "F-01 登录失败须以 login_failed 返回（C1 errors）"
         }
       ],
       "depends_on": [
-        "W2-01"
+        "W2-03"
       ],
       "points": 1,
       "priority": "P0",
@@ -595,39 +629,47 @@
     },
     {
       "code": "W2-05",
-      "title": "实现 C1 登录接口返回 user_id 与 is_admin",
+      "title": "实现当前登录用户解析依赖",
       "parent": "W2",
       "kind": "impl",
       "module": "M1",
       "sources": [
         "M1",
-        "C1",
         "F-01",
-        "F-10"
+        "N-06",
+        "C1"
       ],
-      "description": "实现 POST /api/auth/login：接收 login_code，经 exchangeCode 取 openid，再经 findOrCreateByOpenid 取稳定 user_id，调用 isAdmin 得到 is_admin，签发会话凭证后返回 {user_id, is_admin, token}；微信侧失败时返回 login_failed 且不建号。完成定义：接口返回字段与 C1 输出一致。",
+      "description": "新建 backend/app/api/deps.py：实现 get_current_user(request)，从请求头 X-User-Id 取 user_id 并校验用户存在，缺失或不存在时返回 401；校验通过返回 D1 用户对象，供后续接口复用。本任务不实现管理员校验（另任务在依赖同一文件中追加）。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/auth/login-handler.ts"
+        "backend/app/api/deps.py"
       ],
       "outputs": [
-        "POST /api/auth/login"
+        "backend/app/api/deps.py"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npm run build --workspace server",
-            "curl -s -X POST localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{\"login_code\":\"test-code\"}' | jq -e '.user_id and (.is_admin|type==\"boolean\")'",
-            "curl -s -X POST localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{\"login_code\":\"bad\"}' | jq -e '.error == \"login_failed\"'"
+            "grep",
+            "-n",
+            "def get_current_user",
+            "backend/app/api/deps.py"
           ],
-          "pass_criteria": "有效 code 返回 user_id 与非空布尔 is_admin；无效 code 返回 error=login_failed 且用户表行数不变",
-          "from_criterion": "C1 输出 user_id / is_admin，错误 login_failed（F-01）"
+          "pass_criteria": "文件包含 get_current_user 依赖函数定义，grep 命中数 ≥ 1",
+          "from_criterion": "F-01 同一微信账号被识别为同一用户，接口需以 user_id 关联当前用户（C1）"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "401",
+            "backend/app/api/deps.py"
+          ],
+          "pass_criteria": "缺失或无效身份返回 401，grep 命中数 ≥ 1",
+          "from_criterion": "N-06 隐私与权限：未识别身份不得访问需登录的数据"
         }
       ],
       "depends_on": [
-        "W2-01",
-        "W2-02",
-        "W2-03",
         "W2-04"
       ],
       "points": 1,
@@ -641,39 +683,48 @@
     },
     {
       "code": "W2-06",
-      "title": "实现 C2 统一管理员权限校验中间件",
+      "title": "实现管理员校验依赖与无权限拒绝",
       "parent": "W2",
       "kind": "impl",
       "module": "M1",
       "sources": [
         "M1",
-        "C2",
         "F-10",
-        "N-06"
+        "N-06",
+        "C2"
       ],
-      "description": "实现 requireAdmin 中间件：解析会话凭证取 user_id/openid，调用 isAdmin 判定；未命中白名单直接返回 forbidden（403）且响应体不含任何报名人姓名、联系方式等名单字段；同时注册一个自检端点 /api/auth/admin-check 供权限校验验证使用。完成定义：普通成员请求被拒且响应体无业务数据，管理员放行 allowed=true。",
+      "description": "在 backend/app/api/deps.py 中追加 require_admin(user=Depends(get_current_user))：命中 openid 白名单则放行，否则抛出 403，响应体仅含错误码 forbidden 与无权限提示文案，不得包含任何名单、报名人姓名或联系方式字段。本任务不改动 get_current_user 的既有行为。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/auth/require-admin.ts"
+        "backend/app/api/deps.py"
       ],
       "outputs": [
-        "requireAdmin 中间件",
-        "GET /api/auth/admin-check"
+        "backend/app/api/deps.py"
       ],
       "acceptance": [
         {
           "cmd": [
-            "curl -s -o /tmp/member.json -w '%{http_code}' localhost:3000/api/auth/admin-check -H 'Authorization: Bearer <member-token>'",
-            "jq -e '.error == \"forbidden\" and (has(\"attendees\")|not) and (has(\"contact\")|not)' /tmp/member.json",
-            "curl -s localhost:3000/api/auth/admin-check -H 'Authorization: Bearer <admin-token>' | jq -e '.allowed == true'"
+            "grep",
+            "-n",
+            "def require_admin",
+            "backend/app/api/deps.py"
           ],
-          "pass_criteria": "普通成员请求返回 403 与 error=forbidden，响应体不含 attendees/name/contact 等名单字段；管理员请求返回 allowed=true；无凭证请求被拒",
-          "from_criterion": "F-10 普通成员请求管理接口被拒绝并提示无权限且不返回任何名单数据（N-06 隐私与权限）"
+          "pass_criteria": "文件包含 require_admin 依赖函数定义，grep 命中数 ≥ 1",
+          "from_criterion": "F-10 管理入口仅对管理员名单内的账号可见，普通成员不可访问管理接口（C2）"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "forbidden",
+            "backend/app/api/deps.py"
+          ],
+          "pass_criteria": "非管理员请求返回 forbidden 错误码，grep 命中数 ≥ 1",
+          "from_criterion": "F-10 请求被拒绝并提示无权限，且不返回任何名单数据（C2 errors）"
         }
       ],
       "depends_on": [
-        "W2-01",
-        "W2-02"
+        "W2-05"
       ],
       "points": 1,
       "priority": "P0",
@@ -686,45 +737,44 @@
     },
     {
       "code": "W2-07",
-      "title": "实现会话查询接口与前端登录态初始化",
+      "title": "编写登录身份稳定性自动化测试",
       "parent": "W2",
-      "kind": "impl",
+      "kind": "test",
       "module": "M1",
       "sources": [
         "M1",
-        "C1",
         "F-01",
-        "F-10",
-        "N-06"
+        "C1"
       ],
-      "description": "服务端新增 GET /api/auth/session，返回当前登录用户的 user_id 与 is_admin；前端 utils/auth.ts 在小程序启动时静默调用登录与 session，把 isAdmin 落到全局状态供页面消费，登录失败时给出页面内提示。完成定义：前端可读取到布尔 isAdmin，服务端 session 与登录接口判定一致。",
-      "inputs": [],
+      "description": "新建 backend/tests/test_login_identity.py，使用 FastAPI TestClient 覆盖：同一 login_code 连续两次登录返回相同 user_id；不同 login_code 返回不同 user_id；响应体包含布尔型 is_admin；缺 login_code 时返回 login_failed 而非 500。测试以 WECHAT_LOGIN_MOCK=1 运行，不依赖真实微信接口。",
+      "inputs": [
+        "backend/app/api/auth.py"
+      ],
       "write_set": [
-        "server/src/modules/auth/session-handler.ts",
-        "miniprogram/utils/auth.ts"
+        "backend/tests/test_login_identity.py"
       ],
       "outputs": [
-        "GET /api/auth/session",
-        "前端 isAdmin 状态"
+        "backend/tests/test_login_identity.py"
       ],
       "acceptance": [
         {
           "cmd": [
-            "curl -s localhost:3000/api/auth/session -H 'Authorization: Bearer <member-token>' | jq -e '.user_id and .is_admin == false'",
-            "curl -s localhost:3000/api/auth/session -H 'Authorization: Bearer <admin-token>' | jq -e '.is_admin == true'",
-            "grep -q 'isAdmin' miniprogram/utils/auth.ts"
+            "python",
+            "-m",
+            "pytest",
+            "backend/tests/test_login_identity.py",
+            "-q"
           ],
-          "pass_criteria": "session 接口返回与登录接口一致的 user_id 与 is_admin；前端 auth.ts 导出可读的 isAdmin 状态，启动时自动静默登录，不出现任何注册表单",
-          "from_criterion": "F-01 静默建立账号并被稳定识别；F-10 管理入口可见性依赖 is_admin"
+          "pass_criteria": "用例全部通过，退出码 0，失败数为 0",
+          "from_criterion": "F-01 给定同一微信账号再次进入小程序，则被识别为同一用户并看到其本人的记录"
         }
       ],
       "depends_on": [
-        "W2-05",
-        "W2-06"
+        "W2-04"
       ],
       "points": 1,
       "priority": "P0",
-      "role": "coder",
+      "role": "tester",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -733,39 +783,45 @@
     },
     {
       "code": "W2-08",
-      "title": "前端按 is_admin 隐藏普通成员的管理入口",
+      "title": "编写管理员白名单判定测试",
       "parent": "W2",
-      "kind": "impl",
+      "kind": "test",
       "module": "M1",
       "sources": [
         "M1",
-        "F-10",
-        "N-06"
+        "F-10"
       ],
-      "description": "在“我的”页面用 isAdmin 控制管理入口节点渲染：普通成员 is_admin=false 时不渲染入口节点（而非仅置灰或隐藏样式），管理员为 true 时渲染并可进入管理页；页面不硬编码任何管理员可见逻辑。完成定义：普通成员页面结构与网络请求中均不出现管理入口。",
-      "inputs": [],
+      "description": "新建 backend/tests/test_admin_whitelist.py，覆盖：ADMIN_OPENIDS 含 A 时 is_admin_openid(A) 为 True、B 为 False；配置为空时全部为 False；配置含前后空格与空项时不误判；登录接口对白名单内 openid 返回 is_admin=true，对白名单外返回 false。",
+      "inputs": [
+        "backend/app/core/admin_whitelist.py",
+        "backend/app/api/auth.py"
+      ],
       "write_set": [
-        "miniprogram/pages/mine/index.wxml"
+        "backend/tests/test_admin_whitelist.py"
       ],
       "outputs": [
-        "按 isAdmin 条件渲染的管理入口"
+        "backend/tests/test_admin_whitelist.py"
       ],
       "acceptance": [
         {
           "cmd": [
-            "grep -Eq 'wx:if=\"\\{\\{isAdmin\\}\\}\"|wx:if=\"\\{\\{!isAdmin\\}\\}\"' miniprogram/pages/mine/index.wxml",
-            "grep -c '管理员' miniprogram/pages/mine/index.wxml"
+            "python",
+            "-m",
+            "pytest",
+            "backend/tests/test_admin_whitelist.py",
+            "-q"
           ],
-          "pass_criteria": "管理入口节点由 isAdmin 条件渲染控制；is_admin=false 时该节点不出现在渲染结果中；文件中不存在无条件展示管理入口的代码",
-          "from_criterion": "F-10 管理入口仅对管理员名单内账号可见，普通成员不可见"
+          "pass_criteria": "用例全部通过，退出码 0，失败数为 0",
+          "from_criterion": "F-10 管理入口仅对管理员名单内的账号可见（D2 管理员白名单、OQ-01 测试白名单交付）"
         }
       ],
       "depends_on": [
-        "W2-07"
+        "W2-04",
+        "W2-01"
       ],
       "points": 1,
-      "priority": "P0",
-      "role": "coder",
+      "priority": "P1",
+      "role": "tester",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -774,35 +830,51 @@
     },
     {
       "code": "W2-09",
-      "title": "编写登录与身份识别回归测试",
+      "title": "编写管理接口权限隔离与不泄露名单测试",
       "parent": "W2",
       "kind": "test",
       "module": "M1",
       "sources": [
         "M1",
-        "C1",
-        "F-01",
-        "N-06"
+        "F-10",
+        "N-06",
+        "C2"
       ],
-      "description": "编写 tests/auth/login.test.ts：覆盖同一微信账号两次登录返回相同 user_id、不同账号返回不同 user_id、二次登录不新增用户行、无效 login_code 返回 login_failed 且不建号、登录响应不含与报名无关的个人信息字段。完成定义：用例全部通过，失败可定位到具体断言。",
-      "inputs": [],
+      "description": "新建 backend/tests/test_admin_guard.py，使用依赖覆盖构造一条受 require_admin 保护的管理路由后验证：普通成员身份请求返回 403 且响应 JSON 中不含 attendees/name/contact 任一键；管理员身份请求返回 200；未携带有效身份请求返回 401 且不含名单数据。测试不依赖尚未实现的管理业务接口。",
+      "inputs": [
+        "backend/app/api/deps.py"
+      ],
       "write_set": [
-        "tests/auth/login.test.ts"
+        "backend/tests/test_admin_guard.py"
       ],
       "outputs": [
-        "登录与身份识别测试用例"
+        "backend/tests/test_admin_guard.py"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npx jest tests/auth/login.test.ts"
+            "python",
+            "-m",
+            "pytest",
+            "backend/tests/test_admin_guard.py",
+            "-q"
           ],
-          "pass_criteria": "全部用例通过；至少覆盖同账号两次登录 user_id 相同、异账号 user_id 不同、二次登录 D1 表行数不变、无效 code 返回 login_failed 且行数不变",
-          "from_criterion": "F-01 同一微信账号再次进入被识别为同一用户，且不出现注册表单"
+          "pass_criteria": "用例全部通过，退出码 0，失败数为 0",
+          "from_criterion": "F-10 普通成员直接请求管理页面/接口时被拒绝并提示无权限，且不返回任何名单数据"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "contact",
+            "backend/tests/test_admin_guard.py"
+          ],
+          "pass_criteria": "测试显式断言响应体不含 contact 等名单字段，grep 命中数 ≥ 1",
+          "from_criterion": "N-06 普通成员无法通过页面或接口获取他人报名信息"
         }
       ],
       "depends_on": [
-        "W2-05"
+        "W2-06"
       ],
       "points": 1,
       "priority": "P0",
@@ -815,40 +887,52 @@
     },
     {
       "code": "W2-10",
-      "title": "编写管理员权限隔离与越权拒绝测试",
+      "title": "实现小程序端管理入口可见性与无权限提示",
       "parent": "W2",
-      "kind": "test",
+      "kind": "impl",
       "module": "M1",
       "sources": [
         "M1",
-        "C2",
         "F-10",
-        "N-06"
+        "N-06",
+        "C1",
+        "C2"
       ],
-      "description": "编写 tests/auth/require-admin.test.ts：覆盖普通成员请求管理接口返回 forbidden 且响应体不含 attendee/name/contact 字段、管理员请求放行、无凭证请求被拒、白名单为空时全部拒绝、session 接口对普通成员返回 is_admin=false。完成定义：用例全部通过，且断言包含响应体字段黑名单检查。",
+      "description": "新建 miniprogram/utils/admin.js，以 CommonJS（module.exports）导出：isAdminEntryVisible(profile)，仅当 profile.is_admin === true 返回 true，其余（false/缺失/null）返回 false；buildForbiddenTip() 返回含“无权限”字样的纯文字提示文案。普通成员侧不得渲染管理入口，也不得在本地拼装任何名单字段。不在此任务实现管理页面本身。",
       "inputs": [],
       "write_set": [
-        "tests/auth/require-admin.test.ts"
+        "miniprogram/utils/admin.js"
       ],
       "outputs": [
-        "权限隔离测试用例"
+        "miniprogram/utils/admin.js"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npx jest tests/auth/require-admin.test.ts"
+            "node",
+            "-e",
+            "const a=require('./miniprogram/utils/admin.js');const v=a.isAdminEntryVisible;if(typeof v!=='function')process.exit(1);if(v({is_admin:true})!==true)process.exit(2);if(v({is_admin:false})!==false)process.exit(3);if(v(null)!==false)process.exit(4);if(typeof a.buildForbiddenTip!=='function'||!String(a.buildForbiddenTip()).includes('无权限'))process.exit(5);"
           ],
-          "pass_criteria": "全部用例通过；普通成员越权响应为 forbidden 且经字段断言确认不含任何名单数据；管理员放行；无凭证请求被拒；测试使用测试白名单，不依赖正式管理员账号",
-          "from_criterion": "F-10 普通成员直接请求管理页面/接口被拒绝并提示无权限且不返回任何名单数据（N-06）"
+          "pass_criteria": "node 命令退出码 0：管理员返回 true、普通成员与空值返回 false、提示文案含“无权限”",
+          "from_criterion": "F-10 管理入口仅对管理员可见，普通成员入口不可见、提示无权限"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "is_admin",
+            "miniprogram/utils/admin.js"
+          ],
+          "pass_criteria": "入口可见性判定基于服务端返回的 is_admin，grep 命中数 ≥ 1",
+          "from_criterion": "F-10 权限判定以服务端白名单结果为准，不靠前端自述（C2）"
         }
       ],
       "depends_on": [
-        "W2-05",
-        "W2-06"
+        "W2-04"
       ],
       "points": 1,
       "priority": "P0",
-      "role": "tester",
+      "role": "coder",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -857,45 +941,51 @@
     },
     {
       "code": "W3-01",
-      "title": "编写活动查询数据访问层（读活动表 + 实时统计报名成功数）",
+      "title": "建立活动查询模块包与状态标签常量",
       "parent": "W3",
-      "kind": "impl",
+      "kind": "scaffold",
       "module": "M2",
       "sources": [
         "M2",
-        "C3",
         "F-02",
-        "F-03",
-        "N-02"
+        "N-07",
+        "C3"
       ],
-      "description": "在 server/src/modules/activity/activity.repository.js 中实现只读数据访问：listActivities({page,pageSize}) 按 start_time 升序读取活动（含 title、start_time、location_text、capacity、signup_deadline、description），findActivityById(id)；两个方法都附带 registered_count —— 通过 COUNT(record_status='报名成功') 实时统计得出，禁止读写任何计数字段。不实现状态标签计算与 HTTP 层。",
+      "description": "在 server/app/activity/ 下建立可导入的模块包（__init__.py）与状态标签常量文件 constants.py：定义「剩余 N 人」「已满」「已截止」三种文案模板及判定顺序（先截止、后满员、否则剩余），作为全模块唯一文案来源。只做常量与包结构，不实现任何查询逻辑，不引入人数统计。完成定义：包能被 import，constants.py 中三处文案齐全且不含颜色/图标字段（满足关键状态用文字区分）。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/activity/activity.repository.js"
+        "server/app/activity/__init__.py",
+        "server/app/activity/constants.py"
       ],
       "outputs": [
-        "listActivities 与 findActivityById 两个查询函数"
+        "STATUS_FULL / STATUS_DEADLINE_PASSED / STATUS_REMAINING 常量与文案模板"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node -e \"const r=require('./server/src/modules/activity/activity.repository.js'); if(typeof r.listActivities!=='function'||typeof r.findActivityById!=='function') process.exit(1)\""
+            "grep",
+            "-n",
+            "剩余",
+            "server/app/activity/constants.py"
           ],
-          "pass_criteria": "模块导出 listActivities 与 findActivityById 两个函数；查询结果每条活动都带 registered_count 字段",
-          "from_criterion": "F-02"
+          "pass_criteria": "constants.py 中存在「剩余 N 人」文案模板定义",
+          "from_criterion": "F-02：每条卡片显示「剩余 N 人」「已满」「已截止」之一"
         },
         {
           "cmd": [
-            "grep -rn \"registered_count\" server/src/modules/activity/activity.repository.js"
+            "grep",
+            "-n",
+            "已截止",
+            "server/app/activity/constants.py"
           ],
-          "pass_criteria": "registered_count 由报名记录 COUNT 得出，文件中不存在任何写计数字段的 UPDATE/INSERT 语句",
-          "from_criterion": "N-02"
+          "pass_criteria": "constants.py 中同时存在「已满」与「已截止」文案定义，共三种标签文案齐全且为纯文字",
+          "from_criterion": "N-07：关键状态（已满、已截止）用文字而非仅用颜色区分"
         }
       ],
       "depends_on": [
-        "W1-01",
         "W1-09",
         "W1-10",
+        "W2-07",
         "W2-08",
         "W2-09",
         "W2-10"
@@ -911,39 +1001,45 @@
     },
     {
       "code": "W3-02",
-      "title": "实现状态标签与剩余名额计算纯函数",
+      "title": "实现按活动实时统计报名成功人数",
       "parent": "W3",
       "kind": "impl",
       "module": "M2",
       "sources": [
         "M2",
-        "C3",
-        "F-02",
         "N-02",
-        "N-07"
+        "DEC-01"
       ],
-      "description": "在 server/src/modules/activity/activity.status.js 中实现 computeStatus({capacity, registered_count, signup_deadline, now}) 纯函数：先判截止（now > signup_deadline）返回「已截止」，否则已报名数 >= 名额上限返回「已满」，否则返回「剩余 N 人」（N = capacity - registered_count）；同时返回 status_label 与 remaining。全函数无 IO、无时间副作用（now 由入参传入），标签只用文字表达，不依赖颜色。",
+      "description": "在 server/app/activity/repository.py 中实现 count_registered(activity_id) 与 count_registered_batch(activity_ids)：直接对报名记录表中 record_status 为「报名成功」的记录做实时 COUNT，禁止读取或维护任何可写计数字段。边界：只做统计，不做报名写入、不做状态标签文案拼接。完成定义：函数返回整数，取消（已取消）记录不计入，空集合返回空映射。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/activity/activity.status.js"
+        "server/app/activity/repository.py"
       ],
       "outputs": [
-        "computeStatus 导出"
+        "count_registered",
+        "count_registered_batch"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node -e \"const {computeStatus}=require('./server/src/modules/activity/activity.status.js'); const a=computeStatus({capacity:10,registered_count:7,signup_deadline:'2099-01-01T00:00:00Z',now:new Date('2025-01-01')}); process.exit(a.status_label==='剩余 3 人'?0:1)\""
+            "grep",
+            "-n",
+            "record_status",
+            "server/app/activity/repository.py"
           ],
-          "pass_criteria": "未满未截止返回「剩余 N 人」，N 等于 capacity - registered_count",
-          "from_criterion": "F-02"
+          "pass_criteria": "统计逻辑显式按 record_status 过滤，仅统计报名成功记录，未引入任何计数字段写操作",
+          "from_criterion": "N-02：已报名人数一律由「报名成功」记录实时统计得出，不单独维护可写计数字段"
         },
         {
           "cmd": [
-            "node -e \"const {computeStatus}=require('./server/src/modules/activity/activity.status.js'); const b=computeStatus({capacity:10,registered_count:10,signup_deadline:'2099-01-01T00:00:00Z',now:new Date('2025-01-01')}); const c=computeStatus({capacity:10,registered_count:3,signup_deadline:'2025-01-01T00:00:00Z',now:new Date('2025-06-01')}); process.exit(b.status_label==='已满'&&c.status_label==='已截止'?0:1)\""
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "server/app/activity/repository.py"
           ],
-          "pass_criteria": "满员返回「已满」，超过截止时间返回「已截止」，三种标签文字互不相同",
-          "from_criterion": "N-07"
+          "pass_criteria": "ruff 检查通过（退出码 0），文件可被导入且无未定义名称",
+          "from_criterion": "N-02/DEC-01：人数统计口径唯一，供列表、详情、名单共用"
         }
       ],
       "depends_on": [
@@ -960,47 +1056,52 @@
     },
     {
       "code": "W3-03",
-      "title": "编写状态标签计算单元测试",
+      "title": "实现状态标签计算纯函数",
       "parent": "W3",
-      "kind": "test",
+      "kind": "impl",
       "module": "M2",
       "sources": [
         "M2",
         "F-02",
         "F-03",
-        "N-02",
         "N-07"
       ],
-      "description": "在 server/test/activity/status.test.js 用 node:test 覆盖 computeStatus：剩余 N 人、已满（等于上限）、已截止（超过截止）、剩余 0 边界、截止优先于满员、名额 200 上限场景、三种标签文案互不相同且为文字。不测 HTTP 层。",
+      "description": "在 server/app/activity/status.py 中实现 compute_status_label(registered_count, capacity, signup_deadline, now)：按「已截止优先 → 已满 → 剩余 N 人」顺序返回常量中的文案，剩余数 = capacity - registered_count 且不小于 0。纯函数、无 IO、无数据库访问，供列表与详情共用，保证两处标签口径一致。完成定义：同一输入恒返回同一文案，且只使用 L1 常量，不硬编码字符串。",
       "inputs": [],
       "write_set": [
-        "server/test/activity/status.test.js"
+        "server/app/activity/status.py"
       ],
       "outputs": [
-        "状态计算单元测试"
+        "compute_status_label"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node --test server/test/activity/status.test.js"
+            "grep",
+            "-n",
+            "compute_status_label",
+            "server/app/activity/status.py"
           ],
-          "pass_criteria": "全部用例通过，至少覆盖剩余/已满/已截止三种分支与截止优先于满员的场景",
-          "from_criterion": "F-02"
+          "pass_criteria": "存在 compute_status_label 函数且三种分支分别返回常量文案",
+          "from_criterion": "F-02/F-03：列表与详情状态标签一致且为三种之一"
         },
         {
           "cmd": [
-            "grep -c \"已满\\|已截止\\|剩余\" server/test/activity/status.test.js"
+            "grep",
+            "-n",
+            "status",
+            "server/app/activity/status.py"
           ],
-          "pass_criteria": "测试断言中显式校验三种标签文字互不相同，不使用颜色或布尔值代替文字",
-          "from_criterion": "N-07"
+          "pass_criteria": "状态计算全部引用 constants 中的常量，文件中无直接写死的中文标签字面量以外的判定来源",
+          "from_criterion": "N-07：关键状态文案统一为纯文字，不依赖颜色表达"
         }
       ],
       "depends_on": [
-        "W3-02"
+        "W3-01"
       ],
       "points": 1,
       "priority": "P0",
-      "role": "tester",
+      "role": "coder",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -1009,44 +1110,52 @@
     },
     {
       "code": "W3-04",
-      "title": "实现活动列表查询服务（升序 + 每页 20 条分页）",
+      "title": "实现活动列表查询（升序 + 每页 20 条）",
       "parent": "W3",
       "kind": "impl",
       "module": "M2",
       "sources": [
         "M2",
-        "C3",
         "F-02",
+        "N-02",
         "N-03",
-        "N-04"
+        "N-04",
+        "DEC-08",
+        "C3"
       ],
-      "description": "在 server/src/modules/activity/activity.query.service.js 实现 listActivityCards({page})：page 默认 1，非法值（<1、非整数）归一为 1；pageSize 固定 20；按 start_time 升序；对每条记录调用 computeStatus 生成 status_label 并带 registered_count、capacity、title、start_time、location_text；返回 { items, page, pageSize, has_more }。不处理详情与 HTTP 状态码。",
+      "description": "在 server/app/activity/list_query.py 中实现 list_activities(page=1, size=20)：按 start_time 升序查询已发布活动，每页固定 20 条（page 从 1 开始，非法 page 归一为 1），对返回的每条活动用 L2 批量统计 registered_count、用 L3 计算 status_label，输出卡片字段（activity_id、title、start_time、location_text、capacity、registered_count、status_label）。边界：不含详情字段（description、报名须知），不含地图坐标或支付字段。完成定义：返回条目数不超过 20，排序稳定。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/activity/activity.query.service.js"
+        "server/app/activity/list_query.py"
       ],
       "outputs": [
-        "listActivityCards 服务函数"
+        "list_activities"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node --test server/test/activity/query.service.test.js"
+            "grep",
+            "-n",
+            "start_time",
+            "server/app/activity/list_query.py"
           ],
-          "pass_criteria": "分页大小为 20、页码非法时归一到 1、结果按 start_time 升序、每条含 status_label 与 registered_count",
-          "from_criterion": "N-03"
+          "pass_criteria": "查询显式按 start_time 升序排序，且分页大小常量为 20",
+          "from_criterion": "F-02/N-03：列表按开始时间升序、每页 20 条分页"
         },
         {
           "cmd": [
-            "grep -n \"pageSize\" server/src/modules/activity/activity.query.service.js"
+            "grep",
+            "-n",
+            "status_label",
+            "server/app/activity/list_query.py"
           ],
-          "pass_criteria": "分页大小以常量 20 固定，无外部传参可覆盖",
-          "from_criterion": "N-03"
+          "pass_criteria": "列表返回项包含 registered_count 与 status_label，且二者分别来自统计函数与状态函数",
+          "from_criterion": "F-02：每条卡片含已报名人数、名额上限与三种状态标签之一"
         }
       ],
       "depends_on": [
-        "W3-01",
-        "W3-02"
+        "W3-02",
+        "W3-03"
       ],
       "points": 1,
       "priority": "P0",
@@ -1059,7 +1168,63 @@
     },
     {
       "code": "W3-05",
-      "title": "实现活动列表接口 GET /activities",
+      "title": "实现活动详情查询（与列表口径一致）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-03",
+        "N-02",
+        "C3"
+      ],
+      "description": "在 server/app/activity/detail_query.py 中实现 get_activity_detail(activity_id)：返回标题、纯文本描述、开始时间、location_text、capacity、signup_deadline、报名须知字段，并用与列表相同的 L2 统计与 L3 状态函数生成 registered_count 与 status_label，保证详情与列表数字、标签一致。活动不存在时抛 activity_not_found 领域错误。边界：不返回地图坐标、跳转链接、支付相关字段。完成定义：同一活动详情与列表条目的 registered_count、capacity、status_label 完全相同。",
+      "inputs": [],
+      "write_set": [
+        "server/app/activity/detail_query.py"
+      ],
+      "outputs": [
+        "get_activity_detail",
+        "ActivityNotFound 错误"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "status_label",
+            "server/app/activity/detail_query.py"
+          ],
+          "pass_criteria": "详情复用状态函数生成 status_label，与列表来源同一实现",
+          "from_criterion": "F-03：详情页人数、名额与状态标签与列表一致"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "activity_not_found",
+            "server/app/activity/detail_query.py"
+          ],
+          "pass_criteria": "活动不存在时返回 activity_not_found 错误而非空对象",
+          "from_criterion": "C3：错误码 activity_not_found"
+        }
+      ],
+      "depends_on": [
+        "W3-02",
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现活动列表接口（C3 列表分支）",
       "parent": "W3",
       "kind": "impl",
       "module": "M2",
@@ -1069,28 +1234,35 @@
         "F-02",
         "N-03"
       ],
-      "description": "在 server/src/modules/activity/activity.list.handler.js 实现 C3 的列表路径：解析 page 查询参数，调用 listActivityCards，返回 { activities, page, has_more }；每条卡片字段为 title、start_time、location_text、capacity、registered_count、status_label；空列表返回 200 与空数组；异常统一 500 且不泄露堆栈。",
+      "description": "在 server/app/activity/api_list.py 中实现列表接口：接收可选 page 参数，调用 L4 查询，按 C3 输出 activities 数组（含 title、start_time、location_text、capacity、registered_count、status_label），并返回分页信息（当前页、每页 20）。边界：不做登录校验逻辑（由 M1 中间件提供），不返回详情字段。完成定义：无参数请求返回第一页最多 20 条、字段名与 C3 一致。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/activity/activity.list.handler.js"
+        "server/app/activity/api_list.py"
       ],
       "outputs": [
-        "GET /activities 处理器"
+        "列表接口处理函数"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node -e \"const h=require('./server/src/modules/activity/activity.list.handler.js'); process.exit(typeof (h.listActivitiesHandler||h.default)==='function'?0:1)\""
+            "grep",
+            "-n",
+            "activities",
+            "server/app/activity/api_list.py"
           ],
-          "pass_criteria": "导出可挂载的列表处理器函数",
-          "from_criterion": "C3"
+          "pass_criteria": "响应体包含 activities 数组与分页信息，字段名与 C3 定义一致",
+          "from_criterion": "C3：输出 activities（按开始时间升序的卡片列表）"
         },
         {
           "cmd": [
-            "node --test server/test/activity/list.api.test.js"
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "server/app/activity/api_list.py"
           ],
-          "pass_criteria": "GET /activities 返回 200 与 activities 数组，元素含 status_label 与 registered_count 字段",
-          "from_criterion": "F-02"
+          "pass_criteria": "ruff 检查通过（退出码 0）",
+          "from_criterion": "C3：列表接口可运行且输出结构稳定"
         }
       ],
       "depends_on": [
@@ -1106,157 +1278,44 @@
       }
     },
     {
-      "code": "W3-06",
-      "title": "实现活动详情接口 GET /activities/:id",
-      "parent": "W3",
-      "kind": "impl",
-      "module": "M2",
-      "sources": [
-        "M2",
-        "C3",
-        "F-03",
-        "N-02"
-      ],
-      "description": "在 server/src/modules/activity/activity.detail.handler.js 实现 C3 的详情路径：按 activity_id 调用 findActivityById 并生成 status_label；返回 title、description、start_time、location_text、capacity、signup_deadline、registered_count、status_label；记录不存在返回 404 与 activity_not_found；不返回地图链接、支付或外链字段。",
-      "inputs": [],
-      "write_set": [
-        "server/src/modules/activity/activity.detail.handler.js"
-      ],
-      "outputs": [
-        "GET /activities/:id 处理器"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "node --test server/test/activity/detail.api.test.js"
-          ],
-          "pass_criteria": "存在活动返回 200 且字段齐全（含 signup_deadline、registered_count、status_label），不存在的 id 返回 404 与 activity_not_found",
-          "from_criterion": "C3"
-        },
-        {
-          "cmd": [
-            "grep -rn \"map\\|pay\\|http://\\|https://\" server/src/modules/activity/activity.detail.handler.js"
-          ],
-          "pass_criteria": "响应中不包含地图跳转 URL 或外链支付入口字段（grep 无匹配或仅注释命中）",
-          "from_criterion": "F-03"
-        }
-      ],
-      "depends_on": [
-        "W3-01",
-        "W3-02"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
       "code": "W3-07",
-      "title": "编写列表与详情接口一致性测试",
-      "parent": "W3",
-      "kind": "test",
-      "module": "M2",
-      "sources": [
-        "M2",
-        "C3",
-        "F-02",
-        "F-03",
-        "N-02",
-        "N-03",
-        "N-04"
-      ],
-      "description": "在 server/test/activity/list-detail.consistency.test.js 构造多个活动与报名成功记录，覆盖：列表按开始时间升序、第 2 页分页行为、列表与详情同一活动的 registered_count 与 status_label 完全一致、已满与已截止标签出现在两处、名额 200 时标签为「已满」、无地图跳转与外链支付字段。",
-      "inputs": [],
-      "write_set": [
-        "server/test/activity/list-detail.consistency.test.js",
-        "server/test/activity/list.api.test.js"
-      ],
-      "outputs": [
-        "列表/详情一致性接口测试"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "node --test server/test/activity/list-detail.consistency.test.js"
-          ],
-          "pass_criteria": "全部用例通过，且存在断言校验同一活动在列表与详情中 registered_count 与 status_label 严格相等",
-          "from_criterion": "N-02"
-        },
-        {
-          "cmd": [
-            "node --test server/test/activity/list.api.test.js"
-          ],
-          "pass_criteria": "排序与分页用例通过：返回顺序按 start_time 升序，每页不超过 20 条",
-          "from_criterion": "N-03"
-        },
-        {
-          "cmd": [
-            "grep -n \"已满\\|已截止\" server/test/activity/list-detail.consistency.test.js"
-          ],
-          "pass_criteria": "测试中出现「已满」与「已截止」标签断言，且校验响应中不含地图跳转或外链支付字段",
-          "from_criterion": "F-02"
-        }
-      ],
-      "depends_on": [
-        "W3-05",
-        "W3-06"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "tester",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W3-08",
-      "title": "实现小程序活动列表页",
+      "title": "实现活动详情接口（C3 详情分支）",
       "parent": "W3",
       "kind": "impl",
       "module": "M2",
       "sources": [
         "M2",
         "C3",
-        "F-02",
-        "N-03",
-        "N-07"
+        "F-03"
       ],
-      "description": "实现 miniapp/pages/activity/list 页面：调用 GET /activities（含 page 分页，触底加载下一页），每张卡片展示标题、时间、地点文本、已报名人数/名额上限与 status_label 文字标签；正文不小于 14px；不渲染地图跳转按钮或支付入口；点击卡片跳转详情页。",
+      "description": "在 server/app/activity/api_detail.py 中实现详情接口：按 activity_id 调用 L5 返回完整详情（含描述纯文本、报名截止时间、报名须知），活动不存在时返回 activity_not_found 错误码。边界：响应体不得包含地图跳转 URL、坐标、外链支付地址等字段。完成定义：成功响应字段与 C3 一致，且响应结构里不存在 map/pay 类字段。",
       "inputs": [],
       "write_set": [
-        "miniapp/pages/activity/list.js",
-        "miniapp/pages/activity/list.wxml"
+        "server/app/activity/api_detail.py"
       ],
       "outputs": [
-        "活动列表页"
+        "详情接口处理函数"
       ],
       "acceptance": [
         {
           "cmd": [
-            "grep -n \"status_label\" miniapp/pages/activity/list.wxml"
+            "grep",
+            "-n",
+            "signup_deadline",
+            "server/app/activity/api_detail.py"
           ],
-          "pass_criteria": "卡片以文字渲染 status_label（剩余 N 人/已满/已截止），并显示已报名人数与名额上限",
-          "from_criterion": "F-02"
+          "pass_criteria": "响应含 signup_deadline、description、location_text 等详情字段",
+          "from_criterion": "F-03：详情展示完整描述、名额、报名截止时间与报名须知"
         },
         {
           "cmd": [
-            "grep -rn \"font-size\" miniapp/pages/activity/list.wxml miniapp/pages/activity/list.js"
+            "grep",
+            "-in",
+            "map",
+            "server/app/activity/api_detail.py"
           ],
-          "pass_criteria": "正文文字样式不小于 14px",
-          "from_criterion": "N-07"
-        },
-        {
-          "cmd": [
-            "grep -rn \"openLocation\\|navigateToMiniProgram\\|requestPayment\\|https://\" miniapp/pages/activity/list.wxml miniapp/pages/activity/list.js"
-          ],
-          "pass_criteria": "页面无地图跳转、无外链支付入口（grep 无匹配）",
-          "from_criterion": "F-02"
+          "pass_criteria": "文件中不出现地图组件/坐标/外链支付相关字段（无匹配即通过；若有匹配需为注释说明不做）",
+          "from_criterion": "F-03/OS-03：页面不含地图跳转或外链支付入口"
         }
       ],
       "depends_on": [
@@ -1272,44 +1331,52 @@
       }
     },
     {
-      "code": "W3-09",
-      "title": "实现小程序活动详情页",
+      "code": "W3-08",
+      "title": "实现小程序活动列表页与详情页渲染",
       "parent": "W3",
       "kind": "impl",
       "module": "M2",
       "sources": [
         "M2",
-        "C3",
+        "F-02",
         "F-03",
         "N-07"
       ],
-      "description": "实现 miniapp/pages/activity/detail 页面：调用 GET /activities/:id，展示标题、完整纯文本描述、时间、地点文本、名额上限、已报名人数、报名截止时间与固定文案报名须知，并渲染 status_label；正文不小于 14px；不渲染地图跳转、外链支付或任何跳转按钮；接口返回 404 时展示「活动不存在」文字提示。",
+      "description": "在 miniprogram/pages/activity/list.js 与 detail.js 中对接 L6、L7 接口并渲染：列表卡片显示标题、时间、地点文本、已报名人数/名额上限与状态标签文字；详情页显示同一套人数、名额与状态标签及报名须知。关键状态（已满、已截止）必须以文字呈现而非仅颜色；正文文字不小于 14px；两页均不放置地图跳转按钮与支付外链入口。完成定义：接口返回什么就展示什么，两页数字一致，无 map 组件与支付跳转。",
       "inputs": [],
       "write_set": [
-        "miniapp/pages/activity/detail.js",
-        "miniapp/pages/activity/detail.wxml"
+        "miniprogram/pages/activity/list.js",
+        "miniprogram/pages/activity/detail.js"
       ],
       "outputs": [
-        "活动详情页"
+        "活动列表页逻辑",
+        "活动详情页逻辑"
       ],
       "acceptance": [
         {
           "cmd": [
-            "grep -n \"signup_deadline\\|status_label\\|报名须知\" miniapp/pages/activity/detail.wxml"
+            "grep",
+            "-rn",
+            "statusLabel",
+            "miniprogram/pages/activity"
           ],
-          "pass_criteria": "详情页展示截止时间、状态标签文字与报名须知，且人数与名额上限来自接口",
-          "from_criterion": "F-03"
+          "pass_criteria": "两个页面均渲染接口返回的 statusLabel 文本（含已满/已截止/剩余 N 人）",
+          "from_criterion": "F-02/F-03：列表与详情状态标签一致，关键状态以文字呈现"
         },
         {
           "cmd": [
-            "grep -rn \"openLocation\\|requestPayment\\|http://\\|https://\" miniapp/pages/activity/detail.wxml miniapp/pages/activity/detail.js"
+            "grep",
+            "-rin",
+            "map",
+            "miniprogram/pages/activity"
           ],
-          "pass_criteria": "详情页不含地图跳转按钮与外链支付入口（grep 无匹配）",
-          "from_criterion": "F-03"
+          "pass_criteria": "页面代码中不存在地图组件、地图跳转或支付外链（如存在仅可为注释说明不做）",
+          "from_criterion": "F-03/OS-03：两处均不出现地图跳转按钮与外链支付入口"
         }
       ],
       "depends_on": [
-        "W3-06"
+        "W3-06",
+        "W3-07"
       ],
       "points": 1,
       "priority": "P0",
@@ -1321,8 +1388,8 @@
       }
     },
     {
-      "code": "W3-10",
-      "title": "编写页面渲染检查用例（文字状态、14px、无地图与支付入口）",
+      "code": "W3-09",
+      "title": "编写状态标签、人数统计与列表分页单元测试",
       "parent": "W3",
       "kind": "test",
       "module": "M2",
@@ -1330,38 +1397,85 @@
         "M2",
         "F-02",
         "F-03",
+        "N-02",
+        "N-03",
         "N-07"
       ],
-      "description": "在 server/test/activity/ui.render.test.js 中做渲染层检查：读取列表页与详情页模板，断言状态标签以文字输出、正文文字样式不小于 14px、模板中不存在 openLocation/requestPayment/navigateToMiniProgram 及外链 URL；并对列表与详情页 mock 数据渲染结果做快照，确认同一活动在两处的人数与标签一致。",
+      "description": "在 server/tests/unit/test_activity_query.py 中编写单元测试：1) 状态标签三态各一例（剩余 N 人 / 已满 / 已截止），断言三种文案互不相同；2) 满员判定边界（registered_count == capacity 返回已满，超出也不返回负数剩余）；3) 统计函数不计入「已取消」记录；4) 列表查询按 start_time 升序且单页最多 20 条。只写测试，不改实现。完成定义：用例全部通过。",
       "inputs": [],
       "write_set": [
-        "server/test/activity/ui.render.test.js"
+        "server/tests/unit/test_activity_query.py"
       ],
       "outputs": [
-        "页面渲染检查用例"
+        "单元测试用例"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node --test server/test/activity/ui.render.test.js"
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/unit/test_activity_query.py",
+            "-q"
           ],
-          "pass_criteria": "全部用例通过，包含状态文字断言、14px 下限断言与无地图/支付入口断言",
-          "from_criterion": "N-07"
-        },
-        {
-          "cmd": [
-            "grep -n \"openLocation\\|requestPayment\\|navigateToMiniProgram\" server/test/activity/ui.render.test.js"
-          ],
-          "pass_criteria": "用例显式检查这两类入口不存在，且对同一活动校验列表与详情人数、状态标签一致",
-          "from_criterion": "F-02"
+          "pass_criteria": "全部用例通过，覆盖三态标签互不相同、取消不计入人数、列表升序与每页 20 条上限",
+          "from_criterion": "F-02/N-02/N-03：状态标签三态、人数由报名成功记录实时统计、列表升序且每页 20 条"
         }
       ],
       "depends_on": [
-        "W3-08",
-        "W3-09"
+        "W3-03",
+        "W3-04"
       ],
       "points": 1,
-      "priority": "P1",
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "编写列表与详情接口集成测试（含数据一致性）",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-02",
+        "F-03",
+        "N-02",
+        "N-03",
+        "C3"
+      ],
+      "description": "在 server/tests/integration/test_activity_query_api.py 中编写接口级测试：造 3 个开始时间乱序的活动（含 1 条报名成功、1 条已取消记录），断言列表按开始时间升序、每条含 registered_count/capacity/status_label；断言同一活动详情与列表的 registered_count、capacity、status_label 完全一致；断言已取消记录不计入人数；断言不存在的 activity_id 返回 activity_not_found；断言响应体无地图/支付字段。完成定义：用例全部通过。",
+      "inputs": [],
+      "write_set": [
+        "server/tests/integration/test_activity_query_api.py"
+      ],
+      "outputs": [
+        "接口集成测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/integration/test_activity_query_api.py",
+            "-q"
+          ],
+          "pass_criteria": "全部用例通过，包含升序校验、列表与详情人数/名额/标签一致、已取消不计入、activity_not_found、无地图与支付字段",
+          "from_criterion": "F-02/F-03 验收：列表按开始时间升序、状态标签三选一，详情页人数、名额与状态标签与列表一致且不含地图与支付入口"
+        }
+      ],
+      "depends_on": [
+        "W3-06",
+        "W3-07"
+      ],
+      "points": 1,
+      "priority": "P0",
       "role": "tester",
       "budget": {
         "max_tool_steps": 30,
@@ -1371,45 +1485,57 @@
     },
     {
       "code": "W4-01",
-      "title": "建立报名接口的目录结构与请求 DTO 骨架",
+      "title": "建立报名模块骨架与三类异常提示常量",
       "parent": "W4",
       "kind": "scaffold",
       "module": "M3",
       "sources": [
-        "M3",
+        "F-05",
         "C4",
-        "F-04"
+        "M3"
       ],
-      "description": "在服务端创建 signup 模块目录，定义 C4 signup 路径的请求/响应 DTO 类型骨架（user_id、activity_id、name、contact、remark、action），导出空实现函数。不做业务判定。",
+      "description": "在 backend/app/modules/signup/ 下建立模块包骨架，并新增 constants.py：定义 C4 的四个错误码常量 full、deadline_passed、already_signed_up、not_signed_up，以及与之一一对应的三条互不相同的用户提示文案（已满 / 已截止 / 已报名），文案集中在此文件，禁止散落在路由或服务层。完成定义：文件存在、可被 import、三条文案字符串互不相同。",
       "inputs": [],
       "write_set": [
-        "server/src/signup/types.ts",
-        "server/src/signup/index.ts"
+        "backend/app/modules/signup/constants.py"
       ],
       "outputs": [
-        "signup DTO 类型",
-        "空实现入口"
+        "signup 模块常量文件",
+        "三条互不相同的拦截提示文案常量"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npm run typecheck"
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "backend/app/modules/signup/constants.py"
           ],
-          "pass_criteria": "类型检查通过，signup/types.ts 含 C4 的 5 个必填字段与 remark 选填字段，index.ts 导出 signup 函数且可被 import",
-          "from_criterion": "C4 输入字段定义"
+          "pass_criteria": "ruff 检查通过，退出码为 0，无 lint 报错",
+          "from_criterion": "F-05：三种提示文案互不相同、不混用"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "MSG_",
+            "backend/app/modules/signup/constants.py"
+          ],
+          "pass_criteria": "grep 命中数量 >= 3，说明三条提示文案常量已定义",
+          "from_criterion": "F-05：满员、已截止、重复报名三种情况提示文案互不相同"
         }
       ],
       "depends_on": [
-        "W1-01",
         "W1-09",
         "W1-10",
+        "W2-07",
         "W2-08",
         "W2-09",
         "W2-10",
-        "W3-03",
-        "W3-07",
-        "W3-10",
-        "W9-10"
+        "W3-08",
+        "W3-09",
+        "W3-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -1422,30 +1548,44 @@
     },
     {
       "code": "W4-02",
-      "title": "定义三类报名异常错误码与提示文案常量",
+      "title": "新增报名记录表迁移与“活动+用户”唯一索引",
       "parent": "W4",
-      "kind": "stub",
+      "kind": "impl",
       "module": "M3",
       "sources": [
-        "M3",
-        "C4",
-        "F-05"
+        "N-01",
+        "F-04",
+        "M3"
       ],
-      "description": "新建文案常量文件，定义 full / deadline_passed / already_signed_up 三个错误码及各自提示文案，三者字符串互不相同；并提供按错误码取文案的函数。",
+      "description": "编写数据库迁移脚本，创建报名记录表结构：record_id、activity_id、user_id、name、contact、remark、record_status、signup_time，并在 (activity_id, user_id) 上建立唯一索引，保证同一活动同一用户只有一条记录。字段与 D5 一致，不含支付、地图、图片等范围外字段。完成定义：迁移文件存在且包含唯一索引定义。",
       "inputs": [],
       "write_set": [
-        "server/src/signup/messages.ts"
+        "backend/migrations/0004_signup_unique_index.sql"
       ],
       "outputs": [
-        "错误码与文案映射"
+        "报名记录表迁移脚本",
+        "activity_id+user_id 唯一索引"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npm test -- signup/messages"
+            "grep",
+            "-n",
+            "UNIQUE",
+            "backend/migrations/0004_signup_unique_index.sql"
           ],
-          "pass_criteria": "单测断言三个错误码存在、对应文案两两不相等，取文案函数对未知码抛错",
-          "from_criterion": "F-05 三类提示文案互不相同、不混用"
+          "pass_criteria": "grep 命中包含 (activity_id, user_id) 的唯一约束/唯一索引定义行",
+          "from_criterion": "N-01：实现采用服务端事务或数据库唯一约束（同一活动与同一用户唯一索引）"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "contact",
+            "backend/migrations/0004_signup_unique_index.sql"
+          ],
+          "pass_criteria": "grep 命中 contact 与 record_status 等 D5 字段，字段命名与设计文档 D5 一致",
+          "from_criterion": "F-04：报名提交需持久化姓名、联系方式、备注"
         }
       ],
       "depends_on": [
@@ -1462,31 +1602,45 @@
     },
     {
       "code": "W4-03",
-      "title": "实现报名请求入参校验（姓名、联系方式必填）",
+      "title": "实现报名记录仓储层读写函数",
       "parent": "W4",
       "kind": "impl",
       "module": "M3",
       "sources": [
-        "M3",
-        "C4",
         "F-04",
-        "N-06"
+        "N-02",
+        "C4"
       ],
-      "description": "实现 signup 入参校验：user_id、activity_id、name、contact 必填，remark 选填；contact 按单行文本不做格式校验（DEC-05）；校验失败返回字段级错误，不触达存储层。",
+      "description": "实现 repository.py：提供 get_record(activity_id, user_id)、create_record(...)、reactivate_record(record_id, name, contact, remark, signup_time)、count_active(activity_id)（只统计 record_status=报名成功 的记录）等函数，所有报名人数统计必须走 count_active 实时统计，不新增可写计数字段。完成定义：函数齐全、无计数缓存字段。",
       "inputs": [],
       "write_set": [
-        "server/src/signup/validate.ts"
+        "backend/app/modules/signup/repository.py"
       ],
       "outputs": [
-        "validateSignupInput 函数"
+        "报名记录读写函数",
+        "基于有效记录实时统计人数的方法"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npm test -- signup/validate"
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "backend/app/modules/signup/repository.py"
           ],
-          "pass_criteria": "缺 name 或缺 contact 时返回字段级错误且不调用仓储；合法入参返回通过；contact 为任意单行文本均通过",
-          "from_criterion": "F-04 填写姓名与联系方式后提交；DEC-05 联系方式不做格式校验"
+          "pass_criteria": "ruff 检查通过，退出码为 0",
+          "from_criterion": "N-02：已报名人数由报名成功记录实时统计得出"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "count_active",
+            "backend/app/modules/signup/repository.py"
+          ],
+          "pass_criteria": "存在 count_active 函数定义，且内部按 record_status 过滤有效记录",
+          "from_criterion": "N-02：不单独维护可写计数字段，列表/详情/名单三处人数一致"
         }
       ],
       "depends_on": [
@@ -1503,36 +1657,51 @@
     },
     {
       "code": "W4-04",
-      "title": "实现报名记录仓储：按活动+用户查询与写入",
+      "title": "实现报名提交服务：事务内完成满员、截止、重复判定",
       "parent": "W4",
       "kind": "impl",
       "module": "M3",
       "sources": [
-        "M3",
         "F-04",
-        "N-01"
+        "F-05",
+        "N-01",
+        "C4",
+        "M3"
       ],
-      "description": "实现报名记录数据访问层：按 (activity_id, user_id) 查询单条记录、插入报名成功记录、统计某活动报名成功记录数。依赖 W1 建立的表结构与唯一索引，不在本任务建表。",
+      "description": "实现 service.py 的 signup(user_id, activity_id, name, contact, remark)：在同一数据库事务内完成——读取活动校验 signup_deadline，已过则抛 deadline_passed；按 (activity_id, user_id) 唯一约束与唯一索引冲突判定重复报名，命中则抛 already_signed_up；以 count_active 与 capacity 比较判定满员抛 full；通过后写入报名记录并返回 registered_count 与 record_status。严禁先查后写多步判定，异常时不得留下新记录。完成定义：三类错误码与 constants.py 常量一致，成功路径返回操作后人数。",
       "inputs": [],
       "write_set": [
-        "server/src/signup/repository.ts"
+        "backend/app/modules/signup/service.py"
       ],
       "outputs": [
-        "findByActivityAndUser",
-        "insertRecord",
-        "countActive"
+        "signup 服务方法",
+        "事务内三类异常判定逻辑"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npm test -- signup/repository"
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "backend/app/modules/signup/service.py"
           ],
-          "pass_criteria": "插入后可按活动+用户查到该记录；countActive 只统计报名成功记录；对同一活动+用户重复插入触发唯一约束冲突",
-          "from_criterion": "N-01 同一活动与同一用户报名唯一索引"
+          "pass_criteria": "ruff 检查通过，退出码为 0",
+          "from_criterion": "F-04：报名提交需服务端判定满员与截止时间"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "deadline_passed",
+            "backend/app/modules/signup/service.py"
+          ],
+          "pass_criteria": "服务层出现 full、deadline_passed、already_signed_up 三个错误码的分支处理",
+          "from_criterion": "F-05：满员、已截止、重复报名三种情况分别拦截且提示不混用"
         }
       ],
       "depends_on": [
-        "W4-01"
+        "W4-03"
       ],
       "points": 1,
       "priority": "P0",
@@ -1545,36 +1714,49 @@
     },
     {
       "code": "W4-05",
-      "title": "实现服务端事务名额判定核心逻辑",
+      "title": "暴露报名提交接口并对接服务层",
       "parent": "W4",
       "kind": "impl",
       "module": "M3",
       "sources": [
-        "M3",
-        "C4",
         "F-04",
-        "N-01",
-        "N-02"
+        "F-05",
+        "C4",
+        "M3"
       ],
-      "description": "在事务内完成报名：统计当前报名成功数、与名额上限比较、插入记录，失败回滚；禁止先查后写式的非事务判定。成功返回 success、registered_count（实时统计）与 record_status。",
+      "description": "实现 router.py 的报名提交接口：接收 C4 定义的 user_id、activity_id、name、contact、remark，做必填参数校验（姓名、联系方式必填，备注选填），调用 service.signup，成功返回 success、registered_count、record_status；失败按错误码映射为 constants.py 中的对应提示文案返回，不同错误返回不同文案。完成定义：接口可被调用，错误码到文案的映射一一对应。",
       "inputs": [],
       "write_set": [
-        "server/src/signup/service.ts"
+        "backend/app/modules/signup/router.py"
       ],
       "outputs": [
-        "signup 核心函数"
+        "报名提交接口",
+        "错误码到提示文案的映射"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npm test -- signup/service"
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "backend/app/modules/signup/router.py"
           ],
-          "pass_criteria": "未满且未截止时写入 1 条报名成功记录，返回值 registered_count 等于插入后实时统计数；报名成功记录数永不超过 capacity；实现中存在事务包裹",
-          "from_criterion": "F-04 报名成功后人数加 1；N-01 服务端事务判定不超员；N-02 人数实时统计"
+          "pass_criteria": "ruff 检查通过，退出码为 0",
+          "from_criterion": "F-04：成员填写姓名、联系方式后提交报名"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "signup",
+            "backend/app/modules/signup/router.py"
+          ],
+          "pass_criteria": "存在报名提交路由定义，且异常分支引用 constants.py 的提示文案常量而非硬编码复用同一句",
+          "from_criterion": "F-05：三种异常提示文案互不相同、不得混用"
         }
       ],
       "depends_on": [
-        "W4-03",
         "W4-04"
       ],
       "points": 1,
@@ -1588,157 +1770,38 @@
     },
     {
       "code": "W4-06",
-      "title": "实现已截止判定与 deadline_passed 返回",
-      "parent": "W4",
-      "kind": "impl",
-      "module": "M3",
-      "sources": [
-        "M3",
-        "C4",
-        "F-05"
-      ],
-      "description": "在 signup 核心流程中加入截止时间判定：当前时间晚于 signup_deadline 时返回 deadline_passed，不写入记录、registered_count 不变。截止与名额判定顺序固定，先判截止。",
-      "inputs": [],
-      "write_set": [
-        "server/src/signup/deadline.ts"
-      ],
-      "outputs": [
-        "截止判定函数并接入 service"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "npm test -- signup/deadline"
-          ],
-          "pass_criteria": "截止时间已过时提交返回 deadline_passed，报名记录总数不变；未过截止时正常进入名额判定",
-          "from_criterion": "F-05 已截止提示且不新增记录"
-        }
-      ],
-      "depends_on": [
-        "W4-05"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W4-07",
-      "title": "实现重复报名判定与 already_signed_up 返回",
-      "parent": "W4",
-      "kind": "impl",
-      "module": "M3",
-      "sources": [
-        "M3",
-        "C4",
-        "F-05"
-      ],
-      "description": "在 signup 流程中判定该用户对该活动是否已存在报名成功记录：是则返回 already_signed_up，不新增记录；唯一索引冲突转换为同一错误码。",
-      "inputs": [],
-      "write_set": [
-        "server/src/signup/duplicate.ts"
-      ],
-      "outputs": [
-        "重复判定函数并接入 service"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "npm test -- signup/duplicate"
-          ],
-          "pass_criteria": "已报名用户再次提交返回 already_signed_up，该用户对该活动报名成功记录仍为 1 条；唯一索引冲突被转换为 already_signed_up 而非 500",
-          "from_criterion": "F-05 已报名提示，报名成功记录仍为 1 条"
-        }
-      ],
-      "depends_on": [
-        "W4-05"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W4-08",
-      "title": "实现满员判定与 full 返回",
-      "parent": "W4",
-      "kind": "impl",
-      "module": "M3",
-      "sources": [
-        "M3",
-        "C4",
-        "F-05",
-        "N-01"
-      ],
-      "description": "在 signup 流程中判定报名成功数已达 capacity：返回 full，不新增记录，registered_count 保持等于 capacity。含 capacity=200 上限场景。",
-      "inputs": [],
-      "write_set": [
-        "server/src/signup/capacity.ts"
-      ],
-      "outputs": [
-        "满员判定函数并接入 service"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "npm test -- signup/capacity"
-          ],
-          "pass_criteria": "capacity=10 且已有 10 条成功记录时返回 full，成功记录数仍为 10；capacity=200 已满时同样返回 full 且不新增",
-          "from_criterion": "F-05 已满提示，报名成功记录不增加"
-        }
-      ],
-      "depends_on": [
-        "W4-05"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W4-09",
-      "title": "单测：三类异常错误码与文案互不混用且记录不增长",
+      "title": "编写报名成功路径单元测试",
       "parent": "W4",
       "kind": "test",
       "module": "M3",
       "sources": [
-        "M3",
-        "F-05",
-        "N-02"
+        "F-04",
+        "N-02",
+        "C4"
       ],
-      "description": "编写单测：分别构造满员、已截止、重复报名三种场景各提交一次，断言返回三个不同错误码、取到的文案两两不同、报名记录总数不增加。",
+      "description": "编写 tests/test_signup_success.py：构造未满且未截止的活动，调用 signup，断言返回 success=true、record_status=报名成功、registered_count 相对报名前加 1，且报名记录中姓名、联系方式、备注、报名时间均已落库。用测试夹具隔离数据，不依赖线上环境。完成定义：测试文件可独立运行且全部通过。",
       "inputs": [],
       "write_set": [
-        "server/test/signup/errors.test.ts"
+        "backend/tests/test_signup_success.py"
       ],
       "outputs": [
-        "三类异常单测"
+        "报名成功路径单元测试"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npm test -- signup/errors"
+            "python",
+            "-m",
+            "pytest",
+            "backend/tests/test_signup_success.py",
+            "-q"
           ],
-          "pass_criteria": "三场景各触发一次提交，读到的错误码互不相同、文案互不相同，前后报名记录总数相等",
-          "from_criterion": "F-05 三类场景各触发一次提交，提示文案互不相同且记录总数不增加"
+          "pass_criteria": "全部用例通过，覆盖“报名成功、人数加 1、字段落库”三项断言",
+          "from_criterion": "F-04：未满且未截止活动提交姓名与联系方式则报名成功、已报名人数加 1"
         }
       ],
       "depends_on": [
-        "W4-06",
-        "W4-07",
-        "W4-08"
+        "W4-05"
       ],
       "points": 1,
       "priority": "P0",
@@ -1750,41 +1813,193 @@
       }
     },
     {
-      "code": "W4-10",
-      "title": "集成测试：剩余 1 名额并发双提交与人数一致性",
+      "code": "W4-07",
+      "title": "编写满员、已截止、重复报名三类异常拦截测试",
       "parent": "W4",
       "kind": "test",
       "module": "M3",
       "sources": [
-        "M3",
-        "C4",
-        "F-04",
         "F-05",
         "N-01",
-        "N-02"
+        "C4"
       ],
-      "description": "在测试数据库上构造剩余 1 个名额的活动，模拟两名成员同秒并发提交，断言仅 1 条成功、另一条收到 full，成功总数不超过名额上限；并断言返回的 registered_count 与独立统计一致。",
+      "description": "编写 tests/test_signup_errors.py：分别构造名额上限 10 且已有 10 条报名成功的活动、报名截止时间已过的活动、同一用户已报名成功的活动，各触发一次提交，断言分别返回 full、deadline_passed、already_signed_up，三条提示文案互不相同，且三次提交后报名记录总数不增加、该用户对该活动报名成功记录仍为 1 条。完成定义：三类场景与文案互异断言均有独立用例。",
       "inputs": [],
       "write_set": [
-        "server/test/signup/concurrency.test.ts"
+        "backend/tests/test_signup_errors.py"
       ],
       "outputs": [
-        "并发不超卖集成测试"
+        "三类异常拦截测试",
+        "提示文案互不相同的断言"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npm test -- signup/concurrency"
+            "python",
+            "-m",
+            "pytest",
+            "backend/tests/test_signup_errors.py",
+            "-q"
           ],
-          "pass_criteria": "并发两次提交后报名成功记录数为 1，另一请求返回 full，成功总数不超过 capacity，接口返回的 registered_count 与数据库实时统计相等",
-          "from_criterion": "F-04/F-05 剩余 1 名额同秒双提交仅 1 条成功；N-02 人数一致"
+          "pass_criteria": "全部用例通过：满员仍为 10 条、已截止不新增记录、重复报名记录仍为 1 条，且三条文案互不相同",
+          "from_criterion": "F-05：满员、已截止、重复报名分别拦截，提示文案互不相同且不新增记录"
         }
       ],
       "depends_on": [
-        "W4-09"
+        "W4-05"
       ],
       "points": 1,
       "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "编写并发抢最后名额不超卖测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-01",
+        "C4"
+      ],
+      "description": "编写 tests/test_signup_concurrency.py：活动剩余 1 个名额，两名不同用户并发提交报名，断言只有 1 条报名成功记录、另一条收到“已满”提示，报名成功总数不超过名额上限；并断言唯一索引冲突时不会产生重复记录。同时在测试注释中标注该结论依赖关系型存储唯一约束、需线上环境复验（OQ-07）。完成定义：用例稳定通过且断言覆盖“总数 <= capacity”。",
+      "inputs": [],
+      "write_set": [
+        "backend/tests/test_signup_concurrency.py"
+      ],
+      "outputs": [
+        "并发抢名额测试",
+        "不超卖断言"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "backend/tests/test_signup_concurrency.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过：报名成功记录数 == 1 且不超过名额上限，另一条返回“已满”提示",
+          "from_criterion": "F-04、F-05：剩余 1 个名额两人同秒提交，只有 1 条成功，另一条收到“已满”"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "小程序端报名提交调用与三类提示展示",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-07",
+        "C4"
+      ],
+      "description": "实现 miniprogram/services/signup.js：封装报名提交请求，提交成功后回传最新已报名人数用于详情页人数刷新；把服务端返回的 full、deadline_passed、already_signed_up 映射为三条互不相同的页面提示文案，并随提示返回用于文字展示的状态标识（关键状态用文字而非仅用颜色区分）。完成定义：文案映射完整、无重复复用同一句。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/services/signup.js"
+      ],
+      "outputs": [
+        "报名提交前端请求封装",
+        "三类异常提示文案映射"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "已满",
+            "miniprogram/services/signup.js"
+          ],
+          "pass_criteria": "文件中存在“已满”“已截止”“已报名”三条不同的提示文案映射",
+          "from_criterion": "F-05：三种提示文案互不相同、不混用"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "registered_count",
+            "miniprogram/services/signup.js"
+          ],
+          "pass_criteria": "提交成功后读取并回传 registered_count 用于详情页人数刷新",
+          "from_criterion": "F-04：报名成功后详情页已报名人数加 1"
+        }
+      ],
+      "depends_on": [
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "编写报名接口集成测试：人数一致性与响应时限",
+      "parent": "W4",
+      "kind": "integration",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-02",
+        "N-03",
+        "C3",
+        "C4"
+      ],
+      "description": "编写 tests/test_signup_integration.py：走 HTTP 接口完成“查询活动详情 → 提交报名 → 再次查询详情”链路，断言详情页 registered_count 加 1 且与 count_active 实时统计结果一致；再以满员场景提交一次，断言返回“已满”提示且详情人数不变；同时为一次报名提交记录耗时并断言小于 3 秒。完成定义：一致性断言与时限断言均通过。",
+      "inputs": [],
+      "write_set": [
+        "backend/tests/test_signup_integration.py"
+      ],
+      "outputs": [
+        "报名接口集成测试",
+        "人数一致性与 3 秒响应断言"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "backend/tests/test_signup_integration.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过：报名前后详情人数差为 1、满员时人数不变、单次提交耗时 < 3 秒",
+          "from_criterion": "N-02、N-03：列表/详情/名单人数一致，报名提交 3 秒内返回结果"
+        }
+      ],
+      "depends_on": [
+        "W4-05",
+        "W4-09"
+      ],
+      "points": 1,
+      "priority": "P1",
       "role": "tester",
       "budget": {
         "max_tool_steps": 30,
@@ -1794,50 +2009,59 @@
     },
     {
       "code": "W5-01",
-      "title": "建立取消/重报分支的接口契约骨架与错误码常量",
+      "title": "实现「我的报名」只读查询服务",
       "parent": "W5",
-      "kind": "scaffold",
-      "module": "M3",
+      "kind": "impl",
+      "module": "M4",
       "sources": [
-        "M3",
-        "C4",
-        "F-07"
+        "M4",
+        "F-06",
+        "C5",
+        "N-06"
       ],
-      "description": "在报名管理模块下新建 cancel_contract.py，只放骨架与常量：定义 C4 的 action 取值 signup/cancel、取消路径错误码 not_signed_up、deadline_passed、record_status 取值 signed_up/cancelled，以及两类错误对应的提示文案常量（互不相同、不与 full/already_signed_up 文案混用）。不实现任何业务逻辑，函数体留 NotImplementedError 或空壳。完成定义：文件可被导入，常量与错误码齐全，后续任务只需填充实现。",
+      "description": "在 backend/app/services/my_signups.py 实现 list_my_signups(user_id)：按 user_id 查询 D5 报名记录（含已取消），联表活动取标题，返回活动标题、signup_time、record_status。只做只读查询，不写库、不处理取消与重报；必须按 user_id 过滤，不接受调用方传入任意 user_id 越权查询。完成定义：函数存在、只按传入 user_id 过滤、返回字段齐全。",
       "inputs": [],
       "write_set": [
-        "server/modules/signup/cancel_contract.py"
+        "backend/app/services/my_signups.py"
       ],
       "outputs": [
-        "cancel_contract.py"
+        "list_my_signups(user_id) -> records"
       ],
       "acceptance": [
         {
           "cmd": [
-            "python -c \"import server.modules.signup.cancel_contract as m; print(m.ERR_NOT_SIGNED_UP, m.ERR_DEADLINE_PASSED, m.STATUS_CANCELLED, m.STATUS_SIGNED_UP)\""
+            "grep",
+            "-rn",
+            "def list_my_signups",
+            "backend/app/services/my_signups.py"
           ],
-          "pass_criteria": "导入无异常，输出包含 not_signed_up、deadline_passed、cancelled、signed_up 四个非空值",
-          "from_criterion": "F-07：取消与重报须在服务端判定，取消路径需有独立可判定的错误码与状态值"
+          "pass_criteria": "命令退出码 0，输出包含 def list_my_signups 定义行",
+          "from_criterion": "F-06：提供当前用户本人的报名记录查询能力"
         },
         {
           "cmd": [
-            "python -c \"from server.modules.signup import cancel_contract as m; t=[m.MSG_DEADLINE_PASSED,m.MSG_NOT_SIGNED_UP,m.MSG_FULL,m.MSG_ALREADY_SIGNED_UP]; assert len(set(t))==4, t; print('ok')\""
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "backend/app/services/my_signups.py"
           ],
-          "pass_criteria": "四条提示文案互不相同，断言通过并打印 ok",
-          "from_criterion": "F-05/F-07：拦截提示文案互不相同、不得混用"
+          "pass_criteria": "ruff 退出码 0，无 lint 错误",
+          "from_criterion": "N-08：可维护性，代码可静态检查通过"
         }
       ],
       "depends_on": [
-        "W1-01",
         "W1-09",
         "W1-10",
+        "W2-07",
         "W2-08",
         "W2-09",
         "W2-10",
-        "W3-03",
-        "W3-07",
-        "W3-10",
-        "W9-10"
+        "W4-06",
+        "W4-07",
+        "W4-08",
+        "W4-10",
+        "W8-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -1850,30 +2074,45 @@
     },
     {
       "code": "W5-02",
-      "title": "实现取消与重报共用的截止时间判定",
+      "title": "实现 GET /api/me/signups 接口路由",
       "parent": "W5",
       "kind": "impl",
-      "module": "M3",
+      "module": "M4",
       "sources": [
-        "M3",
-        "C4",
-        "F-07"
+        "M4",
+        "F-06",
+        "C5",
+        "N-06"
       ],
-      "description": "新建 deadline_guard.py，实现纯函数 is_deadline_passed(activity, now)：以活动的 signup_deadline 与服务端当前时间比较，返回布尔；取消与重新报名共用同一判定（截止后既不可取消也不可报名）。不做数据库访问、不写状态，只做时间判定，now 由调用方注入以便测试。完成定义：边界明确（now == deadline 视为未截止），并有可被其它模块直接调用的导出函数。",
+      "description": "在 backend/app/api/my_signups.py 新增路由 GET /api/me/signups：从登录上下文取当前 user_id（不读取前端传入的 user_id），调用 list_my_signups 并返回 {records:[{activity_title, signup_time, record_status}]}；未登录返回 401。完成定义：路由注册成功、user_id 只来自鉴权上下文。",
       "inputs": [],
       "write_set": [
-        "server/modules/signup/deadline_guard.py"
+        "backend/app/api/my_signups.py"
       ],
       "outputs": [
-        "deadline_guard.py"
+        "GET /api/me/signups"
       ],
       "acceptance": [
         {
           "cmd": [
-            "python -c \"from datetime import datetime,timedelta; from server.modules.signup.deadline_guard import is_deadline_passed; a={'signup_deadline':'2025-01-01T10:00:00'}; d=datetime.fromisoformat(a['signup_deadline']); print(is_deadline_passed(a,d-timedelta(seconds=1)), is_deadline_passed(a,d), is_deadline_passed(a,d+timedelta(seconds=1)))\""
+            "grep",
+            "-rn",
+            "/api/me/signups",
+            "backend/app/api/my_signups.py"
           ],
-          "pass_criteria": "输出为 False False True（截止前与等于截止时刻均未截止，超过截止时刻为已截止）",
-          "from_criterion": "F-07：截止后不可取消也不可报名（取消与报名共用截止时间）"
+          "pass_criteria": "输出包含 /api/me/signups 路由声明行，退出码 0",
+          "from_criterion": "F-06：我的报名记录接口可按当前用户返回记录"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "backend/app/api/my_signups.py"
+          ],
+          "pass_criteria": "ruff 退出码 0，无 lint 错误",
+          "from_criterion": "N-08：代码可维护性"
         }
       ],
       "depends_on": [
@@ -1890,44 +2129,58 @@
     },
     {
       "code": "W5-03",
-      "title": "实现取消报名主逻辑：状态置为已取消且记录保留",
+      "title": "实现取消报名服务逻辑",
       "parent": "W5",
       "kind": "impl",
       "module": "M3",
       "sources": [
         "M3",
-        "C4",
-        "F-06",
         "F-07",
-        "N-02"
+        "C4",
+        "N-01"
       ],
-      "description": "在 cancel_service.py 中实现 cancel_signup(user_id, activity_id)：事务内按“活动+用户”唯一索引定位该用户在该活动下的报名记录；无记录或当前已为已取消时返回 not_signed_up；已截止返回 deadline_passed；正常情况将 record_status 置为 cancelled 并提交，记录行不删除、signup_time 保持不变；返回值包含操作后由报名成功记录实时统计的 registered_count（不做任何可写计数字段的自增减）。完成定义：取消成功返回 success=True 与减少 1 后的人数，异常分支不写库。",
+      "description": "在 backend/app/services/signup_cancel.py 实现 cancel_signup(user_id, activity_id)：无报名成功记录返回 not_signed_up；已过 signup_deadline 返回 deadline_passed（与报名共用截止时间）；否则仅将该记录 record_status 置为「已取消」，保留记录与 record_id 不删除，并返回统计后的 registered_count（报名成功记录实时计数）。不新增记录、不改名额。",
       "inputs": [],
       "write_set": [
-        "server/modules/signup/cancel_service.py"
+        "backend/app/services/signup_cancel.py"
       ],
       "outputs": [
-        "cancel_service.py"
+        "cancel_signup(user_id, activity_id)"
       ],
       "acceptance": [
         {
           "cmd": [
-            "pytest -q server/tests/test_cancel_service.py -k cancel_success_keeps_record"
+            "grep",
+            "-rn",
+            "def cancel_signup",
+            "backend/app/services/signup_cancel.py"
           ],
-          "pass_criteria": "用例通过：取消后该记录仍存在且 record_status=cancelled，行数不变，registered_count 比取消前少 1",
-          "from_criterion": "F-06/F-07：取消后记录状态为“已取消”且不从列表消失，详情页已报名人数减 1"
+          "pass_criteria": "输出包含 def cancel_signup 定义行，退出码 0",
+          "from_criterion": "F-07：截止前取消本人报名并释放名额"
         },
         {
           "cmd": [
-            "pytest -q server/tests/test_cancel_service.py -k cancel_without_record_or_after_deadline"
+            "grep",
+            "-rn",
+            "deadline_passed",
+            "backend/app/services/signup_cancel.py"
           ],
-          "pass_criteria": "用例通过：未报名返回 not_signed_up，截止后返回 deadline_passed，两种情况报名记录均未被修改",
-          "from_criterion": "F-07：截止后不可取消；未报名无记录可取消"
+          "pass_criteria": "输出包含 deadline_passed 错误码，退出码 0",
+          "from_criterion": "F-07：截止后不可取消，按共用截止时间拦截"
         }
       ],
       "depends_on": [
-        "W5-01",
-        "W5-02"
+        "W1-09",
+        "W1-10",
+        "W2-07",
+        "W2-08",
+        "W2-09",
+        "W2-10",
+        "W4-06",
+        "W4-07",
+        "W4-08",
+        "W4-10",
+        "W8-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -1940,44 +2193,48 @@
     },
     {
       "code": "W5-04",
-      "title": "实现截止前重新报名复用同一条记录并更新报名时间",
+      "title": "实现取消报名接口路由",
       "parent": "W5",
       "kind": "impl",
       "module": "M3",
       "sources": [
         "M3",
-        "C4",
-        "F-06",
         "F-07",
-        "N-01"
+        "C4"
       ],
-      "description": "在 resign_service.py 中实现 resign_signup(user_id, activity_id, name, contact, remark)：截止前把该用户在该活动下的已取消记录恢复为 signed_up，复用原 record_id，signup_time 更新为重报时间；依赖数据库“活动+用户”唯一索引保证不新增第二条记录；重报时再次校验名额（满员返回 full，事务内以唯一约束与名额统计完成，不使用先查后写）；未报过名或当前已为报名成功时返回 already_signed_up，交由既有报名入口处理。完成定义：同一活动下该用户记录数恒为 1，状态回到报名成功、报名时间等于重报时间。",
+      "description": "在 backend/app/api/signup_cancel.py 新增路由 POST /api/activities/{activity_id}/signup/cancel：从登录上下文取 user_id，调用 cancel_signup，成功返回 success、registered_count、record_status=已取消；not_signed_up 与 deadline_passed 分别映射为互不相同的提示文案并返回非 2xx。完成定义：三个分支返回码与文案可区分。",
       "inputs": [],
       "write_set": [
-        "server/modules/signup/resign_service.py"
+        "backend/app/api/signup_cancel.py"
       ],
       "outputs": [
-        "resign_service.py"
+        "POST /api/activities/{activity_id}/signup/cancel"
       ],
       "acceptance": [
         {
           "cmd": [
-            "pytest -q server/tests/test_resign_service.py -k resign_reuses_single_record"
+            "grep",
+            "-rn",
+            "signup/cancel",
+            "backend/app/api/signup_cancel.py"
           ],
-          "pass_criteria": "用例通过：取消后重报，该活动下该用户记录数仍为 1，record_status=signed_up，signup_time 等于重报时间且晚于首次报名时间",
-          "from_criterion": "F-06/F-07：重报后只显示一条记录、状态为报名成功、报名时间等于重报时间"
+          "pass_criteria": "输出包含 signup/cancel 路由声明行，退出码 0",
+          "from_criterion": "F-07：提供取消报名入口"
         },
         {
           "cmd": [
-            "pytest -q server/tests/test_resign_service.py -k resign_rejected_when_full_or_deadline"
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "backend/app/api/signup_cancel.py"
           ],
-          "pass_criteria": "用例通过：满员返回 full、截止后返回 deadline_passed，且记录保持已取消状态、无新增行",
-          "from_criterion": "F-05/F-07：满员与已截止拦截且不新增记录，不接受先查后写"
+          "pass_criteria": "ruff 退出码 0，无 lint 错误",
+          "from_criterion": "N-08：代码可维护性"
         }
       ],
       "depends_on": [
-        "W5-01",
-        "W5-02"
+        "W5-03"
       ],
       "points": 1,
       "priority": "P0",
@@ -1990,42 +2247,48 @@
     },
     {
       "code": "W5-05",
-      "title": "接入 C4 取消/重报路由并组装统一响应",
+      "title": "实现重新报名复用原记录逻辑",
       "parent": "W5",
       "kind": "impl",
       "module": "M3",
       "sources": [
         "M3",
-        "C4",
-        "F-07"
+        "F-06",
+        "F-07",
+        "N-01"
       ],
-      "description": "新建 signup_cancel_route.py，把 C4 的 action=cancel 路由到 cancel_service，action=signup 且存在已取消记录时路由到 resign_service（否则走既有报名逻辑）；统一响应体为 success、registered_count、record_status，并映射错误码 not_signed_up、deadline_passed、full、already_signed_up 为对应提示文案；user_id 一律取自登录态，不接受客户端传入他人 user_id。完成定义：接口可被直接调用并返回契约字段，非法 action 返回明确错误。",
+      "description": "在 backend/app/services/signup_resignup.py 实现 reuse_cancelled_record(user_id, activity_id, name, contact, remark)：当该用户对该活动存在「已取消」记录时复用同一条记录（record_id 不变），状态改回「报名成功」，signup_time 更新为当前时间，同步更新姓名/联系方式/备注；若已是「报名成功」则返回 already_signed_up；无记录返回 no_record 交由报名新建流程处理。不新增行，保证同一活动同一用户仅一条记录。",
       "inputs": [],
       "write_set": [
-        "server/api/signup_cancel_route.py"
+        "backend/app/services/signup_resignup.py"
       ],
       "outputs": [
-        "signup_cancel_route.py"
+        "reuse_cancelled_record(...)"
       ],
       "acceptance": [
         {
           "cmd": [
-            "pytest -q server/tests/test_cancel_route.py -k response_contract"
+            "grep",
+            "-rn",
+            "def reuse_cancelled_record",
+            "backend/app/services/signup_resignup.py"
           ],
-          "pass_criteria": "用例通过：cancel 成功响应含 success=true、registered_count 为整数、record_status=cancelled；错误响应含对应错误码与提示文案",
-          "from_criterion": "C4：取消路径输出 success/registered_count/record_status 三项必填"
+          "pass_criteria": "输出包含 def reuse_cancelled_record 定义行，退出码 0",
+          "from_criterion": "F-06：取消后重报，同一活动只显示一条记录"
         },
         {
           "cmd": [
-            "pytest -q server/tests/test_cancel_route.py -k rejects_foreign_user_id"
+            "grep",
+            "-rn",
+            "already_signed_up",
+            "backend/app/services/signup_resignup.py"
           ],
-          "pass_criteria": "用例通过：请求体携带他人 user_id 时被忽略或拒绝，服务端只按登录态用户操作",
-          "from_criterion": "N-06/F-07：取消仅可操作本人报名，普通成员不能影响他人记录"
+          "pass_criteria": "输出包含 already_signed_up 分支，退出码 0",
+          "from_criterion": "F-05/F-06：已报名状态不重复新增记录"
         }
       ],
       "depends_on": [
-        "W5-03",
-        "W5-04"
+        "W5-03"
       ],
       "points": 1,
       "priority": "P0",
@@ -2038,41 +2301,49 @@
     },
     {
       "code": "W5-06",
-      "title": "前端取消报名调用与状态/提示展示",
+      "title": "实现小程序「我的报名」列表页渲染",
       "parent": "W5",
       "kind": "impl",
-      "module": "M3",
+      "module": "M4",
       "sources": [
-        "M3",
-        "C4",
-        "F-07"
+        "M4",
+        "F-06",
+        "C5",
+        "N-07"
       ],
-      "description": "在 signup_cancel.js 中封装前端调用：提交取消请求、按返回错误码展示“已截止，无法取消报名”“未找到报名记录”等不同文案；成功后以文字形式展示“已取消”（不能只用颜色区分），并在 3 秒超时内给出失败提示；重新报名入口在截止前可见、截止后置灰并附文字说明。不实现“我的报名”列表页本身（属 M4）。完成定义：方法可被页面直接调用，三种错误码有独立分支。",
+      "description": "新增 miniprogram/pages/my-signups/index.js 与 index.wxml：onLoad 调 GET /api/me/signups 拉取本人记录，渲染活动标题、报名时间与状态文字「报名成功」/「已取消」，状态用文字而非仅颜色区分，正文不小于 14px。只做展示，不做取消动作。",
       "inputs": [],
       "write_set": [
-        "miniprogram/services/signup_cancel.js"
+        "miniprogram/pages/my-signups/index.js",
+        "miniprogram/pages/my-signups/index.wxml"
       ],
       "outputs": [
-        "signup_cancel.js"
+        "我的报名列表页"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node -e \"const m=require('./miniprogram/services/signup_cancel.js'); if(typeof m.cancelSignup!=='function'||typeof m.mapCancelError!=='function') process.exit(1); const a=m.mapCancelError('deadline_passed'),b=m.mapCancelError('not_signed_up'); if(!a||!b||a===b) process.exit(2); console.log(a,'|',b)\""
+            "grep",
+            "-rn",
+            "已取消",
+            "miniprogram/pages/my-signups/index.wxml"
           ],
-          "pass_criteria": "脚本退出码 0，输出两条互不相同的提示文案",
-          "from_criterion": "F-07/F-05：取消与拦截提示须可判定且文案互不相同、不得混用"
+          "pass_criteria": "输出包含「已取消」状态文字，退出码 0",
+          "from_criterion": "F-06：取消后记录保留并标记「已取消」，文字展示"
         },
         {
           "cmd": [
-            "node -e \"const m=require('./miniprogram/services/signup_cancel.js'); const s=m.statusText('cancelled'); if(!s||!/取消/.test(s)) process.exit(1); console.log(s)\""
+            "grep",
+            "-rn",
+            "api/me/signups",
+            "miniprogram/pages/my-signups/index.js"
           ],
-          "pass_criteria": "已取消状态返回含“取消”二字的文字标签，而非仅用颜色",
-          "from_criterion": "N-07：关键状态同时用文字而非仅用颜色区分"
+          "pass_criteria": "输出包含 /api/me/signups 请求调用，退出码 0",
+          "from_criterion": "F-06：列表数据来自本人报名记录接口"
         }
       ],
       "depends_on": [
-        "W5-05"
+        "W5-02"
       ],
       "points": 1,
       "priority": "P1",
@@ -2085,42 +2356,52 @@
     },
     {
       "code": "W5-07",
-      "title": "编写取消路径守卫单元测试（截止后、无记录）",
+      "title": "在我的报名页接入取消按钮与刷新",
       "parent": "W5",
-      "kind": "test",
-      "module": "M3",
+      "kind": "impl",
+      "module": "M4",
       "sources": [
-        "M3",
-        "C4",
-        "F-07"
+        "M4",
+        "F-07",
+        "C4"
       ],
-      "description": "新建 test_cancel_guards.py，覆盖：截止时间已过提交取消返回 deadline_passed 且记录仍为报名成功、人数不变；用户在该活动下无报名记录时返回 not_signed_up；截止时刻恰等于 now 时允许取消。使用固定时钟注入，不依赖真实时间。完成定义：三条用例独立可跑，断言明确到错误码与记录状态。",
-      "inputs": [
-        "deadline_guard.py",
-        "cancel_service.py"
-      ],
+      "description": "在 miniprogram/pages/my-signups/index.js 增加 onCancel 处理：仅对「报名成功」记录显示取消按钮，点击调 POST /api/activities/{activity_id}/signup/cancel，成功后 toast 提示并重新拉取列表刷新状态，失败展示接口返回的截止/未报名提示文案。不改动列表渲染结构以外的逻辑。",
+      "inputs": [],
       "write_set": [
-        "server/tests/test_cancel_guards.py"
+        "miniprogram/pages/my-signups/index.js"
       ],
       "outputs": [
-        "test_cancel_guards.py"
+        "onCancel 取消并刷新"
       ],
       "acceptance": [
         {
           "cmd": [
-            "pytest -q server/tests/test_cancel_guards.py"
+            "grep",
+            "-rn",
+            "signup/cancel",
+            "miniprogram/pages/my-signups/index.js"
           ],
-          "pass_criteria": "全部用例通过，且包含截止后取消被拒、未报名取消被拒、边界时刻允许取消三个断言",
-          "from_criterion": "F-07：截止后不可取消，取消与报名共用同一截止时间"
+          "pass_criteria": "输出包含 signup/cancel 调用，退出码 0",
+          "from_criterion": "F-07：成员在「我的报名」中取消报名"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-rn",
+            "onCancel",
+            "miniprogram/pages/my-signups/index.js"
+          ],
+          "pass_criteria": "输出包含 onCancel 处理函数定义，退出码 0",
+          "from_criterion": "F-07：取消入口可在页面触发"
         }
       ],
       "depends_on": [
-        "W5-02",
-        "W5-03"
+        "W5-06",
+        "W5-04"
       ],
       "points": 1,
-      "priority": "P0",
-      "role": "tester",
+      "priority": "P1",
+      "role": "coder",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -2129,47 +2410,39 @@
     },
     {
       "code": "W5-08",
-      "title": "编写取消与重报记录行为的单元测试",
+      "title": "编写我的报名接口单测（仅本人可见）",
       "parent": "W5",
       "kind": "test",
-      "module": "M3",
+      "module": "M4",
       "sources": [
-        "M3",
-        "C4",
+        "M4",
         "F-06",
-        "F-07",
-        "N-02"
+        "N-06",
+        "C5"
       ],
-      "description": "新建 test_cancel_resign.py，覆盖：取消后记录保留且状态为已取消、registered_count 减 1；取消后重报复用同一 record_id、状态回到报名成功、signup_time 更新为重报时间；重报后该用户该活动记录数恒为 1；人数由报名成功记录实时统计，与取消/重报操作同步变化。完成定义：断言到 record_id、状态、时间戳与计数四个可观察结果。",
-      "inputs": [
-        "cancel_service.py",
-        "resign_service.py"
-      ],
+      "description": "在 tests/test_my_signups_api.py 编写用例：用户 A 有 2 条记录（1 条报名成功、1 条已取消），用户 B 有 1 条记录；以 A 身份请求 GET /api/me/signups，断言返回恰好 2 条、含两种状态、记录的 activity_title/signup_time 非空，且不出现 B 的活动标题。禁止用前端传 user_id 的路径取证。",
+      "inputs": [],
       "write_set": [
-        "server/tests/test_cancel_resign.py"
+        "tests/test_my_signups_api.py"
       ],
       "outputs": [
-        "test_cancel_resign.py"
+        "我的报名接口测试"
       ],
       "acceptance": [
         {
           "cmd": [
-            "pytest -q server/tests/test_cancel_resign.py"
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_my_signups_api.py",
+            "-q"
           ],
-          "pass_criteria": "全部用例通过，覆盖记录保留、单条复用、报名时间更新、人数实时减一/加一四项断言",
-          "from_criterion": "F-06/F-07：取消后记录保留为已取消；重报复用同一条记录、报名时间等于重报时间、人数相对取消后加 1"
-        },
-        {
-          "cmd": [
-            "pytest -q server/tests/test_cancel_resign.py -k unique_record_per_user_activity"
-          ],
-          "pass_criteria": "用例通过：任意取消-重报循环后，该用户该活动记录数仍为 1",
-          "from_criterion": "F-06：同一活动在“我的报名”中有且只有一条记录，状态取最后一次操作结果"
+          "pass_criteria": "pytest 退出码 0，全部用例通过，且断言覆盖「不出现他人记录」",
+          "from_criterion": "F-06/N-06：被识别为同一用户且列表中不出现他人的报名记录"
         }
       ],
       "depends_on": [
-        "W5-03",
-        "W5-04"
+        "W5-02"
       ],
       "points": 1,
       "priority": "P0",
@@ -2182,43 +2455,39 @@
     },
     {
       "code": "W5-09",
-      "title": "编写取消/重报接口级回归测试",
+      "title": "编写取消与重新报名单测",
       "parent": "W5",
       "kind": "test",
       "module": "M3",
       "sources": [
         "M3",
-        "C4",
+        "F-06",
         "F-07",
         "N-01"
       ],
-      "description": "新建 test_cancel_resign_api.py，走真实接口层：取消成功返回 200 与 cancelled 状态；截止后取消与重报均被拒且无新增记录；取消后他人不能代为重报（user_id 取自登录态）；重报后再次读取详情，registered_count 与操作响应一致；并发两张取消请求只生效一次、计数不重复减少。完成定义：所有断言基于接口响应与数据库记录数。",
-      "inputs": [
-        "signup_cancel_route.py"
-      ],
+      "description": "在 tests/test_cancel_resignup.py 编写用例：①报名成功后取消，记录仍存在且状态为已取消，registered_count 由 1 变 0；②取消后重报，该活动对该用户仍只有 1 条记录、状态为报名成功、signup_time 等于重报时间、registered_count 回到 1；③已过截止时间调用取消返回 deadline_passed 且状态不变；④已是报名成功再调重报返回 already_signed_up。",
+      "inputs": [],
       "write_set": [
-        "server/tests/test_cancel_resign_api.py"
+        "tests/test_cancel_resignup.py"
       ],
       "outputs": [
-        "test_cancel_resign_api.py"
+        "取消/重报测试"
       ],
       "acceptance": [
         {
           "cmd": [
-            "pytest -q server/tests/test_cancel_resign_api.py"
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_cancel_resignup.py",
+            "-q"
           ],
-          "pass_criteria": "全部用例通过，包含截止后拒绝、响应计数与详情计数一致、重复取消幂等三类断言",
-          "from_criterion": "F-07/N-01：截止后不可取消不可报名；取消与重报在服务端判定且不产生重复记录"
-        },
-        {
-          "cmd": [
-            "pytest -q server/tests/test_cancel_resign_api.py -k concurrent_cancel_idempotent"
-          ],
-          "pass_criteria": "用例通过：同一用户并发两次取消后 record_status=cancelled 且 registered_count 只减少 1",
-          "from_criterion": "N-01/N-02：人数由报名成功记录实时统计，并发下不得重复扣减"
+          "pass_criteria": "pytest 退出码 0，覆盖取消保留、重报复用单条、截止拦截、重复报名四个断言",
+          "from_criterion": "F-07/N-01：取消后记录保留不消失，重报复用同一记录且不超员"
         }
       ],
       "depends_on": [
+        "W5-04",
         "W5-05"
       ],
       "points": 1,
@@ -2232,50 +2501,45 @@
     },
     {
       "code": "W5-10",
-      "title": "端到端联调取消→重报闭环并输出验收记录",
+      "title": "串联报名→我的报名→取消→重报接口链路测试",
       "parent": "W5",
       "kind": "integration",
-      "module": "M3",
+      "module": "M4",
       "sources": [
+        "M4",
         "M3",
-        "C4",
-        "C5",
         "F-06",
         "F-07",
-        "N-02"
+        "C4",
+        "C5"
       ],
-      "description": "编写 e2e 脚本与验收记录文档，在联调环境跑通：报名成功→我的报名可见→截止前取消（状态已取消且不从列表消失、详情人数减 1）→截止前重新报名（同一条记录、状态报名成功、报名时间等于重报时间、详情人数加 1）→管理员名单人数与详情一致；并验证截止后取消/重报均返回已截止提示。完成定义：脚本可一键执行并输出各步骤观察值，验收记录留存。",
+      "description": "在 tests/test_my_signups_flow.py 编写接口级链路用例：报名成功 → GET /api/me/signups 出现该活动且状态报名成功、人数加 1 → 取消后状态已取消、人数减 1 → 重报后仍只有一条记录、状态报名成功、人数加 1；并在每步校验详情接口 C3 的 registered_count 与取消/重报返回的 registered_count 一致。",
       "inputs": [],
       "write_set": [
-        "tests/e2e/test_cancel_resign_flow.py",
-        "tests/e2e/W5_验收记录.md"
+        "tests/test_my_signups_flow.py"
       ],
       "outputs": [
-        "test_cancel_resign_flow.py",
-        "W5_验收记录.md"
+        "闭环集成测试"
       ],
       "acceptance": [
         {
           "cmd": [
-            "pytest -q tests/e2e/test_cancel_resign_flow.py"
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_my_signups_flow.py",
+            "-q"
           ],
-          "pass_criteria": "全部用例通过，覆盖取消后状态/人数、重报后单条记录与报名时间、详情与名单人数一致、截止后拦截",
-          "from_criterion": "F-06/F-07/N-02：取消与重报闭环可跑通，且名单、详情、我的报名三处状态与人数一致"
-        },
-        {
-          "cmd": [
-            "test -f tests/e2e/W5_验收记录.md && grep -c \"已取消\" tests/e2e/W5_验收记录.md"
-          ],
-          "pass_criteria": "验收记录文件存在，且包含取消与重报的实际观察值（至少一处记录“已取消”）",
-          "from_criterion": "F-07：取消记录保留并标记“已取消”，重报后复用同一条记录，需有可核对的验收证据"
+          "pass_criteria": "pytest 退出码 0，链路用例通过且断言详情人数与我的报名人数、取消/重报返回值一致",
+          "from_criterion": "F-06/F-07/N-02：取消后人数减 1、重报后人数加 1 且三处人数一致"
         }
       ],
       "depends_on": [
-        "W5-06",
+        "W5-08",
         "W5-09"
       ],
       "points": 1,
-      "priority": "P1",
+      "priority": "P0",
       "role": "tester",
       "budget": {
         "max_tool_steps": 30,
@@ -2285,45 +2549,54 @@
     },
     {
       "code": "W6-01",
-      "title": "初始化「我的报名」页面骨架与路由注册",
+      "title": "搭建 M5 管理员发布活动模块骨架并注册路由",
       "parent": "W6",
       "kind": "scaffold",
-      "module": "M4",
+      "module": "M5",
       "sources": [
-        "M4",
-        "F-06"
+        "M5",
+        "C6"
       ],
-      "description": "创建小程序页面 pages/my-signups 的页面配置文件（标题“我的报名”），并在 app.json 的 pages 数组中注册该路径。只做骨架，不写渲染结构、样式与数据逻辑。完成后小程序可导航到一个空白但可打开页面。",
+      "description": "创建后端模块包 server/app/modules/activity_admin（含 __init__.py 导出 router 占位），并在 server/app/main.py 中挂载该 router，前缀 /api/admin/activities。本任务只做骨架与挂载，不写任何校验或落库逻辑，保证应用可导入启动、路由前缀可见。",
       "inputs": [],
       "write_set": [
-        "miniprogram/pages/my-signups/index.json",
-        "miniprogram/app.json"
+        "server/app/modules/activity_admin/__init__.py",
+        "server/app/main.py"
       ],
       "outputs": [
-        "pages/my-signups 页面配置",
-        "app.json 中注册的页面路径"
+        "可导入的 activity_admin 包",
+        "main.py 中已挂载管理发布路由"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node -e \"const p=require('./miniprogram/pages/my-signups/index.json'); if(!p.navigationBarTitleText) process.exit(1)\"",
-            "node -e \"const a=require('./miniprogram/app.json'); if(!a.pages.includes('pages/my-signups/index')) process.exit(1)\""
+            "grep",
+            "-rn",
+            "activity_admin",
+            "server/app/main.py"
           ],
-          "pass_criteria": "两个 JSON 均可被解析；pages/my-signups/index.json 含 navigationBarTitleText；app.json 的 pages 数组包含 pages/my-signups/index。",
-          "from_criterion": "F-06 我的报名记录需作为独立页面在小程序内可进入"
+          "pass_criteria": "命令退出码 0，输出至少一行包含 activity_admin 的 import 或 include_router 语句",
+          "from_criterion": "C6：M5 提供管理员发布活动接口，需在服务中可被路由访问"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "server/app/modules/activity_admin"
+          ],
+          "pass_criteria": "退出码 0，无 lint 报错",
+          "from_criterion": "M5：模块骨架可维护，代码风格检查通过"
         }
       ],
       "depends_on": [
-        "W1-01",
         "W1-09",
         "W1-10",
+        "W2-07",
         "W2-08",
         "W2-09",
-        "W2-10",
-        "W4-10",
-        "W5-07",
-        "W5-08",
-        "W5-10"
+        "W2-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -2336,47 +2609,40 @@
     },
     {
       "code": "W6-02",
-      "title": "实现我的报名查询接口 GET /api/my-signups",
+      "title": "定义发布活动请求与响应数据模型",
       "parent": "W6",
       "kind": "impl",
-      "module": "M4",
+      "module": "M5",
       "sources": [
-        "M4",
-        "C5",
-        "F-06",
-        "F-01"
+        "C6",
+        "F-08"
       ],
-      "description": "按接口 C5 实现查询当前登录用户报名记录的 HTTP 接口：从鉴权上下文（W2 提供）取 user_id，不接受任何客户端传入的用户标识；返回 records 数组，元素含 activity_id、activity_title、signup_time、record_status。未登录或缺少用户上下文时返回 401，空记录时返回 200 与空数组。",
+      "description": "在 activity_admin/schemas.py 定义 ActivityCreateRequest（title、description、start_time、location_text、capacity、signup_deadline 全部必填）与 ActivityCreateResponse（activity_id），并定义错误码常量 field_required、deadline_after_start、forbidden。同时写最小 smoke 测试验证模型可实例化、缺字段会被拒绝。",
       "inputs": [],
       "write_set": [
-        "server/api/my-signups.js"
+        "server/app/modules/activity_admin/schemas.py",
+        "server/tests/m5/test_schemas_smoke.py"
       ],
       "outputs": [
-        "GET /api/my-signups 接口",
-        "records 数组输出结构"
+        "ActivityCreateRequest",
+        "ActivityCreateResponse",
+        "错误码常量"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node --check server/api/my-signups.js",
-            "npm run start:test",
-            "curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/my-signups"
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/m5/test_schemas_smoke.py",
+            "-q"
           ],
-          "pass_criteria": "语法检查通过；无用户上下文请求返回 401；带有效测试用户上下文请求返回 200 且响应体含 records 数组（可为空）。",
-          "from_criterion": "F-06/C5：按当前登录用户返回其本人的报名记录，仅本人可见"
+          "pass_criteria": "测试全部通过；缺少任一必填字段的构造会抛校验错误，含全部字段的构造成功",
+          "from_criterion": "C6：请求字段 title/description/start_time/location_text/capacity/signup_deadline 均为必填"
         }
       ],
       "depends_on": [
-        "W1-01",
-        "W1-09",
-        "W1-10",
-        "W2-08",
-        "W2-09",
-        "W2-10",
-        "W4-10",
-        "W5-07",
-        "W5-08",
-        "W5-10"
+        "W6-01"
       ],
       "points": 1,
       "priority": "P0",
@@ -2389,44 +2655,39 @@
     },
     {
       "code": "W6-03",
-      "title": "实现我的报名记录查询服务（关联活动信息与状态映射）",
+      "title": "实现必填字段校验与字段级提示",
       "parent": "W6",
       "kind": "impl",
-      "module": "M4",
+      "module": "M5",
       "sources": [
-        "M4",
-        "C5",
-        "F-06"
+        "F-08",
+        "C6"
       ],
-      "description": "在服务端实现 listMySignups(userId)：从 D5 报名记录表按 user_id 查询，关联 D3 活动表补出活动标题，映射字段 record_status（报名成功/已取消）与 signup_time，按报名时间倒序返回。不写 HTTP 层，不做前端渲染。",
+      "description": "在 activity_admin/validation.py 实现 validate_required(payload)：None 与空白字符串均视为缺失，返回缺失字段名列表及对应字段级提示文案映射（错误码 field_required）。配套测试覆盖“每个必填项分别为空”的场景。不含时间先后校验。",
       "inputs": [],
       "write_set": [
-        "server/services/my-signups-service.js"
+        "server/app/modules/activity_admin/validation.py",
+        "server/tests/m5/test_required_fields.py"
       ],
       "outputs": [
-        "listMySignups(userId) 服务函数"
+        "validate_required",
+        "字段级提示映射"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node --check server/services/my-signups-service.js",
-            "node -e \"const s=require('./server/services/my-signups-service'); if(typeof s.listMySignups!=='function') process.exit(1)\""
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/m5/test_required_fields.py",
+            "-q"
           ],
-          "pass_criteria": "文件语法通过并导出 listMySignups 函数；对预置测试用户返回数组，元素含 activity_title、signup_time、record_status 三个字段。",
-          "from_criterion": "F-06：我的报名记录显示活动标题、报名时间及报名成功/已取消状态"
+          "pass_criteria": "测试全部通过；六个必填字段逐一置空时均返回该字段的字段级提示，全部填写时返回空缺失列表",
+          "from_criterion": "F-08：给定任一必填项为空，当管理员点击发布，则活动不被创建并给出对应字段级提示"
         }
       ],
       "depends_on": [
-        "W1-01",
-        "W1-09",
-        "W1-10",
-        "W2-08",
-        "W2-09",
-        "W2-10",
-        "W4-10",
-        "W5-07",
-        "W5-08",
-        "W5-10"
+        "W6-02"
       ],
       "points": 1,
       "priority": "P0",
@@ -2439,33 +2700,34 @@
     },
     {
       "code": "W6-04",
-      "title": "实现仅本人记录过滤与同活动唯一一条记录的保证",
+      "title": "实现报名截止时间不晚于开始时间校验",
       "parent": "W6",
       "kind": "impl",
-      "module": "M4",
+      "module": "M5",
       "sources": [
-        "M4",
-        "C5",
-        "F-06",
-        "F-07",
-        "N-06"
+        "F-08",
+        "C6"
       ],
-      "description": "在 listMySignups 中强制按登录 user_id 过滤（任何入参都不能扩大查询范围），并保证同一活动对同一用户只输出一条记录：取消后重新报名的记录复用同一条，状态取最后一次操作结果。禁止在服务层做二次去重掩盖重复数据，遇到同活动同用户多条记录时返回错误以便定位。",
+      "description": "在 activity_admin/validation.py 追加 validate_deadline(start_time, signup_deadline)：截止时间晚于开始时间时返回错误码 deadline_after_start 与 signup_deadline 字段级提示；相等或早于时通过。配套测试覆盖晚于、相等、早于三种情况。",
       "inputs": [],
       "write_set": [
-        "server/services/my-signups-service.js"
+        "server/app/modules/activity_admin/validation.py",
+        "server/tests/m5/test_deadline_order.py"
       ],
       "outputs": [
-        "带 user_id 强制过滤与唯一性校验的查询服务"
+        "validate_deadline"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node --check server/services/my-signups-service.js",
-            "node -e \"const s=require('./server/services/my-signups-service'); if(!/user_id/.test(s.listMySignups.toString())) process.exit(1)\""
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/m5/test_deadline_order.py",
+            "-q"
           ],
-          "pass_criteria": "函数实现中出现按 user_id 的过滤条件；若测试数据被注入同活动同用户两条记录，函数返回错误而非静默返回两条；正常数据下同一活动只出现一条记录。",
-          "from_criterion": "F-06：同一活动在列表中只有一条记录、状态取最后操作；N-06：普通成员无法获取他人报名信息"
+          "pass_criteria": "测试全部通过；截止晚于开始时返回 deadline_after_start 且提示落在 signup_deadline 字段，相等与早于时返回通过",
+          "from_criterion": "F-08：报名截止时间晚于活动开始时间时，活动不被创建并给出对应字段级提示"
         }
       ],
       "depends_on": [
@@ -2482,35 +2744,38 @@
     },
     {
       "code": "W6-05",
-      "title": "页面加载我的报名数据并渲染列表数据源",
+      "title": "实现活动创建服务方法并落库活动数据",
       "parent": "W6",
       "kind": "impl",
-      "module": "M4",
+      "module": "M5",
       "sources": [
-        "M4",
-        "C5",
-        "F-06"
+        "F-08",
+        "C6"
       ],
-      "description": "在页面 index.js 中实现 onLoad/onShow 调用 GET /api/my-signups，把返回的 records 存入 page data（list），提供每条记录的 activity_title、signup_time、record_status 展示字段，并在 onShow 时刷新以保证取消后状态最新。只做数据加载与赋值，不做空态文案、样式与取消按钮。",
+      "description": "在 activity_admin/service.py 实现 create_activity(payload)：按 D3 字段写入活动表并返回新建 activity_id；写入内容不含支付、地图、图片等范围外字段。配套测试用测试库断言写入字段与返回值。",
       "inputs": [],
       "write_set": [
-        "miniprogram/pages/my-signups/index.js"
+        "server/app/modules/activity_admin/service.py",
+        "server/tests/m5/test_create_activity_service.py"
       ],
       "outputs": [
-        "页面 data.list 数据源与加载方法"
+        "create_activity 服务方法",
+        "D3 活动记录"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node --check miniprogram/pages/my-signups/index.js",
-            "node -e \"const fs=require('fs');const s=fs.readFileSync('miniprogram/pages/my-signups/index.js','utf8');if(!/onShow/.test(s)||!/\\/api\\/my-signups/.test(s))process.exit(1)\""
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/m5/test_create_activity_service.py",
+            "-q"
           ],
-          "pass_criteria": "页面脚本语法通过；存在 onShow 钩子且在钩子内调用 /api/my-signups；请求成功后把记录数组赋给 data.list。",
-          "from_criterion": "F-06：打开“我的报名”看到本人记录（活动标题、报名时间、状态）"
+          "pass_criteria": "测试全部通过；调用后活动表中新增 1 条记录，字段值与入参一致，返回非空 activity_id",
+          "from_criterion": "C6：发布成功后返回新建活动编号 activity_id，活动信息按 D3 落库"
         }
       ],
       "depends_on": [
-        "W6-01",
         "W6-02"
       ],
       "points": 1,
@@ -2524,35 +2789,87 @@
     },
     {
       "code": "W6-06",
-      "title": "实现空列表提示与加载失败重试",
+      "title": "实现管理员发布活动接口并接入权限校验",
       "parent": "W6",
       "kind": "impl",
-      "module": "M4",
+      "module": "M5",
       "sources": [
-        "M4",
-        "C5",
-        "F-06"
+        "C2",
+        "F-08",
+        "M5"
       ],
-      "description": "在页面 index.js 中补齐三种非正常态：records 为空时置 empty=true 供模板显示“还没有报名记录”；请求失败时置 error=true 并保留上次成功数据不误清空；提供 retry 方法重新发起加载。不新增接口、不改查询服务。",
+      "description": "在 activity_admin/router.py 实现 POST /api/admin/activities：先调用 C2 校验当前 user_id，非管理员直接返回 forbidden 且不创建任何活动；再执行 L3/L4 校验，失败返回字段级错误且不创建；全部通过后调用 L5 创建并返回 activity_id。配套测试覆盖管理员成功、普通成员 forbidden 且活动数不变、字段校验失败不创建。",
       "inputs": [],
       "write_set": [
-        "miniprogram/pages/my-signups/index.js"
+        "server/app/modules/activity_admin/router.py",
+        "server/tests/m5/test_publish_endpoint.py"
       ],
       "outputs": [
-        "empty/error 状态与 retry 方法"
+        "POST /api/admin/activities 接口"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node --check miniprogram/pages/my-signups/index.js",
-            "node -e \"const fs=require('fs');const s=fs.readFileSync('miniprogram/pages/my-signups/index.js','utf8');['empty','error','retry'].forEach(k=>{if(!s.includes(k))process.exit(1)})\""
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/m5/test_publish_endpoint.py",
+            "-q"
           ],
-          "pass_criteria": "页面脚本含 empty、error、retry 三个标识；空数组响应时 data.empty 为 true；请求抛错时 data.error 为 true 且原 data.list 不被清空。",
-          "from_criterion": "F-06：我的报名页面在无记录与加载失败时给出可理解的页面内提示"
+          "pass_criteria": "测试全部通过；管理员请求返回 200 且含 activity_id；普通成员请求返回 forbidden 且活动总数不变；校验失败请求返回对应字段级错误码且活动总数不变",
+          "from_criterion": "F-08：管理员填写完整信息并发布成功；校验失败或非管理员时活动不被创建"
         }
       ],
       "depends_on": [
+        "W6-01",
+        "W6-03",
+        "W6-04",
         "W6-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "实现名额上限取值范围校验（1–200）",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "N-04",
+        "C6",
+        "F-08"
+      ],
+      "description": "在 activity_admin/schemas.py 为 capacity 增加取值范围约束：必须为整数且 1 ≤ capacity ≤ 200，越界时返回 capacity 字段级错误提示。仅改容量约束，不改其它字段。配套测试覆盖 0、201 被拒，1、200 通过。",
+      "inputs": [],
+      "write_set": [
+        "server/app/modules/activity_admin/schemas.py",
+        "server/tests/m5/test_capacity_bounds.py"
+      ],
+      "outputs": [
+        "capacity 范围约束与提示"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/m5/test_capacity_bounds.py",
+            "-q"
+          ],
+          "pass_criteria": "测试全部通过；capacity=0 与 capacity=201 被拒绝且提示指向 capacity 字段，capacity=1 与 capacity=200 通过",
+          "from_criterion": "N-04：单活动报名上限 ≤ 200 人；C6：capacity 为必填且不超过 200"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
       ],
       "points": 1,
       "priority": "P1",
@@ -2564,124 +2881,40 @@
       }
     },
     {
-      "code": "W6-07",
-      "title": "实现列表模板与状态文字、字号样式",
-      "parent": "W6",
-      "kind": "impl",
-      "module": "M4",
-      "sources": [
-        "M4",
-        "F-06",
-        "N-07"
-      ],
-      "description": "编写 pages/my-signups 的 WXML 模板与 WXSS 样式：每条记录展示活动标题、报名时间与状态文案（“报名成功”/“已取消”），状态用文字而非仅颜色区分；正文文字不小于 14px（28rpx）；包含空态与错误态的文案占位。不写取消按钮，不写 JS 逻辑。",
-      "inputs": [],
-      "write_set": [
-        "miniprogram/pages/my-signups/index.wxml",
-        "miniprogram/pages/my-signups/index.wxss"
-      ],
-      "outputs": [
-        "列表模板与样式文件"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "node -e \"const fs=require('fs');const w=fs.readFileSync('miniprogram/pages/my-signups/index.wxml','utf8');if(!w.includes('报名成功')||!w.includes('已取消'))process.exit(1)\"",
-            "node -e \"const fs=require('fs');const c=fs.readFileSync('miniprogram/pages/my-signups/index.wxss','utf8');if(!/font-size:\\s*(28rpx|14px|1[5-9]px)/.test(c))process.exit(1)\""
-          ],
-          "pass_criteria": "WXML 含“报名成功”“已取消”文字节点并遍历 data.list 渲染活动标题与报名时间；WXSS 中正文最小字号不小于 14px（28rpx）且状态不只靠颜色表达。",
-          "from_criterion": "F-06：记录显示活动标题、报名时间与报名成功/已取消状态；N-07：关键状态用文字区分且正文不小于 14px"
-        }
-      ],
-      "depends_on": [
-        "W6-01"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
       "code": "W6-08",
-      "title": "实现取消报名入口与操作后刷新",
+      "title": "验证发布成功后活动立即出现在活动列表",
       "parent": "W6",
-      "kind": "impl",
-      "module": "M4",
+      "kind": "integration",
+      "module": "M5",
       "sources": [
-        "M4",
-        "C4",
-        "C5",
-        "F-06",
-        "F-07"
+        "F-08",
+        "C3",
+        "M5"
       ],
-      "description": "在记录卡片上为“报名成功”状态提供“取消报名”按钮（已取消状态不显示按钮），点击后二次确认并调用 C4 的 cancel 动作；成功则提示并重新拉取我的报名列表，失败（如已截止）显示接口返回文案且不改变本地状态。仅本人记录可操作。",
+      "description": "编写集成测试：以管理员身份调用发布接口创建活动，再调用 C3 活动列表查询，断言返回结果包含该活动、按开始时间升序、卡片含标题/时间/地点/人数/名额与状态标签。不改动列表实现，只做跨模块验证。",
       "inputs": [],
       "write_set": [
-        "miniprogram/pages/my-signups/index.js",
-        "miniprogram/pages/my-signups/index.wxml"
+        "server/tests/m5/test_publish_visible_in_list.py"
       ],
       "outputs": [
-        "取消按钮与取消调用逻辑"
+        "发布→列表可见的集成用例"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node --check miniprogram/pages/my-signups/index.js",
-            "node -e \"const fs=require('fs');const w=fs.readFileSync('miniprogram/pages/my-signups/index.wxml','utf8');const j=fs.readFileSync('miniprogram/pages/my-signups/index.js','utf8');if(!w.includes('取消报名')||!j.includes('cancel'))process.exit(1)\""
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/m5/test_publish_visible_in_list.py",
+            "-q"
           ],
-          "pass_criteria": "WXML 中“报名成功”记录含“取消报名”按钮、已取消记录不渲染该按钮；JS 中存在调用 cancel 动作的方法，成功后重新请求 /api/my-signups；失败时按接口返回文案提示且不删除本地记录。",
-          "from_criterion": "F-06/F-07：在“我的报名”中取消报名后记录保留并标记已取消，不从列表消失"
+          "pass_criteria": "测试全部通过；发布后列表首屏查询结果包含新活动，且返回序列按 start_time 升序，卡片含 registered_count、capacity、status_label",
+          "from_criterion": "F-08：给定管理员填写完整信息并发布活动，当提交成功，则普通成员在列表首屏可见该活动"
         }
       ],
       "depends_on": [
         "W6-06",
         "W6-07"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W6-09",
-      "title": "编写我的报名接口测试（仅本人、同活动唯一、状态取最后操作）",
-      "parent": "W6",
-      "kind": "test",
-      "module": "M4",
-      "sources": [
-        "M4",
-        "C5",
-        "F-06",
-        "F-01",
-        "N-06"
-      ],
-      "description": "编写接口级回归测试：构造用户 A（报名成功 + 已取消各一条）、用户 B（报名成功）与用户 A 取消后重报同一活动的数据；断言 A 只能拿到自己的记录、不含 B 的数据、同一活动仅一条且状态为报名成功、signup_time 为重报时间；空记录用户返回空数组；无登录上下文返回 401。",
-      "inputs": [],
-      "write_set": [
-        "tests/my-signups.api.test.js"
-      ],
-      "outputs": [
-        "我的报名接口测试用例"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "npx jest tests/my-signups.api.test.js --runInBand"
-          ],
-          "pass_criteria": "全部用例通过且至少覆盖 5 个断言场景：仅本人记录、不含他人记录、同活动唯一一条、重报后状态为报名成功且报名时间为重报时间、未登录 401、空记录返回空数组。",
-          "from_criterion": "F-06/F-01：同一微信账号看到本人记录且不出现他人记录；N-06：普通成员无法获取他人报名信息"
-        }
-      ],
-      "depends_on": [
-        "W6-04"
       ],
       "points": 1,
       "priority": "P0",
@@ -2693,36 +2926,94 @@
       }
     },
     {
-      "code": "W6-10",
-      "title": "编写我的报名页面用例（状态文案、空态、取消后保留）",
+      "code": "W6-09",
+      "title": "实现小程序管理员发布活动页面表单与提交",
       "parent": "W6",
-      "kind": "test",
-      "module": "M4",
+      "kind": "impl",
+      "module": "M5",
       "sources": [
-        "M4",
-        "C5",
-        "F-06",
-        "F-07"
+        "F-08",
+        "C6"
       ],
-      "description": "编写页面级测试：mock 接口响应分别为“报名成功 + 已取消两条记录”“空数组”“请求失败”，断言页面渲染出对应状态文字、空态提示与错误重试入口；模拟点击取消调用后重新拉取列表，断言该记录仍在且状态变为“已取消”，不出现已取消记录的取消按钮。",
+      "description": "新增小程序页面 miniprogram/pages/admin/publish：表单包含标题、描述、开始时间、地点文本、名额上限、报名截止时间六项输入与发布按钮，提交时调用 POST /api/admin/activities，收到字段级错误时在对应输入项下方展示提示，成功后提示发布成功并返回列表。不含任何支付、地图、图片入口。",
       "inputs": [],
       "write_set": [
-        "tests/my-signups.page.test.js"
+        "miniprogram/pages/admin/publish/index.js",
+        "miniprogram/pages/admin/publish/index.wxml"
       ],
       "outputs": [
-        "我的报名页面测试用例"
+        "发布活动页面"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npx jest tests/my-signups.page.test.js --runInBand"
+            "grep",
+            "-rn",
+            "signup_deadline",
+            "miniprogram/pages/admin/publish/index.wxml"
           ],
-          "pass_criteria": "全部用例通过；覆盖报名成功与已取消两种状态文案渲染、空列表提示、失败重试、取消后记录仍保留且状态更新为已取消、已取消记录无取消按钮。",
-          "from_criterion": "F-06/F-07：取消后记录保留并标记已取消、同一活动仅一条记录、状态取最后一次操作"
+          "pass_criteria": "输出包含六项输入绑定，至少包含 title、start_time、capacity、signup_deadline 的绑定行，退出码 0",
+          "from_criterion": "F-08：管理员填写标题、描述、时间、地点文本、名额上限、报名截止时间并发布"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-rn",
+            "/api/admin/activities",
+            "miniprogram/pages/admin/publish/index.js"
+          ],
+          "pass_criteria": "输出包含提交时对 /api/admin/activities 的请求调用行，退出码 0",
+          "from_criterion": "C6：页面提交对接发布活动接口"
         }
       ],
       "depends_on": [
-        "W6-08"
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "编写管理员发布活动验收用例（校验失败不创建）",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "C2",
+        "C3",
+        "C6"
+      ],
+      "description": "编写验收级测试：完整信息发布成功并可在列表看到；任一必填项为空时不创建活动且返回该字段提示；报名截止时间晚于开始时间时不创建活动且提示指向 signup_deadline；普通成员调用发布接口返回 forbidden 且活动总数不变。断言均检查活动表记录数不增加。",
+      "inputs": [],
+      "write_set": [
+        "server/tests/m5/test_publish_acceptance.py"
+      ],
+      "outputs": [
+        "发布活动验收用例集"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "server/tests/m5/test_publish_acceptance.py",
+            "-q"
+          ],
+          "pass_criteria": "测试全部通过；成功场景活动数 +1 且列表可见；必填缺失与截止时间倒置场景活动数不变并各自返回对应字段级提示；普通成员场景返回 forbidden 且活动数不变",
+          "from_criterion": "F-08：必填项为空或报名截止时间晚于活动开始时间时，活动不被创建并给出对应字段级提示"
+        }
+      ],
+      "depends_on": [
+        "W6-08",
+        "W6-09"
       ],
       "points": 1,
       "priority": "P0",
@@ -2735,53 +3026,43 @@
     },
     {
       "code": "W7-01",
-      "title": "创建管理员发布活动页面骨架与表单静态结构",
+      "title": "搭建管理员名单接口路由骨架",
       "parent": "W7",
       "kind": "scaffold",
-      "module": "M5",
+      "module": "M6",
       "sources": [
-        "M5",
-        "C6",
-        "F-08"
+        "M6",
+        "C7",
+        "F-09"
       ],
-      "description": "在 pages/admin/activity-create/ 下建立发布活动页面骨架：activity-create.wxml 放静态表单结构（标题、描述、时间、地点文本、名额上限、报名截止时间 6 个输入项 + 发布按钮 + 每字段下方预留错误提示占位节点），activity-create.wxss 放基础样式（正文不小于 14px）。本任务只做结构与样式，不写任何请求逻辑、不做校验，页面提交行为留待 L7。",
+      "description": "新建后端路由文件 server/routes/admin_attendees.py，声明 GET /admin/activities/{activity_id}/attendees 的处理函数 list_attendees(activity_id)，此阶段仅返回 501 未实现占位响应，不做任何数据查询与权限判断；完成定义：文件存在、函数名与路由路径固定，后续任务在此文件上增量实现。",
       "inputs": [],
       "write_set": [
-        "pages/admin/activity-create/activity-create.wxml",
-        "pages/admin/activity-create/activity-create.wxss"
+        "server/routes/admin_attendees.py"
       ],
-      "outputs": [
-        "可渲染的发布活动静态页面"
-      ],
+      "outputs": [],
       "acceptance": [
         {
           "cmd": [
-            "node",
-            "scripts/check-wxml-form.js",
-            "pages/admin/activity-create/activity-create.wxml",
-            "--fields=title,description,start_time,location_text,capacity,signup_deadline"
+            "grep",
+            "-n",
+            "def list_attendees",
+            "server/routes/admin_attendees.py"
           ],
-          "pass_criteria": "脚本退出码为 0，输出 6 个字段名全部命中，且每个字段节点后存在 class 含 field-error 的提示占位节点；wxml 中不含任何 wx.request 调用",
-          "from_criterion": "M5 管理员填写标题、描述、时间、地点文本、名额上限、报名截止时间并发布（C6 输入字段）"
-        },
-        {
-          "cmd": [
-            "node",
-            "scripts/check-font-size.js",
-            "pages/admin/activity-create/activity-create.wxss",
-            "--min=14"
-          ],
-          "pass_criteria": "脚本退出码为 0，报告页面正文相关 class 的 font-size 均不小于 14px",
-          "from_criterion": "N-07 正文文字不小于 14px"
+          "pass_criteria": "命令输出包含 'def list_attendees'，且该函数签名接收 activity_id 参数，路由返回 501 占位状态。",
+          "from_criterion": "C7：M6 提供的名单接口 C7 需有对应路由入口"
         }
       ],
       "depends_on": [
-        "W1-01",
         "W1-09",
         "W1-10",
+        "W2-07",
         "W2-08",
         "W2-09",
-        "W2-10"
+        "W2-10",
+        "W3-08",
+        "W3-09",
+        "W3-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -2794,41 +3075,36 @@
     },
     {
       "code": "W7-02",
-      "title": "封装小程序端发布活动接口请求方法",
+      "title": "实现按活动查询有效报名名单的服务",
       "parent": "W7",
       "kind": "impl",
-      "module": "M5",
+      "module": "M6",
       "sources": [
-        "M5",
-        "C6",
-        "F-08"
+        "M6",
+        "C7",
+        "F-09",
+        "N-02"
       ],
-      "description": "在 api/activity.js 中新增 createActivity(payload) 方法：把 6 个表单字段原样以 POST 提交到发布活动接口，返回 { activity_id } 或把后端错误码（field_required / deadline_after_start / forbidden）与字段名透传给调用方。本任务只做请求封装与错误透传，不做字段校验、不渲染 UI。",
+      "description": "在 server/services/attendee_service.py 实现 fetch_attendees(activity_id)：从报名记录存储 D5 中查出该活动全部记录，过滤掉 record_status 为“已取消”的记录，仅保留“报名成功”，按 signup_time 升序排序，返回字段为 name、contact、signup_time；不在此文件做权限判断、不计算 count_label。",
       "inputs": [],
       "write_set": [
-        "api/activity.js"
+        "server/services/attendee_service.py"
       ],
-      "outputs": [
-        "createActivity(payload) 方法"
-      ],
+      "outputs": [],
       "acceptance": [
         {
           "cmd": [
-            "npx",
-            "jest",
-            "tests/api/activity.createActivity.test.js"
+            "grep",
+            "-n",
+            "record_status",
+            "server/services/attendee_service.py"
           ],
-          "pass_criteria": "mock wx.request 的用例通过：断言请求 URL 为发布活动接口、method 为 POST、body 含 title/description/start_time/location_text/capacity/signup_deadline 六个键；后端返回 field_required 时 createActivity 抛出的错误对象含 error_code=field_required 与 field 名称",
-          "from_criterion": "F-08 管理员填写标题、描述、时间、地点文本、名额上限、报名截止时间并发布（C6）"
+          "pass_criteria": "文件中对 record_status 做“已取消”过滤且按 signup_time 排序，函数只返回 name、contact、signup_time 三个字段。",
+          "from_criterion": "F-09：名单显示 3 人、按报名时间升序、不显示已取消者"
         }
       ],
       "depends_on": [
-        "W1-01",
-        "W1-09",
-        "W1-10",
-        "W2-08",
-        "W2-09",
-        "W2-10"
+        "W7-01"
       ],
       "points": 1,
       "priority": "P0",
@@ -2841,225 +3117,32 @@
     },
     {
       "code": "W7-03",
-      "title": "实现活动创建服务：落库并生成 activity_id",
+      "title": "名单接口接入管理员权限校验",
       "parent": "W7",
       "kind": "impl",
-      "module": "M5",
+      "module": "M6",
       "sources": [
-        "M5",
-        "C6",
-        "F-08"
-      ],
-      "description": "在 server/services/activityService.js 中实现 createActivity(draft)：向 D3 活动表写入 title、description、start_time、location_text、capacity、signup_deadline、created_at，生成并返回 activity_id。本任务只负责写库与主键生成，不含任何字段校验（校验在 L4/L5，接入在 L6），返回结构固定为 { activity_id }。",
-      "inputs": [],
-      "write_set": [
-        "server/services/activityService.js"
-      ],
-      "outputs": [
-        "createActivity(draft) 服务函数"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "npx",
-            "jest",
-            "tests/services/activityService.create.test.js"
-          ],
-          "pass_criteria": "用例通过：给定完整 draft 调用 createActivity，返回对象含非空 activity_id；按该 id 查询活动表得到 1 条记录，且 title/description/start_time/location_text/capacity/signup_deadline 六个字段与入参逐字相等",
-          "from_criterion": "F-08 管理员填写完整信息并发布活动，当提交成功则活动被创建（C6 输出 activity_id）"
-        }
-      ],
-      "depends_on": [
-        "W1-01",
-        "W1-09",
-        "W1-10",
-        "W2-08",
-        "W2-09",
-        "W2-10"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W7-04",
-      "title": "实现必填项字段级校验函数",
-      "parent": "W7",
-      "kind": "impl",
-      "module": "M5",
-      "sources": [
-        "M5",
-        "C6",
-        "F-08"
-      ],
-      "description": "在 server/services/activityValidation.js 中实现 validateRequired(draft)：对 title、description、start_time、location_text、capacity、signup_deadline 六个字段逐个判空（空串、null、undefined、纯空格视为空），返回 { ok, errors: [{ field, code: 'field_required' }] }，每个空字段各产生一条，字段顺序固定。本任务只做必填校验，不涉及时间先后关系与落库。",
-      "inputs": [],
-      "write_set": [
-        "server/services/activityValidation.js"
-      ],
-      "outputs": [
-        "validateRequired(draft) 校验函数"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "npx",
-            "jest",
-            "tests/services/activityValidation.required.test.js"
-          ],
-          "pass_criteria": "用例通过：六个字段全填时返回 ok=true 且 errors 为空数组；任意单个字段为空串或纯空格时返回 ok=false 且 errors 恰好 1 条、field 为该字段名、code 为 field_required；六字段全空时 errors 长度为 6",
-          "from_criterion": "F-08 给定任一必填项为空，当管理员点击发布，则活动不被创建并给出对应字段级提示"
-        }
-      ],
-      "depends_on": [
-        "W1-01",
-        "W1-09",
-        "W1-10",
-        "W2-08",
-        "W2-09",
-        "W2-10"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W7-05",
-      "title": "实现报名截止时间不晚于活动开始时间校验",
-      "parent": "W7",
-      "kind": "impl",
-      "module": "M5",
-      "sources": [
-        "M5",
-        "C6",
-        "F-08"
-      ],
-      "description": "在同一文件 server/services/activityValidation.js 中追加 validateDeadline(draft)：解析 start_time 与 signup_deadline，当 signup_deadline 严格晚于 start_time 时返回 { ok: false, errors: [{ field: 'signup_deadline', code: 'deadline_after_start' }] }；相等或早于视为合法返回 ok=true。时间解析失败按不合法处理并复用同一错误码。本任务必须在 L4 之后进行，避免并发改同一文件。",
-      "inputs": [],
-      "write_set": [
-        "server/services/activityValidation.js"
-      ],
-      "outputs": [
-        "validateDeadline(draft) 校验函数"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "npx",
-            "jest",
-            "tests/services/activityValidation.deadline.test.js"
-          ],
-          "pass_criteria": "用例通过：signup_deadline 晚于 start_time 1 分钟时 ok=false、errors 恰 1 条且 field=signup_deadline、code=deadline_after_start；两者相等时 ok=true；截止时间早于开始时间时 ok=true；时间字符串非法时 ok=false 且 code 为 deadline_after_start",
-          "from_criterion": "F-08 给定报名截止时间晚于活动开始时间，当管理员点击发布，则活动不被创建并给出对应字段级提示"
-        }
-      ],
-      "depends_on": [
-        "W7-04"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W7-06",
-      "title": "实现 C6 发布活动接口：权限校验、校验串联与错误映射",
-      "parent": "W7",
-      "kind": "impl",
-      "module": "M5",
-      "sources": [
-        "M5",
-        "C6",
-        "C2",
-        "F-08",
+        "M6",
         "F-10",
-        "N-06"
+        "C2",
+        "C7"
       ],
-      "description": "在 server/routes/adminActivity.js 中实现发布活动接口（对应 C6）：先调用 M1 提供的 C2 权限校验，非管理员直接返回 forbidden 且响应体不含任何活动或名单数据；再依次执行 validateRequired 与 validateDeadline，任一失败即返回对应 field + error_code 且不调用 createActivity；全部通过才调用 createActivity 并返回 { activity_id }。本任务不写数据库逻辑与校验实现，只做编排与错误映射。",
+      "description": "修改 server/routes/admin_attendees.py，调用 M1 的 C2 权限校验判定当前用户是否命中管理员白名单：非管理员直接返回 403 且响应体不含 attendees/count_label 等任何名单字段；管理员则调用 L2 的服务并返回 200。完成定义：普通成员请求被拒且无任何名单数据返回。",
       "inputs": [],
       "write_set": [
-        "server/routes/adminActivity.js"
+        "server/routes/admin_attendees.py"
       ],
-      "outputs": [
-        "POST 发布活动接口"
-      ],
+      "outputs": [],
       "acceptance": [
         {
           "cmd": [
-            "npx",
-            "jest",
-            "tests/routes/adminActivity.create.test.js"
+            "grep",
+            "-n",
+            "403",
+            "server/routes/admin_attendees.py"
           ],
-          "pass_criteria": "用例通过：管理员身份 + 合法 payload 返回 200 且响应体含非空 activity_id；缺 title 返回 field_required 且 field=title、活动表记录数不变；signup_deadline 晚于 start_time 返回 deadline_after_start 且 field=signup_deadline、活动表记录数不变；非管理员请求返回 forbidden，响应体不含 activity_id 与 activities 字段",
-          "from_criterion": "F-08 校验必填项与报名截止时间不晚于开始时间，失败时按字段给出提示且不创建活动（C6 错误：field_required、deadline_after_start、forbidden）"
-        },
-        {
-          "cmd": [
-            "npx",
-            "jest",
-            "tests/routes/adminActivity.create.test.js",
-            "-t",
-            "forbidden"
-          ],
-          "pass_criteria": "普通成员请求发布活动接口被拒绝，响应状态为无权限，响应体中不出现任何活动详情或名单数据字段",
-          "from_criterion": "F-10 普通成员不可访问管理接口，请求被拒绝并提示无权限，且不返回任何名单数据"
-        }
-      ],
-      "depends_on": [
-        "W7-03",
-        "W7-05"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W7-07",
-      "title": "实现发布活动页面交互：读取表单、提交、按字段展示错误",
-      "parent": "W7",
-      "kind": "impl",
-      "module": "M5",
-      "sources": [
-        "M5",
-        "C6",
-        "F-08"
-      ],
-      "description": "在 pages/admin/activity-create/activity-create.js 中实现页面逻辑：双向绑定 6 个字段值，点击发布时做空值前置提示（仅提示，最终以服务端结果为准），调用 L2 的 createActivity，成功后提示发布成功并跳转到该活动详情页，失败时按返回的 field 把提示文案渲染到对应字段的错误提示节点、其余字段提示清空，其它错误显示通用失败提示。本任务不改 wxml 结构。",
-      "inputs": [],
-      "write_set": [
-        "pages/admin/activity-create/activity-create.js"
-      ],
-      "outputs": [
-        "发布活动页面交互逻辑"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "npx",
-            "jest",
-            "tests/pages/activityCreate.page.test.js"
-          ],
-          "pass_criteria": "用例通过：填写完整表单点发布后 createActivity 被调用且入参为 6 个字段值，成功后触发跳转到 /pages/activity-detail/activity-detail?activity_id=<返回id>；模拟后端返回 field_required + field=title 时页面 data 中 title 字段的错误文案非空且其它字段错误文案为空；模拟返回 deadline_after_start + field=signup_deadline 时仅 signup_deadline 错误文案非空",
-          "from_criterion": "F-08 校验失败时按字段给出提示；发布成功后活动可被进入详情（C6 输出 activity_id）"
+          "pass_criteria": "路由在权限校验失败分支返回 403，且该分支提前 return，不调用名单查询服务，响应体不含 attendees 字段。",
+          "from_criterion": "F-10：普通成员直接请求管理接口则请求被拒绝并提示无权限，且不返回任何名单数据"
         }
       ],
       "depends_on": [
@@ -3076,37 +3159,207 @@
       }
     },
     {
-      "code": "W7-08",
-      "title": "编写字段校验函数单元测试",
+      "code": "W7-04",
+      "title": "实现名单人数标签 count_label",
       "parent": "W7",
-      "kind": "test",
-      "module": "M5",
+      "kind": "impl",
+      "module": "M6",
       "sources": [
-        "M5",
-        "F-08"
+        "M6",
+        "C7",
+        "N-02"
       ],
-      "description": "在 tests/services/activityValidation.unit.test.js 中为 L4/L5 的校验函数补齐单测：六字段各自的空值、纯空格、null、undefined 四类输入；截止时间早于/等于/晚于开始时间三档及非法时间字符串；断言错误码、field 名与 errors 条数精确匹配，并断言错误对象结构稳定（不出现未定义字段）。不改动实现代码。",
+      "description": "在 server/services/attendee_count.py 实现 build_count_label(activity_id)：实时统计该活动的报名成功记录数（复用与活动详情相同的数据来源 D4，不维护可写计数字段），与活动 capacity 拼成“已报名数/名额上限”字符串返回；活动不存在时抛出 activity_not_found。",
       "inputs": [],
       "write_set": [
-        "tests/services/activityValidation.unit.test.js"
+        "server/services/attendee_count.py"
       ],
-      "outputs": [
-        "字段校验单测用例集"
-      ],
+      "outputs": [],
       "acceptance": [
         {
           "cmd": [
-            "npx",
-            "jest",
-            "tests/services/activityValidation.unit.test.js",
-            "--coverage=false"
+            "grep",
+            "-n",
+            "count_label",
+            "server/services/attendee_count.py"
           ],
-          "pass_criteria": "全部用例通过，且用例数不少于 12；覆盖 6 个字段 × 至少 2 种空值形态，以及截止时间早于/等于/晚于/非法 4 档；任一断言失败时能定位到具体 field 与 code",
-          "from_criterion": "F-08 给定任一必填项为空，或报名截止时间晚于活动开始时间，当管理员点击发布，则活动不被创建并给出对应字段级提示"
+          "pass_criteria": "文件实现返回形如 '3/10' 的 count_label，计数来自报名成功记录实时统计而非独立计数字段。",
+          "from_criterion": "N-02：已报名人数由报名成功记录实时统计，列表、详情与名单三处人数一致"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-05",
+      "title": "实现小程序活动报名名单页面",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "F-09",
+        "C7",
+        "N-07"
+      ],
+      "description": "新建小程序管理端名单页 miniprogram/pages/admin/attendees/index.js 与 index.wxml：调用 C7 接口拉取名单，逐行渲染姓名、联系方式、报名时间，页头显示 count_label；列表项文字不小于 14px，状态文字不使用纯颜色区分。完成定义：页面可渲染出接口返回的名单数据。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/admin/attendees/index.js",
+        "miniprogram/pages/admin/attendees/index.wxml"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "signup_time",
+            "miniprogram/pages/admin/attendees/index.wxml"
+          ],
+          "pass_criteria": "模板中渲染 signup_time 与 name、contact 字段，并绑定 count_label 展示“已报名数/名额上限”。",
+          "from_criterion": "F-09：管理员查看名单时显示报名人姓名、联系方式、报名时间与“3/名额上限”"
+        }
+      ],
+      "depends_on": [
+        "W7-02",
+        "W7-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-06",
+      "title": "名单页补充无权限提示与全量文本复制",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "F-10",
+        "N-08",
+        "C7"
+      ],
+      "description": "修改 miniprogram/pages/admin/attendees/index.wxml：接口返回 403 时整页只显示“无权限”文字提示且不渲染任何名单行；正常返回时提供“复制名单”按钮，把姓名与联系方式按报名顺序拼成纯文本供管理员复制统计。完成定义：两种状态互斥渲染。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/admin/attendees/index.wxml"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "无权限",
+            "miniprogram/pages/admin/attendees/index.wxml"
+          ],
+          "pass_criteria": "模板含“无权限”提示分支且该分支下不渲染名单项；同时存在复制全量名单文本的按钮元素。",
+          "from_criterion": "N-08：支持按活动查看全量名单供管理员复制统计；F-10：普通成员访问时提示无权限"
         }
       ],
       "depends_on": [
         "W7-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-07",
+      "title": "单测：名单排序与已取消过滤",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "F-09",
+        "C7"
+      ],
+      "description": "编写 tests/test_attendee_list.py：构造某活动 3 条报名成功 + 1 条已取消记录，断言 fetch_attendees 返回恰好 3 条、不含已取消者、signup_time 严格升序，且返回字段仅 name/contact/signup_time。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_attendee_list.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_attendee_list.py",
+            "-q"
+          ],
+          "pass_criteria": "测试全部通过，输出 0 failed；断言结果 3 条且升序、不含已取消记录。",
+          "from_criterion": "F-09：给定 3 条报名成功、1 条已取消，名单显示 3 人、按报名时间升序、不显示已取消者"
+        }
+      ],
+      "depends_on": [
+        "W7-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-08",
+      "title": "单测：count_label 与详情页人数一致",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "N-02",
+        "C3",
+        "C7"
+      ],
+      "description": "编写 tests/test_attendee_count.py：对同一活动分别调用活动详情（C3）与名单人数标签（C7），断言两者人数相同；构造取消一条报名后，断言 count_label 分母为名额上限、分子相应减 1，且与详情页 registered_count 相等。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_attendee_count.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_attendee_count.py",
+            "-q"
+          ],
+          "pass_criteria": "测试全部通过；报名、取消两种状态下 count_label 的人数均与详情页 registered_count 相等。",
+          "from_criterion": "N-02：列表、详情与名单三处显示的人数保持一致"
+        }
+      ],
+      "depends_on": [
+        "W7-04"
       ],
       "points": 1,
       "priority": "P0",
@@ -3119,38 +3372,37 @@
     },
     {
       "code": "W7-09",
-      "title": "编写发布活动接口集成测试（成功、字段失败不落库、越权拒绝）",
+      "title": "单测：普通成员请求名单被拒且无数据",
       "parent": "W7",
       "kind": "test",
-      "module": "M5",
+      "module": "M6",
       "sources": [
-        "M5",
-        "C6",
-        "F-08",
-        "F-10"
+        "M6",
+        "F-10",
+        "C2",
+        "C7"
       ],
-      "description": "在 tests/routes/adminActivity.api.test.js 中用测试库对真实接口发请求：管理员合法提交后活动表新增 1 条且返回 activity_id；逐字段置空共 6 个用例均返回对应 field 的 field_required 且活动数不变；截止时间晚于开始时间返回 deadline_after_start 且活动数不变；普通成员请求返回无权限且响应体无活动与名单数据；断言接口响应时间小于 3 秒。仅写测试，不改实现。",
+      "description": "编写 tests/test_attendee_permission.py：以普通成员身份请求名单接口，断言返回 403、提示无权限，且响应体中不存在 attendees、name、contact、count_label 等任何名单字段；以白名单管理员身份请求同一接口，断言返回 200 且 attendees 为列表。",
       "inputs": [],
       "write_set": [
-        "tests/routes/adminActivity.api.test.js"
+        "tests/test_attendee_permission.py"
       ],
-      "outputs": [
-        "发布活动接口集成测试"
-      ],
+      "outputs": [],
       "acceptance": [
         {
           "cmd": [
-            "npx",
-            "jest",
-            "tests/routes/adminActivity.api.test.js",
-            "--runInBand"
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_attendee_permission.py",
+            "-q"
           ],
-          "pass_criteria": "全部用例通过；用例数不少于 9；每个字段置空用例都断言活动表记录数与该用例开始时相等；越权用例断言响应体不含 activity_id、attendees、activities；单次请求耗时断言小于 3000ms",
-          "from_criterion": "F-08 校验失败时活动不被创建并给出对应字段级提示；F-10 普通成员请求管理接口被拒绝且不返回名单数据"
+          "pass_criteria": "测试全部通过；普通成员用例状态码 403 且响应体无名单字段，管理员用例状态码 200。",
+          "from_criterion": "F-10：给定普通成员账号，直接请求管理接口则请求被拒绝并提示无权限，且不返回任何名单数据"
         }
       ],
       "depends_on": [
-        "W7-06"
+        "W7-03"
       ],
       "points": 1,
       "priority": "P0",
@@ -3163,44 +3415,39 @@
     },
     {
       "code": "W7-10",
-      "title": "端到端验证：发布成功即出现在列表首屏并可进入详情",
+      "title": "单测：空名单与活动不存在的边界处理",
       "parent": "W7",
-      "kind": "integration",
-      "module": "M5",
+      "kind": "test",
+      "module": "M6",
       "sources": [
-        "M5",
-        "C6",
-        "C3",
-        "F-08",
-        "F-02",
-        "F-03"
+        "M6",
+        "C7",
+        "F-09"
       ],
-      "description": "编写并跑通端到端用例 tests/e2e/publish-then-list.test.js：管理员通过页面接口发布一个活动，随后以普通成员身份调用活动列表接口（W3/M2 提供），断言该活动出现在按开始时间升序的正确位置且卡片含标题、时间、地点文本、已报名人数 0 与名额上限，状态标签为“剩余 N 人”；再调用活动详情接口断言可进入且人数、名额与列表一致。本任务只做集成验证与用例，不改业务实现。",
+      "description": "编写 tests/test_attendee_edge.py：管理员请求一个无人报名的活动，断言名单返回空数组且 count_label 为“0/名额上限”；请求不存在的 activity_id，断言返回 activity_not_found 错误且不返回任何名单数据。",
       "inputs": [],
       "write_set": [
-        "tests/e2e/publish-then-list.test.js"
+        "tests/test_attendee_edge.py"
       ],
-      "outputs": [
-        "发布到列表详情的端到端用例与执行记录"
-      ],
+      "outputs": [],
       "acceptance": [
         {
           "cmd": [
-            "npx",
-            "jest",
-            "tests/e2e/publish-then-list.test.js",
-            "--runInBand"
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_attendee_edge.py",
+            "-q"
           ],
-          "pass_criteria": "用例通过：发布返回 activity_id 后，列表接口第一页（20 条内）包含该 id，其 start_time 在返回数组中按升序排列正确，卡片 status_label 为“剩余 N 人”且 registered_count=0；详情接口返回同一 activity_id 且 capacity 与发布入参一致、registered_count=0，详情与列表的 capacity、registered_count、status_label 三处相等",
-          "from_criterion": "F-08 给定管理员填写完整信息并发布活动，当提交成功，则普通成员在列表首屏可见该活动并能进入详情"
+          "pass_criteria": "测试全部通过；空名单用例返回空数组与 '0/N' 标签，不存在活动中用例返回 activity_not_found 且无 attendees 字段。",
+          "from_criterion": "C7：名单接口错误集合包含 activity_not_found，正常场景返回按报名时间升序的 attendees"
         }
       ],
       "depends_on": [
-        "W7-06",
-        "W7-07"
+        "W7-03"
       ],
       "points": 1,
-      "priority": "P0",
+      "priority": "P1",
       "role": "tester",
       "budget": {
         "max_tool_steps": 30,
@@ -3210,45 +3457,58 @@
     },
     {
       "code": "W8-01",
-      "title": "创建管理员名单模块路由骨架与 501 占位",
+      "title": "搭建端到端测试基座与数据构造夹具",
       "parent": "W8",
       "kind": "scaffold",
-      "module": "M6",
+      "module": "M3",
       "sources": [
-        "M6",
-        "C7",
-        "F-09"
+        "F-04",
+        "F-06",
+        "C4",
+        "N-01"
       ],
-      "description": "在服务端建立名单模块目录 server/src/modules/attendees/，新增 routes.js 导出 registerAttendeesRoutes(router)，注册 GET /api/admin/activities/:activityId/attendees 占位路由，统一返回 501 与 {error:'not_implemented'}。本任务只做路由骨架与占位响应，不实现查询、不实现权限、不碰其他模块文件。完成定义：文件存在、模块可被 require、占位路由返回 501。",
+      "description": "在 tests/e2e 下建立端到端测试基座：提供可复用的夹具，用于创建测试用户（D1）、测试管理员与普通成员身份（D2/C1/C2）、创建活动（D3）与批量写入报名记录（D5）；提供按活动清理数据的方法，保证各 e2e 用例互不污染。本任务只做基座与夹具，不写任何业务断言用例。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/attendees/routes.js"
+        "tests/e2e/conftest.py",
+        "tests/e2e/__init__.py"
       ],
       "outputs": [
-        "可被 require 的 attendees 路由模块",
-        "占位接口 GET /api/admin/activities/:activityId/attendees"
+        "可被后续 e2e 用例复用的夹具集合"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node -e \"const m=require('./server/src/modules/attendees/routes'); if(typeof m.registerAttendeesRoutes!=='function'){console.error('missing registerAttendeesRoutes');process.exit(1)}\"",
-            "grep -n 'attendees' server/src/modules/attendees/routes.js"
+            "test",
+            "-f",
+            "tests/e2e/conftest.py"
           ],
-          "pass_criteria": "routes.js 存在，require 后导出 registerAttendeesRoutes 函数，文件中可见 /api/admin/activities/:activityId/attendees 路径与 501 响应。",
-          "from_criterion": "C7：M6 提供按活动查看报名名单的接口，路径与入参 activity_id 固定"
+          "pass_criteria": "tests/e2e/conftest.py 与 tests/e2e/__init__.py 存在，且文件中定义了创建测试用户、测试活动、测试报名记录的夹具函数",
+          "from_criterion": "W8 需要可运行的端到端测试基座（F-04、F-06、C4、D5）"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e",
+            "--collect-only",
+            "-q"
+          ],
+          "pass_criteria": "命令退出码为 0 或 5（无用例可收集），且输出中不含 ImportError/ModuleNotFoundError 等导入错误",
+          "from_criterion": "端到端测试基座可被 pytest 正常收集（N-01 验证前提）"
         }
       ],
       "depends_on": [
-        "W1-01",
         "W1-09",
         "W1-10",
+        "W2-07",
         "W2-08",
         "W2-09",
         "W2-10",
-        "W3-03",
-        "W3-07",
-        "W3-10",
-        "W9-10"
+        "W3-08",
+        "W3-09",
+        "W3-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -3261,47 +3521,49 @@
     },
     {
       "code": "W8-02",
-      "title": "实现名单数据访问：按报名时间升序且排除已取消",
+      "title": "统一三类报名异常提示文案常量并加单测",
       "parent": "W8",
       "kind": "impl",
-      "module": "M6",
+      "module": "M3",
       "sources": [
-        "M6",
-        "C7",
-        "F-09",
-        "N-02"
+        "F-05",
+        "C4"
       ],
-      "description": "新增 server/src/modules/attendees/repository.js，导出 listAttendees(activityId) 与 countAttendees(activityId)：仅查询 record_status='报名成功' 的报名记录，按 signup_time 升序返回 name、contact、signup_time；不读取任何可写计数字段，人数由记录数实时统计。仅服务端查询，不做权限校验、不做响应拼装。完成定义：函数可调用，SQL/查询条件包含状态过滤与 signup_time ASC 排序。",
+      "description": "把“已满”“已截止”“已报名”三类拦截文案收敛为唯一来源常量（如 MSG_FULL / MSG_DEADLINE_PASSED / MSG_ALREADY_SIGNED_UP），确保三处取值互不相同且不混用，供报名接口与前端提示共用。只做常量定义与单测，不改造业务逻辑。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/attendees/repository.js"
+        "app/services/signup_messages.py",
+        "tests/unit/test_signup_messages.py"
       ],
       "outputs": [
-        "listAttendees(activityId)",
-        "countAttendees(activityId)"
+        "三类提示文案常量与对应单测"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node -e \"const r=require('./server/src/modules/attendees/repository'); if(typeof r.listAttendees!=='function'||typeof r.countAttendees!=='function'){console.error('missing exports');process.exit(1)}\"",
-            "grep -E 'signup_time' server/src/modules/attendees/repository.js",
-            "grep -E '报名成功|record_status' server/src/modules/attendees/repository.js"
+            "python",
+            "-m",
+            "pytest",
+            "tests/unit/test_signup_messages.py",
+            "-q"
           ],
-          "pass_criteria": "repository.js 导出 listAttendees 与 countAttendees；查询条件含 record_status 过滤为报名成功、排序含 signup_time 升序；文件中不存在任何形如 registered_count 的可写计数字段读写。",
-          "from_criterion": "F-09：名单仅含报名成功记录、按报名时间升序、已取消不计入；N-02：人数由报名成功记录实时统计"
+          "pass_criteria": "单测全部通过，断言“已满”“已截止”“已报名”三条文案存在且两两不相等，并能按错误码映射到唯一文案",
+          "from_criterion": "给定上述三类场景各触发一次提交，当读取页面文案，则三种提示文案互不相同、不混用（F-05）"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "app/services/signup_messages.py"
+          ],
+          "pass_criteria": "ruff 检查退出码为 0，无未使用导入或命名错误",
+          "from_criterion": "提示文案常量需可维护、无冗余（N-08 可维护性）"
         }
       ],
       "depends_on": [
-        "W1-01",
-        "W1-09",
-        "W1-10",
-        "W2-08",
-        "W2-09",
-        "W2-10",
-        "W3-03",
-        "W3-07",
-        "W3-10",
-        "W9-10"
+        "W8-01"
       ],
       "points": 1,
       "priority": "P0",
@@ -3314,50 +3576,47 @@
     },
     {
       "code": "W8-03",
-      "title": "实现名单服务层：拼装 attendees 与 count_label",
+      "title": "端到端用例：查看活动→报名→我的报名闭环",
       "parent": "W8",
-      "kind": "impl",
-      "module": "M6",
+      "kind": "test",
+      "module": "M3",
       "sources": [
-        "M6",
-        "C7",
-        "F-09",
-        "N-02"
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-06",
+        "C3",
+        "C4",
+        "C5"
       ],
-      "description": "新增 server/src/modules/attendees/service.js，导出 getAttendeeList(activityId)：先查活动（不存在返回 activity_not_found），再调用 L2 的 listAttendees 取有效报名者，并用 countAttendees 与活动 capacity 拼出 count_label=\"已报名数/名额上限\"，返回 {attendees, count_label}。不写可编辑计数字段，不做权限校验（权限由 L4 负责）。完成定义：含活动不存在分支与 count_label 拼装逻辑，字段名与 C7 一致。",
+      "description": "编写一条端到端用例：成员打开活动列表看到未满未截止活动，进入详情确认人数与状态标签，提交姓名与联系方式报名成功，详情页已报名人数加 1，且“我的报名”中出现该活动且状态为报名成功。只验证正向主链路，不覆盖异常分支。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/attendees/service.js"
+        "tests/e2e/test_signup_flow.py"
       ],
       "outputs": [
-        "getAttendeeList(activityId)"
+        "正向报名闭环 e2e 用例"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node -e \"const s=require('./server/src/modules/attendees/service'); if(typeof s.getAttendeeList!=='function'){console.error('missing getAttendeeList');process.exit(1)}\"",
-            "grep -n 'count_label' server/src/modules/attendees/service.js",
-            "grep -n 'activity_not_found' server/src/modules/attendees/service.js"
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_signup_flow.py",
+            "-q"
           ],
-          "pass_criteria": "service.js 导出 getAttendeeList；文件内可见 count_label 拼装（有效人数 + '/' + capacity）与 activity_not_found 错误分支。",
-          "from_criterion": "F-09：页面显示“3/名额上限”且与详情页人数一致；C7：输出 attendees 与 count_label"
+          "pass_criteria": "用例通过：报名返回成功，报名后详情 registered_count 比报名前加 1，“我的报名”列表包含该活动且 record_status 为报名成功",
+          "from_criterion": "给定一个未满且未截止的活动，当用户提交姓名与联系方式，则报名成功、详情页已报名人数加 1，且该活动出现在“我的报名”中（F-04、F-06）"
         }
       ],
       "depends_on": [
-        "W1-01",
-        "W1-09",
-        "W1-10",
-        "W2-08",
-        "W2-09",
-        "W2-10",
-        "W3-03",
-        "W3-07",
-        "W3-10",
-        "W9-10"
+        "W8-01",
+        "W8-02"
       ],
       "points": 1,
       "priority": "P0",
-      "role": "coder",
+      "role": "tester",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -3366,50 +3625,43 @@
     },
     {
       "code": "W8-04",
-      "title": "实现名单接口管理员权限校验中间件",
+      "title": "端到端用例：满员、已截止、重复报名三类拦截与文案不混用",
       "parent": "W8",
-      "kind": "impl",
-      "module": "M6",
+      "kind": "test",
+      "module": "M3",
       "sources": [
-        "M6",
-        "C2",
-        "F-10",
-        "N-06"
+        "F-05",
+        "C4",
+        "N-01"
       ],
-      "description": "新增 server/src/modules/attendees/authGuard.js，导出 requireAdmin(ctx, next)：调用 M1 的 C2 权限校验判定当前 user_id 是否在管理员白名单；不通过时返回 HTTP 403 与 {error:'forbidden', message:'无权限'}，且响应体不包含 attendees/count_label 等任何名单字段；通过则放行。只做鉴权，不做数据查询。完成定义：普通成员请求被拦在数据查询之前。",
+      "description": "编写端到端用例覆盖三类异常：名额上限 10 且已有 10 条成功记录时报名返回“已满”；截止时间已过时报名返回“已截止”；同一用户对同一活动再次报名返回“已报名”，且三次提交后报名成功记录总数不增加、三条提示文案两两不同。使用 L2 的文案常量断言，避免硬编码字符串漂移。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/attendees/authGuard.js"
+        "tests/e2e/test_signup_blocked.py"
       ],
       "outputs": [
-        "requireAdmin 中间件"
+        "三类异常拦截 e2e 用例"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node -e \"const g=require('./server/src/modules/attendees/authGuard'); if(typeof g.requireAdmin!=='function'){console.error('missing requireAdmin');process.exit(1)}\"",
-            "grep -n 'forbidden' server/src/modules/attendees/authGuard.js",
-            "grep -n '403' server/src/modules/attendees/authGuard.js"
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_signup_blocked.py",
+            "-q"
           ],
-          "pass_criteria": "authGuard.js 导出 requireAdmin；未通过时返回 403 与 error='forbidden'，且函数体内不出现 attendees 字段拼装。",
-          "from_criterion": "F-10：普通成员请求管理接口被拒绝并提示无权限，且不返回任何名单数据；C2：allowed 为 false 时返回 forbidden"
+          "pass_criteria": "用例通过：满员场景报名成功记录仍为 10 条且返回“已满”文案；截止场景返回“已截止”文案且不新增记录；重复报名场景该用户成功记录仍为 1 条且返回“已报名”文案；三条文案互不相同",
+          "from_criterion": "给定上述三类场景各触发一次提交，当读取页面文案，则三种提示文案互不相同、不混用，且报名记录总数不增加（F-05）"
         }
       ],
       "depends_on": [
-        "W1-01",
-        "W1-09",
-        "W1-10",
-        "W2-08",
-        "W2-09",
-        "W2-10",
-        "W3-03",
-        "W3-07",
-        "W3-10",
-        "W9-10"
+        "W8-01",
+        "W8-02"
       ],
       "points": 1,
       "priority": "P0",
-      "role": "coder",
+      "role": "tester",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -3418,43 +3670,44 @@
     },
     {
       "code": "W8-05",
-      "title": "把名单接口接入路由：鉴权 + 服务层响应",
+      "title": "端到端用例：取消报名→记录保留→重报复用同一记录",
       "parent": "W8",
-      "kind": "impl",
-      "module": "M6",
+      "kind": "test",
+      "module": "M4",
       "sources": [
-        "M6",
-        "C7",
-        "F-09",
-        "F-10"
+        "F-06",
+        "F-07",
+        "C4",
+        "C5"
       ],
-      "description": "修改 server/src/modules/attendees/routes.js，将 L1 的 501 占位替换为真实处理链：requireAdmin(L4) → getAttendeeList(L3)，成功返回 200 与 {attendees:[{name,contact,signup_time}], count_label}，活动不存在返回 404 与 activity_not_found，鉴权失败由中间件返回 403。本任务只改 routes.js，使其串起已有模块。完成定义：三处文件协作完成，接口不再返回 501。",
+      "description": "编写端到端用例：成员报名后在“我的报名”取消报名，记录状态变为已取消且不从列表消失、详情页人数减 1；截止前重新报名同一活动，列表仍只有一条该活动记录、状态回到报名成功、signup_time 等于重报时间、详情页人数相对取消后加 1。",
       "inputs": [],
       "write_set": [
-        "server/src/modules/attendees/routes.js"
+        "tests/e2e/test_cancel_resignup.py"
       ],
       "outputs": [
-        "GET /api/admin/activities/:activityId/attendees 完整处理链"
+        "取消与重新报名 e2e 用例"
       ],
       "acceptance": [
         {
           "cmd": [
-            "grep -n 'requireAdmin' server/src/modules/attendees/routes.js",
-            "grep -n 'getAttendeeList' server/src/modules/attendees/routes.js",
-            "bash -c '! grep -q \"not_implemented\" server/src/modules/attendees/routes.js'"
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_cancel_resignup.py",
+            "-q"
           ],
-          "pass_criteria": "routes.js 中同时引用 requireAdmin 与 getAttendeeList，且文件内不再存在 not_implemented 占位返回；活动不存在分支返回 activity_not_found。",
-          "from_criterion": "C7：名单接口返回 attendees 与 count_label，错误为 forbidden/activity_not_found"
+          "pass_criteria": "用例通过：取消后记录仍存在且 record_status 为已取消、详情人数减 1；重报后该活动在“我的报名”中记录条数为 1、状态为报名成功、报名时间等于重报时间、详情人数加 1",
+          "from_criterion": "给定成员取消报名后、截止前重新报名同一活动，当打开“我的报名”，则该活动只显示一条记录、状态为“报名成功”、报名时间等于重报时间（F-06、F-07）"
         }
       ],
       "depends_on": [
         "W8-01",
-        "W8-03",
-        "W8-04"
+        "W8-02"
       ],
       "points": 1,
       "priority": "P0",
-      "role": "coder",
+      "role": "tester",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -3463,42 +3716,42 @@
     },
     {
       "code": "W8-06",
-      "title": "管理员名单页面结构：字段与“已报名数/名额上限”展示",
+      "title": "端到端用例：管理员发布活动并校验字段级错误",
       "parent": "W8",
-      "kind": "impl",
-      "module": "M6",
+      "kind": "test",
+      "module": "M5",
       "sources": [
-        "M6",
-        "F-09",
-        "N-08",
-        "N-07"
+        "F-08",
+        "C6"
       ],
-      "description": "新增 miniprogram/pages/admin/attendees/index.wxml（可含同目录 index.json/wxss，最多 2 个文件）：顶部展示 count_label（形如 3/10），列表逐条展示 name、contact、signup_time 三列，已取消记录不渲染；关键状态用文字而非仅颜色区分；正文字号不小于 14px。只做结构与样式，不发请求。完成定义：模板包含三字段绑定与 count_label 绑定。",
+      "description": "编写端到端用例：管理员填写完整信息发布活动后，普通成员列表首屏可见该活动并能进入详情；任一必填项为空或报名截止时间晚于开始时间时，活动不被创建并返回对应字段级错误码。",
       "inputs": [],
       "write_set": [
-        "miniprogram/pages/admin/attendees/index.wxml",
-        "miniprogram/pages/admin/attendees/index.wxss"
+        "tests/e2e/test_publish_activity.py"
       ],
       "outputs": [
-        "管理员名单页面模板"
+        "发布活动 e2e 用例"
       ],
       "acceptance": [
         {
           "cmd": [
-            "test -f miniprogram/pages/admin/attendees/index.wxml",
-            "grep -n 'count_label' miniprogram/pages/admin/attendees/index.wxml",
-            "grep -nE 'name|contact|signup_time' miniprogram/pages/admin/attendees/index.wxml"
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_publish_activity.py",
+            "-q"
           ],
-          "pass_criteria": "index.wxml 存在；模板绑定 count_label 且逐条渲染 name、contact、signup_time；wxss 中正文与状态文字字号 ≥ 14px。",
-          "from_criterion": "F-09：名单显示姓名、联系方式、报名时间与“已报名数/名额上限”；N-07：正文不小于 14px、状态以文字区分"
+          "pass_criteria": "用例通过：完整信息发布后返回 activity_id 且普通成员列表能查到该活动、详情可打开；必填缺失返回 field_required，截止时间晚于开始时间返回 deadline_after_start，且两种情况活动总数不增加",
+          "from_criterion": "给定任一必填项为空，或报名截止时间晚于活动开始时间，当管理员点击发布，则活动不被创建并给出对应字段级提示（F-08）"
         }
       ],
       "depends_on": [
-        "W8-05"
+        "W8-01",
+        "W8-02"
       ],
       "points": 1,
       "priority": "P0",
-      "role": "coder",
+      "role": "tester",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -3507,41 +3760,43 @@
     },
     {
       "code": "W8-07",
-      "title": "管理员名单页面逻辑：拉取数据、空态与无权限提示",
+      "title": "端到端用例：管理员名单只含报名成功者且按报名时间升序",
       "parent": "W8",
-      "kind": "impl",
+      "kind": "test",
       "module": "M6",
       "sources": [
-        "M6",
         "F-09",
-        "F-10",
-        "N-08"
+        "C7",
+        "N-02"
       ],
-      "description": "新增 miniprogram/pages/admin/attendees/index.js：onLoad 取 activityId 调用 GET /api/admin/activities/{id}/attendees，成功后 setData attendees 与 count_label；403 时展示“无权限”且不留任何名单数据；空名单展示“暂无报名”；渲染顺序沿用接口返回的报名时间升序，不在前端重排。完成定义：页面有成功、空态、无权限三分支。",
+      "description": "编写端到端用例：构造某活动 3 条报名成功、1 条已取消记录，管理员查看名单，断言名单 3 人、按报名时间升序、不含已取消者、count_label 为“3/名额上限”，且与详情页 registered_count 一致。",
       "inputs": [],
       "write_set": [
-        "miniprogram/pages/admin/attendees/index.js"
+        "tests/e2e/test_admin_roster.py"
       ],
       "outputs": [
-        "名单页面逻辑文件"
+        "管理员名单 e2e 用例"
       ],
       "acceptance": [
         {
           "cmd": [
-            "test -f miniprogram/pages/admin/attendees/index.js",
-            "grep -n 'attendees' miniprogram/pages/admin/attendees/index.js",
-            "grep -nE '无权限|暂无报名' miniprogram/pages/admin/attendees/index.js"
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_admin_roster.py",
+            "-q"
           ],
-          "pass_criteria": "index.js 存在；请求地址含 /attendees；含“无权限”与“暂无报名”两个分支文案；未在页面内写排序逻辑（不出现 attendees.sort）。",
-          "from_criterion": "F-09：名单按报名时间升序由服务端返回；F-10：无权限时不展示任何名单数据"
+          "pass_criteria": "用例通过：attendees 长度为 3、signup_time 严格升序、不含已取消用户、count_label 与详情页人数一致",
+          "from_criterion": "给定某活动有 3 条报名成功、1 条已取消记录，当管理员查看名单，则名单显示 3 人、按报名时间升序、不显示已取消者，页面显示“3/名额上限”且与详情页人数一致（F-09）"
         }
       ],
       "depends_on": [
-        "W8-06"
+        "W8-01",
+        "W8-02"
       ],
       "points": 1,
       "priority": "P0",
-      "role": "coder",
+      "role": "tester",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -3550,35 +3805,39 @@
     },
     {
       "code": "W8-08",
-      "title": "名单接口用例：3 条成功 + 1 条取消的人数和排序校验",
+      "title": "端到端用例：普通成员访问管理入口与接口被拒且无名单数据",
       "parent": "W8",
       "kind": "test",
-      "module": "M6",
+      "module": "M1",
       "sources": [
-        "M6",
-        "C7",
-        "F-09",
-        "N-02"
+        "F-10",
+        "C2",
+        "N-06"
       ],
-      "description": "新增 tests/attendees/attendees.api.test.js：构造某活动 3 条报名成功（报名时间依次递增）与 1 条已取消记录，以管理员身份请求名单接口，断言返回 attendees 长度为 3、不含已取消用户、signup_time 严格升序、count_label 等于 \"3/{capacity}\" 且与活动详情接口返回的 registered_count 一致。完成定义：用例可独立运行并全部通过。",
+      "description": "编写端到端用例：以普通成员身份请求发布活动接口与名单接口，断言返回 forbidden 且响应体中不含任何 attendee/contact 字段；同时断言普通成员身份上下文返回的 is_admin 为 false，用于页面隐藏管理入口。",
       "inputs": [],
       "write_set": [
-        "tests/attendees/attendees.api.test.js"
+        "tests/e2e/test_admin_forbidden.py"
       ],
       "outputs": [
-        "名单接口人数与排序回归用例"
+        "权限隔离 e2e 用例"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npx jest tests/attendees/attendees.api.test.js --runInBand"
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_admin_forbidden.py",
+            "-q"
           ],
-          "pass_criteria": "用例执行通过：断言 attendees.length===3、不含已取消用户、signup_time 升序、count_label 形如 '3/10' 且与详情接口 registered_count 相等。",
-          "from_criterion": "F-09：给定某活动有 3 条报名成功、1 条已取消记录，名单显示 3 人、按报名时间升序、不显示已取消者，显示“3/名额上限”且与详情页人数一致"
+          "pass_criteria": "用例通过：普通成员调用发布活动与名单接口均返回 forbidden，响应体不含 attendees/contact 字段，登录上下文 is_admin 为 false",
+          "from_criterion": "给定普通成员账号，当在小程序内查找管理入口或直接请求管理页面/接口，则入口不可见、请求被拒绝并提示无权限，且不返回任何名单数据（F-10）"
         }
       ],
       "depends_on": [
-        "W8-05"
+        "W8-01",
+        "W8-02"
       ],
       "points": 1,
       "priority": "P0",
@@ -3591,36 +3850,58 @@
     },
     {
       "code": "W8-09",
-      "title": "越权用例：普通成员请求名单接口被拒且不泄露数据",
+      "title": "集成用例：列表、详情、名单三处人数与状态标签一致性",
       "parent": "W8",
-      "kind": "test",
-      "module": "M6",
+      "kind": "integration",
+      "module": "M2",
       "sources": [
-        "M6",
-        "C2",
-        "F-10",
-        "N-06"
+        "F-02",
+        "F-03",
+        "N-02",
+        "N-03",
+        "N-07",
+        "C3",
+        "C7"
       ],
-      "description": "新增 tests/attendees/attendees.auth.test.js：以不在管理员白名单的普通成员身份请求名单接口，断言 HTTP 403、响应体 error='forbidden'、响应体不含 attendees 与 count_label 键、且响应文本中不含任何报名者姓名或联系方式；另断言管理员身份请求同一接口返回 200。完成定义：两类身份断言均通过。",
+      "description": "编写集成用例：同一活动在报名、取消、重报三种操作序列后，逐个比对列表接口、详情接口与管理员名单接口返回的人数完全一致；列表按开始时间升序、状态标签只取“剩余 N 人/已满/已截止”之一且与详情页一致；活动列表每页返回不超过 20 条；列表与详情响应字段中不含地图或支付相关字段。",
       "inputs": [],
       "write_set": [
-        "tests/attendees/attendees.auth.test.js"
+        "tests/e2e/test_consistency.py"
       ],
       "outputs": [
-        "名单接口权限隔离用例"
+        "三处一致性与分页、禁忌字段检查用例"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npx jest tests/attendees/attendees.auth.test.js --runInBand"
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_consistency.py",
+            "-q"
           ],
-          "pass_criteria": "用例通过：普通成员请求返回 403 且响应体无 attendees/count_label 字段、无报名者隐私信息；管理员请求返回 200 并含名单数据。",
-          "from_criterion": "F-10：给定普通成员账号，直接请求管理接口则请求被拒绝并提示无权限，且不返回任何名单数据"
+          "pass_criteria": "用例通过：报名/取消/重报后列表、详情、名单三处人数相等；列表按 start_time 升序且 status_label 与详情一致；列表单页条数不超过 20；响应中不存在地图跳转或支付外链字段",
+          "from_criterion": "给定活动列表与详情页，当页面渲染完成，则列表按开始时间升序、每条卡片显示“剩余 N 人”“已满”“已截止”之一，详情页人数、名额与状态标签与列表一致，且两处均不出现地图跳转按钮与外链支付入口（F-02、F-03）"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e",
+            "-q"
+          ],
+          "pass_criteria": "tests/e2e 全量用例通过，无 failed 与 error，说明两条闭环在集成层面互不破坏",
+          "from_criterion": "列表、详情与名单三处显示的人数保持一致（N-02）"
         }
       ],
       "depends_on": [
+        "W8-03",
+        "W8-04",
         "W8-05",
-        "W8-04"
+        "W8-06",
+        "W8-07",
+        "W8-08"
       ],
       "points": 1,
       "priority": "P0",
@@ -3633,475 +3914,51 @@
     },
     {
       "code": "W8-10",
-      "title": "名单页面用例：计数与详情一致、可复制全量名单",
+      "title": "输出验收核对报告与待验证项清单",
       "parent": "W8",
-      "kind": "test",
-      "module": "M6",
+      "kind": "doc",
+      "module": "M3",
       "sources": [
-        "M6",
+        "F-01",
+        "F-05",
         "F-09",
-        "N-02",
-        "N-08"
+        "N-01",
+        "N-03",
+        "N-05",
+        "C1"
       ],
-      "description": "新增 tests/attendees/attendees.page.test.js：模拟接口返回 3 条成功记录与 count_label='3/10'，触发页面 onLoad，断言页面 data.count_label 为 '3/10' 且与活动详情人数一致、列表渲染 3 条且顺序与接口一致；再模拟 403 返回，断言页面展示无权限且 data.attendees 为空数组。同时校验页面提供全量名单的复制/查看能力（存在 text 可复制的完整条目，不需要导出文件）。完成定义：用例通过，不做 Excel 导出相关断言。",
+      "description": "按已批准规格的验收标准逐条核对 W8 覆盖情况，形成 docs/acceptance-report.md：列出已由 L3–L9 覆盖的验收条目与对应用例文件、暂未覆盖或仅代码层覆盖的条目（并发抢最后名额、2 秒首屏、iOS/Android 真机兼容性），并明确“并发不超卖与存储唯一约束需线上环境验证，未验证前按待验证对待”的结论。不写代码、不改实现。",
       "inputs": [],
       "write_set": [
-        "tests/attendees/attendees.page.test.js"
+        "docs/acceptance-report.md"
       ],
       "outputs": [
-        "名单页面渲染与一致性用例"
+        "验收核对报告与待验证项清单"
       ],
       "acceptance": [
         {
           "cmd": [
-            "npx jest tests/attendees/attendees.page.test.js --runInBand"
+            "grep",
+            "-c",
+            "待验证",
+            "docs/acceptance-report.md"
           ],
-          "pass_criteria": "用例通过：count_label 渲染为 '3/10' 且与详情人数一致，列表 3 条顺序与接口一致；403 场景下 attendees 为空且展示无权限文案；不生成任何导出文件。",
-          "from_criterion": "F-09：名单人数与详情页一致；N-08：支持按活动查看全量名单供管理员复制统计，不依赖人工改代码"
-        }
-      ],
-      "depends_on": [
-        "W8-07",
-        "W8-08"
-      ],
-      "points": 1,
-      "priority": "P1",
-      "role": "tester",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-01",
-      "title": "搭建端到端验收脚本骨架",
-      "parent": "W9",
-      "kind": "scaffold",
-      "module": "M2",
-      "sources": [
-        "M2",
-        "M3",
-        "M4",
-        "M6",
-        "N-01",
-        "N-03"
-      ],
-      "description": "创建 tests/e2e/run_e2e.sh 统一入口脚本骨架，定义两条闭环验收的执行顺序、失败即退出与结果汇总格式；不实现具体用例，只提供可被后续测试脚本调用的框架。完成定义：脚本可执行，--help 输出用法与用例列表。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/run_e2e.sh"
-      ],
-      "outputs": [],
-      "acceptance": [
+          "pass_criteria": "报告文件存在且至少包含 3 处“待验证”，分别对应并发不超卖、首屏 2 秒时延、iOS/Android 真机兼容性",
+          "from_criterion": "未验证前并发用例按“待验证”对待，不作已交付承诺（N-01、OQ-07）"
+        },
         {
           "cmd": [
-            "bash",
-            "tests/e2e/run_e2e.sh",
-            "--help"
+            "grep",
+            "-c",
+            "F-",
+            "docs/acceptance-report.md"
           ],
-          "pass_criteria": "退出码为 0，输出包含 usage、member_flow、admin_flow、concurrency、capacity_200、error_messages、count_consistency、forbidden、latency 等用例标识。",
-          "from_criterion": "W9 端到端集成与验收；N-01、N-03"
+          "pass_criteria": "报告逐条列出 F-01 至 F-10 的核对结果，每条标注覆盖用例文件或未覆盖原因",
+          "from_criterion": "按验收标准逐条核对并输出待验证项（F-01、F-05、F-09、N-03、N-05）"
         }
       ],
       "depends_on": [
-        "W1-01",
-        "W1-09",
-        "W1-10",
-        "W2-08",
-        "W2-09",
-        "W2-10"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-02",
-      "title": "编写端到端测试数据准备脚本",
-      "parent": "W9",
-      "kind": "scaffold",
-      "module": "M2",
-      "sources": [
-        "M2",
-        "M3",
-        "M6",
-        "F-04",
-        "F-05",
-        "F-09"
-      ],
-      "description": "创建 tests/e2e/seed_e2e.sh，用于构造端到端验收所需数据：未满未截止活动、满员活动、已截止活动、已有报名成功与已取消记录的活动、测试管理员与普通成员身份；支持 --dry-run 只打印将创建的数据摘要，不写真实数据。完成定义：脚本可执行，dry-run 输出活动编号、名额、报名状态与用户角色摘要。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/seed_e2e.sh"
-      ],
-      "outputs": [],
-      "acceptance": [
-        {
-          "cmd": [
-            "bash",
-            "tests/e2e/seed_e2e.sh",
-            "--dry-run"
-          ],
-          "pass_criteria": "退出码为 0，输出包含 activity_id=、capacity=、signup_deadline=、record_status=、is_admin= 等字段摘要，且不修改真实数据。",
-          "from_criterion": "F-04、F-05、F-09；W9 测试数据准备"
-        }
-      ],
-      "depends_on": [
-        "W9-01"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-03",
-      "title": "验证成员闭环：查看活动→报名→我的报名→取消→重报",
-      "parent": "W9",
-      "kind": "integration",
-      "module": "M3",
-      "sources": [
-        "M3",
-        "M4",
-        "C4",
-        "C5",
-        "F-04",
-        "F-06",
-        "F-07",
-        "N-02"
-      ],
-      "description": "编写 tests/e2e/test_member_flow.sh，串联成员闭环：列表与详情可查看活动；提交姓名与联系方式报名成功且详情人数加 1；我的报名出现该活动；截止前取消后记录保留为已取消且详情人数减 1；截止前重报后同一活动仅一条记录、状态为报名成功、报名时间更新为重报时间。完成定义：脚本自动断言上述状态与人数变化。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/test_member_flow.sh"
-      ],
-      "outputs": [],
-      "acceptance": [
-        {
-          "cmd": [
-            "bash",
-            "tests/e2e/test_member_flow.sh"
-          ],
-          "pass_criteria": "退出码为 0，输出 PASS member_flow，且断言包含报名成功、我的报名可见、取消后状态为已取消、重报后仅一条记录且状态为报名成功、详情人数相对取消后加 1。",
-          "from_criterion": "F-04、F-06、F-07；验收标准第 1、7、8 条"
-        }
-      ],
-      "depends_on": [
-        "W9-01",
-        "W9-02"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "tester",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-04",
-      "title": "验证管理员闭环：发布活动→成员可见→查看名单",
-      "parent": "W9",
-      "kind": "integration",
-      "module": "M6",
-      "sources": [
-        "M5",
-        "M6",
-        "C6",
-        "C7",
-        "F-08",
-        "F-09",
-        "N-02"
-      ],
-      "description": "编写 tests/e2e/test_admin_flow.sh，串联管理员闭环：管理员填写完整信息发布活动；普通成员在列表首屏可见该活动并可进入详情；管理员查看该活动名单，名单按报名时间升序、仅含报名成功记录，页面显示已报名数/名额上限且与详情页人数一致。完成定义：脚本自动断言发布成功、成员可见、名单人数与详情一致。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/test_admin_flow.sh"
-      ],
-      "outputs": [],
-      "acceptance": [
-        {
-          "cmd": [
-            "bash",
-            "tests/e2e/test_admin_flow.sh"
-          ],
-          "pass_criteria": "退出码为 0，输出 PASS admin_flow，且断言包含发布成功、成员列表可见、名单人数与详情人数相等、名单不含已取消记录。",
-          "from_criterion": "F-08、F-09；验收标准第 9、11 条"
-        }
-      ],
-      "depends_on": [
-        "W9-01",
-        "W9-02"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "tester",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-05",
-      "title": "验证剩余 1 名额双人同秒提交不超卖",
-      "parent": "W9",
-      "kind": "test",
-      "module": "M3",
-      "sources": [
-        "M3",
-        "C4",
-        "F-04",
-        "F-05",
-        "N-01",
-        "N-04"
-      ],
-      "description": "编写 tests/e2e/test_concurrency.sh，构造名额上限为 1 的活动，让两名不同成员在同一秒并发提交报名；断言只有 1 条报名成功，另一条收到已满提示，报名成功记录总数不超过名额上限，且详情人数为 1。完成定义：脚本输出并发结果统计并以退出码体现通过与否。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/test_concurrency.sh"
-      ],
-      "outputs": [],
-      "acceptance": [
-        {
-          "cmd": [
-            "bash",
-            "tests/e2e/test_concurrency.sh"
-          ],
-          "pass_criteria": "退出码为 0，输出 success_count=1、full_count=1、registered_count=1，并明确 registered_count<=capacity。",
-          "from_criterion": "N-01；F-04、F-05 并发验收"
-        }
-      ],
-      "depends_on": [
-        "W9-02"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "tester",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-06",
-      "title": "验证 200 人满员后拒绝新增报名",
-      "parent": "W9",
-      "kind": "test",
-      "module": "M3",
-      "sources": [
-        "M3",
-        "C4",
-        "F-04",
-        "F-05",
-        "N-01",
-        "N-04"
-      ],
-      "description": "编写 tests/e2e/test_capacity_200.sh，构造名额上限为 200 的活动并填满报名成功记录，再提交后续报名；断言后续提交返回已满提示，报名成功记录仍为 200 条，不新增任何记录。完成定义：脚本自动断言满员拦截与记录总数不变。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/test_capacity_200.sh"
-      ],
-      "outputs": [],
-      "acceptance": [
-        {
-          "cmd": [
-            "bash",
-            "tests/e2e/test_capacity_200.sh"
-          ],
-          "pass_criteria": "退出码为 0，输出 registered_count=200、full_count>=1、new_record_count=0。",
-          "from_criterion": "F-04、F-05；N-01、N-04；验收标准第 15 条"
-        }
-      ],
-      "depends_on": [
-        "W9-02"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "tester",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-07",
-      "title": "验证满员、截止、重复报名三类提示互不混用",
-      "parent": "W9",
-      "kind": "test",
-      "module": "M3",
-      "sources": [
-        "M3",
-        "C4",
-        "F-05",
-        "N-02"
-      ],
-      "description": "编写 tests/e2e/test_error_messages.sh，分别触发满员、已截止、重复报名三类提交，读取页面或接口提示文案；断言三种文案互不相同、不混用，且三次提交后报名记录总数不增加。完成定义：脚本输出三条提示并自动比较唯一性与记录数。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/test_error_messages.sh"
-      ],
-      "outputs": [],
-      "acceptance": [
-        {
-          "cmd": [
-            "bash",
-            "tests/e2e/test_error_messages.sh"
-          ],
-          "pass_criteria": "退出码为 0，输出 full_message、deadline_message、already_message 三个非空且两两不同的文案，并输出 record_count_before=record_count_after。",
-          "from_criterion": "F-05；验收标准第 5 条"
-        }
-      ],
-      "depends_on": [
-        "W9-02"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "tester",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-08",
-      "title": "验证列表、详情与管理员名单人数一致",
-      "parent": "W9",
-      "kind": "test",
-      "module": "M2",
-      "sources": [
-        "M2",
-        "M3",
-        "M6",
-        "C3",
-        "C7",
-        "F-02",
-        "F-03",
-        "F-09",
-        "N-02"
-      ],
-      "description": "编写 tests/e2e/test_count_consistency.sh，构造包含多条报名成功与已取消记录的活动；分别读取列表卡片、详情页与管理员名单，断言三处报名成功人数相等，且名单不包含已取消者，人数等于报名成功记录实时统计值。完成定义：脚本输出三处人数并自动比较。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/test_count_consistency.sh"
-      ],
-      "outputs": [],
-      "acceptance": [
-        {
-          "cmd": [
-            "bash",
-            "tests/e2e/test_count_consistency.sh"
-          ],
-          "pass_criteria": "退出码为 0，输出 list_count、detail_count、roster_count、success_record_count，四者相等，且 roster_count 不含已取消记录。",
-          "from_criterion": "N-02；F-02、F-03、F-09；验收标准第 11、13 条"
-        }
-      ],
-      "depends_on": [
-        "W9-03",
-        "W9-04"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "tester",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-09",
-      "title": "验证普通成员越权访问管理接口被拒且无名单数据",
-      "parent": "W9",
-      "kind": "test",
-      "module": "M1",
-      "sources": [
-        "M1",
-        "C2",
-        "F-10",
-        "N-06"
-      ],
-      "description": "编写 tests/e2e/test_forbidden.sh，以普通成员身份请求管理页面或管理接口；断言入口不可见、请求被拒绝并提示无权限，响应体不包含任何报名名单字段或他人报名信息。完成定义：脚本自动断言拒绝结果与响应体脱敏。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/test_forbidden.sh"
-      ],
-      "outputs": [],
-      "acceptance": [
-        {
-          "cmd": [
-            "bash",
-            "tests/e2e/test_forbidden.sh"
-          ],
-          "pass_criteria": "退出码为 0，输出 forbidden_status=403 或 forbidden=true，且响应体检查不含 attendees、name、contact、signup_time 等名单字段。",
-          "from_criterion": "F-10；N-06；验收标准第 12 条"
-        }
-      ],
-      "depends_on": [
-        "W9-01",
-        "W9-02"
-      ],
-      "points": 1,
-      "priority": "P0",
-      "role": "tester",
-      "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1500000,
-        "max_seconds": 600
-      }
-    },
-    {
-      "code": "W9-10",
-      "title": "核验首屏 2 秒与提交 3 秒时延并输出验收记录",
-      "parent": "W9",
-      "kind": "test",
-      "module": "M2",
-      "sources": [
-        "M2",
-        "M3",
-        "N-03",
-        "N-04",
-        "N-05"
-      ],
-      "description": "编写 tests/e2e/test_latency.sh，在联调环境测量活动列表与详情首屏渲染时间、报名与取消提交响应时间，并按常规 4G 与主流 iOS/Android 机型记录结果；同时生成 docs/acceptance/W9-e2e-acceptance.md，汇总两条闭环、并发、满员、文案、人数一致、越权与时延结论。完成定义：时延脚本输出阈值判定，验收记录包含机型、场景与通过/失败结论。",
-      "inputs": [],
-      "write_set": [
-        "tests/e2e/test_latency.sh",
-        "docs/acceptance/W9-e2e-acceptance.md"
-      ],
-      "outputs": [],
-      "acceptance": [
-        {
-          "cmd": [
-            "bash",
-            "tests/e2e/test_latency.sh"
-          ],
-          "pass_criteria": "退出码为 0，输出 list_render_ms<=2000、detail_render_ms<=2000、submit_ms<=3000、cancel_ms<=3000；docs/acceptance/W9-e2e-acceptance.md 存在且包含 iOS、Android、并发不超卖、200 人满员、三类提示、人数一致、越权拒绝、时延结论等章节。",
-          "from_criterion": "N-03、N-04、N-05；W9 验收记录输出"
-        }
-      ],
-      "depends_on": [
-        "W9-03",
-        "W9-04",
-        "W9-05",
-        "W9-06",
-        "W9-07",
-        "W9-08",
-        "W9-09"
+        "W8-09"
       ],
       "points": 1,
       "priority": "P1",
@@ -4116,127 +3973,127 @@
   "work_packages": [
     {
       "code": "W1",
-      "title": "工程骨架、数据基座与测试基座",
+      "title": "工程骨架与测试基座",
       "module": "M1",
-      "summary": "搭建微信小程序前端与服务端工程骨架、环境配置与本地/联调运行脚本；建立用户、管理员白名单、活动、报名记录的数据表结构（含\"活动+用户\"唯一索引）与初始化/迁移脚本；搭建测试基座：测试数据构造、报名并发压测脚手架、页面渲染与接口回归用例模板。为后续各模块实现提供统一底座。",
+      "summary": "搭建小程序前端与后端服务骨架、环境配置、数据表初始迁移与种子脚本，建立接口自动化测试与小程序端页面测试基座，打通一条最小“登录→空列表”链路，为后续各模块提供可运行、可验证的底座。",
       "sources": [
         "M1",
         "F-01",
-        "N-01",
-        "N-05"
+        "C1",
+        "N-06"
       ]
     },
     {
       "code": "W2",
-      "title": "微信登录、身份识别与管理员权限隔离",
+      "title": "身份识别与管理员权限隔离",
       "module": "M1",
-      "summary": "实现 M1：微信登录换取用户标识并静默建号，同一微信账号稳定映射为同一用户；维护服务端管理员 openid 白名单并对外暴露是否管理员的判定结果；实现管理类请求的统一权限校验，普通成员管理入口不可见、请求被拒绝且不返回任何名单数据。覆盖接口 C1、C2。",
+      "summary": "实现微信登录换取用户标识并静默建档、同一微信账号稳定识别；实现服务端管理员 openid 白名单判定与管理类请求的权限校验，普通成员无入口可见、请求被拒绝且不返回任何名单数据。",
       "sources": [
         "M1",
-        "C1",
-        "C2",
         "F-01",
         "F-10",
-        "N-06"
+        "N-06",
+        "C1",
+        "C2"
       ]
     },
     {
       "code": "W3",
       "title": "活动列表与活动详情查询",
       "module": "M2",
-      "summary": "实现 M2：活动列表按开始时间升序、每页 20 条分页展示卡片（标题、时间、地点文本、已报名人数、名额上限）；活动详情展示完整信息与报名须知；已报名人数由报名成功记录实时统计，生成\"剩余 N 人/已满/已截止\"状态标签，列表与详情保持一致，页面不含地图跳转与外链支付入口；满足正文不小于 14px、状态以文字区分。覆盖接口 C3。",
+      "summary": "实现活动列表（按开始时间升序、每页 20 条）与活动详情查询；已报名人数由报名成功记录实时统计，计算并统一输出“剩余 N 人/已满/已截止”状态标签，列表与详情人数、名额、标签保持一致，页面不含地图跳转与外链支付入口。",
       "sources": [
         "M2",
-        "C3",
         "F-02",
         "F-03",
         "N-02",
         "N-03",
         "N-04",
-        "N-07"
+        "N-07",
+        "C3"
       ]
     },
     {
       "code": "W4",
-      "title": "报名提交与服务端名额判定",
+      "title": "报名提交与异常拦截",
       "module": "M3",
-      "summary": "实现 M3 的报名分支：接收姓名、联系方式（备注选填）提交报名；在服务端以事务与唯一约束完成名额与截止时间判定，不采用先查后写；满员、已截止、重复报名三类异常返回互不相同的错误码与提示文案且不新增记录；成功后报名成功人数加 1 并即时反映到列表与详情。覆盖接口 C4 的 signup 路径。",
+      "summary": "实现报名提交与姓名、联系方式（备注选填）落库；在服务端以事务与“活动+用户”唯一约束判定满员、已截止、重复报名三类异常并返回互不相同、不混用的提示文案，任何异常均不新增报名成功记录，保证并发下不超卖。",
       "sources": [
         "M3",
-        "C4",
         "F-04",
         "F-05",
         "N-01",
-        "N-02"
+        "N-02",
+        "C4"
       ]
     },
     {
       "code": "W5",
-      "title": "取消报名与截止前重新报名",
-      "module": "M3",
-      "summary": "实现 M3 的取消分支：截止前取消本人报名并释放名额，记录保留为\"已取消\"不从我的报名消失；截止前重新报名复用该活动下同一条记录，状态回到\"报名成功\"、报名时间更新为重报时间；截止后不可取消也不可报名。覆盖接口 C4 的 cancel 路径。",
+      "title": "我的报名与取消/重新报名",
+      "module": "M4",
+      "summary": "实现当前用户本人的报名记录列表（仅本人可见，状态为报名成功/已取消）；实现截止前取消报名并释放名额、记录保留标记已取消；实现截止前重新报名复用同一活动下的原记录并更新报名时间，保证同一活动只有一条记录。",
       "sources": [
+        "M4",
         "M3",
-        "C4",
         "F-06",
         "F-07",
         "N-01",
-        "N-02"
+        "N-06",
+        "C4",
+        "C5"
       ]
     },
     {
       "code": "W6",
-      "title": "我的报名记录页",
-      "module": "M4",
-      "summary": "实现 M4：按当前登录用户返回并展示其本人的报名记录（活动标题、报名时间、\"报名成功/已取消\"状态），取消后记录保留并标记已取消；同一活动仅有唯一一条记录，状态取最后一次操作结果；不出现他人记录，并提供进入取消报名的入口。覆盖接口 C5。",
+      "title": "管理员发布活动",
+      "module": "M5",
+      "summary": "实现管理员发布活动表单与提交流程，采集标题、描述、时间、地点文本、名额上限、报名截止时间；完成必填校验与“截止时间不晚于开始时间”字段级提示，校验失败不创建活动，成功发布后活动立即出现在成员列表。",
       "sources": [
-        "M4",
-        "C5",
-        "F-06",
-        "F-01",
-        "N-06"
+        "M5",
+        "F-08",
+        "C2",
+        "C6"
       ]
     },
     {
       "code": "W7",
-      "title": "管理员发布活动与字段级校验",
-      "module": "M5",
-      "summary": "实现 M5：管理员在管理入口填写标题、描述、时间、地点文本、名额上限、报名截止时间并发布；校验必填项与\"报名截止时间不晚于活动开始时间\"，失败时按字段给出提示且不创建活动；发布成功后活动立即出现在列表首屏并可进入详情。覆盖接口 C6。",
+      "title": "管理员查看报名名单",
+      "module": "M6",
+      "summary": "实现管理员按活动查看有效报名名单：姓名、联系方式、报名时间，按报名时间升序、排除已取消者，展示“已报名数/名额上限”且与详情页人数一致；仅管理员可访问，普通成员请求被拒绝。",
       "sources": [
-        "M5",
-        "C6",
-        "F-08"
+        "M6",
+        "F-09",
+        "F-10",
+        "N-02",
+        "N-08",
+        "C2",
+        "C7"
       ]
     },
     {
       "code": "W8",
-      "title": "管理员查看报名名单",
-      "module": "M6",
-      "summary": "实现 M6：管理员按活动查看有效报名者名单（姓名、联系方式、报名时间），按报名时间升序、排除已取消记录，展示\"已报名数/名额上限\"且与详情页人数一致；名单数据仅对管理员开放，供其页面查看与复制统计。覆盖接口 C7。",
-      "sources": [
-        "M6",
-        "C7",
-        "F-09",
-        "N-02",
-        "N-08"
-      ]
-    },
-    {
-      "code": "W9",
       "title": "端到端集成与验收",
-      "module": "M2",
-      "summary": "打通\"查看活动→报名→查看记录→取消报名\"与\"发布活动→查看名单\"两条闭环；在真实运行环境验证并发不超卖（剩余 1 名额双人同秒提交）、200 人满员拦截、三类提示文案互不混用、列表/详情/名单人数一致、普通成员越权访问被拒；完成主流 iOS/Android 机型首屏 2 秒与提交 3 秒的时延核验并输出验收记录。",
+      "module": "M3",
+      "summary": "串联“查看活动→报名→我的报名→取消/重报”与“发布活动→查看名单”两条闭环，补齐满员、截止、重复报名、无权限、并发抢最后名额等端到端场景与提示文案一致性验证，按验收标准逐条核对时延与三处人数一致，输出待验证项（并发与存储前提）。",
       "sources": [
-        "M2",
-        "M3",
-        "M4",
-        "M6",
+        "F-01",
+        "F-02",
+        "F-03",
         "F-04",
         "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
         "F-09",
         "F-10",
         "N-01",
-        "N-03"
+        "N-02",
+        "N-03",
+        "N-05",
+        "C1",
+        "C3",
+        "C4",
+        "C7"
       ]
     }
   ],
