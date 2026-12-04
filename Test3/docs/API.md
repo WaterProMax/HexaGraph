@@ -67,21 +67,31 @@
 
 ## 项目仓库
 
-`POST /projects` 接受 `name`、`profile` 和可选 `abbreviation`（2–16 位 ASCII 字母或数字，
-以字母开头）。成功前会在 `frontend/projects/<缩写>-<8位ID>/` 初始化独立 Git 仓库、
-`project/<缩写>-<8位ID>` 分支及 `.venv`。`TEST3_PROJECTS_DIR` 可覆盖根目录。
-项目响应附带 `directory`、`repo_path`、`abbreviation`、`slug`、`git_branch`、
+`POST /projects` 接受 `name`、`profile`、可选 `abbreviation`（2–16 位 ASCII 字母或数字，
+以字母开头）和 `storage_directory`（后端本机的绝对路径，最长 4096 字符，表示父目录）。
+在选中父目录的 `<缩写>-<8位ID>/` 初始化独立 Git 仓库和 `project/<缩写>-<8位ID>` 分支。
+默认父目录为 `~/HexaGraphProjects`，`TEST3_PROJECTS_DIR` 可覆盖默认值。
+用户可选择任意本地父目录，不检查其 Git 状态。新建项目的保存位置为相对路径、
+指向文件或权限不足时返回 400，不写项目注册表。应用环境按需准备，不在创建时安装。
+项目响应附带 `storage_parent`、`directory`、`repo_path`、`abbreviation`、`slug`、`git_branch`、
 `environment_path`、`remote_url`、`branch_url` 和 `sync`，同名项目不会共用目录。
 新真实执行的 run 使用该项目仓库的 worktree，任务和构建标签按 run 命名空间隔离；
 模拟任务不创建运行仓库或任务提交。归档保留项目目录和全部 Git 记录。
+
+`GET /project-storage?path=<绝对路径>` 只读浏览本机文件夹，返回 `default_root`、当前 `path`、
+`parent`、`roots`、`directories: [{name, path}]`、`selectable`、`reason` 和 `truncated`。
+不返回文件内容、不创建目录、不调用 Git、不推送分支。省略 path 时浏览默认位置，尚不存在
+则浏览最近存在的父目录；最多返回 500 个非隐藏子文件夹，超过时 `truncated=true`。
+无法读取返回 400，未启用独立项目存储返回 409。选择与创建时仅校验文件系统路径，
+不因已有 Git 仓库、worktree、裸仓库或符号链接指向仓库内部而限制选择。
 
 `GET /projects/{id}/repository` 返回：
 
 ```json
 {
   "project_id": "project-id",
-  "repo_path": "/HexaGraph/Test3/frontend/projects/ca-12345678",
-  "directory": "/HexaGraph/Test3/frontend/projects/ca-12345678",
+  "repo_path": "/Projects/ca-12345678",
+  "directory": "/Projects/ca-12345678",
   "abbreviation": "ca",
   "slug": "ca-12345678",
   "git_branch": "project/ca-12345678",
@@ -102,7 +112,8 @@
 ```
 
 提交查询包含所有分支和标签，按拓扑顺序返回最近 `limit` 条（默认 50），不提交、切分支或修改工作目录。
-旧项目与运行复制到新目录，原目录作为备份保留，不删除脏文件。独立副本不依赖旧
+已有独立项目按注册的保存位置恢复，不因默认目录变化而迁移；此前的 `frontend/projects`
+项目也不自动搬动。更早的数据目录式项目与运行复制到新目录，原目录作为备份保留，不删除脏文件。独立副本不依赖旧
 worktree 链接。分支与标签历史导入 `legacy/<run_id>/<sha>/...` 不可变引用；旧证据中
 绑定的路径不改写，不因此绕过现有执行授权或证据校验。
 

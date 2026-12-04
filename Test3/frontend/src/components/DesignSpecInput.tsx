@@ -4,6 +4,7 @@ import { FileTextOutlined, UploadOutlined } from "@ant-design/icons";
 import { api } from "../api/client";
 import { UX_TIMEOUT_MS, startedAtMs, useImportWaitText } from "./designImportWait";
 import { stripRuntimeBoundary } from "./designSpecText";
+import ProjectStorageField from "./ProjectStorageField";
 
 const MAX_BYTES = 100 * 1024;
 const POLL_MS = 1000;
@@ -83,6 +84,7 @@ export default function DesignSpecInput({
   const [fileName, setFileName] = useState(initial.fileName);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [storageDirectory, setStorageDirectory] = useState("");
   const [pollStep, setPollStep] = useState("");
   const [pollStartedAt, setPollStartedAt] = useState<string | undefined>();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -220,7 +222,7 @@ export default function DesignSpecInput({
       const name = projectName.trim() || title.trim() || "设计规格导入";
       let pid = projectId?.trim() || "";
       if (!pid) {
-        const project = await api.createProject(name);
+        const project = await api.createProject(name, "", storageDirectory.trim());
         pid = String(project.id || "");
         if (pid) onProjectId?.(pid);
       }
@@ -273,6 +275,7 @@ export default function DesignSpecInput({
         onChange={(e) => onProjectName(e.target.value)}
         placeholder="项目名称"
       />
+      {!projectId && <ProjectStorageField value={storageDirectory} onChange={setStorageDirectory} disabled={disabled} />}
       <input
         className="composer-name"
         aria-label="设计规格标题"

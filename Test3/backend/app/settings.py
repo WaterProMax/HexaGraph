@@ -73,7 +73,7 @@ class Settings(BaseSettings):
         return ROOT / "data"
 
     def projects_dir(self) -> Path:
-        return Path(self.test3_projects_dir) if self.test3_projects_dir else ROOT / "frontend" / "projects"
+        return Path(self.test3_projects_dir).expanduser() if self.test3_projects_dir else Path.home() / "HexaGraphProjects"
 
 
 def load_yaml(path: Path) -> Any:
