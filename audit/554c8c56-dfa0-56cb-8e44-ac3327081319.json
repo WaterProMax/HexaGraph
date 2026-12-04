@@ -366,13 +366,13 @@
     },
     {
       "code": "W8-03",
-      "state": "running",
-      "revision": 9
+      "state": "skipped",
+      "revision": 10
     },
     {
       "code": "W8-04",
       "state": "running",
-      "revision": 8
+      "revision": 9
     },
     {
       "code": "W8-05",
