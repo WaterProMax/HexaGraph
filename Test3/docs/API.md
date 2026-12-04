@@ -28,7 +28,7 @@
 | POST/GET | `/projects` | 建项目 / 列表；默认隐藏已归档，`?include_archived=true` 返回全部 |
 | GET | `/projects/{id}/repository?limit=50` | 只读项目 Git 历史：分支、完整提交 SHA、父提交、作者、时间、说明和引用；`limit` 为 1–200，未知项目 404 |
 | POST | `/projects/{id}/repository/sync` | 同步项目专属分支并核验远端 SHA；失败返回 `status: failed`，本地数据保留；未知项目 404 |
-| POST | `/projects/{id}/environment/prepare` | 本地环境准备兼容入口；与 `local-run/prepare` 相同，需要显式确认与源码指纹 |
+| POST | `/projects/{id}/environment/prepare` | 与 `local-run/prepare` 相同。必须带 body，且 `confirm_local_execution` 为 true，并提供 `source_hash`。无 body 或未确认返回 403；项目不存在 404；源码或配置已变 409 |
 | GET | `/projects/{id}/local-run` | 只读运行状态、环境方案、服务、脱敏日志与确认指纹，不调用模型、不启动应用 |
 | POST | `/projects/{id}/local-run/prepare` | 后台模型规划并准备所需语言环境，不启动应用 |
 | POST | `/projects/{id}/local-run/start` | 后台模型规划、安装依赖、启动服务、健康检查 |

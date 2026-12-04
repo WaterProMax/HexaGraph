@@ -162,7 +162,7 @@ export function ProjectLocalRunPanel({ projectId, prepareRequest = 0, onChange }
       </>}
       <Modal title={confirm === "prepare" ? "准备项目环境" : "启动本地应用"} open={confirm !== null} onCancel={() => !busy && setConfirm(null)}
         onOk={() => void start()} okText={confirm === "prepare" ? "确认并准备" : "确认并启动"} cancelText="取消" cancelButtonProps={{ "aria-label": "取消" }} confirmLoading={busy} okButtonProps={{ disabled: !state?.source_hash || isActive }}>
-        <p>将通过已配置的模型分析项目源码（会产生模型用量），安装依赖，并在本机执行项目代码。请仅运行可信项目。</p>
+        <p>将通过已配置的模型分析项目源码（会产生模型用量），安装依赖，并在本机执行项目代码。安装依赖时，部分依赖包会运行它们自带的安装脚本。请仅运行可信项目。</p>
         <p>本地 .env 不发送给模型。缺少工具链、密钥或外部服务时会停止并提示；此操作不会部署到公网。</p>
         <label><input type="checkbox" checked={reanalyze} onChange={event => setReanalyze(event.target.checked)} />重新分析环境方案</label>
       </Modal>

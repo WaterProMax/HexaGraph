@@ -280,6 +280,18 @@ async def test_cancel_during_model_analysis_and_double_start_are_safe(managed, m
     assert (await managed.project_local_status(project["id"]))["status"] == "stopped"
 
 
+async def test_prepare_endpoint_requires_confirmation(managed):
+    project, _root = static_project(managed)
+    app = create_app()
+    app.state.workbench = managed
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+        path = f"/api/projects/{project['id']}/environment/prepare"
+        assert (await client.post(path)).status_code == 403
+        refused = await client.post(path, json={"confirm_local_execution": False, "source_hash": "a" * 64})
+        assert refused.status_code == 403
+        assert (await client.post("/api/projects/missing/environment/prepare")).status_code == 404
+
+
 async def test_http_confirmation_origin_host_and_stale_checks(managed):
     project, root = static_project(managed)
     app = create_app()
