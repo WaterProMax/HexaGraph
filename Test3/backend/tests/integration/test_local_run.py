@@ -493,6 +493,26 @@ def test_paths_commands_and_registry_packages_are_validated(tmp_path):
         ServiceConfig(name="app", runtime="python", command="rm -rf /")
 
 
+def test_session_log_persists_at_most_twice_a_second(tmp_path, monkeypatch):
+    from app.workspace import local_run as local_run_module
+
+    calls: list[dict] = []
+    real = local_run_module._write_json
+
+    def counted(path, payload):
+        calls.append(payload)
+        return real(path, payload)
+
+    monkeypatch.setattr(local_run_module, "_write_json", counted)
+    session = local_run_module.Session(tmp_path)
+    for index in range(500):
+        session.log("app", f"line {index}")
+    assert len(calls) < 20
+    session._persist(force=True)
+    stored = (tmp_path / ".hexagraph/local-runtime.json").read_text(encoding="utf-8")
+    assert "line 499" in stored
+
+
 def test_restart_reports_interrupted_without_taking_over_pids(tmp_path):
     (tmp_path / ".hexagraph").mkdir()
     (tmp_path / ".hexagraph/local-runtime.json").write_text(json.dumps({

@@ -262,6 +262,17 @@ class Session:
     secrets: set[str] = field(default_factory=set)
     mode: str = "run"
     analysis: dict[str, Any] | None = None
+    _last_persist: float = field(default=0.0)
+
+    def _persist(self, *, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and now - self._last_persist < 0.5:
+            return
+        self._last_persist = now
+        try:
+            _write_json(inside(self.root, ".hexagraph/local-runtime.json"), self.snapshot())
+        except (OSError, LocalRunError):
+            pass
 
     def log(self, service: str, message: str) -> None:
         from app.workspace.environment_plan import safe_text
@@ -269,10 +280,7 @@ class Session:
         value = safe_text(message, self.secrets)
         # Bound both line count and individual chunks, including newline-free output.
         self.logs.append({"time": datetime.now(timezone.utc).isoformat(), "service": service, "text": value[-4096:]})
-        try:
-            _write_json(inside(self.root, ".hexagraph/local-runtime.json"), self.snapshot())
-        except (OSError, LocalRunError):
-            pass
+        self._persist()
 
     def snapshot(self) -> dict[str, Any]:
         return {"status": self.status, "error": self.error, "started_at": self.started_at, "services": [dict(value) for value in self.services], "logs": list(self.logs), "mode": self.mode}
@@ -347,6 +355,7 @@ class LocalRunManager:
             if session is None:
                 return self.snapshot(project_id)
             session.status = "stopping"
+            session._persist(force=True)
             if session.task and not session.task.done():
                 session.task.cancel()
                 try:
@@ -355,9 +364,11 @@ class LocalRunManager:
                     pass
             await self._cleanup(session)
             session.status = "stopped"
+            session._persist(force=True)
             for service in session.services:
                 service["status"] = "stopped"
             session.log("system", "本地应用已停止")
+            session._persist(force=True)
             return session.snapshot()
 
     async def close(self) -> None:
@@ -475,6 +486,7 @@ class LocalRunManager:
         session.processes.clear()
         session.identities.clear()
         session.readers.clear()
+        session._persist(force=True)
 
     async def _install(self, session: Session, argv: list[str], cwd: Path, env: dict[str, str], name: str):
         process = await self._spawn(session, argv, cwd, env, name)
@@ -508,6 +520,7 @@ class LocalRunManager:
         try:
             if analyze is not None:
                 session.status = "analyzing"
+                session._persist(force=True)
                 session.log("system", "模型正在分析项目语言、依赖和运行入口")
                 config = await analyze(session)
             if config is None:
@@ -524,6 +537,7 @@ class LocalRunManager:
             if current["missing_env"]:
                 raise LocalRunError("缺少本地环境变量：" + "、".join(current["missing_env"]))
             session.status = "preparing"
+            session._persist(force=True)
             environment_state = inside(session.root, ".hexagraph/environment-local.json")
             _write_json(environment_state, {"status": "preparing", "languages": sorted({s.runtime for s in config.services})})
             ports: set[int] = set()
@@ -617,6 +631,7 @@ class LocalRunManager:
             # Finish shared dependency updates before any application imports them.
             for service, argv, cwd, env, status, url, port in launches:
                 session.status = "starting"
+                session._persist(force=True)
                 status["status"] = "starting"
                 process = await self._spawn(session, argv, cwd, env, service.name)
                 live.append(process)
@@ -646,9 +661,11 @@ class LocalRunManager:
             _write_json(environment_state, record)
             if session.mode == "prepare":
                 session.status = "prepared"
+                session._persist(force=True)
                 session.log("system", "项目所需环境已准备完成")
                 return
             session.status = "running"
+            session._persist(force=True)
             while True:
                 self._remember_children(session)
                 if any(process.returncode is not None for process in live):
@@ -658,6 +675,7 @@ class LocalRunManager:
             raise
         except Exception as exc:  # noqa: BLE001 - process failures stay visible without exposing host details
             session.status = "failed"
+            session._persist(force=True)
             session.error = str(exc) if isinstance(exc, LocalRunError) else "本地启动失败，请检查运行配置和日志"
             for service in session.services:
                 service["status"] = "failed"
@@ -665,3 +683,4 @@ class LocalRunManager:
             _write_json(inside(session.root, ".hexagraph/environment-local.json"), {"status": "failed"})
         finally:
             await self._cleanup(session)
+            session._persist(force=True)
