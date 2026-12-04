@@ -1,0 +1,3673 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "初始化项目目录与 Python 包骨架",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-08"
+      ],
+      "description": "创建项目根目录结构：app/（应用代码包）、app/__init__.py、tests/ 目录与 tests/__init__.py，保证 python -m pytest 能发现 tests 目录。不写业务逻辑，不写依赖。完成定义：目录与 __init__.py 存在，pytest 可启动且无收集错误。",
+      "inputs": [],
+      "write_set": [
+        "app/__init__.py",
+        "tests/__init__.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests",
+            "-q"
+          ],
+          "pass_criteria": "pytest 能启动并返回退出码 0（无测试时显示 no tests ran 亦可），无 ImportError/收集错误",
+          "from_criterion": "N-08 核心规则需有自动化测试基座"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "编写依赖清单 requirements.txt",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-01"
+      ],
+      "description": "写 requirements.txt，列出 Web 框架（如 Flask）、数据库驱动与 ORM/迁移（如 SQLAlchemy + Alembic）、pytest、并发压测用 requests 等依赖及版本约束。只写清单文件，不执行安装。完成定义：文件存在且每行格式为 包名+版本约束。",
+      "inputs": [],
+      "write_set": [
+        "requirements.txt"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "pytest",
+            "requirements.txt"
+          ],
+          "pass_criteria": "grep 命中数 ≥1，文件存在且包含 pytest、Web 框架、数据库驱动三类依赖",
+          "from_criterion": "N-01 需数据库与事务能力，N-08 需测试框架"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "实现配置读取模块（含连接池与锁等待超时）",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "N-02",
+        "M1"
+      ],
+      "description": "实现 app/config.py：从环境变量读取数据库连接串、连接池上限（默认 ≥ 并发数 + 余量）、行锁等待超时（默认 3s）、导出链接有效期 30 分钟、CSV 行数上限 5000，提供 get_config() 返回配置对象。不建连接、不建表。完成定义：默认值可读且可被环境变量覆盖。",
+      "inputs": [],
+      "write_set": [
+        "app/config.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_config.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：默认配置含 pool_size、lock_timeout=3、export_ttl=1800、csv_row_limit=5000，且环境变量可覆盖",
+          "from_criterion": "N-02 连接池上限与行锁等待超时须配置明确值"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "编写配置读取单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-02"
+      ],
+      "description": "编写 tests/test_config.py，覆盖默认值、环境变量覆盖、非法值（如 lock_timeout 非数字）报错三种情况。只写测试文件，不改 app/config.py。完成定义：pytest 全绿。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_config.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_config.py",
+            "-q"
+          ],
+          "pass_criteria": "≥3 条用例全部通过，退出码 0",
+          "from_criterion": "N-02 配置须有明确值并可验证"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "实现数据库引擎与连接池初始化",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "N-01",
+        "N-02",
+        "M1"
+      ],
+      "description": "实现 app/db.py：基于配置创建 SQLAlchemy 引擎与 Session 工厂，设置 pool_size/max_overflow 与锁等待超时（如 SET lock_timeout 或 statement timeout），提供 get_session() 上下文管理器。不定义任何表模型。完成定义：能在 SQLite/PostgreSQL 下创建引擎并执行 SELECT 1。",
+      "inputs": [],
+      "write_set": [
+        "app/db.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_db.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：get_session() 可执行 SELECT 1 并返回 1，连接池参数与配置一致",
+          "from_criterion": "N-01 名额校验与写入须在单事务内完成；N-02 连接池上限须配置"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "编写数据库连接层单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-01",
+        "N-02"
+      ],
+      "description": "编写 tests/test_db.py：验证 get_session 可查询、会话异常时回滚、连接池大小读取自配置。只写测试文件。完成定义：pytest 全绿。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_db.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_db.py",
+            "-q"
+          ],
+          "pass_criteria": "≥3 条用例通过，含回滚用例，退出码 0",
+          "from_criterion": "N-01 事务一致性需可验证"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "建立数据库迁移基线与用户/社团表迁移",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-07"
+      ],
+      "description": "初始化 Alembic（或等价迁移方案）并编写首个迁移：users 表（user_id、role、password_hash）、clubs 表、user_club 归属表，对应 D1。不写注册登录逻辑。完成定义：迁移可升级到最新版本并建出三张表。",
+      "inputs": [],
+      "write_set": [
+        "migrations/versions/0001_init_users.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_migrations.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：执行迁移后 users/clubs/user_club 三表存在且字段与 D1 一致",
+          "from_criterion": "M1 依赖 D1 用户与社团归属数据"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "编写迁移可执行性测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-07"
+      ],
+      "description": "编写 tests/test_migrations.py：对临时库执行 upgrade head，断言三张表与关键字段存在，并验证 downgrade 可回退。只写测试文件。完成定义：pytest 全绿。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_migrations.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_migrations.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过：upgrade 后表结构断言成立，downgrade 后表被移除",
+          "from_criterion": "M1 数据模型 D1 须可落地"
+        }
+      ],
+      "depends_on": [
+        "W1-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "搭建 Web 应用入口与健康检查接口",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-08"
+      ],
+      "description": "实现 app/__main__.py 或 app/app.py：创建 Web 应用实例、注册蓝图占位、提供 GET /healthz 返回 200 与 {\"status\":\"ok\"}，配置读取与数据库初始化在此装配。不实现任何业务接口。完成定义：测试客户端请求 /healthz 返回 200。",
+      "inputs": [],
+      "write_set": [
+        "app/app.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_app_boot.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：test_client().get('/healthz') 返回 200 且 body 含 status=ok",
+          "from_criterion": "M1 需提供可运行应用基座"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "编写应用启动与健康检查测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-08"
+      ],
+      "description": "编写 tests/test_app_boot.py：验证应用可创建、/healthz 返回 200、配置注入生效。只写测试文件。完成定义：pytest 全绿。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_app_boot.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_app_boot.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过：健康检查 200，应用工厂无异常",
+          "from_criterion": "N-08 基座须有自动化测试"
+        }
+      ],
+      "depends_on": [
+        "W1-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "建立用户与社团归属数据模型及迁移",
+      "parent": "W2",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-07"
+      ],
+      "description": "按 D1 定义用户表（user_id、role 取 student/organizer、club_ids、password_hash）与社团归属关系，编写迁移脚本；不实现任何业务逻辑。完成定义：迁移可在空库执行成功，表结构与 D1 字段一致。",
+      "inputs": [],
+      "write_set": [
+        "app/models/user.py",
+        "migrations/0002_users.sql"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_migration_users.py",
+            "-q"
+          ],
+          "pass_criteria": "迁移执行成功，users 表含 user_id/role/club_ids/password_hash 字段，测试通过",
+          "from_criterion": "D1 用户与社团归属字段齐全"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "实现密码加盐哈希工具",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-07"
+      ],
+      "description": "实现 hash_password / verify_password 两个函数，使用带随机盐的哈希算法，禁止明文或固定盐。完成定义：同一密码两次哈希结果不同但都能校验通过，错误密码校验失败。",
+      "inputs": [],
+      "write_set": [
+        "app/security/password.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_password_hash.py",
+            "-q"
+          ],
+          "pass_criteria": "两次哈希值不同、正确密码 verify 为真、错误密码为假，测试通过",
+          "from_criterion": "N-07 密码加盐哈希存储"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "实现注册接口（含角色与社团归属校验）",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-07"
+      ],
+      "description": "实现注册接口：接收账号、密码、角色；角色为 organizer 时必须提供至少一个 club_id，否则拒绝。密码经 L2 哈希后落库。完成定义：学生注册成功、负责人缺社团被拒、重复账号被拒。",
+      "inputs": [],
+      "write_set": [
+        "app/api/auth_register.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_register.py",
+            "-q"
+          ],
+          "pass_criteria": "学生注册返回成功；负责人无 club_id 返回校验错误；重复账号返回冲突，测试通过",
+          "from_criterion": "F-01 负责人归属至少一个社团"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "实现登录接口与会话令牌",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1"
+      ],
+      "description": "实现登录接口：校验密码，成功后生成 session_token 并记录 user_id 与角色。完成定义：正确密码返回 token，错误密码返回 unauthorized，不泄露账号是否存在。",
+      "inputs": [],
+      "write_set": [
+        "app/api/auth_login.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_login.py",
+            "-q"
+          ],
+          "pass_criteria": "正确凭据返回非空 token；错误凭据返回 unauthorized，测试通过",
+          "from_criterion": "C1 提供登录会话标识"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "实现 C1 权限校验依赖（角色与社团归属）",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1",
+        "N-07"
+      ],
+      "description": "按 C1 契约实现 require_role(required_role) 与 require_club(club_id) 依赖：解析 session_token 得到 user_id/role，角色不符返回 forbidden，负责人操作时校验 club_id 在其 club_ids 内。完成定义：C1 输出字段 user_id/role/allowed 齐备，错误码 unauthorized/forbidden 与契约一致。",
+      "inputs": [],
+      "write_set": [
+        "app/security/auth_dep.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_auth_dep.py",
+            "-q"
+          ],
+          "pass_criteria": "无 token 返回 unauthorized；角色不符返回 forbidden；club_id 不归属返回 forbidden，测试通过",
+          "from_criterion": "C1 allowed 与 forbidden 错误码"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "接入权限依赖并验证学生越权返回 403",
+      "parent": "W2",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1"
+      ],
+      "description": "在发布活动与审核两个受保护入口挂载 L5 依赖（本包内先以占位路由验证），确保学生账号调用返回 403。完成定义：学生 token 调用返回 403，负责人 token 调用不被 403 拦截。",
+      "inputs": [],
+      "write_set": [
+        "app/api/protected_routes.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_forbidden_student.py",
+            "-q"
+          ],
+          "pass_criteria": "学生调用发布/审核入口均返回 403，负责人调用不返回 403，测试通过",
+          "from_criterion": "F-01 学生账号调用发布或审核接口返回 403"
+        }
+      ],
+      "depends_on": [
+        "W2-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "编写密码哈希与注册登录单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-07"
+      ],
+      "description": "补齐认证相关单元测试：哈希不可逆与加盐、注册必填校验、登录成功/失败、重复账号。完成定义：测试覆盖上述分支且全部通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_auth_unit.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_auth_unit.py",
+            "-q"
+          ],
+          "pass_criteria": "全部用例通过，且覆盖哈希加盐、注册校验、登录失败三类分支",
+          "from_criterion": "N-07 密码加盐哈希存储"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "编写角色与社团归属权限测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1",
+        "N-07"
+      ],
+      "description": "编写权限矩阵测试：学生/负责人 × 发布/审核/导出入口，以及负责人跨社团访问。完成定义：学生越权 403、跨社团 403、本社团放行三类断言全部通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_auth_matrix.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_auth_matrix.py",
+            "-q"
+          ],
+          "pass_criteria": "越权用例返回 403、本社团用例放行，全部通过",
+          "from_criterion": "F-01 负责人仅管理本社团活动"
+        }
+      ],
+      "depends_on": [
+        "W2-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "补充 C1 接口契约文档",
+      "parent": "W2",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "C1",
+        "F-01"
+      ],
+      "description": "在文档中写明 C1 的入参、出参、错误码与调用方式，供 M2–M6 使用。完成定义：文档包含 C1 全部输入输出字段与 unauthorized/forbidden 说明。",
+      "inputs": [],
+      "write_set": [
+        "docs/interface_C1.md"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "forbidden",
+            "docs/interface_C1.md"
+          ],
+          "pass_criteria": "文档存在且包含 session_token、required_role、club_id、allowed 与 forbidden 说明",
+          "from_criterion": "C1 接口契约"
+        }
+      ],
+      "depends_on": [
+        "W2-05"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "认证模块静态检查与回归收口",
+      "parent": "W2",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-07",
+        "C1"
+      ],
+      "description": "对本包新增代码执行 ruff 检查并跑全部认证相关测试，修复告警。完成定义：ruff 无错误、认证相关测试全绿。",
+      "inputs": [],
+      "write_set": [
+        "app/security/auth_dep.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "app"
+          ],
+          "pass_criteria": "ruff 无 error 级告警",
+          "from_criterion": "N-07 隐私与权限实现质量"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests",
+            "-q",
+            "-k",
+            "auth or login or register or password"
+          ],
+          "pass_criteria": "认证相关测试全部通过",
+          "from_criterion": "F-01 账号与角色"
+        }
+      ],
+      "depends_on": [
+        "W2-07",
+        "W2-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "定义活动数据模型 D2",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-03",
+        "M2"
+      ],
+      "description": "在 models 中定义活动表模型：activity_id、club_id、title、location、start_time、deadline、capacity、occupied，字段类型与 D2 一致，occupied 默认 0。只做模型定义，不写校验与接口。",
+      "inputs": [],
+      "write_set": [
+        "app/models/activity.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_model.py",
+            "-q"
+          ],
+          "pass_criteria": "模型可导入，字段名与 D2 完全一致，occupied 默认值为 0，测试通过",
+          "from_criterion": "D2 活动数据字段定义"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-06",
+        "W1-08",
+        "W1-10",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "编写活动表迁移脚本",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2"
+      ],
+      "description": "编写活动表建表迁移脚本，包含 D2 全部字段、主键与必要索引（按 start_time 排序用索引）。",
+      "inputs": [],
+      "write_set": [
+        "migrations/versions/add_activity_table.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_migration.py",
+            "-q"
+          ],
+          "pass_criteria": "迁移可执行成功，活动表存在且含 D2 全部字段，重复执行不报错",
+          "from_criterion": "D2 活动数据落库"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现活动创建必填与名额校验",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2",
+        "C2"
+      ],
+      "description": "实现 C2 创建活动的入参校验：标题/地点/开始时间/截止时间/名额必填缺失返回 missing_required_field；名额 ≤0 或非整数返回 invalid_capacity。只做校验函数，不落库。",
+      "inputs": [],
+      "write_set": [
+        "app/services/activity_validation.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_validation.py",
+            "-q"
+          ],
+          "pass_criteria": "缺任一必填字段返回 missing_required_field；capacity 为 0 或负数返回 invalid_capacity；合法入参通过校验",
+          "from_criterion": "F-02 必填缺失、名额 ≤0 时拒绝创建并提示具体字段"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "实现截止时间校验分支",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2",
+        "C2"
+      ],
+      "description": "在活动校验中实现截止时间校验：截止时间晚于开始时间返回 invalid_deadline；截止时间早于服务端当前时间返回 invalid_deadline（按 F-02 验收口径，Q1/Q4 预案）。时间一律取服务端时间。",
+      "inputs": [],
+      "write_set": [
+        "app/services/activity_validation.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_deadline.py",
+            "-q"
+          ],
+          "pass_criteria": "deadline 晚于 start_time 返回 invalid_deadline；deadline 早于服务端当前时间返回 invalid_deadline；两者均满足时通过",
+          "from_criterion": "F-02 截止时间晚于开始时间或早于当前时间时拒绝创建并提示具体字段"
+        }
+      ],
+      "depends_on": [
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "实现活动创建接口 C2",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-01",
+        "M2",
+        "C2",
+        "C1"
+      ],
+      "description": "实现创建活动接口：调用 C1 校验负责人身份，学生调用返回 403；校验通过后写入 D2 并返回 activity_id 与 created。",
+      "inputs": [],
+      "write_set": [
+        "app/api/activity_create.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_create_api.py",
+            "-q"
+          ],
+          "pass_criteria": "负责人创建合法活动返回 created=true 且库中有记录；学生调用返回 403；非法入参返回对应错误码",
+          "from_criterion": "F-01 学生调用发布接口返回 403；F-02 创建活动"
+        }
+      ],
+      "depends_on": [
+        "W3-02",
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现剩余名额与状态计算",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "F-07",
+        "M2",
+        "C3"
+      ],
+      "description": "实现活动状态与剩余名额计算：remaining = capacity - occupied；状态按服务端时间与剩余名额判定为 未开始/报名中/已截止/已满。只做纯计算函数。",
+      "inputs": [],
+      "write_set": [
+        "app/services/activity_status.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_status.py",
+            "-q"
+          ],
+          "pass_criteria": "remaining 等于 capacity-occupied；服务端时间 ≥ deadline 返回已截止；remaining=0 返回已满；其余按开始时间返回未开始/报名中",
+          "from_criterion": "F-03 剩余名额与状态（未开始/报名中/已截止/已满）"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "实现活动列表接口 C3",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "N-04",
+        "M2",
+        "C3"
+      ],
+      "description": "实现活动列表接口：按活动开始时间排序，返回标题、地点、开始时间、截止时间、剩余名额与状态，字段复用 L6 计算。",
+      "inputs": [],
+      "write_set": [
+        "app/api/activity_list.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_list_api.py",
+            "-q"
+          ],
+          "pass_criteria": "返回列表按 start_time 升序；每条含标题/地点/开始时间/截止时间/剩余名额/状态六项，剩余名额与 L6 计算结果一致",
+          "from_criterion": "F-03 列表按活动时间排序并显示字段与状态"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "实现活动详情接口",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "M2",
+        "C3"
+      ],
+      "description": "实现活动详情接口：按 activity_id 返回与列表一致的字段，剩余名额取服务端当前可报名数；不存在返回 not_found。",
+      "inputs": [],
+      "write_set": [
+        "app/api/activity_detail.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_detail_api.py",
+            "-q"
+          ],
+          "pass_criteria": "详情字段与列表一致；剩余名额与服务端当前可报名数一致；不存在的 activity_id 返回 not_found",
+          "from_criterion": "F-03 详情页字段与列表一致，剩余名额与服务端一致"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "编写活动创建校验单测",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2",
+        "C2"
+      ],
+      "description": "补齐创建校验的自动化测试：必填缺失、名额 ≤0、截止晚于开始、截止早于当前时间四类各一例，断言错误码与出错字段。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_activity_validation_suite.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_validation_suite.py",
+            "-q"
+          ],
+          "pass_criteria": "四类非法入参用例全部通过，且断言返回具体出错字段名",
+          "from_criterion": "F-02 创建被拒绝并提示具体出错字段"
+        }
+      ],
+      "depends_on": [
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "编写活动列表详情与权限测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "F-01",
+        "N-04",
+        "M2",
+        "C3"
+      ],
+      "description": "编写活动列表/详情接口测试：排序正确性、状态与剩余名额一致性，以及学生调用创建接口返回 403 的权限用例。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_activity_list_detail_suite.py"
+      ],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_activity_list_detail_suite.py",
+            "-q"
+          ],
+          "pass_criteria": "排序、字段、剩余名额一致性用例通过；学生调用创建接口断言 403 通过",
+          "from_criterion": "F-03 列表与详情一致性；F-01 学生调用发布接口返回 403"
+        }
+      ],
+      "depends_on": [
+        "W3-05",
+        "W3-07",
+        "W3-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "创建报名记录表模型与唯一约束迁移",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "F-05",
+        "N-01"
+      ],
+      "description": "在报名核心模块下新建报名记录模型（registration_id、activity_id、user_id、registered_at），并对（activity_id, user_id）建唯一约束，提供迁移脚本。不实现任何业务校验逻辑。完成定义：迁移可执行、唯一约束在库中生效。",
+      "inputs": [],
+      "write_set": [
+        "app/models/registration.py",
+        "migrations/0004_create_registration.py"
+      ],
+      "outputs": [
+        "报名记录表与唯一约束"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_models_registration.py",
+            "-q"
+          ],
+          "pass_criteria": "测试建表并插入两条相同（activity_id,user_id）记录，第二次插入抛唯一约束异常",
+          "from_criterion": "F-05 数据库对（活动 ID，用户 ID）建唯一约束"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-06",
+        "W1-08",
+        "W1-10",
+        "W2-09",
+        "W2-10",
+        "W3-09",
+        "W3-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "实现服务端时间截止判定函数",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-07",
+        "N-06"
+      ],
+      "description": "实现集中的截止判定函数：入参活动 deadline 与服务端当前时间，服务端时间 ≥ deadline（含等号）返回 deadline_passed，否则通过。不读客户端时间，不涉及数据库。完成定义：函数为唯一截止判定入口。",
+      "inputs": [],
+      "write_set": [
+        "app/services/registration_rules.py"
+      ],
+      "outputs": [
+        "is_deadline_passed(deadline, now)"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_registration_rules_deadline.py",
+            "-q"
+          ],
+          "pass_criteria": "now 早于 deadline 返回通过；now 等于 deadline 与晚于 deadline 均返回 deadline_passed",
+          "from_criterion": "服务端时间 ≥ 截止时间即拒绝（含等号）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-06",
+        "W1-08",
+        "W1-10",
+        "W2-09",
+        "W2-10",
+        "W3-09",
+        "W3-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "实现活动行锁与名额校验写入（SELECT FOR UPDATE）",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "N-01",
+        "N-02"
+      ],
+      "description": "在同一事务内对活动行加 SELECT FOR UPDATE，读取 capacity 与 occupied，occupied >= capacity 返回 capacity_full，否则 occupied+1 并写入报名记录。锁等待超时（3s）映射为 system_busy 且不写入。完成定义：名额校验与写入在同一事务内完成。",
+      "inputs": [],
+      "write_set": [
+        "app/services/registration_core.py"
+      ],
+      "outputs": [
+        "reserve_and_create(activity_id, user_id)"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_registration_core_capacity.py",
+            "-q"
+          ],
+          "pass_criteria": "名额满时返回 capacity_full 且 occupied 不变；未满时 occupied 加一并新增一条报名记录；模拟锁超时返回 system_busy 且无记录",
+          "from_criterion": "名额校验与写入在同一事务内对活动行加 SELECT FOR UPDATE 完成，锁等待超时返回系统繁忙且不写入"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "实现唯一约束冲突映射为已报名",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-05"
+      ],
+      "description": "在报名写入路径捕获（activity_id, user_id）唯一约束冲突，映射为 reason_code=already_registered，不得抛出 500。完成定义：冲突路径返回已报名而非异常。",
+      "inputs": [],
+      "write_set": [
+        "app/services/registration_core.py"
+      ],
+      "outputs": [
+        "唯一冲突到 already_registered 的映射"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_registration_core_duplicate.py",
+            "-q"
+          ],
+          "pass_criteria": "同一用户对同一活动第二次写入返回 already_registered，报名记录数仍为 1，未抛未捕获异常",
+          "from_criterion": "唯一约束冲突映射为已报名而非 500"
+        }
+      ],
+      "depends_on": [
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "实现固定判定顺序与首个失败原因码",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "N-08"
+      ],
+      "description": "在报名入口按“截止 → 满额 → 重复”固定顺序校验，任一失败立即返回对应原因码且不写入，同一请求只返回首个失败原因；三者全过才写入。完成定义：顺序集中在一处实现。",
+      "inputs": [],
+      "write_set": [
+        "app/services/registration_core.py"
+      ],
+      "outputs": [
+        "register(activity_id, user_id) 返回 success/reason_code/remaining"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_registration_core_order.py",
+            "-q"
+          ],
+          "pass_criteria": "已截止且已满且已报名的活动返回 deadline_passed；未截止但已满且已报名返回 capacity_full；仅已报名返回 already_registered；每次失败均无新增记录",
+          "from_criterion": "同一事务内按截止→满额→重复固定顺序校验，任一不过返回对应原因码且只返回首个失败原因"
+        }
+      ],
+      "depends_on": [
+        "W4-02",
+        "W4-03",
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "实现 C4 报名接口并接入权限校验",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "C4",
+        "C1"
+      ],
+      "description": "暴露报名接口，调用 C1 校验登录态与学生角色，调用 register 返回 success、reason_code、remaining，失败原因码映射为对应 HTTP 状态与提示文案。完成定义：接口契约与 C4 一致。",
+      "inputs": [],
+      "write_set": [
+        "app/api/registration_api.py"
+      ],
+      "outputs": [
+        "POST 报名接口，返回 C4 输出"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_registration_api.py",
+            "-q"
+          ],
+          "pass_criteria": "成功返回 success=true 与 remaining；失败返回对应 reason_code；未登录返回 unauthorized",
+          "from_criterion": "C4 输出 success/reason_code/remaining，错误含 deadline_passed、capacity_full、already_registered、system_busy"
+        }
+      ],
+      "depends_on": [
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "编写截止边界与客户端改时间测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-07",
+        "N-06"
+      ],
+      "description": "覆盖服务端时间等于截止时间被拒、晚于被拒、早于通过；请求携带伪造客户端时间字段不影响判定结果。完成定义：用例覆盖等号边界与客户端时间不可信。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_deadline_boundary.py"
+      ],
+      "outputs": [
+        "截止边界自动化用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_deadline_boundary.py",
+            "-q"
+          ],
+          "pass_criteria": "服务端时间 ≥T 的提交全部返回 deadline_passed 且无记录；请求头携带伪造时间不改变结果",
+          "from_criterion": "给定活动截止时间为 T，当服务端时间 ≥T 时任何提交均被拒绝并提示报名已截止，客户端时间被修改不影响判定"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "编写并发防超卖测试（名额 3、8 并发）",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-06",
+        "N-03"
+      ],
+      "description": "用线程池并发提交 8 个不同学生对名额 3 的活动报名，断言恰好 3 条成功、5 条返回 capacity_full、剩余名额为 0 且无重复记录。完成定义：并发用例稳定通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_registration_concurrency.py"
+      ],
+      "outputs": [
+        "并发防超卖用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_registration_concurrency.py",
+            "-q"
+          ],
+          "pass_criteria": "成功数恰为 3，capacity_full 恰为 5，occupied 等于 3，报名记录无重复（activity_id,user_id）",
+          "from_criterion": "给定活动名额 3，当 8 名学生并发提交报名，则恰好 3 条成功、5 条返回名额已满，剩余名额为 0"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "编写并发防重复与满额 5 并发测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-05",
+        "F-06"
+      ],
+      "description": "覆盖两种场景：同一学生并发重复提交只成功一次、其余返回 already_registered；名额 5 且 5 名学生同时提交恰好 5 条成功、其余 capacity_full、无重复记录。完成定义：两类并发用例均通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_registration_duplicate_concurrency.py"
+      ],
+      "outputs": [
+        "防重复与满额并发用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_registration_duplicate_concurrency.py",
+            "-q"
+          ],
+          "pass_criteria": "同一用户并发提交仅 1 条成功、其余 already_registered 且记录数为 1；名额 5 的 5 并发成功数为 5、无重复记录",
+          "from_criterion": "给定学生已成功报名某活动，当其再次提交则返回已报名且不新增记录；名额 5 时 5 名学生同时提交恰好 5 条成功"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "编写锁超时与系统繁忙用例并核对集中实现",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "N-01",
+        "N-02",
+        "N-08"
+      ],
+      "description": "构造行锁被长时间持有场景，验证锁等待 3s 超时返回 system_busy 且不写入；并用 grep 检查截止、名额、重复三条规则均只在 registration_core/registration_rules 中集中实现，无重复实现。完成定义：超时用例通过且集中实现可核查。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_registration_lock_timeout.py"
+      ],
+      "outputs": [
+        "锁超时用例与集中实现核查"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_registration_lock_timeout.py",
+            "-q"
+          ],
+          "pass_criteria": "锁被占用超过 3s 时返回 system_busy，occupied 与报名记录数均不变",
+          "from_criterion": "锁等待超时返回系统繁忙且不写入；核心三条规则各有一处集中实现并有对应自动化测试"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "创建审核状态表迁移脚本",
+      "parent": "W5",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "F-11"
+      ],
+      "description": "新增审核状态表（D4）的数据库迁移脚本：字段 registration_id（主键/外键指向报名记录）、status（枚举：待审核/通过/拒绝，默认待审核）、remark（可空文本）、operator_id（可空）、operated_at（可空时间）。只做建表与索引，不写业务逻辑。完成定义：迁移可执行且表结构符合 D4。",
+      "inputs": [],
+      "write_set": [
+        "migrations/0005_review_status.sql"
+      ],
+      "outputs": [
+        "审核状态表"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_migration_review_status.py",
+            "-q"
+          ],
+          "pass_criteria": "测试执行迁移后查询表存在，且包含 registration_id/status/remark/operator_id/operated_at 五列，status 默认值为“待审核”",
+          "from_criterion": "D4 审核状态字段齐全"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-06",
+        "W1-08",
+        "W1-10",
+        "W2-09",
+        "W2-10",
+        "W3-09",
+        "W3-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "实现审核状态数据访问层",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-08"
+      ],
+      "description": "在 M4 内实现审核状态的读写函数：按 registration_id 查询、插入初始“待审核”记录、更新 status/remark/operator_id/operated_at。只封装 SQL，不做权限与业务判定。完成定义：单测覆盖插入、查询、更新三类操作。",
+      "inputs": [],
+      "write_set": [
+        "app/review/repository.py"
+      ],
+      "outputs": [
+        "审核状态仓储函数"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_review_repository.py",
+            "-q"
+          ],
+          "pass_criteria": "插入后按 registration_id 可查到 status=待审核；更新为通过并写 remark/operator_id/operated_at 后查询结果一致",
+          "from_criterion": "D4 状态与操作人、操作时间可持久化"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "实现本社团活动报名列表查询",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "N-07"
+      ],
+      "description": "实现负责人查看指定活动报名列表的服务函数：先经 C1 校验调用者为负责人且活动 club_id 属于其社团，再返回该活动全部报名记录及其审核状态、备注、报名时间。学生或非本社团负责人调用返回 forbidden。完成定义：正常返回与越权拒绝均有单测。",
+      "inputs": [],
+      "write_set": [
+        "app/review/service.py"
+      ],
+      "outputs": [
+        "C5 列表查询能力"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_review_list.py",
+            "-q"
+          ],
+          "pass_criteria": "本社团负责人查询返回该活动全部报名及状态；学生调用返回 forbidden；非本社团负责人调用返回 forbidden",
+          "from_criterion": "仅该活动所属社团的负责人可查看本活动报名列表"
+        }
+      ],
+      "depends_on": [
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现逐条通过/拒绝与备注写入",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "C5"
+      ],
+      "description": "实现 C5 的审核决策函数：入参 activity_id、registration_id、decision（通过/拒绝）、remark；校验权限与 decision 合法性（非法返回 invalid_decision），记录 operator_id 与 operated_at，返回 status/operator_id/operated_at/remaining。remaining 从活动当前 occupied 与 capacity 计算，审核不修改 occupied。完成定义：通过、拒绝、非法 decision 三条路径均有单测。",
+      "inputs": [],
+      "write_set": [
+        "app/review/service.py"
+      ],
+      "outputs": [
+        "C5 审核决策"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_review_decide.py",
+            "-q"
+          ],
+          "pass_criteria": "标记通过后 status=通过 且 operator_id/operated_at 非空；标记拒绝后 status=拒绝 且备注保存；decision 非法返回 invalid_decision",
+          "from_criterion": "对每条标记通过/拒绝并可附备注，记录操作时间与操作人"
+        }
+      ],
+      "depends_on": [
+        "W5-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "实现已处理报名的改判",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "F-11",
+        "C5"
+      ],
+      "description": "在审核决策函数上支持改判：状态已为通过或拒绝时允许再次提交不同决策，覆盖 status/remark/operator_id/operated_at；改判流程不读写活动 occupied 字段。完成定义：通过→拒绝、拒绝→通过两条改判路径有单测，并断言 occupied 前后不变。",
+      "inputs": [],
+      "write_set": [
+        "app/review/service.py"
+      ],
+      "outputs": [
+        "改判能力"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_review_redecide.py",
+            "-q"
+          ],
+          "pass_criteria": "通过改拒绝后 status=拒绝、备注与操作人更新；拒绝改通过后 status=通过；两次改判前后活动 occupied 值不变",
+          "from_criterion": "已处理的可改判，改判不改变名额占用"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "实现拒绝幂等与名额不释放",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-11"
+      ],
+      "description": "保证对同一报名重复执行同一拒绝时结果幂等：status 保持拒绝，remaining 与首次拒绝后一致，不新增记录、不改动 occupied。完成定义：连续两次拒绝后 remaining 与 occupied 均与首次一致。",
+      "inputs": [],
+      "write_set": [
+        "app/review/service.py"
+      ],
+      "outputs": [
+        "幂等拒绝"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_review_idempotent.py",
+            "-q"
+          ],
+          "pass_criteria": "对同一报名连续执行两次拒绝，第二次返回的 remaining 与第一次相同，活动 occupied 不变，报名记录数不变",
+          "from_criterion": "重复执行同一拒绝不改变剩余名额（幂等）"
+        }
+      ],
+      "depends_on": [
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "暴露审核接口路由",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "C5"
+      ],
+      "description": "新增审核相关 HTTP 路由：GET 活动报名列表、POST 单条审核决策，接入 C1 登录态与角色校验，把 service 层的 forbidden/not_found/invalid_decision 映射为对应状态码与错误体。完成定义：接口层单测覆盖成功、403、404、400 四类响应。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [
+        "app/review/routes.py"
+      ],
+      "outputs": [
+        "审核 HTTP 接口"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_review_routes.py",
+            "-q"
+          ],
+          "pass_criteria": "负责人调用列表与审核返回 200；学生调用返回 403；不存在 registration_id 返回 404；非法 decision 返回 400",
+          "from_criterion": "负责人仅可见本社团活动报名，越权返回 403"
+        }
+      ],
+      "depends_on": [
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "编写跨社团审核越权测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "N-07"
+      ],
+      "description": "编写测试：负责人 A 属社团 X，活动属社团 Y，A 调用列表与审核接口均须返回 403 且不产生状态变更。完成定义：测试覆盖列表与审核两个入口。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_review_cross_club.py"
+      ],
+      "outputs": [
+        "越权测试用例"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_review_cross_club.py",
+            "-q"
+          ],
+          "pass_criteria": "A 查询社团 Y 活动报名返回 403；A 审核社团 Y 报名返回 403；该报名状态仍为待审核",
+          "from_criterion": "给定负责人 A 与社团 X，当 A 尝试审核社团 Y 的报名，则返回 403"
+        }
+      ],
+      "depends_on": [
+        "W5-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "编写审核状态流转与改判后名额不变测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "F-11",
+        "F-09"
+      ],
+      "description": "编写端到端测试：报名初始为待审核，负责人标记通过，再改判为拒绝并附备注，断言学生侧查询（C6）可见新状态与新备注，且活动剩余名额在改判前后一致。完成定义：一条完整流转用例通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_review_flow.py"
+      ],
+      "outputs": [
+        "状态流转测试"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_review_flow.py",
+            "-q"
+          ],
+          "pass_criteria": "待审核→通过→拒绝流转成功；学生侧查询返回 status=拒绝 与对应备注；改判前后活动 remaining 相同",
+          "from_criterion": "给定负责人将某条报名从“通过”改为“拒绝”，当学生刷新，则学生侧显示“拒绝”及备注，且活动剩余名额不变"
+        }
+      ],
+      "depends_on": [
+        "W5-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "编写审核模块回归与静态检查任务",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "F-11",
+        "N-08"
+      ],
+      "description": "汇总 M4 全部单测为一条回归命令，并补充 ruff 静态检查，确保审核模块无未使用导入与明显风格问题；在 README 片段记录如何单独运行 M4 测试。完成定义：回归命令与静态检查均通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_review_regression.py",
+        "docs/review_module.md"
+      ],
+      "outputs": [
+        "回归测试与文档"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_review_regression.py",
+            "-q"
+          ],
+          "pass_criteria": "回归用例全部通过，覆盖列表、决策、改判、幂等、越权五类场景",
+          "from_criterion": "核心规则有集中实现并有对应自动化测试"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "app/review"
+          ],
+          "pass_criteria": "ruff 检查无错误输出",
+          "from_criterion": "可维护性：代码风格检查通过"
+        }
+      ],
+      "depends_on": [
+        "W5-08",
+        "W5-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "定义学生报名状态查询的数据模型与视图结构",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "M5"
+      ],
+      "description": "在 M5 模块内新增学生报名状态查询的数据结构定义：以 D5 字段（user_id、activity_id、status、remark）为准，定义查询结果条目与列表容器，status 取值限定为待审核/通过/拒绝。只做数据结构与类型定义，不写查询逻辑。完成定义：模块可被导入且结构字段与 D5 一致。",
+      "inputs": [],
+      "write_set": [
+        "app/m5/schemas.py"
+      ],
+      "outputs": [
+        "学生报名状态数据结构"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/m5/test_schemas.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过，断言结构包含 user_id/activity_id/status/remark 四个字段，且 status 仅接受待审核/通过/拒绝三个值",
+          "from_criterion": "学生查看自己各活动的报名状态与备注（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-06",
+        "W1-08",
+        "W1-10",
+        "W2-09",
+        "W2-10",
+        "W4-07",
+        "W4-08",
+        "W4-09",
+        "W4-10",
+        "W5-06",
+        "W5-10",
+        "W8-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "实现学生报名状态查询的数据访问层",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "M5",
+        "N-07"
+      ],
+      "description": "实现按 user_id 查询该学生全部报名记录及其当前审核状态与备注的数据访问函数，读取 D4 审核状态与 D3 报名记录，仅返回该 user_id 自己的记录（N-07 隐私约束）。不做 HTTP 层。完成定义：给定构造数据可按 user_id 取回记录列表，且不返回他人记录。",
+      "inputs": [],
+      "write_set": [
+        "app/m5/repository.py"
+      ],
+      "outputs": [
+        "按 user_id 查询报名状态的数据访问函数"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/m5/test_repository.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：查询 user A 只返回 A 的记录，不含 user B 的记录；返回条目含 status 与 remark",
+          "from_criterion": "学生仅可见自己的报名与状态（N-07）"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "实现 C6 学生报名状态查询服务",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "M5",
+        "C6"
+      ],
+      "description": "实现 C6 服务：输入 user_id，输出 registrations 列表（含 status、remark）。调用 C1 校验登录态，未登录返回 unauthorized。只做服务层组装，不写 HTTP 路由。完成定义：服务可被调用并返回符合 C6 输出契约的结果。",
+      "inputs": [],
+      "write_set": [
+        "app/m5/service.py"
+      ],
+      "outputs": [
+        "C6 服务实现"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/m5/test_service.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：合法用户返回 registrations 列表；无登录态返回 unauthorized 错误码",
+          "from_criterion": "学生查看自己各活动的报名状态与备注（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "实现学生报名状态查询 HTTP 接口",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "M5",
+        "C6"
+      ],
+      "description": "暴露学生查看本人报名状态的 HTTP 接口，绑定当前登录学生身份调用 C6，返回状态与备注 JSON。仅学生角色可访问，负责人/未登录返回 401/403。完成定义：接口可被测试客户端调用并返回 C6 契约字段。",
+      "inputs": [],
+      "write_set": [
+        "app/m5/router.py"
+      ],
+      "outputs": [
+        "学生报名状态查询接口"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/m5/test_router.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：学生身份请求返回 200 且含 status/remark；未登录返回 401",
+          "from_criterion": "学生查看自己各活动的报名状态与备注（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "编写学生仅可见本人报名状态的隐私测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "N-07",
+        "M5"
+      ],
+      "description": "编写测试：构造学生 A、B 各自报名记录，调用接口以 A 身份请求，断言响应只含 A 的记录，不含 B 的任何 activity_id 或备注。完成定义：测试可独立运行并覆盖越权可见性。",
+      "inputs": [],
+      "write_set": [
+        "tests/m5/test_privacy.py"
+      ],
+      "outputs": [
+        "隐私可见性测试"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/m5/test_privacy.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：A 的响应中不出现 B 的 activity_id 与 remark",
+          "from_criterion": "学生仅可见自己的报名与状态（N-07）"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "编写改判后学生侧刷新即见新状态的测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "F-08",
+        "M5",
+        "C5"
+      ],
+      "description": "编写测试：学生先查询得到待审核状态；通过 C5 审核接口将状态改为拒绝并附备注；学生再次查询，断言返回拒绝状态与新备注。依赖 W5 提供的审核接口，若未就绪用桩替代并在测试中标注。完成定义：测试覆盖改判可见性。",
+      "inputs": [],
+      "write_set": [
+        "tests/m5/test_status_refresh.py"
+      ],
+      "outputs": [
+        "改判可见性测试"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/m5/test_status_refresh.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：改判前返回待审核，改判后返回拒绝且 remark 为新备注",
+          "from_criterion": "负责人改判后学生侧刷新即见新状态与新备注（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "编写改判不改变剩余名额的测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "F-11",
+        "M5"
+      ],
+      "description": "编写测试：记录活动剩余名额，调用审核改判（通过改拒绝、拒绝改通过、重复拒绝），再次查询活动剩余名额，断言与改判前一致。依赖 W3/W5 的活动与审核接口。完成定义：测试覆盖三种改判场景下名额不变。",
+      "inputs": [],
+      "write_set": [
+        "tests/m5/test_capacity_unchanged.py"
+      ],
+      "outputs": [
+        "改判名额不变测试"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/m5/test_capacity_unchanged.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：三种改判后剩余名额均与改判前相等",
+          "from_criterion": "通过改拒绝、拒绝改通过均不改变剩余名额（F-11）"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "编写 C6 服务层单元测试补齐边界用例",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "C6",
+        "M5"
+      ],
+      "description": "补齐 C6 服务层边界用例：无报名记录的学生返回空列表而非错误；备注为空时返回空字符串或 null 的约定一致；status 值域校验。完成定义：测试覆盖上述三种边界。",
+      "inputs": [],
+      "write_set": [
+        "tests/m5/test_service_edges.py"
+      ],
+      "outputs": [
+        "C6 边界用例测试"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/m5/test_service_edges.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过：无报名返回空列表；空备注处理一致；非法 status 被拒绝",
+          "from_criterion": "学生查看自己各活动的报名状态与备注（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "编写 M5 模块接口契约文档",
+      "parent": "W6",
+      "kind": "doc",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "C6",
+        "M5"
+      ],
+      "description": "编写 M5 接口契约文档：说明 C6 输入输出字段、错误码（unauthorized）、HTTP 路径与返回示例，明确只返回本人记录。完成定义：文档存在且字段与实现一致。",
+      "inputs": [],
+      "write_set": [
+        "docs/m5_interface.md"
+      ],
+      "outputs": [
+        "M5 接口契约文档"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "C6",
+            "docs/m5_interface.md"
+          ],
+          "pass_criteria": "文档中存在 C6 章节，列出输入 user_id、输出 registrations/status/remark 与 unauthorized 错误码",
+          "from_criterion": "学生查看自己各活动的报名状态与备注（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "M5 模块整体回归与代码风格检查",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "N-08",
+        "M5"
+      ],
+      "description": "运行 M5 全部测试并执行 ruff 检查，确认模块内测试全绿、无风格错误；修复发现的问题。完成定义：M5 测试目录全部通过且 ruff 无报错。",
+      "inputs": [],
+      "write_set": [
+        "tests/m5/test_regression.py"
+      ],
+      "outputs": [
+        "M5 回归结果"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/m5",
+            "-q"
+          ],
+          "pass_criteria": "tests/m5 下全部测试通过，无失败与错误",
+          "from_criterion": "核心规则各有一处集中实现并有对应自动化测试（N-08）"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "app/m5",
+            "tests/m5"
+          ],
+          "pass_criteria": "ruff 检查退出码为 0，无告警",
+          "from_criterion": "可维护性（N-08）"
+        }
+      ],
+      "depends_on": [
+        "W6-05",
+        "W6-06",
+        "W6-07",
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-01",
+      "title": "初始化导出模块目录与包结构",
+      "parent": "W7",
+      "kind": "scaffold",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "F-10"
+      ],
+      "description": "创建 M6 导出模块的 Python 包目录（如 app/export/__init__.py、app/export/csv_writer.py 空壳），确保可被导入。不写业务逻辑。完成定义：目录与空模块文件存在且可 import。",
+      "inputs": [],
+      "write_set": [
+        "app/export/__init__.py"
+      ],
+      "outputs": [
+        "可导入的 export 包"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_package.py",
+            "-q"
+          ],
+          "pass_criteria": "测试通过，import app.export 不报错",
+          "from_criterion": "F-10 导出能力需有独立实现位置"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-06",
+        "W1-08",
+        "W1-10",
+        "W2-09",
+        "W2-10",
+        "W3-09",
+        "W3-10",
+        "W5-06",
+        "W5-10"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-02",
+      "title": "定义导出会话数据模型 D6",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-12",
+        "M6"
+      ],
+      "description": "实现导出会话模型（download_token、activity_id、organizer_id、generated_at、expires_at），含建表迁移与 ORM 定义。不含生成与校验逻辑。完成定义：迁移可执行，字段齐全。",
+      "inputs": [],
+      "write_set": [
+        "app/export/models.py"
+      ],
+      "outputs": [
+        "D6 表结构与模型"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_models.py",
+            "-q"
+          ],
+          "pass_criteria": "模型字段与 D6 一致，迁移建表成功",
+          "from_criterion": "F-12 链接绑定活动ID+负责人ID+生成时间"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-03",
+      "title": "实现通过名单查询（实时取当前通过集合）",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "M6"
+      ],
+      "description": "实现按 activity_id 查询当前状态为“通过”的报名集合，返回学号、姓名、报名时间三个字段，不含手机号；不做快照。完成定义：查询函数返回字段固定且实时反映状态。",
+      "inputs": [
+        "C5"
+      ],
+      "write_set": [
+        "app/export/queries.py"
+      ],
+      "outputs": [
+        "通过名单查询函数"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_queries.py",
+            "-q"
+          ],
+          "pass_criteria": "只返回通过状态记录，字段为学号/姓名/报名时间，无手机号字段",
+          "from_criterion": "F-10 列固定为学号、姓名、报名时间，不含手机号列；实时取当前通过集合"
+        }
+      ],
+      "depends_on": [
+        "W7-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-04",
+      "title": "实现 CSV 序列化与中文编码",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "M6"
+      ],
+      "description": "实现把通过名单记录序列化为 CSV 文本：列头固定“学号/姓名/报名时间”，UTF-8 编码，中文不乱码。完成定义：给定记录可生成正确 CSV 文本。",
+      "inputs": [],
+      "write_set": [
+        "app/export/csv_writer.py"
+      ],
+      "outputs": [
+        "CSV 序列化函数"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_csv_writer.py",
+            "-q"
+          ],
+          "pass_criteria": "列头为学号/姓名/报名时间，中文内容解码后与原文一致",
+          "from_criterion": "F-10 中文不乱码、列固定"
+        }
+      ],
+      "depends_on": [
+        "W7-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-05",
+      "title": "实现 5000 行上限校验",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-05",
+        "M6"
+      ],
+      "description": "在导出流程中加入行数上限校验：通过数 >5000 时拒绝并返回 row_limit_exceeded 提示，不生成文件。完成定义：超限返回错误码，未超限继续。",
+      "inputs": [],
+      "write_set": [
+        "app/export/limits.py"
+      ],
+      "outputs": [
+        "行数上限校验函数"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_limits.py",
+            "-q"
+          ],
+          "pass_criteria": "5001 行返回 row_limit_exceeded，5000 行通过",
+          "from_criterion": "F-10 单次最多 5000 行，超出则拒绝并提示"
+        }
+      ],
+      "depends_on": [
+        "W7-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-06",
+      "title": "实现导出会话生成与下载链接（C7）",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-12",
+        "M6",
+        "C7"
+      ],
+      "description": "实现 C7：负责人对活动发起导出，校验负责人归属后生成不可猜测的 download_token 写入 D6，expires_at=生成时间+30 分钟，返回 download_url、expires_at、row_count。完成定义：接口返回三字段且会话落库。",
+      "inputs": [],
+      "write_set": [
+        "app/export/service.py"
+      ],
+      "outputs": [
+        "C7 导出会话生成"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_service.py",
+            "-q"
+          ],
+          "pass_criteria": "返回 download_url/expires_at/row_count，D6 有对应记录且 expires_at 为生成后 30 分钟",
+          "from_criterion": "F-12 链接绑定活动ID+负责人ID+生成时间，30 分钟失效"
+        }
+      ],
+      "depends_on": [
+        "W7-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-07",
+      "title": "实现下载鉴权逐项校验（C8）",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-12",
+        "N-07",
+        "M6",
+        "C8"
+      ],
+      "description": "实现 C8 下载校验，严格按“链接存在 → 未过期 → 请求者即绑定负责人”顺序，分别返回 link_not_found / link_expired / forbidden；全部通过才返回 CSV 内容。完成定义：三种失败分支与成功分支均可判定。",
+      "inputs": [],
+      "write_set": [
+        "app/export/download.py"
+      ],
+      "outputs": [
+        "C8 下载鉴权与内容返回"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_download.py",
+            "-q"
+          ],
+          "pass_criteria": "不存在返回 link_not_found，过期返回 link_expired，非绑定负责人返回 forbidden，合法请求返回 CSV 内容",
+          "from_criterion": "F-12 校验顺序为链接存在→未过期→请求者即绑定负责人"
+        }
+      ],
+      "depends_on": [
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-08",
+      "title": "编写 CSV 内容与行数上限单测",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-05",
+        "M6"
+      ],
+      "description": "编写测试：10 条通过/4 条拒绝/2 条待审核时导出恰 10 行数据、列头正确、无手机号列、中文不乱码；通过数超 5000 时拒绝并提示。完成定义：用例覆盖两条验收并全部通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_export_csv_content.py"
+      ],
+      "outputs": [
+        "CSV 内容与上限测试"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_csv_content.py",
+            "-q"
+          ],
+          "pass_criteria": "10 行数据、列头学号/姓名/报名时间、无手机号列、中文正常；超 5000 行被拒绝",
+          "from_criterion": "F-10 验收：10 条通过导出恰 10 行；超 5000 行拒绝"
+        }
+      ],
+      "depends_on": [
+        "W7-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-09",
+      "title": "编写下载链接时效与越权测试",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-12",
+        "N-07",
+        "M6"
+      ],
+      "description": "编写测试：链接生成 31 分钟后下载提示失效且不返回文件内容；非绑定负责人下载返回 403。完成定义：两条用例通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_export_download_auth.py"
+      ],
+      "outputs": [
+        "时效与越权测试"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_download_auth.py",
+            "-q"
+          ],
+          "pass_criteria": "31 分钟链接返回失效且无内容；非负责人返回 403",
+          "from_criterion": "F-12 验收：31 分钟失效、非负责人 403"
+        }
+      ],
+      "depends_on": [
+        "W7-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-10",
+      "title": "导出模块接口联调与文档",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "F-12",
+        "M6",
+        "C7",
+        "C8"
+      ],
+      "description": "将 C7/C8 接入 HTTP 路由（导出请求、下载链接），与 M1 权限、M4 审核状态联调，并在 docs 中记录接口路径、错误码与校验顺序。完成定义：端到端请求可导出并下载 CSV。",
+      "inputs": [
+        "C1",
+        "C5"
+      ],
+      "write_set": [
+        "app/export/routes.py",
+        "docs/export_api.md"
+      ],
+      "outputs": [
+        "导出 HTTP 接口与文档"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_export_integration.py",
+            "-q"
+          ],
+          "pass_criteria": "负责人发起导出拿到链接，合法请求下载得到 CSV；学生调用返回 403",
+          "from_criterion": "F-10、F-12 端到端可用且鉴权生效"
+        }
+      ],
+      "depends_on": [
+        "W7-07",
+        "W7-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-01",
+      "title": "编写端到端集成测试基座与夹具",
+      "parent": "W8",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "N-01",
+        "M3"
+      ],
+      "description": "在 tests/e2e/ 下建立集成测试公共夹具：启动应用、初始化测试数据库、创建学生/负责人/社团夹具函数、清理数据。只做基座，不写具体用例。完成定义：pytest 能收集到该目录且夹具可被后续用例导入使用。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/conftest.py"
+      ],
+      "outputs": [
+        "tests/e2e/conftest.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e",
+            "--collect-only",
+            "-q"
+          ],
+          "pass_criteria": "收集成功且退出码为 0，无导入错误",
+          "from_criterion": "核心三条规则各有一处集中实现并有对应自动化测试（N-08）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-06",
+        "W1-08",
+        "W1-10",
+        "W2-09",
+        "W2-10",
+        "W3-09",
+        "W3-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-02",
+      "title": "编写报名主流程端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-07",
+        "M3"
+      ],
+      "description": "编写端到端用例：负责人发布活动 → 学生登录 → 提交报名成功 → 重复提交返回“已报名” → 截止后提交返回“报名已截止”。仅覆盖单线程顺序流程，验证 C4 原因码与不产生记录。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_registration_flow.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_registration_flow.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_registration_flow.py",
+            "-q"
+          ],
+          "pass_criteria": "全部用例通过；重复报名返回 already_registered，截止后返回 deadline_passed，且报名记录数不增加",
+          "from_criterion": "服务端在同一事务内按“截止 → 满额 → 重复”固定顺序校验，三者全过才写入（F-04）"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-03",
+      "title": "编写并发抢名额端到端用例（名额 3 / 8 并发）",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-06",
+        "N-03",
+        "M3"
+      ],
+      "description": "编写并发用例：名额 3 的活动由 8 名学生并发提交，断言恰好 3 条成功、5 条 capacity_full、剩余名额为 0、无重复记录。使用线程池并发调用报名接口。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_concurrency_capacity.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_concurrency_capacity.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_concurrency_capacity.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过：成功数=3、capacity_full 数=5、剩余名额=0、报名记录无重复 (activity_id,user_id)",
+          "from_criterion": "给定活动名额 3，当 8 名学生并发提交报名，则恰好 3 条成功、5 条返回“名额已满”，剩余名额为 0（F-04、F-06）"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-04",
+      "title": "编写审核改判与名额不变端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "F-11",
+        "F-09",
+        "M4"
+      ],
+      "description": "编写端到端用例：负责人审核通过→改判为拒绝→学生侧刷新可见“拒绝”与备注→活动剩余名额与改判前一致；重复执行拒绝后剩余名额仍不变。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_review_flow.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_review_flow.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_review_flow.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过：改判后学生侧状态为“拒绝”且备注一致，剩余名额前后相等，重复拒绝后剩余名额不变",
+          "from_criterion": "给定负责人将某条报名从“通过”改为“拒绝”，当学生刷新，则学生侧显示“拒绝”及备注，且活动剩余名额不变（F-08、F-09、F-11）"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-05",
+      "title": "编写导出 CSV 与下载鉴权端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "F-12",
+        "M6"
+      ],
+      "description": "编写端到端用例：活动含 10 通过/4 拒绝/2 待审核时导出，断言 10 行数据、列头为“学号/姓名/报名时间”、无手机号列、中文不乱码；非负责人下载返回 403；过期链接返回失效。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_export_flow.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_export_flow.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_export_flow.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过：数据行数=10、列头匹配、无手机号列、UTF-8 中文可读；非负责人 403；过期链接不返回文件内容",
+          "from_criterion": "给定活动有 10 条通过、4 条拒绝、2 条待审核，当导出 CSV，则文件恰含 10 条数据行、列头为“学号/姓名/报名时间”、无手机号列、中文不乱码（F-10）"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-06",
+      "title": "编写权限越权端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-01",
+        "F-08",
+        "M3"
+      ],
+      "description": "编写端到端用例：学生调用发布活动接口返回 403；负责人 A 审核社团 Y 活动报名返回 403。覆盖 C1 权限校验在集成路径上的生效。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_permission_flow.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_permission_flow.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_permission_flow.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过：学生发布返回 403，跨社团审核返回 403，且均未产生数据变更",
+          "from_criterion": "给定负责人 A 与社团 X，当 A 尝试审核社团 Y 的报名，则返回 403（F-01、F-08）"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-07",
+      "title": "编写单活动 100 并发压测脚本",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "N-02",
+        "N-03",
+        "M3"
+      ],
+      "description": "编写压测脚本 scripts/load_test.py：对指定活动发起 100 并发报名请求，统计成功数、各原因码分布、耗时 P50/P95、锁等待耗时、连接数，输出 JSON 报告到 reports/。脚本可独立运行，不修改业务代码。",
+      "inputs": [],
+      "write_set": [
+        "scripts/load_test.py"
+      ],
+      "outputs": [
+        "scripts/load_test.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_load_script_smoke.py",
+            "-q"
+          ],
+          "pass_criteria": "冒烟用例通过：脚本以 --requests 5 运行后生成含 success_count、reason_counts、latency_p95、lock_wait_ms 字段的报告文件",
+          "from_criterion": "目标为单活动 100 并发提交下名额判定正确、无超卖；交付前须用压测脚本实测并留存报告（N-03）"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-08",
+      "title": "编写压测脚本冒烟用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "N-03",
+        "M3"
+      ],
+      "description": "编写 tests/e2e/test_load_script_smoke.py，以小请求数调用 L7 压测脚本，断言报告文件生成且字段齐全，避免每次跑全量 100 并发拖慢 CI。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_load_script_smoke.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_load_script_smoke.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/e2e/test_load_script_smoke.py",
+            "-q"
+          ],
+          "pass_criteria": "用例通过，报告 JSON 含 success_count、reason_counts、latency_p95、lock_wait_ms 且可解析",
+          "from_criterion": "交付前须用压测脚本实测并留存报告（N-03）"
+        }
+      ],
+      "depends_on": [
+        "W8-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-09",
+      "title": "执行 100 并发压测并留存报告",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "N-02",
+        "N-03",
+        "M3"
+      ],
+      "description": "在单实例部署下对单活动执行 100 并发报名压测，核对成功条数等于剩余名额、无重复记录，记录 CPU、连接数、锁等待耗时，产出 reports/load_test_100.md 与原始 JSON。",
+      "inputs": [],
+      "write_set": [
+        "reports/load_test_100.md"
+      ],
+      "outputs": [
+        "reports/load_test_100.md",
+        "reports/load_test_100.json"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "成功条数",
+            "reports/load_test_100.md"
+          ],
+          "pass_criteria": "报告存在且包含成功条数、剩余名额、CPU、连接数、锁等待耗时五项，成功条数等于剩余名额且无重复记录",
+          "from_criterion": "给定单实例部署、单活动 100 并发报名请求，当执行压测脚本，则成功条数等于剩余名额且无重复记录，并留存压测报告与资源占用记录（F-06）"
+        }
+      ],
+      "depends_on": [
+        "W8-08",
+        "W8-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-10",
+      "title": "编写端到端验收清单与运行说明",
+      "parent": "W8",
+      "kind": "doc",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-10",
+        "F-12",
+        "M3"
+      ],
+      "description": "编写 docs/e2e_acceptance.md：逐条列出验收标准与对应测试文件/压测报告，给出本地运行全部 e2e 与压测的命令说明，标注未闭合问题（Q1/Q3）对应的当前实现口径。",
+      "inputs": [],
+      "write_set": [
+        "docs/e2e_acceptance.md"
+      ],
+      "outputs": [
+        "docs/e2e_acceptance.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "验收标准",
+            "docs/e2e_acceptance.md"
+          ],
+          "pass_criteria": "文档存在，每条验收标准均映射到具体测试文件或报告，且包含运行命令与 Q1/Q3 当前口径说明",
+          "from_criterion": "核心三条规则各有一处集中实现，并有对应自动化测试（N-08）"
+        }
+      ],
+      "depends_on": [
+        "W8-02",
+        "W8-03",
+        "W8-04",
+        "W8-05",
+        "W8-06",
+        "W8-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "项目骨架与测试基座",
+      "module": "M1",
+      "summary": "搭建 Python Web 工程骨架、数据库连接与迁移、连接池与行锁等待超时配置（N-02）、测试框架与压测脚本骨架，为后续模块提供可运行基座。",
+      "sources": [
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-08",
+        "M1"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "账号与权限实现",
+      "module": "M1",
+      "summary": "实现用户/社团归属数据（D1）、注册登录与密码加盐哈希、角色与社团归属判定，落地 C1 供各模块调用，学生越权调用返回 403。",
+      "sources": [
+        "F-01",
+        "N-07",
+        "M1",
+        "C1"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "活动管理与校验",
+      "module": "M2",
+      "summary": "实现活动数据（D2）与创建校验（必填、名额>0、截止时间校验）、活动列表与详情（排序、剩余名额与状态计算），提供 C2、C3。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-04",
+        "M2",
+        "C2",
+        "C3"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "报名核心规则",
+      "module": "M3",
+      "summary": "实现报名记录（D3）与三条核心规则集中实现：服务端时间截止判定、活动行锁下名额校验与写入、唯一约束防重复，同一事务按“截止→满额→重复”顺序返回首个原因码，提供 C4。",
+      "sources": [
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "N-01",
+        "N-06",
+        "N-08",
+        "M3",
+        "C4"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "审核与改判",
+      "module": "M4",
+      "summary": "实现审核状态（D4）、本社团活动报名列表、逐条通过/拒绝与备注、改判记录操作人与时间，名额占用不随审核与改判变化，提供 C5。",
+      "sources": [
+        "F-08",
+        "F-11",
+        "N-07",
+        "M4",
+        "C5"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "学生报名状态查询",
+      "module": "M5",
+      "summary": "实现学生查看本人各活动报名状态与备注（D5），改判后刷新即见新状态与新备注，提供 C6。",
+      "sources": [
+        "F-09",
+        "M5",
+        "C6"
+      ]
+    },
+    {
+      "code": "W7",
+      "title": "导出与下载鉴权",
+      "module": "M6",
+      "summary": "实现通过名单 CSV 导出（列固定、无手机号、≤5000 行、中文不乱码、实时取当前通过集合）与导出会话（D6）及有时效下载链接的逐项鉴权校验，提供 C7、C8。",
+      "sources": [
+        "F-10",
+        "F-12",
+        "N-05",
+        "N-07",
+        "M6",
+        "C7",
+        "C8"
+      ]
+    },
+    {
+      "code": "W8",
+      "title": "集成与端到端验收",
+      "module": "M3",
+      "summary": "打通各模块端到端流程，执行并发压测（单活动 100 并发）并留存报告与资源占用记录，逐条跑通验收标准，修复集成问题。",
+      "sources": [
+        "F-04",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-10",
+        "F-12",
+        "N-02",
+        "N-03",
+        "M3",
+        "M4",
+        "M6"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
