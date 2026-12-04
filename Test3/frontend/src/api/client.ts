@@ -98,6 +98,24 @@ export const api = {
     req(`/projects/${encodeURIComponent(projectId)}/repository`),
   projectLocalRun: (id: string, signal?: AbortSignal): Promise<import("./types").LocalRunStatus> =>
     req(`/projects/${encodeURIComponent(id)}/local-run`, { signal }),
+  projectAutonomy: (id: string): Promise<{ mode: import("./types").AutonomyMode; log: unknown[] }> =>
+    req(`/projects/${encodeURIComponent(id)}/autonomy`),
+  setProjectAutonomy: (id: string, mode: import("./types").AutonomyMode, confirmFull?: boolean) =>
+    req(`/projects/${encodeURIComponent(id)}/autonomy`, {
+      method: "PUT",
+      body: JSON.stringify({ mode, confirm_full: Boolean(confirmFull) }),
+    }),
+  runPermissions: (runId: string): Promise<{ items: import("./types").PermissionRequestItem[] }> =>
+    req(`/runs/${encodeURIComponent(runId)}/permissions`),
+  resolvePermission: (
+    runId: string,
+    requestId: string,
+    decision: "allow_once" | "allow_run" | "deny",
+  ) =>
+    req(`/runs/${encodeURIComponent(runId)}/permissions/${encodeURIComponent(requestId)}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ decision }),
+    }),
   startProjectLocal: (id: string, body: import("./types").LocalRunConfirmation, prepare = false): Promise<import("./types").LocalRunStatus> =>
     req(`/projects/${encodeURIComponent(id)}/local-run/${prepare ? "prepare" : "start"}`, { method: "POST", body: JSON.stringify(body) }),
   stopProjectLocal: (id: string): Promise<import("./types").LocalRunStatus> =>

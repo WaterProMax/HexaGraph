@@ -507,6 +507,17 @@ export type MonitorRunSummary = {
   deferred_count?: number;
 };
 
+export type AutonomyMode = "confirm" | "full";
+
+export type PermissionRequestItem = {
+  id: string;
+  task_code: string;
+  summary: string;
+  argv_display: string;
+  status: string;
+  created_at: string;
+};
+
 /** Aggregate returned by `GET /api/runs/{run_id}/monitor`. */
 export type MonitorSnapshot = {
   generated_at: string;

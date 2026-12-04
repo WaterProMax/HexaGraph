@@ -6,7 +6,9 @@ import type { BotInstance, GrantStatus } from "../../api/types";
 import type { LoadState } from "../../components/AppShell";
 import { isStaticProjectId, STATIC_RUN_ID } from "../../static/staticProject";
 import { DiscussionView } from "./discussion/DiscussionView";
+import { AutonomySwitch } from "./AutonomySwitch";
 import { GrantStatusBanner } from "./GrantStatusBanner";
+import { PermissionRequests } from "./PermissionRequests";
 import { InviteBotsDialog } from "./InviteBotsDialog";
 import { ManageMembersDialog } from "./ManageMembersDialog";
 import { ProjectRepositoryPanel } from "./ProjectRepositoryPanel";
@@ -184,6 +186,8 @@ export function ProjectWorkstation({
         </div>
       </div>
       <GrantStatusBanner errorCategory={grantErrorCategory} status={grantStatus} />
+      <AutonomySwitch projectId={projectId} />
+      {runId ? <PermissionRequests runId={runId} /> : null}
       {repositoryPanel}
 
       {discussionPanel ? (
