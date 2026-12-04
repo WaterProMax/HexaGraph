@@ -241,8 +241,8 @@
     },
     {
       "code": "W5-08",
-      "state": "running",
-      "revision": 4
+      "state": "verifying",
+      "revision": 5
     },
     {
       "code": "W5-09",
