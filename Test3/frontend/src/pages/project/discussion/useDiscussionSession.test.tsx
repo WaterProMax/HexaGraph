@@ -210,6 +210,48 @@ describe("useDiscussionSession", () => {
     await waitFor(() => expect(result.current.reviews).toHaveLength(2));
   });
 
+  it("refreshes session status when a round starts so the UI leaves draft/idea", async () => {
+    const draft = makeSession("s3", {
+      status: "draft",
+      current_round: 0,
+      created_at: "2026-11-20T09:00:00+00:00",
+    });
+    apiMock.discussionSessions.mockResolvedValue({ items: [draft] });
+    apiMock.discussionSession.mockResolvedValue(draft);
+    apiMock.discussionMessages.mockResolvedValue({ items: [] });
+    apiMock.discussionReviews.mockResolvedValue({ items: [] });
+
+    const { result } = renderHook(() => useDiscussionSession("p-1", "leader-1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.session?.status).toBe("draft");
+
+    const stream = FakeEventSource.instances[0];
+    act(() => stream.open());
+
+    const started = {
+      ...draft,
+      status: "round1_independent" as DiscussionSessionStatus,
+      current_round: 1,
+    };
+    apiMock.discussionSession.mockResolvedValue(started);
+    apiMock.discussionSession.mockClear();
+
+    act(() =>
+      stream.message(
+        makeMessage("s3", 1, "system", { event: "session_started", text: "讨论已开始。" }),
+      ),
+    );
+    act(() =>
+      stream.message(
+        makeMessage("s3", 2, "system", { event: "round_started", text: "第 1 轮讨论开始。", round: 1 }),
+      ),
+    );
+
+    await waitFor(() => expect(apiMock.discussionSession).toHaveBeenCalledWith("s3", "leader-1"));
+    await waitFor(() => expect(result.current.session?.status).toBe("round1_independent"));
+    expect(result.current.session?.current_round).toBe(1);
+  });
+
   it("refreshes session meta from a user intervention event", async () => {
     const { result } = renderHook(() => useDiscussionSession("p-1", "leader-1"));
     await waitFor(() => expect(result.current.loading).toBe(false));

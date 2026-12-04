@@ -129,13 +129,25 @@ export function useDiscussionSession(projectId: string, actorBotId: string) {
       // Control events arrive as system messages (paused / resumed /
       // manual_round_ended) but interventions are appended as kind "user" with
       // payload.event "intervention", so both kinds must be inspected.
+      // Lifecycle events (session/round start) also change status: without a
+      // refresh the UI stays on draft/"待开始" + IdeaComposer while the chat
+      // already shows "讨论已开始".
       const event =
         message.kind === "system" || message.kind === "user"
           ? String(message.payload?.event || "")
           : "";
       const unsealed = event === "proposals_unsealed";
+      const lifecycle = [
+        "session_started",
+        "round_started",
+        "restarted_after_rejection",
+        "terminated",
+        "budget_exhausted",
+      ].includes(event);
       const control = ["paused", "manual_round_ended", "resumed", "intervention"].includes(event);
-      if (!unsealed && !control && message.kind !== "review" && message.kind !== "leader") return;
+      if (!unsealed && !lifecycle && !control && message.kind !== "review" && message.kind !== "leader") {
+        return;
+      }
       void refreshMeta(message.session_id);
     };
 
