@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 from typing import Any, Literal
 
@@ -65,7 +66,26 @@ def project_secrets(root: Path) -> set[str]:
     return secrets
 
 
-def source_evidence(root: Path) -> dict[str, Any]:
+_EVIDENCE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def invalidate_evidence(root: Path) -> None:
+    _EVIDENCE_CACHE.pop(str(Path(root).resolve()), None)
+
+
+def source_evidence(root: Path, *, use_cache: bool = False) -> dict[str, Any]:
+    key = str(Path(root).resolve())
+    if use_cache:
+        cached = _EVIDENCE_CACHE.get(key)
+        if cached is not None and time.monotonic() - cached[0] < 3:
+            return cached[1]
+    result = _collect_source_evidence(root)
+    if use_cache:
+        _EVIDENCE_CACHE[key] = (time.monotonic(), result)
+    return result
+
+
+def _collect_source_evidence(root: Path) -> dict[str, Any]:
     """Hash all eligible source, but send at most 60K redacted characters to the model."""
     root = root.resolve()
     files: list[tuple[str, bytes]] = []
@@ -163,7 +183,7 @@ def public_plan(root: Path) -> dict[str, Any]:
 
     current = plan(root)
     try:
-        evidence = source_evidence(root)
+        evidence = source_evidence(root, use_cache=True)
         record = read_analysis(root)
         current.update(source_hash=evidence["fingerprint"], analysis=record or None)
         current["analysis_stale"] = bool(record.get("source") == "model" and record.get("fingerprint") != evidence["fingerprint"])

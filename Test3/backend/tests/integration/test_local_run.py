@@ -493,6 +493,40 @@ def test_paths_commands_and_registry_packages_are_validated(tmp_path):
         ServiceConfig(name="app", runtime="python", command="rm -rf /")
 
 
+def test_public_plan_reuses_source_evidence_for_three_seconds(tmp_path, monkeypatch):
+    import os
+
+    from app.workspace.environment_plan import invalidate_evidence, public_plan, source_evidence
+
+    (tmp_path / "index.html").write_text("<html>one</html>", encoding="utf-8")
+    walks = {"count": 0}
+    real_walk = os.walk
+
+    def counted(*args, **kwargs):
+        walks["count"] += 1
+        return real_walk(*args, **kwargs)
+
+    monkeypatch.setattr("app.workspace.environment_plan.os.walk", counted)
+    first = public_plan(tmp_path)
+    after_first = walks["count"]
+    public_plan(tmp_path)
+    assert walks["count"] == after_first
+    (tmp_path / "index.html").write_text("<html>two</html>", encoding="utf-8")
+    invalidate_evidence(tmp_path)
+    changed = source_evidence(tmp_path)["fingerprint"]
+    assert changed != first["source_hash"]
+
+
+async def test_start_sees_source_changes_despite_cached_plan(managed):
+    project, root = static_project(managed)
+    from app.workspace.environment_plan import public_plan
+
+    current = public_plan(root)
+    (root / "index.html").write_text("<html>changed</html>", encoding="utf-8")
+    with pytest.raises(LocalRunError, match="项目源码或运行配置已改变"):
+        await managed.start_project_local(project["id"], current["config_hash"], current["source_hash"])
+
+
 def test_session_log_persists_at_most_twice_a_second(tmp_path, monkeypatch):
     from app.workspace import local_run as local_run_module
 

@@ -142,6 +142,7 @@ from app.workspace.environment_plan import (
     ANALYSIS_FILE,
     cached_config,
     config_digest,
+    invalidate_evidence,
     project_secrets,
     public_plan,
     safe_text,
@@ -1479,6 +1480,7 @@ class Workbench:
         if checked_git(root, "diff", "--cached", "--name-only", "--", *paths):
             checked_git(root, "commit", "--only", "-m", "chore: record project environment plan", "--", *paths)
             self._queue_project_sync(project_id)
+        invalidate_evidence(root)
 
     async def save_project_run_config(self, project_id: str, config: RunConfig) -> dict[str, Any]:
         project = self._local_project(project_id)
@@ -1486,6 +1488,7 @@ class Workbench:
             if self.local_runner.snapshot(project_id)["status"] in ACTIVE:
                 raise LocalRunError("请先停止应用，再修改运行配置")
             root = Path(project["repo_path"]).resolve()
+            invalidate_evidence(root)
             validate_paths(root, config)
             evidence = await asyncio.to_thread(source_evidence, root)
             record = {
@@ -1502,6 +1505,7 @@ class Workbench:
 
         project = self._local_project(project_id)
         root = Path(project["repo_path"]).resolve()
+        invalidate_evidence(root)
 
         async def prepare(cwd, session, service):
             async with self._environment_locks.setdefault(project_id, asyncio.Lock()):

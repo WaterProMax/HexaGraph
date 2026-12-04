@@ -334,10 +334,11 @@ class LocalRunManager:
                 return session.snapshot()
             current = await asyncio.to_thread(plan, root)
             if analyze is not None:
-                from app.workspace.environment_plan import public_plan
+                from app.workspace.environment_plan import public_plan, source_evidence
 
                 current = await asyncio.to_thread(public_plan, root)
-                if not source_hash or source_hash != current["source_hash"] or config_hash != current["config_hash"]:
+                fresh = await asyncio.to_thread(source_evidence, root)
+                if not source_hash or source_hash != fresh["fingerprint"] or config_hash != current["config_hash"]:
                     raise LocalRunError("项目源码或运行配置已改变，请刷新并重新确认")
             if not current["available"] and analyze is None:
                 raise LocalRunError(current["reason"])
