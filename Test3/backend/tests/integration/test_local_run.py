@@ -493,6 +493,46 @@ def test_paths_commands_and_registry_packages_are_validated(tmp_path):
         ServiceConfig(name="app", runtime="python", command="rm -rf /")
 
 
+def test_declared_python_packages_reads_requirements_and_pyproject(tmp_path):
+    from app.workspace.environment_plan import declared_python_packages
+
+    (tmp_path / "requirements.txt").write_text(
+        "Evil_Pkg==1.2.3\n# comment\n-r other.txt\nrequests[security]>=2\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\ndependencies = ["Foo.Bar>=1"]\n',
+        encoding="utf-8",
+    )
+    config = RunConfig(services=[ServiceConfig(name="app", runtime="python", entry="app.py")])
+    assert declared_python_packages(tmp_path, config) == {"evil-pkg", "requests", "foo-bar"}
+
+
+async def test_model_python_package_must_be_declared(managed, monkeypatch):
+    project, root = static_project(managed)
+    (root / "app.py").write_text("print(1)\n", encoding="utf-8")
+    managed.gateway.provider.push(model_plan("python", entry="app.py", packages=["evil-pkg"]))
+    await start(managed, project["id"], prepare_only=True)
+    failed = await wait_state(managed, project["id"], {"failed"})
+    assert "依赖清单之外" in failed["error"]
+    assert "evil-pkg" in failed["error"]
+
+    (root / "requirements.txt").write_text("evil-pkg==1\n", encoding="utf-8")
+    from app.workspace.environment_plan import invalidate_evidence
+
+    invalidate_evidence(root)
+
+    async def noop(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(managed.local_runner, "prepare_python", noop)
+    managed.gateway.provider.push(model_plan("python", entry="app.py", packages=["Evil_Pkg"]))
+    await start(managed, project["id"], prepare_only=True)
+    prepared = await wait_state(managed, project["id"], {"prepared", "failed"})
+    assert prepared["status"] == "prepared"
+    assert "依赖清单之外" not in prepared["error"]
+
+
 def test_public_plan_reuses_source_evidence_for_three_seconds(tmp_path, monkeypatch):
     import os
 

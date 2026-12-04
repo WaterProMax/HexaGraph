@@ -8,6 +8,7 @@ import re
 import shutil
 import sys
 import time
+import tomllib
 from pathlib import Path
 from typing import Any, Literal
 
@@ -67,6 +68,48 @@ def project_secrets(root: Path) -> set[str]:
 
 
 _EVIDENCE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+_PKG_SPLIT = re.compile(r"[<>=!~;\[]")
+
+
+def _norm_pkg(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _requirement_name(line: str) -> str:
+    text = line.split("#", 1)[0].strip()
+    if not text or text.startswith("-"):
+        return ""
+    return _norm_pkg(_PKG_SPLIT.split(text, maxsplit=1)[0].strip())
+
+
+def declared_python_packages(root: Path, config: RunConfig) -> set[str]:
+    names: set[str] = set()
+    for service in config.services:
+        cwd = inside(root, service.cwd, directory=True)
+        for path in sorted(cwd.glob("requirements*.txt")):
+            for line in path.read_text(encoding="utf-8").splitlines():
+                name = _requirement_name(line)
+                if name:
+                    names.add(name)
+        pyproject = cwd / "pyproject.toml"
+        if not pyproject.is_file():
+            continue
+        try:
+            data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+        project = data.get("project") if isinstance(data, dict) else None
+        dependencies = project.get("dependencies") if isinstance(project, dict) else None
+        if not isinstance(dependencies, list):
+            continue
+        for item in dependencies:
+            if isinstance(item, str):
+                name = _requirement_name(item)
+                if name:
+                    names.add(name)
+    return names
 
 
 def invalidate_evidence(root: Path) -> None:

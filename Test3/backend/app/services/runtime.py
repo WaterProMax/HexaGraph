@@ -140,8 +140,10 @@ from app.tools.taskset import TaskToolset
 from app.trace.service import TraceGraph
 from app.workspace.environment_plan import (
     ANALYSIS_FILE,
+    _norm_pkg,
     cached_config,
     config_digest,
+    declared_python_packages,
     invalidate_evidence,
     project_secrets,
     public_plan,
@@ -1544,6 +1546,12 @@ class Workbench:
             config = result.config
             if config is not None:
                 validate_paths(root, config)
+                known = declared_python_packages(root, config)
+                unknown = sorted({package for service in config.services for package in service.packages if _norm_pkg(package) not in known})
+                if unknown:
+                    raise LocalRunError(
+                        "模型建议安装依赖清单之外的包：" + "、".join(unknown) + "。请把它们写进 requirements.txt 或 pyproject.toml 后重试"
+                    )
             record = {
                 "source": "model", "languages": result.languages, "summary": result.summary,
                 "blockers": result.blockers, "fingerprint": evidence["fingerprint"],
