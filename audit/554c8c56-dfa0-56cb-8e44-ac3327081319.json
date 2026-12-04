@@ -221,13 +221,13 @@
     },
     {
       "code": "W5-04",
-      "state": "running",
-      "revision": 5
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W5-05",
-      "state": "pending",
-      "revision": 1
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W5-06",
@@ -236,13 +236,13 @@
     },
     {
       "code": "W5-07",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W5-08",
-      "state": "pending",
-      "revision": 1
+      "state": "ready",
+      "revision": 2
     },
     {
       "code": "W5-09",
