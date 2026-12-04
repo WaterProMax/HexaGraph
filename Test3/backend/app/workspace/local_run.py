@@ -24,7 +24,7 @@ from typing import Any, Literal
 import httpx
 import psutil
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.workspace.managed import _write_json, environment_dependencies, python_in
 
@@ -234,6 +234,12 @@ def plan(root: Path) -> dict[str, Any]:
                         raise LocalRunError("依赖声明过大，不能自动准备环境")
                     digest.update(path.read_bytes())
         return {"available": not missing, "reason": "缺少必要的本地环境变量" if missing else "", "config": config.model_dump(), "config_hash": digest.hexdigest(), "source": source, "missing_env": missing}
+    except LocalRunError as exc:
+        return {"available": False, "reason": f"运行配置无效：{exc}", "config": None, "config_hash": "", "source": "invalid", "missing_env": []}
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        loc = ".".join(str(part) for part in first["loc"])
+        return {"available": False, "reason": f"运行配置格式不正确：{loc} {first['msg']}", "config": None, "config_hash": "", "source": "invalid", "missing_env": []}
     except (ValueError, OSError, TypeError):
         return {"available": False, "reason": "运行配置无效，请检查项目内入口、依赖声明与 environment/run.json", "config": None, "config_hash": "", "source": "invalid", "missing_env": []}
 

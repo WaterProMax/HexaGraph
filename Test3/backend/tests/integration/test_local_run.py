@@ -493,6 +493,37 @@ def test_paths_commands_and_registry_packages_are_validated(tmp_path):
         ServiceConfig(name="app", runtime="python", command="rm -rf /")
 
 
+def test_plan_explains_invalid_config_without_absolute_paths(tmp_path):
+    from app.workspace.local_run import CONFIG_FILE, plan
+
+    config_path = tmp_path / CONFIG_FILE
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text(json.dumps({
+        "version": 1,
+        "services": [{"name": "app", "runtime": "python", "entry": "missing.py"}],
+    }), encoding="utf-8")
+    missing = plan(tmp_path)
+    assert "入口" in missing["reason"]
+    assert str(tmp_path) not in missing["reason"]
+
+    config_path.write_text(json.dumps({
+        "version": 1,
+        "services": [{"name": "app", "runtime": "python", "entry": "app.py", "port": "nope"}],
+    }), encoding="utf-8")
+    invalid = plan(tmp_path)
+    assert "运行配置格式不正确" in invalid["reason"]
+    assert "port" in invalid["reason"]
+    assert str(tmp_path) not in invalid["reason"]
+
+    config_path.write_text(json.dumps({
+        "version": 1,
+        "services": [{"name": "app", "runtime": "static", "cwd": "../outside"}],
+    }), encoding="utf-8")
+    escaped = plan(tmp_path)
+    assert "运行配置无效" in escaped["reason"]
+    assert str(tmp_path) not in escaped["reason"]
+
+
 def test_sanitize_project_env_drops_installer_controls():
     from app.workspace.local_run import sanitize_project_env
 
