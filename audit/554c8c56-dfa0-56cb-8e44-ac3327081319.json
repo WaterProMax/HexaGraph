@@ -111,8 +111,8 @@
     },
     {
       "code": "W3-02",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W3-03",
@@ -316,8 +316,8 @@
     },
     {
       "code": "W7-03",
-      "state": "running",
-      "revision": 9
+      "state": "skipped",
+      "revision": 10
     },
     {
       "code": "W7-04",
@@ -326,8 +326,8 @@
     },
     {
       "code": "W7-05",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W7-06",
@@ -336,8 +336,8 @@
     },
     {
       "code": "W7-07",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W7-08",
@@ -411,8 +411,8 @@
     },
     {
       "code": "W9-02",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W9-03",
