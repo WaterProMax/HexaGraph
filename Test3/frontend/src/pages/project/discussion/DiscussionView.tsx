@@ -561,7 +561,7 @@ export function DiscussionView({
                 />
               </label>
               <div className="disc-composer-actions">
-                <span className="disc-composer-hint">提交后会中断当前讨论，Agent 将按补充后的需求重新讨论。</span>
+                <span className="disc-composer-hint">补充会先交给协调模型，再通知尚未完成的 Bot。已经展示的方案不会被删掉。</span>
                 <button type="submit" className="disc-btn disc-plan-link" disabled={actionBusy || !supplement.trim()}>
                   <SendOutlined aria-hidden /> 发送补充
                 </button>

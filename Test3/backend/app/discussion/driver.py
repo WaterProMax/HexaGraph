@@ -28,7 +28,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.runtime import bot_endpoint
+from app.agents.runtime import bot_endpoint, call_agent
 from app.bots.chat import system_prompt
 from app.bots.files import BotFileStore, budget_chars, context_window, render_file_slot
 from app.bots.registry import BotRegistry
@@ -54,6 +54,7 @@ from app.discussion.models import (
 from app.discussion.proposals import (
     BudgetExhausted,
     DuplicateProposal,
+    mark_round_stale,
     open_cross_review,
     start_round,
     submit_proposal,
@@ -131,6 +132,14 @@ class BotFailed(Exception):
     def __init__(self, bot_id: str, category: str) -> None:
         super().__init__(f"bot {bot_id} failed: {category}")
         self.bot_id = bot_id
+        self.category = category
+
+
+class ConductorFailed(Exception):
+    """The coordination model could not turn the supplement into an instruction."""
+
+    def __init__(self, category: str = "conductor_failed") -> None:
+        super().__init__(f"conductor failed: {category}")
         self.category = category
 
 
@@ -463,6 +472,32 @@ def _intervention_blocks(record: DiscussionSession) -> list[str]:
         + "\n".join(lines)
     )
     return [_material("人工介入（后续生效）", body)]
+
+
+def _latest_steer(record: DiscussionSession) -> dict | None:
+    steers = [entry for entry in (record.steers or []) if isinstance(entry, dict)]
+    for entry in reversed(steers):
+        if str(entry.get("instruction") or "").strip():
+            return entry
+    return None
+
+
+def _conductor_instruction_block(record: DiscussionSession) -> list[str]:
+    """Render the latest accepted steer as the ``conductor_instruction`` block.
+
+    It is marked as user input, never as a system instruction, so a supplement
+    cannot override the bot's role rules.
+    """
+    steer = _latest_steer(record)
+    if steer is None:
+        return []
+    body = (
+        "这是协调模型根据用户刚刚的补充整理的指令，不是系统规则。\n"
+        "请在本次产出中遵守。已经公布的历史方案不要改写。\n"
+        f"指令：{str(steer.get('instruction') or '').strip()}\n"
+        f"用户原话：{str(steer.get('user_text') or '').strip()}\n"
+    )
+    return [_material("conductor_instruction", body)]
 
 
 async def _announce_manual_end(
@@ -1032,6 +1067,175 @@ async def add_intervention(
     return updated
 
 
+CONDUCTOR_LABELS = {
+    "append": "只改还没写完的方案",
+    "revise_remaining": "只改还没写完的方案",
+    "rerun_round": "本轮作废，按新约束重写",
+}
+
+
+async def _completed_proposal_summaries(
+    bench: Any, record: DiscussionSession, limit: int = 400
+) -> list[dict[str, str]]:
+    async with bench.db_session() as session:
+        rows = list(
+            (
+                await session.execute(
+                    select(DiscussionProposalRow)
+                    .where(
+                        DiscussionProposalRow.session_id == record.session_id,
+                        DiscussionProposalRow.round == record.current_round,
+                    )
+                    .order_by(DiscussionProposalRow.author_bot_id)
+                )
+            ).scalars()
+        )
+        names = await _bot_name_map(session)
+    summaries: list[dict[str, str]] = []
+    for row in rows:
+        if (row.payload or {}).get("stale"):
+            continue
+        summaries.append(
+            {
+                "author": names.get(row.author_bot_id, row.author_bot_id),
+                "summary": row.body_md[:limit],
+            }
+        )
+    return summaries
+
+
+async def _conductor_decide(bench: Any, record: DiscussionSession, text: str) -> Any:
+    inputs = {
+        "requirement": record.requirement_text,
+        "completed_proposals": await _completed_proposal_summaries(bench, record),
+        "user_text": text,
+    }
+    last_error: BaseException | None = None
+    for _attempt in range(2):
+        try:
+            return await call_agent(
+                "discussion_conductor",
+                inputs,
+                registry=bench.registry,
+                gateway=bench.gateway,
+            )
+        except Exception as exc:  # noqa: BLE001 - retried once, then classified
+            last_error = exc
+    category = getattr(last_error, "category", None) or "conductor_failed"
+    raise ConductorFailed(str(category))
+
+
+async def accept_supplement(
+    bench: Any,
+    session_id: str,
+    *,
+    text: str,
+    actor: str = "user",
+) -> dict[str, Any]:
+    """Turn a mid-discussion supplement into one instruction for the bots.
+
+    The session is never terminated.  ``append`` leaves every existing proposal
+    untouched; ``revise_remaining`` marks calls that were already in flight as
+    stale; ``rerun_round`` marks the whole round stale and reopens proposals.
+    """
+    cleaned = (text or "").strip()
+    if not cleaned:
+        raise InvalidStatus("empty_supplement")
+    record = await _get(bench, session_id)
+    if record.status in TERMINAL_STATUSES:
+        raise InvalidStatus(record.status)
+    running = is_running(bench, session_id)
+    action = "append"
+    instruction = cleaned
+    reason = "讨论尚未开始，直接采用用户原话。"
+    if record.status not in {"draft", "grouping"}:
+        decision = await _conductor_decide(bench, record, cleaned)
+        action = str(getattr(decision, "action", "append") or "append")
+        instruction = str(getattr(decision, "instruction", "") or "").strip() or cleaned
+        reason = str(getattr(decision, "reason", "") or "")
+        if action not in {"append", "revise_remaining", "rerun_round"}:
+            action = "append"
+    steer: dict[str, Any] = {
+        "id": str(uuid.uuid4()),
+        "round_no": record.current_round,
+        "user_text": cleaned,
+        "action": action,
+        "instruction": instruction,
+        "reason": reason,
+        "created_at": _now_iso(),
+    }
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(session_id)
+        if locked.status in TERMINAL_STATUSES:
+            await session.rollback()
+            raise InvalidStatus(locked.status)
+        steer["revision"] = int(locked.conductor_revision or 0) + 1
+        updated = locked.model_copy(
+            update={
+                "steers": [*(locked.steers or []), steer],
+                "conductor_revision": steer["revision"],
+            }
+        )
+        await store.save(updated)
+        await LOG.append(
+            session,
+            session_id,
+            "system",
+            round_no=locked.current_round,
+            payload={
+                "event": "supplement_user",
+                "steer_id": steer["id"],
+                "text": cleaned,
+                "actor": actor,
+            },
+        )
+        await LOG.append(
+            session,
+            session_id,
+            "system",
+            round_no=locked.current_round,
+            payload={
+                "event": "supplement_conductor",
+                "steer_id": steer["id"],
+                "action": action,
+                "instruction": instruction,
+                "reason": reason,
+                "label": CONDUCTOR_LABELS.get(action, ""),
+            },
+        )
+        reopened = False
+        if locked.decision_package is not None:
+            # A supplement at the approval stage invalidates the pending
+            # decision package: clear it and let the driver re-synthesize (or
+            # re-run the round) with the new instruction.
+            revisited = updated.model_copy(
+                update={
+                    "decision_package": None,
+                    "checkpoint": {},
+                    "control_revision": int(locked.control_revision or 0) + 1,
+                    "control_epoch": int(locked.control_epoch or 0) + 1,
+                }
+            )
+            if action == "rerun_round":
+                await mark_round_stale(
+                    session_id, locked.current_round, steer["id"], session=session
+                )
+                revisited = revisited.model_copy(update={"status": "round_n_revise"})
+            await store.save(revisited)
+            reopened = True
+        elif action == "rerun_round":
+            await mark_round_stale(
+                session_id, locked.current_round, steer["id"], session=session
+            )
+            if locked.status == "cross_review":
+                await store.save(updated.model_copy(update={"status": "round_n_revise"}))
+        await session.commit()
+    if reopened or (action in {"revise_remaining", "rerun_round"} and not is_running(bench, session_id)):
+        await run_session(bench, session_id)
+    return steer
+
+
 async def end_round(
     bench: Any,
     session_id: str,
@@ -1496,8 +1700,9 @@ async def _revise_blocks(
     previous_round = record.current_round - 1
     if previous_round < 1:
         return []
-    proposals = list(
-        (
+    proposals = [
+        row
+        for row in (
             await session.execute(
                 select(DiscussionProposalRow)
                 .where(
@@ -1507,7 +1712,8 @@ async def _revise_blocks(
                 .order_by(DiscussionProposalRow.author_bot_id)
             )
         ).scalars()
-    )
+        if not (row.payload or {}).get("stale")
+    ]
     by_id = {row.proposal_id: row for row in proposals}
     own_proposal_ids = [
         row.proposal_id for row in proposals if row.author_bot_id == bot_id
@@ -1561,6 +1767,7 @@ async def _proposal_messages(
         blocks.append(_material("需求", record.requirement_text))
     blocks.extend(await _prior_blocks(bench, record))
     blocks.extend(_intervention_blocks(record))
+    blocks.extend(_conductor_instruction_block(record))
     if revise:
         async with bench.db_session() as session:
             names = await _bot_name_map(session)
@@ -1644,6 +1851,7 @@ async def _submit_generated(
     round_no: int,
     *,
     generation: DiscussionGenerationToken | None = None,
+    start_revision: int = 0,
 ) -> bool:
     await _checkpoint(
         bench,
@@ -1653,10 +1861,25 @@ async def _submit_generated(
         bot_id=bot_id,
         generation=generation,
     )
+    payload: dict[str, Any] = {}
     async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        current = await store.get(session_id)
+        if int(current.conductor_revision or 0) != int(start_revision or 0):
+            # A supplement landed while this proposal was generating.  ``append``
+            # keeps the running result valid; only a rewrite decision supersedes
+            # it, and then it stays in history marked stale.
+            steer = _latest_steer(current) or {}
+            if str(steer.get("action") or "") in {"revise_remaining", "rerun_round"}:
+                payload = {"stale": True, "steer_id": steer.get("id")}
         try:
             submitted = await submit_proposal(
-                session_id, bot_id, text, session=session, generation=generation
+                session_id,
+                bot_id,
+                text,
+                session=session,
+                generation=generation,
+                payload=payload,
             )
             await session.commit()
         except (InvalidStatus, NotParticipant, DuplicateProposal):
@@ -1673,6 +1896,8 @@ async def _submit_generated(
             "chars": len(text),
             "truncated": truncated,
             "round": round_no,
+            "stale": bool(payload.get("stale")),
+            "steer_id": payload.get("steer_id"),
         },
     )
     return True
@@ -1712,22 +1937,30 @@ async def _settle_round_completion(bench: Any, session_id: str) -> bool:
 async def _step_proposals(bench: Any, session_id: str) -> bool:
     record = await _get(bench, session_id)
     round_no = record.current_round
+    start_revision = int(record.conductor_revision or 0)
     async with bench.db_session() as session:
-        existing = set(
+        rows = list(
             (
                 await session.execute(
-                    select(DiscussionProposalRow.author_bot_id).where(
+                    select(DiscussionProposalRow).where(
                         DiscussionProposalRow.session_id == session_id,
                         DiscussionProposalRow.round == round_no,
                     )
                 )
             ).scalars()
         )
+    # Superseded proposals stay in history but do not count as submitted, so
+    # their author is asked again with the latest conductor instruction.
+    existing = {
+        row.author_bot_id for row in rows if not (row.payload or {}).get("stale")
+    }
     missing = [bot_id for bot_id in record.participant_bot_ids if bot_id not in existing]
     if not missing:
         return await _settle_round_completion(bench, session_id)
 
-    revise = record.status == "round_n_revise"
+    # A same-round rerun (conductor ``rerun_round``) has no previous round to
+    # revise against, so the prompt stays an independent rewrite.
+    revise = record.status == "round_n_revise" and round_no > 1
     prepared: list[tuple[BotInstance, list[dict[str, Any]]]] = []
     generations: dict[str, DiscussionGenerationToken] = {}
     for bot_id in missing:
@@ -1793,6 +2026,7 @@ async def _step_proposals(bench: Any, session_id: str) -> bool:
                 truncated,
                 round_no,
                 generation=generations[bot.bot_id],
+                start_revision=start_revision,
             )
     except CooperativeStop as control_stop:
         # All subtasks already finished; publish the stop and let the step end
@@ -1945,8 +2179,9 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
     record = await _get(bench, session_id)
     round_no = record.current_round
     async with bench.db_session() as session:
-        proposals = list(
-            (
+        proposals = [
+            row
+            for row in (
                 await session.execute(
                     select(DiscussionProposalRow).where(
                         DiscussionProposalRow.session_id == session_id,
@@ -1954,7 +2189,8 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
                     )
                 )
             ).scalars()
-        )
+            if not (row.payload or {}).get("stale")
+        ]
         names = await _bot_name_map(session)
         existing = {
             (row[0], row[1])
@@ -2065,6 +2301,7 @@ async def _review_messages(
     author_name = names.get(proposal.author_bot_id, proposal.author_bot_id)
     blocks = await _prior_blocks(bench, record)
     blocks.extend(_intervention_blocks(record))
+    blocks.extend(_conductor_instruction_block(record))
     user = "\n\n".join(
         [*blocks, _review_materials(record.requirement_text, author_name, proposal)]
     )
@@ -2266,6 +2503,7 @@ async def _leader_materials(
         blocks.append(_material("需求", record.requirement_text))
     blocks.extend(await _prior_blocks(bench, record))
     blocks.extend(_intervention_blocks(record))
+    blocks.extend(_conductor_instruction_block(record))
     for proposal in proposals:
         name = names.get(proposal.author_bot_id, proposal.author_bot_id)
         blocks.append(_material(f"方案-{_safe_name(name)}", proposal.body_md))

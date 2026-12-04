@@ -1,4 +1,4 @@
-"""0012: ``discussion_messages`` upgrade/downgrade on a tmp_path database.
+﻿"""0012: ``discussion_messages`` upgrade/downgrade on a tmp_path database.
 
 The migration only adds the append-only message timeline; existing tables from
 0011 must survive both directions.  The round-trip test goes through
@@ -18,7 +18,7 @@ from app.storage.db import make_engine, session_factory, sqlite_url
 from app.storage.migrate import alembic_config, upgrade_database
 from app.storage.models import DiscussionMessageRow
 
-HEAD = "0012"
+HEAD = "0013"
 PREVIOUS = "0011"
 COLUMNS = {"session_id", "seq", "kind", "bot_id", "round", "payload", "created_at"}
 INDEX = "ix_discussion_messages_session"

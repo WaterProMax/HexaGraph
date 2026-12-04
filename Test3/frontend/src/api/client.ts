@@ -339,7 +339,14 @@ export const api = {
       headers: botHeader(botId),
       body: JSON.stringify(body),
     }),
-  supplementDiscussion: (sessionId: string, text: string, botId: string): Promise<import("./types").DiscussionSession> =>
+  supplementDiscussion: (
+    sessionId: string,
+    text: string,
+    botId: string,
+  ): Promise<{
+    session_id: string;
+    steer: { id: string; action: "append" | "revise_remaining" | "rerun_round"; instruction: string };
+  }> =>
     req(`/discussion-sessions/${sessionId}/supplement`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...botHeader(botId) },

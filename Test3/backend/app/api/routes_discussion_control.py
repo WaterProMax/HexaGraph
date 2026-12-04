@@ -300,7 +300,7 @@ async def terminate_discussion(session_id: str, request: Request) -> Any:
     return updated.model_dump()
 
 
-@router.post("/discussion-sessions/{session_id}/supplement", status_code=201)
+@router.post("/discussion-sessions/{session_id}/supplement")
 async def supplement_discussion(session_id: str, body: SupplementBody, request: Request) -> Any:
     actor, record, error = await _leader_session(request)
     if error is not None:
@@ -312,27 +312,28 @@ async def supplement_discussion(session_id: str, body: SupplementBody, request: 
     if contains_secret(text):
         return _json_error(400, "secret_in_body", "请删除补充信息中的密钥后重试")
     bench = request.app.state.workbench
-    # The original snapshot and approvals stay immutable. A linked session
-    # evaluates the new snapshot from the beginning using the same rules.
-    async with _resolve_lock(bench), bench.db_session() as session:
-        store = DiscussionSessionStore(session)
-        record = await store.get_locked(session_id)
-        if record.status in driver.TERMINAL_STATUSES:
-            return _json_error(409, "invalid_status", record.status)
-        requirements = f"{record.requirement_text}\n\n用户补充（以较新的说明为准）\n{text}"
-        try:
-            updated = await DiscussionSteward(session).create_session(
-                record.project_id, actor, record.participant_bot_ids, requirements, record.budget,
-                requirement_text=requirements, previous_session_id=session_id,
-            )
-        except (InvalidParticipant, LeaderNotInProject):
-            return _json_error(409, "membership_changed", "项目成员已变更，请检查讨论团队")
-        await store.save(record.model_copy(update={"status": "terminated", "paused": False}))
-        await LOG.append(session, updated.session_id, "user", payload={"text": text, "event": "supplement"})
-        await session.commit()
-    await driver.terminate_session(bench, session_id)
-    await driver.run_session(bench, updated.session_id)
-    return updated.model_dump()
+    # A mid-discussion supplement is steered by the conductor model; the
+    # session is never terminated and existing proposals are never deleted.
+    try:
+        steer = await driver.accept_supplement(
+            bench, session_id, text=text, actor=actor or "user"
+        )
+    except driver.ConductorFailed as exc:
+        return _json_error(
+            502,
+            exc.category,
+            "补充没有送达到 Bot，请再发一次",
+        )
+    except InvalidStatus as exc:
+        return _json_error(409, "invalid_status", str(exc))
+    return {
+        "session_id": session_id,
+        "steer": {
+            "id": steer["id"],
+            "action": steer["action"],
+            "instruction": steer["instruction"],
+        },
+    }
 
 
 @router.post(

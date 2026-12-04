@@ -44,6 +44,8 @@ const SYSTEM_EVENT_LABELS: Record<string, string> = {
   resumed: "已继续",
   terminated: "已终止",
   budget_exhausted: "已用尽预算",
+  supplement_user: "你补充",
+  supplement_conductor: "协调结果",
 };
 
 /**
@@ -97,7 +99,12 @@ function Divider({ text }: { text: string }) {
 function SystemBubble({ message }: { message: DiscussionMessage }) {
   const event = readString(message.payload, "event");
   const label = SYSTEM_EVENT_LABELS[event] || "";
-  const text = readString(message.payload, "text") || label || "系统提示";
+  const instruction = readString(message.payload, "instruction");
+  const conductorLabel = readString(message.payload, "label");
+  const text =
+    event === "supplement_conductor"
+      ? `${conductorLabel || "已收到补充"}${instruction ? `：${instruction}` : ""}`
+      : readString(message.payload, "text") || label || "系统提示";
   return (
     <div className="disc-system" data-testid="disc-bubble-system" data-event={event || undefined}>
       {label && (
@@ -124,6 +131,7 @@ function ProposalBubble({
   const round = Number.isFinite(payloadRound) && payloadRound > 0 ? payloadRound : message.round || 1;
   const chars = typeof message.payload?.chars === "number" ? message.payload.chars : null;
   const truncated = message.payload?.truncated === true;
+  const stale = message.payload?.stale === true;
   const sealed = isProposalSealed(session, round);
 
   const [open, setOpen] = useState(false);
@@ -180,6 +188,11 @@ function ProposalBubble({
           {truncated && (
             <span className="disc-badge is-warn" title="方案正文超过长度上限，已截断">
               已截断
+            </span>
+          )}
+          {stale && (
+            <span className="disc-badge is-warn" title="用户补充后该方案已过期，不参与互评">
+              已过期
             </span>
           )}
         </div>
