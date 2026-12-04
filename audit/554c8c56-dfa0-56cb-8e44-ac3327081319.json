@@ -451,8 +451,8 @@
     },
     {
       "code": "W9-10",
-      "state": "running",
-      "revision": 6
+      "state": "skipped",
+      "revision": 7
     }
   ]
 }
