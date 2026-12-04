@@ -34,6 +34,10 @@
 | POST | `/projects/{id}/local-run/start` | 后台模型规划、安装依赖、启动服务、健康检查 |
 | POST | `/projects/{id}/local-run/stop` | 取消分析/安装/启动，停止本次拥有的进程树 |
 | PUT | `/projects/{id}/local-run/config` | 校验并保存手动 `RunConfig`；活动会话中拒绝修改 |
+| GET | `/projects/{id}/autonomy` | 项目命令权限模式，默认 `confirm`；`log` 为最近 20 次切换 |
+| PUT | `/projects/{id}/autonomy` | 切换 `confirm` / `full`。`full` 必须 `confirm_full: true`，且仅接受本机请求 |
+| GET | `/runs/{id}/permissions` | 当前等待批准的 B 层命令 |
+| POST | `/runs/{id}/permissions/{request_id}/resolve` | 本机批准一次、本次运行一律允许，或拒绝。不获取运行写锁 |
 | POST | `/projects/{id}/archive` | 归档项目：保留全部记录，仅从默认列表隐藏 |
 | POST | `/projects/{id}/restore` | 取消归档 |
 | POST | `/projects/{id}/runs` | 建运行并立刻 `start_idea` |
@@ -154,6 +158,19 @@ Go/Cargo/.NET/Maven 缓存置于项目 `.hexagraph` 下并忽略。系统级工�
 `.hexagraph/local-runtime.json`。数据库、Redis、账号与密钥需要自行提供；不会伪造配置。
 应用文件的硬编码敏感字段也会尽力脱敏，但仍需在确认前清理源码中的私密资料。
 安装器可能更新依赖锁文件，这些变化保留在本地，不自动夹带进环境方案提交。
+
+## 项目权限模式
+
+命令风险分 A/B/C。A 直接执行，C 两档都拒绝。B（安装依赖、联网、运行项目脚本）在 `confirm` 下要等用户批准，在 `full` 下自动执行并记审计事件。
+
+| 方法 | 路径 | 请求 | 成功 | 失败 |
+|---|---|---|---|---|
+| GET | `/api/projects/{id}/autonomy` | 无 | 200 `{mode, log}`，默认 `confirm`，log 最多 20 条 | 404 项目不存在 |
+| PUT | `/api/projects/{id}/autonomy` | `{mode: "confirm"\|"full", confirm_full: bool}` | 200 `{mode}` | 403 非本机，或 `full` 未带 `confirm_full: true`（`需要明确确认才能开启完全权限`）；422 mode 非法；404 项目不存在 |
+| GET | `/api/runs/{id}/permissions` | 无 | 200 `{items}`，只含尚未决定的请求 | 404 run 不存在 |
+| POST | `/api/runs/{id}/permissions/{request_id}/resolve` | `{decision: "allow_once"\|"allow_run"\|"deny"}` | 200 该请求 | 403 非本机；404 未知请求或 run；409 已处理 |
+
+批准接口只唤醒内存里的等待，不获取 run 写锁。超时、终止、暂停或进程退出都视为拒绝。
 
 ## 设计规格导入
 

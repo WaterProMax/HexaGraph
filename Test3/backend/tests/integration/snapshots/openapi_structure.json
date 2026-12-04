@@ -175,6 +175,16 @@
         "422"
       ]
     },
+    "GET /api/projects/{project_id}/autonomy": {
+      "body": null,
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/projects/{project_id}/discussion-sessions": {
       "body": null,
       "params": [
@@ -346,6 +356,16 @@
       ]
     },
     "GET /api/runs/{run_id}/monitor": {
+      "body": null,
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "GET /api/runs/{run_id}/permissions": {
       "body": null,
       "params": [
         "path:run_id*"
@@ -936,6 +956,17 @@
         "422"
       ]
     },
+    "POST /api/runs/{run_id}/permissions/{request_id}/resolve": {
+      "body": "PermissionResolve",
+      "params": [
+        "path:request_id*",
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/runs/{run_id}/reconcile": {
       "body": null,
       "params": [
@@ -1020,6 +1051,16 @@
         "422"
       ]
     },
+    "PUT /api/projects/{project_id}/autonomy": {
+      "body": "AutonomyUpdate",
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "PUT /api/projects/{project_id}/local-run/config": {
       "body": "RunConfig",
       "params": [
@@ -1055,6 +1096,15 @@
     }
   },
   "schemas": {
+    "AutonomyUpdate": {
+      "properties": {
+        "confirm_full": "boolean",
+        "mode": "string"
+      },
+      "required": [
+        "mode"
+      ]
+    },
     "ConfirmBody": {
       "properties": {
         "confirm": "boolean"
@@ -1139,6 +1189,14 @@
       },
       "required": [
         "source_hash"
+      ]
+    },
+    "PermissionResolve": {
+      "properties": {
+        "decision": "string"
+      },
+      "required": [
+        "decision"
       ]
     },
     "ReconciliationBody": {

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.agents.runtime import RoleRegistry
 from app.api.routes import router
 from app.api.routes_acceptance import router as acceptance_router
+from app.api.routes_autonomy import router as autonomy_router
 from app.api.routes_bots import router as bots_router
 from app.api.routes_discussion import router as discussion_router
 from app.api.routes_discussion_control import router as discussion_control_router
@@ -80,6 +81,7 @@ def create_app(*, execution_policy=None) -> FastAPI:
     )
     app.include_router(router, prefix="/api")
     app.include_router(local_run_router, prefix="/api")
+    app.include_router(autonomy_router, prefix="/api")
     app.include_router(skills_router, prefix="/api")
     app.include_router(bots_router, prefix="/api")
     app.include_router(memberships_router, prefix="/api")
