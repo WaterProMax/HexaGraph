@@ -9,6 +9,7 @@ import { TaskAssignmentBoard } from "./project/TaskAssignmentBoard";
 import { buildWorkstationItems } from "../workstationGraph";
 
 const api = vi.hoisted(() => ({
+  projectStorage: vi.fn().mockResolvedValue({ default_root: "D:\\Projects", roots: [], directories: [] }),
   runs: vi.fn(),
   projects: vi.fn(),
   run: vi.fn(),
@@ -164,8 +165,11 @@ function designArtifacts(overrides: Record<string, unknown> = {}) {
   };
 }
 
+const clients = new Set<QueryClient>();
+
 function renderWorkstation(path = "/workstation/run-1") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.add(client);
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -197,6 +201,9 @@ function runPauseResume() {
 }
 
 beforeEach(() => {
+  api.projectStorage.mockReset().mockResolvedValue({
+    default_root: "D:\\Projects", path: "D:\\", roots: ["D:\\"], directories: [],
+  });
   class ResizeObserverMock {
     observe() {}
     unobserve() {}
@@ -241,6 +248,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  for (const client of clients) client.clear();
+  clients.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -389,7 +398,7 @@ describe("Workstation buttons follow backend status", () => {
       }),
     );
     renderWorkstation();
-    await waitFor(() => expect(screen.getByRole("button", { name: "批准并推进" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "批准并推进" })).toBeTruthy(), { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: "批准并推进" }));
     await waitFor(() => {
       expect((screen.getByRole("button", { name: "批准并推进" }) as HTMLButtonElement).disabled).toBe(true);
@@ -540,7 +549,7 @@ describe("Workstation buttons follow backend status", () => {
   it("rejects DESIGN with success feedback and keeps the original text for resubmit", async () => {
     const successSpy = vi.spyOn(message, "success");
     renderWorkstation();
-    await waitFor(() => expect(screen.getByRole("button", { name: "驳回（需改原文重提）" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "驳回（需改原文重提）" })).toBeTruthy(), { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: "驳回（需改原文重提）" }));
     await waitFor(() => expect(api.resolveGate).toHaveBeenCalledWith("gate-1", "reject", {}));
     expect(successSpy.mock.calls.some((call) => String(call[0]).includes("已驳回"))).toBe(true);

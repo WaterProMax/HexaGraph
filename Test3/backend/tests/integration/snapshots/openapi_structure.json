@@ -165,6 +165,16 @@
         "422"
       ]
     },
+    "GET /api/project-storage": {
+      "body": null,
+      "params": [
+        "query:path"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/projects": {
       "body": null,
       "params": [
@@ -1075,7 +1085,8 @@
       "properties": {
         "abbreviation": "string",
         "name": "string",
-        "profile": "string"
+        "profile": "string",
+        "storage_directory": "string"
       },
       "required": [
         "name"

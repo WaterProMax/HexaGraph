@@ -38,6 +38,7 @@ from app.services.runtime import (
 )
 from app.settings import load_limits
 from app.workflow.evidence import evidence_for_run
+from app.workspace.storage import browse_storage
 
 router = APIRouter()
 
@@ -48,6 +49,7 @@ class CreateProject(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     profile: str = "python-pytest"
     abbreviation: str = Field(default="", pattern=r"^$|^[A-Za-z][A-Za-z0-9]{1,15}$")
+    storage_directory: str = Field(default="", max_length=4096)
 
 
 class CreateRun(BaseModel):
@@ -143,7 +145,23 @@ async def health_limits() -> dict[str, Any]:
 
 @router.post("/projects")
 async def create_project(body: CreateProject, request: Request) -> dict[str, Any]:
-    return wb(request).create_project(body.name, body.profile, body.abbreviation)
+    try:
+        return wb(request).create_project(body.name, body.profile, body.abbreviation, body.storage_directory)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(400, "无法创建项目文件夹，请检查保存位置和写入权限") from exc
+
+
+@router.get("/project-storage")
+async def project_storage(request: Request, path: str = Query("", max_length=4096)) -> dict[str, Any]:
+    root = wb(request).projects_root
+    if root is None:
+        raise HTTPException(409, "当前工作区未启用独立项目存储")
+    try:
+        return await asyncio.to_thread(browse_storage, root, path)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.get("/projects")
