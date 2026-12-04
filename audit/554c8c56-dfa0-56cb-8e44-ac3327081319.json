@@ -136,13 +136,13 @@
     },
     {
       "code": "W3-07",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W3-08",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W3-09",
