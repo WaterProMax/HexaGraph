@@ -99,5 +99,5 @@ async def test_resolve_unknown_is_404_and_repeat_is_409(tmp_path) -> None:
         )
         assert again.status_code == 409
         assert (await client.get("/api/runs/missing/permissions")).status_code == 404
-    assert await waiting is True
+    assert await waiting == "allowed"
     await bench.close()

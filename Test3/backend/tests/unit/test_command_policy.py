@@ -78,6 +78,55 @@ def test_node_script_summary(tmp_path: Path) -> None:
     assert result.summary == "运行项目脚本"
 
 
+def test_pytest_and_ruff_paths_stay_inside_workspace(tmp_path: Path) -> None:
+    root = _workspace(tmp_path)
+    outside = tmp_path.parent / "outside-tree"
+    assert classify(["pytest", "src"], workspace=root).tier == "A"
+    assert classify(["pytest", str(outside)], workspace=root).tier == "C"
+    assert classify(["pytest", ".."], workspace=root).tier == "C"
+    assert classify(["pytest", "--rootdir=/tmp"], workspace=root).tier == "C"
+    assert classify(["python", "-m", "pytest", str(outside)], workspace=root).tier == "C"
+    assert classify(["ruff", "check", "--fix"], workspace=root).tier == "A"
+    assert classify(["ruff", "check", "--fix", "src"], workspace=root).tier == "A"
+    assert classify(["ruff", "check", "--fix", str(outside)], workspace=root).tier == "C"
+    assert classify(["python", "-m", "ruff", "check", "--fix", "/tmp"], workspace=root).tier == "C"
+    assert classify(["python", "-m", "ruff"], workspace=root).tier == "C"
+    assert classify(["python", "-m", "ruff", "format", "/tmp"], workspace=root).tier == "C"
+
+
+def test_pytest_nonpath_values_are_not_drive_letters(tmp_path: Path) -> None:
+    root = _workspace(tmp_path)
+    cases = [
+        ["pytest", "-p", "no:cacheprovider", "src"],
+        ["pytest", "-pno:cacheprovider", "src"],
+        ["pytest", "--cov-report=term:skip-covered", "src"],
+        ["pytest", "-W", "error::DeprecationWarning", "src"],
+        ["pytest", "-Werror::DeprecationWarning", "src"],
+        ["python", "-m", "pytest", "-p", "no:cacheprovider", "src"],
+        ["pytest", "-c", "src/pytest.ini", "src"],
+        ["pytest", "-csrc/pytest.ini", "src"],
+    ]
+    for argv in cases:
+        assert classify(argv, workspace=root).tier == "A", argv
+
+
+def test_attached_pytest_config_outside_workspace_is_denied(tmp_path: Path) -> None:
+    root = _workspace(tmp_path)
+    assert classify(["pytest", "-c/tmp/cfgtest/outside/pytest.ini", "src"], workspace=root).tier == "C"
+    assert classify(["pytest", "-c", "/tmp/cfgtest/outside/pytest.ini", "src"], workspace=root).tier == "C"
+    assert classify(["pytest", "-c=/tmp/cfgtest/outside/pytest.ini", "/tmp/cfgtest/proj"], workspace=root).tier == "C"
+    assert classify(["ruff", "check", "--config=/tmp/ruff.toml", "src"], workspace=root).tier == "C"
+    assert classify(["ruff", "check", "--config", "ruff.toml"], workspace=root).tier == "A"
+
+
+def test_node_test_files_stay_inside_workspace(tmp_path: Path) -> None:
+    root = _workspace(tmp_path)
+    assert classify(["node", "--test", "server.js"], workspace=root).tier == "A"
+    assert classify(["node", "--test", "../evil.js"], workspace=root).tier == "C"
+    assert classify(["node", "--test", "/tmp/evil.js"], workspace=root).tier == "C"
+    assert classify(["node", "--test", "--test-reporter-destination=/tmp/out"], workspace=root).tier == "C"
+
+
 def test_policy_module_does_not_import_services_or_api() -> None:
     source = Path(__import__("app.tools.command_policy", fromlist=["classify"]).__file__).read_text(encoding="utf-8")
     assert "app.services" not in source

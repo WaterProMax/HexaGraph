@@ -4,8 +4,8 @@ import { api } from "../../api/client";
 import type { AutonomyMode } from "../../api/types";
 
 const COPY: Record<AutonomyMode, string> = {
-  confirm: "安装依赖、联网、运行项目脚本前先问你",
-  full: "Agent 可自动执行以上操作，不再询问",
+  confirm: "安装依赖、下载外部程序、直接运行脚本文件前先问你。测试命令和 package.json 里已有的脚本会直接运行。",
+  full: "安装依赖、下载外部程序、直接运行脚本文件不再询问。测试和脚本内部的代码两种档位都不检查。",
 };
 
 export function AutonomySwitch({ projectId }: { projectId: string }) {
@@ -40,7 +40,7 @@ export function AutonomySwitch({ projectId }: { projectId: string }) {
     if (next === "full") {
       Modal.confirm({
         title: "开启完全权限？",
-        content: "Agent 将可以自动安装依赖并运行项目脚本，这些操作会在你的电脑上以你的用户权限执行。危险命令（如删除文件、执行系统命令）仍然会被拒绝。",
+        content: "Agent 将可以自动安装依赖、下载外部程序，并直接运行脚本文件。这些操作会在你的电脑上以你的用户权限执行。命令行上的删除文件和系统命令仍然会被拒绝。测试和项目脚本内部的代码不受这只开关约束。",
         okText: "确认开启",
         cancelText: "取消",
         onOk: () => apply("full", true),

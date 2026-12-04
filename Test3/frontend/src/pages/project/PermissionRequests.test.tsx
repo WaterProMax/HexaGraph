@@ -47,7 +47,7 @@ describe("PermissionRequests", () => {
     expect(document.querySelector(".ant-collapse-item-active")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "允许这一次" }));
     await waitFor(() => expect(api.resolvePermission).toHaveBeenCalledWith("r1", "req-1", "allow_once"));
-    fireEvent.click(screen.getByRole("button", { name: "本次运行一律允许" }));
+    fireEvent.click(screen.getByRole("button", { name: "本次运行允许此命令" }));
     await waitFor(() => expect(api.resolvePermission).toHaveBeenCalledWith("r1", "req-1", "allow_run"));
     fireEvent.click(screen.getByRole("button", { name: /拒\s*绝/ }));
     await waitFor(() => expect(api.resolvePermission).toHaveBeenCalledWith("r1", "req-1", "deny"));

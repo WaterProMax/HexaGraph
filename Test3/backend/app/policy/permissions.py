@@ -9,6 +9,7 @@ from typing import Callable, Literal
 from app.execution.trace_log import redact_text
 
 Decision = Literal["allow_once", "allow_run", "deny"]
+Outcome = Literal["allowed", "denied", "expired"]
 
 
 @dataclass
@@ -31,19 +32,33 @@ class PermissionBroker:
         self.timeout_s = timeout_s
         self._items: dict[str, PermissionRequest] = {}
         self._futures: dict[str, asyncio.Future[bool]] = {}
-        self._keys: dict[str, tuple[str, str, str]] = {}
-        self._allow_run: set[tuple[str, str, str]] = set()
+        self._keys: dict[str, tuple[str, ...]] = {}
+        self._allow_run: set[tuple[str, ...]] = set()
+        self._closed: dict[str, str] = {}
 
     @staticmethod
-    def _cache_key(run_id: str, argv: list[str]) -> tuple[str, str, str]:
-        first = argv[0] if argv else ""
-        second = argv[1] if len(argv) > 1 else ""
-        return (run_id, first, second)
+    def _cache_key(run_id: str, argv: list[str]) -> tuple[str, ...]:
+        return (run_id, *argv)
 
-    async def request(self, run_id: str, task_code: str, argv: list[str], summary: str, tier: str) -> bool:
+    def _remember_closed(self, request_id: str, run_id: str) -> None:
+        self._closed[request_id] = run_id
+        self._items.pop(request_id, None)
+        self._futures.pop(request_id, None)
+        self._keys.pop(request_id, None)
+
+    def _forget_run(self, run_id: str) -> None:
+        for request_id, item in list(self._items.items()):
+            if item.run_id == run_id:
+                self._items.pop(request_id, None)
+                self._futures.pop(request_id, None)
+                self._keys.pop(request_id, None)
+        self._closed = {request_id: owner for request_id, owner in self._closed.items() if owner != run_id}
+        self._allow_run = {key for key in self._allow_run if key[0] != run_id}
+
+    async def request(self, run_id: str, task_code: str, argv: list[str], summary: str, tier: str) -> Outcome:
         key = self._cache_key(run_id, argv)
         if key in self._allow_run:
-            return True
+            return "allowed"
         request_id = uuid.uuid4().hex
         display = redact_text(" ".join(argv))[:300]
         item = PermissionRequest(
@@ -70,8 +85,10 @@ class PermissionBroker:
             if item.status == "pending":
                 item.status = "expired"
                 self._emit("permission.expired", task_code, {"id": request_id, "run_id": run_id, "argv_display": display})
-            return False
-        return bool(allowed)
+            self._remember_closed(request_id, run_id)
+            return "expired"
+        self._remember_closed(request_id, run_id)
+        return "allowed" if allowed else "denied"
 
     def resolve(
         self,
@@ -81,6 +98,8 @@ class PermissionBroker:
         *,
         actor: str = "owner",
     ) -> PermissionRequest:
+        if request_id in self._closed:
+            raise ValueError("already resolved")
         item = self._items.get(request_id)
         if item is None or item.run_id != run_id:
             raise KeyError(request_id)
@@ -106,6 +125,7 @@ class PermissionBroker:
         future = self._futures.get(request_id)
         if future is not None and not future.done():
             future.set_result(allowed)
+        self._remember_closed(request_id, run_id)
         return item
 
     def pending(self, run_id: str) -> list[PermissionRequest]:
@@ -113,12 +133,24 @@ class PermissionBroker:
 
     def deny_all(self, run_id: str) -> int:
         count = 0
-        for item in self._items.values():
+        for item in list(self._items.values()):
             if item.run_id != run_id or item.status != "pending":
                 continue
             item.status = "denied"
+            self._emit(
+                "permission.resolved",
+                item.task_code,
+                {
+                    "id": item.id,
+                    "run_id": run_id,
+                    "decision": "deny",
+                    "argv_display": item.argv_display,
+                    "actor": "system",
+                },
+            )
             future = self._futures.get(item.id)
             if future is not None and not future.done():
                 future.set_result(False)
             count += 1
+        self._forget_run(run_id)
         return count

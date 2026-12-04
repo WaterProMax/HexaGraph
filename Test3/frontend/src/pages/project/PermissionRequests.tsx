@@ -54,7 +54,7 @@ export function PermissionRequests({ runId }: { runId: string }) {
           />
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <Button size="small" disabled={busy === item.id} onClick={() => void decide(item, "allow_once")}>允许这一次</Button>
-            <Button size="small" disabled={busy === item.id} onClick={() => void decide(item, "allow_run")}>本次运行一律允许</Button>
+            <Button size="small" disabled={busy === item.id} onClick={() => void decide(item, "allow_run")}>本次运行允许此命令</Button>
             <Button size="small" danger disabled={busy === item.id} onClick={() => void decide(item, "deny")}>拒绝</Button>
           </div>
         </section>

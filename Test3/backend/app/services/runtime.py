@@ -298,15 +298,24 @@ def _atomic_write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def skip_reason_text(output: str, fields: dict[str, Any], denied_summary: str = "") -> str:
+def skip_reason_text(
+    output: str,
+    fields: dict[str, Any],
+    denied_summary: str = "",
+    expired_summary: str = "",
+) -> str:
     """User-facing reason for an automatic skip. No commands, stacks, or paths."""
     _ = output
     if denied_summary:
         return f'因你拒绝了"{denied_summary}"，该任务被跳过'
+    if expired_summary:
+        return "有一步操作等你确认，超时未处理，该任务被跳过"
     if fields.get("denied") or fields.get("acceptance_invalid"):
         return "这个任务的验收方式无法执行，已跳过"
     if fields.get("zero_tests"):
         return "Agent 没有产出可验证的内容，已跳过"
+    if fields.get("all_skipped"):
+        return "测试全部被跳过，没有真正跑起来，已跳过"
     return "Agent 反复遇到同一个问题，已跳过"
 
 
@@ -2048,15 +2057,27 @@ class Workbench:
                 },
             )
             if decision == "allow":
+                run.tasks[code].pop("last_permission_denied", None)
+                run.tasks[code].pop("last_permission_expired", None)
                 return True
             if decision == "deny":
                 return False
-            allowed = await self.permissions.request(
+            outcome = await self.permissions.request(
                 run.id, code, argv, verdict.summary or verdict.reason, verdict.tier
             )
-            if not allowed:
-                run.tasks[code]["last_permission_denied"] = verdict.summary or verdict.reason
-            return allowed
+            task_state = run.tasks[code]
+            summary = verdict.summary or verdict.reason
+            if outcome == "allowed":
+                task_state.pop("last_permission_denied", None)
+                task_state.pop("last_permission_expired", None)
+                return True
+            if outcome == "expired":
+                task_state.pop("last_permission_denied", None)
+                task_state["last_permission_expired"] = summary
+                return False
+            task_state.pop("last_permission_expired", None)
+            task_state["last_permission_denied"] = summary
+            return False
 
         return ask
 
@@ -3790,6 +3811,7 @@ class Workbench:
         self._freeze(run, "BUILD")
         self._export_release(run)
         run.status = "done"
+        self.permissions.deny_all(run.id)
         self._persist_snapshot(run)
         return {
             "status": "done",
@@ -4418,6 +4440,8 @@ class Workbench:
         integration_hint: str = "",
         context_meta: dict[str, Any] | None = None,
     ) -> None:
+        task.pop("last_permission_denied", None)
+        task.pop("last_permission_expired", None)
         history = task.setdefault("attempt_history", [])
         current = task.get("attempt")
         if isinstance(current, dict) and current.get("attempt_id") not in {
@@ -5135,7 +5159,12 @@ class Workbench:
                     extra=extra,
                 )
                 run.skip_continue.add(code_key)
-                task["skip_reason"] = skip_reason_text(output, fields, str(task.get("last_permission_denied") or ""))
+                task["skip_reason"] = skip_reason_text(
+                    output,
+                    fields,
+                    str(task.get("last_permission_denied") or ""),
+                    str(task.get("last_permission_expired") or ""),
+                )
                 self._refresh_ready(run)
                 return {"state": task["state"], "kind": kind, "deferred": "acceptance"}
             # 兜底：当前状态无法 skip 时才走人工重排。
@@ -5317,6 +5346,7 @@ class Workbench:
             return await self.execute_task(run, code)
         elif action == "skip":
             self._set_state(run, task, "human_skip", reason=reason, actor=actor)
+            task["skip_reason"] = reason.strip() or "你手动跳过了这个任务"
             if extra.get("downstream", "continue") == "continue":
                 run.skip_continue.add(code)
         elif action == "takeover":

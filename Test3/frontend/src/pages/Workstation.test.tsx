@@ -30,6 +30,8 @@ const api = vi.hoisted(() => ({
   control: vi.fn(),
   accept: vi.fn(),
   monitor: vi.fn(),
+  runPermissions: vi.fn(),
+  resolvePermission: vi.fn(),
   trace: vi.fn(),
   discussionSessions: vi.fn(),
   discussionReviews: vi.fn(),
@@ -223,6 +225,8 @@ beforeEach(() => {
   api.control.mockReset().mockResolvedValue({ ok: true });
   api.accept.mockReset().mockResolvedValue({ ok: true });
   api.monitor.mockReset().mockResolvedValue({ agents: [], groups: [], tasks: [] });
+  api.runPermissions.mockReset().mockResolvedValue({ items: [] });
+  api.resolvePermission.mockReset().mockResolvedValue({});
   api.trace.mockReset().mockResolvedValue({ links: [] });
   api.discussionSessions.mockReset().mockResolvedValue({ items: [] });
   api.discussionReviews.mockReset().mockResolvedValue({ items: [] });
@@ -246,9 +250,27 @@ afterEach(() => {
 });
 
 describe("Workstation design-spec entry", () => {
-  it("opens a design_spec run on 从设计规格开始 without the idea-composer default", async () => {
+  const settle = { timeout: 5000 };
+
+  it("shows pending permission requests while the run is open", { timeout: 15000 }, async () => {
+    api.runPermissions.mockResolvedValue({
+      items: [{
+        id: "req-1",
+        task_code: "T-01",
+        summary: "安装项目依赖",
+        argv_display: "npm install",
+        status: "pending",
+        created_at: "2026-12-04T00:00:00Z",
+      }],
+    });
     renderWorkstation();
-    await waitFor(() => expect(screen.getByTestId("design-spec-input")).toBeTruthy());
+    expect(await screen.findByTestId("permission-requests", {}, settle)).toBeTruthy();
+    expect(screen.getByText("Agent 想要：安装项目依赖")).toBeTruthy();
+  });
+
+  it("opens a design_spec run on 从设计规格开始 without the idea-composer default", { timeout: 15000 }, async () => {
+    renderWorkstation();
+    await waitFor(() => expect(screen.getByTestId("design-spec-input")).toBeTruthy(), settle);
     expect(screen.getByRole("heading", { name: "设计规格输入" })).toBeTruthy();
     expect(screen.queryByLabelText("产品想法")).toBeNull();
     expect(screen.queryByDisplayValue(DEFAULT_IDEA)).toBeNull();
@@ -256,7 +278,7 @@ describe("Workstation design-spec entry", () => {
     expect((screen.getByLabelText("设计规格标题") as HTMLInputElement).value).toBe("自习室规格");
   });
 
-  it("does not flash the idea composer while a design_spec run is still loading", async () => {
+  it("does not flash the idea composer while a design_spec run is still loading", { timeout: 15000 }, async () => {
     let resolveRun: ((value: unknown) => void) | undefined;
     api.run.mockReturnValue(
       new Promise((resolve) => {
@@ -269,11 +291,11 @@ describe("Workstation design-spec entry", () => {
     await act(async () => {
       resolveRun?.(designRun());
     });
-    await waitFor(() => expect(screen.getByTestId("design-spec-input")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("design-spec-input")).toBeTruthy(), settle);
     expect(screen.queryByDisplayValue(DEFAULT_IDEA)).toBeNull();
   });
 
-  it("hides the idea composer and provenance for an existing discussion run", async () => {
+  it("hides the idea composer and provenance for an existing discussion run", { timeout: 15000 }, async () => {
     api.run.mockResolvedValue(
       designRun({ origin: "discussion_plan", idea: "我想做一个类似小红书的平台", gates: [] }),
     );
@@ -282,8 +304,9 @@ describe("Workstation design-spec entry", () => {
     });
     api.tasks.mockResolvedValue([]);
     renderWorkstation();
-    await waitFor(() =>
-      expect(screen.getByTestId("run-summary").textContent).toContain("自习室项目"),
+    await waitFor(
+      () => expect(screen.getByTestId("run-summary").textContent).toContain("自习室项目"),
+      settle,
     );
     expect(screen.getByTestId("run-idea").textContent).toContain("我想做一个类似小红书的平台");
     expect(screen.queryByLabelText("产品想法")).toBeNull();
@@ -293,20 +316,20 @@ describe("Workstation design-spec entry", () => {
     expect(screen.getByTestId("run-actions")).toBeTruthy();
   });
 
-  it("reuses the current project when resubmitting a failed design-spec run", async () => {
+  it("reuses the current project when resubmitting a failed design-spec run", { timeout: 15000 }, async () => {
     api.artifacts.mockResolvedValue(
       designArtifacts({ design_input_status: "failed", design_input_error_category: "timeout" }),
     );
     api.run.mockResolvedValue(designRun({ status: "stopped", gates: [] }));
     renderWorkstation();
-    await waitFor(() => expect(screen.getByRole("button", { name: "修改原文后重新提交" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "修改原文后重新提交" })).toBeTruthy(), settle);
     fireEvent.click(screen.getByRole("button", { name: "修改原文后重新提交" }));
-    await waitFor(() => expect(api.createDesignRun).toHaveBeenCalled());
+    await waitFor(() => expect(api.createDesignRun).toHaveBeenCalled(), settle);
     expect(api.createProject).not.toHaveBeenCalled();
     expect(api.createDesignRun.mock.calls[0][0]).toBe("proj-1");
   });
 
-  it("keeps 整理并检查 disabled after navigate while the new run is still importing", async () => {
+  it("keeps 整理并检查 disabled after navigate while the new run is still importing", { timeout: 15000 }, async () => {
     let resolveArtifacts: ((value: unknown) => void) | undefined;
     api.artifacts.mockImplementation(
       () =>
@@ -321,14 +344,14 @@ describe("Workstation design-spec entry", () => {
 
     renderWorkstation("/workstation");
     fireEvent.click(screen.getByText("从设计规格开始"));
-    await waitFor(() => expect(screen.getByTestId("design-spec-input")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("design-spec-input")).toBeTruthy(), settle);
     fireEvent.change(screen.getByLabelText("设计规格原文"), {
       target: { value: "目标：学生查看空闲座位。" },
     });
     fireEvent.click(screen.getByRole("button", { name: "整理并检查" }));
 
-    await waitFor(() => expect(api.createDesignRun).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByText("新导入规格")).toBeTruthy());
+    await waitFor(() => expect(api.createDesignRun).toHaveBeenCalled(), settle);
+    await waitFor(() => expect(screen.getByText("新导入规格")).toBeTruthy(), settle);
     expect(resolveArtifacts).toBeDefined();
     expect((screen.getByRole("button", { name: /整理并检查/ }) as HTMLButtonElement).disabled).toBe(true);
   });

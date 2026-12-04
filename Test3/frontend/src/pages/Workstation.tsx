@@ -28,6 +28,7 @@ import { mapTasks } from "./project/taskMapping";
 import { ApprovedSpecPanel } from "./project/ApprovedSpecPanel";
 import { DesignSpecDocument, hasDesignContent } from "./project/discussion/DesignSpecViewer";
 import { InputConstraintsPanel } from "./project/InputConstraintsPanel";
+import { PermissionRequests } from "./project/PermissionRequests";
 import { RunMonitorPanel } from "./project/RunMonitorPanel";
 import { ProjectMemoryPanel } from "./project/ProjectMemoryPanel";
 import { ProjectRepositoryPanel } from "./project/ProjectRepositoryPanel";
@@ -793,6 +794,7 @@ export default function Workstation() {
           ref={layout.leftRef}
           tabIndex={-1}
         >
+          {activeRunId ? <PermissionRequests runId={activeRunId} /> : null}
           {activeRunId && (
             <section className="ws-summary" aria-label="运行摘要" data-testid="run-summary">
               <div className="ws-summary-head">

@@ -105,13 +105,142 @@ def _package_scripts(workspace: Path) -> dict[str, str]:
     return {key: value for key, value in scripts.items() if isinstance(value, str)} if isinstance(scripts, dict) else {}
 
 
+_PYTEST_VALUE_FLAGS = {
+    "-k",
+    "-m",
+    "-p",
+    "-n",
+    "-o",
+    "-W",
+    "--tb",
+    "--maxfail",
+    "--override-ini",
+    "--deselect",
+    "--cov",
+    "--cov-report",
+    "--durations",
+}
+_PYTEST_PATH_FLAGS = {"-c", "--rootdir", "--basetemp", "--junitxml", "--log-file"}
+_RUFF_VALUE_FLAGS = {
+    "--output-format",
+    "--select",
+    "--ignore",
+    "--extend-select",
+    "--extend-ignore",
+    "--target-version",
+    "--exclude",
+    "--extend-exclude",
+    "--line-length",
+    "--per-file-ignores",
+}
+_RUFF_PATH_FLAGS = {"--config", "--cache-dir", "--stdin-filename"}
+_NODE_VALUE_FLAGS = {
+    "--test-reporter",
+    "--test-name-pattern",
+    "--test-skip-pattern",
+    "--test-coverage-include",
+    "--test-coverage-exclude",
+    "--test-timeout",
+}
+_NODE_PATH_FLAGS = {"--test-reporter-destination", "--watch-path"}
+_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+
+
 def _python_pip(bin_name: str, argv: list[str]) -> bool:
     return bin_name in {"python", "python3"} and len(argv) >= 3 and argv[1] == "-m" and argv[2] == "pip"
 
 
-def _classify_python(argv: list[str]) -> Classification:
-    if len(argv) >= 3 and argv[1] == "-m" and argv[2] in {"pytest", "ruff"}:
-        return Classification("A", _A)
+def _escapes(value: str) -> bool:
+    if not value or value.startswith(("-", "/", "\\", "~")):
+        return True
+    if "\\" in value or ".." in Path(value).parts or _DRIVE.match(value):
+        return True
+    return Path(value).is_absolute()
+
+
+def _attached_short(arg: str, known: set[str]) -> tuple[str, str] | None:
+    """`-cVALUE` / `-kexpr`. Long options and exact `-x` are not attached values."""
+    if len(arg) <= 2 or not arg.startswith("-") or arg.startswith("--"):
+        return None
+    flag = arg[:2]
+    if flag not in known:
+        return None
+    return flag, arg[2:]
+
+
+def _bounded(
+    args: list[str],
+    workspace: Path,
+    *,
+    value_flags: set[str],
+    path_flags: set[str],
+) -> Classification | None:
+    """Positionals and path-flag values must stay inside the workspace.
+
+    Non-path values (`-p no:cacheprovider`, `--cov-report=term:skip-covered`) are
+    consumed and not treated as paths. Unknown `=` values that leave the
+    workspace are still rejected.
+    """
+    known = value_flags | path_flags
+    positionals: list[str] = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--":
+            positionals.extend(args[index + 1 :])
+            break
+        attached = _attached_short(arg, known)
+        if attached is not None:
+            flag, value = attached
+            if flag in path_flags and not _inside(workspace, value):
+                return Classification("C", _C_RANGE)
+            index += 1
+            continue
+        if arg.startswith("-"):
+            name, sep, value = arg.partition("=")
+            if sep:
+                if name in path_flags:
+                    if not _inside(workspace, value):
+                        return Classification("C", _C_RANGE)
+                elif name not in value_flags and _escapes(value):
+                    return Classification("C", _C_RANGE)
+                index += 1
+                continue
+            if name in known:
+                index += 1
+                if index >= len(args):
+                    return Classification("C", _C_RANGE)
+                if name in path_flags and not _inside(workspace, args[index]):
+                    return Classification("C", _C_RANGE)
+                index += 1
+                continue
+            index += 1
+            continue
+        positionals.append(arg)
+        index += 1
+    if any(not _inside(workspace, path) for path in positionals):
+        return Classification("C", _C_RANGE)
+    return None
+
+
+def _classify_bounded(
+    args: list[str],
+    workspace: Path,
+    *,
+    value_flags: set[str],
+    path_flags: set[str],
+) -> Classification:
+    outside = _bounded(args, workspace, value_flags=value_flags, path_flags=path_flags)
+    if outside is not None:
+        return outside
+    return Classification("A", _A)
+
+
+def _classify_python(argv: list[str], workspace: Path) -> Classification:
+    if len(argv) >= 3 and argv[1] == "-m" and argv[2] == "pytest":
+        return _classify_bounded(argv[3:], workspace, value_flags=_PYTEST_VALUE_FLAGS, path_flags=_PYTEST_PATH_FLAGS)
+    if len(argv) >= 4 and argv[1] == "-m" and argv[2] == "ruff" and argv[3] == "check":
+        return _classify_bounded(argv[4:], workspace, value_flags=_RUFF_VALUE_FLAGS, path_flags=_RUFF_PATH_FLAGS)
     return Classification("C", _C_RANGE)
 
 
@@ -124,7 +253,8 @@ def _classify_node(argv: list[str], workspace: Path) -> Classification:
     if any(_node_eval(arg) for arg in argv[1:]):
         return Classification("C", _C_RANGE)
     if "--test" in argv[1:]:
-        return Classification("A", _A)
+        # 带文件也仍是测试入口（验收命令不能是 B）。工作区外的文件拒绝。
+        return _classify_bounded(argv[1:], workspace, value_flags=_NODE_VALUE_FLAGS, path_flags=_NODE_PATH_FLAGS)
     if "--check" in argv[1:]:
         index = argv.index("--check")
         if index + 1 < len(argv) and _inside(workspace, argv[index + 1]):
@@ -200,9 +330,11 @@ def classify(argv: list[str], *, workspace: Path, check_scripts: bool = True) ->
     if bin_name in _DENY_BINARIES or _python_pip(bin_name, argv):
         return Classification("C", "不允许的系统命令")
     if bin_name in {"python", "python3"}:
-        return _classify_python(argv)
-    if bin_name == "pytest" or (bin_name == "ruff" and len(argv) > 1 and argv[1] == "check"):
-        return Classification("A", _A)
+        return _classify_python(argv, workspace)
+    if bin_name == "pytest":
+        return _classify_bounded(argv[1:], workspace, value_flags=_PYTEST_VALUE_FLAGS, path_flags=_PYTEST_PATH_FLAGS)
+    if bin_name == "ruff" and len(argv) > 1 and argv[1] == "check":
+        return _classify_bounded(argv[2:], workspace, value_flags=_RUFF_VALUE_FLAGS, path_flags=_RUFF_PATH_FLAGS)
     if bin_name == "node":
         return _classify_node(argv, workspace)
     if bin_name == "npm":
