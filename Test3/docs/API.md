@@ -534,7 +534,7 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 | 接口 | 加法字段 |
 |---|---|
 | `GET /api/runs/{run_id}/tasks`、`GET /api/tasks/{task_id}` | `attempt.execution_path` / `attempt.context_injected` / `attempt.execution_step_count` / `attempt.last_execution_step`；`attempt_history[]` 同样带摘要。**完整 `execution_steps` 正文一律剥离**，只走专用 trace 接口。 |
-| `GET /api/runs/{run_id}/monitor` 的 `tasks[]` | `execution_path`、`context_injected`、`execution_step_count`、`last_execution_step: {kind,name,status,duration_ms} \| null`（保持轻量，不含 I/O 正文） |
+| `GET /api/runs/{run_id}/monitor` 的 `tasks[]` | `execution_path`、`context_injected`、`execution_step_count`、`last_execution_step: {kind,name,status,duration_ms} \| null`（保持轻量，不含 I/O 正文）。另加 `deferred_to_tester`、`skip_reason`；汇总 `run.deferred_count` 是被自动跳过、待最终验收兜底的任务数 |
 
 新事件（复用既有 EventBus/SSE/events.jsonl，不新开总线，不加入快照高频 kind）：`task.llm_step` / `task.tool_step` / `task.granted_command`，payload 为 `{attempt_id, step, kind, name, status, duration_ms, model, slot, tokens_in, tokens_out, finish_reason, input_summary, output_summary, truncated, error}`，同样已截断脱敏。
 

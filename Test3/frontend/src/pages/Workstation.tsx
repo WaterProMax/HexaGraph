@@ -1007,6 +1007,13 @@ export default function Workstation() {
                   {pendingGate.payload.errors.map((error: string, index: number) => <li key={`${index}-${error}`}>{error}</li>)}
                 </ul>
               )}
+              {pendingGate.kind === "验收确认" && Array.isArray(pendingGate.payload?.skipped_gaps) && pendingGate.payload.skipped_gaps.length > 0 && (
+                <ul className="gate-errors" data-testid="acceptance-skipped-gaps">
+                  {pendingGate.payload.skipped_gaps.map((gap: { feature?: string; title?: string; reason?: string }) => (
+                    <li key={gap.feature || gap.title}>以下功能因任务被跳过而未通过：{gap.title}（原因：{gap.reason}）</li>
+                  ))}
+                </ul>
+              )}
               {pendingGate.kind === "想法补充" && (
                 <Input.TextArea
                   rows={2}

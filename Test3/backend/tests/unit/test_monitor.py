@@ -142,6 +142,19 @@ def test_duration_stops_at_first_terminal_and_does_not_count_late_archival() -> 
     assert _task_durations(events) == {"T1": 9.0}
 
 
+def test_skipped_continue_marks_deferred_rows() -> None:
+    run = _run()
+    run.tasks["W1-02"]["state"] = "skipped"
+    run.tasks["W1-02"]["skip_reason"] = "Agent 没有产出可验证的内容，已跳过"
+    run.skip_continue = {"W1-02"}
+    snapshot = build_monitor_snapshot(run, None, None)
+    rows = {item["code"]: item for item in snapshot["tasks"]}
+    assert rows["W1-02"]["deferred_to_tester"] is True
+    assert rows["W1-02"]["skip_reason"] == "Agent 没有产出可验证的内容，已跳过"
+    assert rows["W1-01"]["deferred_to_tester"] is False
+    assert snapshot["run"]["deferred_count"] == 1
+
+
 def test_unverified_done_task_does_not_count_as_completed() -> None:
     run = _run()
     run.tasks["W1-01"]["needs_reconciliation"] = True

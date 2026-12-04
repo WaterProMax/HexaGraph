@@ -49,6 +49,11 @@ type Props = {
   compact?: boolean;
 };
 
+function taskBadgeLabel(task: { state: string; deferred_to_tester?: boolean }): string {
+  if (task.deferred_to_tester) return "已跳过 · 待测试验收";
+  return statusLabel(task.state);
+}
+
 function statusLabel(state: string): string {
   const labels: Record<string, string> = {
     pending: "待开始",
@@ -287,6 +292,11 @@ export function RunMonitorPanel({
         <div className="mon-kpi"><span>Token</span><strong>{formatNumber(counts.tokens_used)}</strong><em>{formatDuration(counts.elapsed_seconds)}</em></div>
         <div className="mon-kpi"><span>修复 / 回退</span><strong>{counts.repair_rounds} / {counts.fallback_count}</strong><em>轮次 / 次</em></div>
       </div>
+      {(summary?.deferred_count ?? 0) > 0 && (
+        <div className="mon-note" data-testid="monitor-deferred-note">
+          有 {summary?.deferred_count} 个任务未能完成,已跳过并交给后续测试任务验收
+        </div>
+      )}
 
       {monitor.error && (
         <Alert
@@ -357,7 +367,7 @@ export function RunMonitorPanel({
                             <span className={`mon-state-dot ${task.status}`} aria-hidden="true" />
                             <span className="mono mon-task-code">{task.code}</span>
                             <span className="mon-task-title" title={task.title}>{task.title}</span>
-                            <span className={`mon-state ${task.status}`}>{terminal ? statusLabel(task.state) : task.status === "running" ? "运行中" : statusLabel(task.state)}</span>
+                            <span className={`mon-state ${task.status}`} title={task.skip_reason || undefined}>{task.deferred_to_tester ? taskBadgeLabel(task) : terminal ? statusLabel(task.state) : task.status === "running" ? "运行中" : statusLabel(task.state)}</span>
                             <span className="mon-task-meta">
                               {task.role || "—"} · <span data-testid={`monitor-task-assignee-${task.code}`}>{task.assignee_display_name || "未派发"}</span> · {formatNumber(task.tokens_used)} tok · 修复 {task.repair_rounds}
                             </span>
@@ -390,7 +400,7 @@ export function RunMonitorPanel({
             <div className="mon-inspector-body">
               <div className="mon-inspector-title">
                 <span className="mono">{selectedTask.code}</span>
-                <span className={`mon-state ${selectedTask.status}`}>{statusLabel(selectedTask.state)}</span>
+                <span className={`mon-state ${selectedTask.status}`} title={selectedTask.skip_reason || undefined}>{taskBadgeLabel(selectedTask)}</span>
               </div>
               <h3>{selectedTask.title}</h3>
               <div className="mon-metrics">

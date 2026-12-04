@@ -5629,7 +5629,26 @@ class Workbench:
         )
         run.artifacts["acceptance"] = report.model_dump()
         passed = acceptance_pass(report, {"p1_pass_ratio": float((run.limits.get("acceptance") or {})["p1_pass_ratio"])})
-        gate = self._gate(run, "验收确认", {"pass": passed, "report": report.model_dump()})
+        titles = {feat.code: feat.title for feat in [*spec.features, *spec.nonfunc]}
+        skipped_gaps: list[dict[str, Any]] = []
+        for item in items:
+            skipped_tasks = [code for code in item.tasks if code in run.skip_continue]
+            if item.result == "通过" or not skipped_tasks:
+                continue
+            reasons = [str((run.tasks.get(code) or {}).get("skip_reason") or "") for code in skipped_tasks]
+            skipped_gaps.append(
+                {
+                    "feature": item.code,
+                    "title": titles.get(item.code, ""),
+                    "tasks": skipped_tasks,
+                    "reason": "；".join(text for text in reasons if text),
+                }
+            )
+        gate = self._gate(
+            run,
+            "验收确认",
+            {"pass": passed, "report": report.model_dump(), "skipped_gaps": skipped_gaps},
+        )
         if not passed:
             await self._spawn_acceptance_defects(run, items)
         return gate

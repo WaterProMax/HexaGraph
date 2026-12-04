@@ -106,6 +106,7 @@ def build_monitor_snapshot(
     events = list(run.events or [])
     durations = _task_durations(events)
     fallbacks = _fallback_counts(events)
+    skip_continue = {str(code) for code in (getattr(run, "skip_continue", None) or set())}
     task_rows: list[dict[str, Any]] = []
     for code in sorted((run.tasks or {}).keys()):
         task = run.tasks[code] or {}
@@ -159,6 +160,8 @@ def build_monitor_snapshot(
                 "last_execution_step": last_step_summary(attempt),
                 "assignee_bot_id": assignee_bot_id,
                 "assignee_display_name": assignee_display_name,
+                "deferred_to_tester": code in skip_continue,
+                "skip_reason": str(task.get("skip_reason") or ""),
             }
         )
 
@@ -209,6 +212,7 @@ def build_monitor_snapshot(
         "repair_rounds": sum(task["repair_rounds"] for task in task_rows),
         "fallback_count": sum(fallbacks.values()),
         "fallback_by_slot": dict(sorted(fallbacks.items())),
+        "deferred_count": len(skip_continue),
         "first_event_at": next((str(e.get("ts")) for e in events if e.get("ts")), ""),
         "last_event_at": next((str(e.get("ts")) for e in reversed(events) if e.get("ts")), ""),
     }

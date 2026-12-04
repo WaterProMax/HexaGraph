@@ -268,6 +268,24 @@ async def test_accept_runs_tests_and_requires_reason(tmp_path: Path) -> None:
     assert (Path(run.artifacts["release_dir"]) / "acceptance.json").exists()
 
 
+@pytest.mark.asyncio
+async def test_accept_lists_gaps_caused_by_skipped_tasks(tmp_path: Path) -> None:
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, _card())
+    run.tasks["T-01"]["state"] = "skipped"
+    run.tasks["T-01"]["skip_reason"] = "Agent 没有产出可验证的内容，已跳过"
+    run.skip_continue.add("T-01")
+    result = await bench.accept(run)
+    assert result["gate"]["payload"]["skipped_gaps"] == [
+        {
+            "feature": "F1",
+            "title": "t",
+            "tasks": ["T-01"],
+            "reason": "Agent 没有产出可验证的内容，已跳过",
+        }
+    ]
+
+
 def _spec_payload(f1_title: str = "按楼层查看剩余座位") -> dict:
     return {
         "users": [{"name": "u"}],

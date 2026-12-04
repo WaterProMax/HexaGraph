@@ -309,6 +309,30 @@ describe("RunMonitorPanel assignment visibility (A4)", () => {
     expect(screen.getByTestId("monitor-kpis").textContent).toContain("任务进度");
   });
 
+  it("shows skipped tasks that still need acceptance", async () => {
+    const base = monitorSnapshot();
+    stubFetch({
+      ...base,
+      run: { ...base.run, deferred_count: 1 },
+      tasks: [
+        task({
+          code: "T-A1",
+          title: "实现登录",
+          state: "skipped",
+          status: "skipped",
+          deferred_to_tester: true,
+          skip_reason: "Agent 没有产出可验证的内容，已跳过",
+        }),
+      ],
+    });
+    render(<RunMonitorPanel runId="r1" tasks={[]} />);
+    expect((await screen.findByTestId("monitor-deferred-note")).textContent).toContain(
+      "有 1 个任务未能完成,已跳过并交给后续测试任务验收",
+    );
+    expect(screen.getAllByText("已跳过 · 待测试验收").length).toBeGreaterThan(0);
+    expect(screen.getByTitle("Agent 没有产出可验证的内容，已跳过")).toBeTruthy();
+  });
+
   it("labels task.assigned events in Chinese in the live feed", async () => {
     stubFetch(assignedSnapshot());
     render(<RunMonitorPanel runId="r1" tasks={[]} />);

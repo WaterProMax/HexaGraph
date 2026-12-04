@@ -441,6 +441,9 @@ export type MonitorTask = {
   /** A1 dispatch overlay summary; null when unassigned. */
   assignee_bot_id: string | null;
   assignee_display_name: string | null;
+  /** Set when the task was auto-skipped and left for final acceptance. */
+  deferred_to_tester?: boolean;
+  skip_reason?: string;
 };
 
 export type MonitorPackage = {
@@ -501,6 +504,7 @@ export type MonitorRunSummary = {
   first_event_at: string;
   last_event_at: string;
   elapsed_seconds: number | null;
+  deferred_count?: number;
 };
 
 /** Aggregate returned by `GET /api/runs/{run_id}/monitor`. */

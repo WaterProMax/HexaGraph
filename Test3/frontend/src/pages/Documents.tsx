@@ -22,6 +22,13 @@ export default function Documents() {
     <div>
       {gate && (
         <Card title={`关卡：${gate.kind}`}>
+          {acceptGate && Array.isArray(gate?.payload?.skipped_gaps) && gate.payload.skipped_gaps.length > 0 && (
+            <ul data-testid="acceptance-skipped-gaps">
+              {gate.payload.skipped_gaps.map((gap: { feature?: string; title?: string; reason?: string }) => (
+                <li key={gap.feature || gap.title}>以下功能因任务被跳过而未通过：{gap.title}（原因：{gap.reason}）</li>
+              ))}
+            </ul>
+          )}
           {acceptGate && !passed && (
             <Input.TextArea
               placeholder="验收未通过，人工确认必须写理由"
