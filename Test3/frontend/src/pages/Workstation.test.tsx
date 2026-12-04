@@ -44,6 +44,10 @@ const api = vi.hoisted(() => ({
   projectRepository: vi.fn(),
   syncProjectRepository: vi.fn(),
   prepareProjectEnvironment: vi.fn(),
+  projectLocalRun: vi.fn(),
+  startProjectLocal: vi.fn(),
+  stopProjectLocal: vi.fn(),
+  saveProjectRunConfig: vi.fn(),
 }));
 
 vi.mock("../api/client", () => ({
@@ -990,7 +994,7 @@ describe("Workstation project repository view", () => {
     fireEvent.click(tabButton("文件与 Git"));
     const panel = await screen.findByRole("region", { name: "项目文件与 Git" });
     expect(panel.tagName).toBe("SECTION");
-    expect(panel.querySelector("summary")).toBeNull();
+    expect(panel.querySelector(":scope > summary")).toBeNull();
     expect(await within(panel).findByText(projectRepository.directory)).toBeTruthy();
     expect(api.projectRepository).toHaveBeenCalledWith("proj-1");
     expect(within(panel).getByText("依赖已就绪")).toBeTruthy();
@@ -999,7 +1003,9 @@ describe("Workstation project repository view", () => {
     await waitFor(() => expect(api.syncProjectRepository).toHaveBeenCalledWith("proj-1"));
     await waitFor(() => expect((within(panel).getByRole("button", { name: /准备项目环境/ }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(within(panel).getByRole("button", { name: /准备项目环境/ }));
-    await waitFor(() => expect(api.prepareProjectEnvironment).toHaveBeenCalledWith("proj-1"));
+    expect(await screen.findByRole("dialog", { name: "准备项目环境" })).toBeTruthy();
+    expect(api.prepareProjectEnvironment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
   });
 
   it("opens repository deep links directly without a second expand action", async () => {

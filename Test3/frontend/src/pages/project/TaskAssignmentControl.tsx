@@ -18,11 +18,11 @@ import type { TeamMember } from "./TeamStrip";
 const READ_ONLY_RUN_STATES = new Set(["done", "terminated"]);
 
 export const ASSIGNMENT_SEMANTICS_NOTE =
-  "角色决定执行槽位与角色记忆；派发对象只用于课上标明由哪位项目 Agent 负责，不会改记忆主语，也不会改成按该 Bot 的密钥执行。未派发的任务将按角色自动调度。";
+  "角色自动调度时匹配项目 Bot 并记录负责人，保留手动指定。角色决定执行槽位与角色记忆，派发不会改记忆主语，也不会改成按该 Bot 的密钥执行。";
 
 /** Shorter copy for the graph dock, keeping the same honesty (memory/key/scheduler). */
 export const ASSIGNMENT_SEMANTICS_NOTE_COMPACT =
-  "课上标注：只标明负责人，不改记忆主语，也不会按该 Bot 的密钥执行；未派发仍按角色自动调度。";
+  "调度时自动记录 Bot 负责人；手动指定优先，不改记忆主语或模型密钥。";
 
 export type TaskAssignmentControlProps = {
   runId?: string;
@@ -196,7 +196,7 @@ export function TaskAssignmentControl({
         disabled={!canWrite || pending}
         onChange={(event) => void submit(event.target.value)}
       >
-        <option value="">尚未派发</option>
+        <option value="">自动派发（待调度）</option>
         {members.map((member) => (
           <option key={member.bot_id} value={member.bot_id}>
             {member.display_name}
@@ -204,8 +204,11 @@ export function TaskAssignmentControl({
           </option>
         ))}
       </select>
+      {current.assignment?.source === "auto" && (
+        <span className="assignment-source" data-testid={`assignment-source-${taskCode}`} title="按角色自动派发">自动</span>
+      )}
       <span className="muted assignment-assignee-name" data-testid={`assignment-assignee-${taskCode}`}>
-        {current.assignment ? current.assignment.assignee_display_name : "尚未派发（将按角色自动调度）"}
+        {current.assignment ? `${current.assignment.assignee_display_name}${current.assignment.source === "auto" ? " · 自动派发" : ""}` : "尚未派发（调度时自动指定 Bot）"}
       </span>
       {readOnlyNote && (
         <span className="task-assignment-readonly" data-testid="assignment-readonly-note">

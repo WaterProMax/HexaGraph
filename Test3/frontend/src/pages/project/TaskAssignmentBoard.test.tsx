@@ -118,6 +118,19 @@ describe("TaskAssignmentBoard dispatch (A2)", () => {
     expect(screen.getByTestId("assignment-unassigned-count").textContent).toContain("1");
   });
 
+  it("shows automatic responsibility and does not present unverified completion as done", () => {
+    renderBoard({
+      tasks: [{
+        ...tasks[0], status: "done", needsReconciliation: true,
+        assignment: { ...assignmentOf("bot-a", "Member A"), source: "auto" },
+      }],
+    });
+    expect(screen.getByTestId("assignment-assignee-T-01").textContent).toContain("Member A · 自动派发");
+    expect(screen.getByTestId("assignment-source-T-01").textContent).toBe("自动");
+    expect(within(screen.getByTestId("assignment-row-T-01")).getByText("待核查")).toBeTruthy();
+    expect(screen.getByTestId("assignment-unassigned-count").textContent).toContain("0");
+  });
+
   it("ignores a late response after the run changed", async () => {
     let resolveOld: (value: unknown) => void = () => {};
     vi.spyOn(api, "assignTask").mockImplementation(

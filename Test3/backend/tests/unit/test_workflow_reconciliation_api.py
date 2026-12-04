@@ -119,6 +119,23 @@ async def test_mark_failed_requires_scope_and_risk_acceptance(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_unproven_done_task_can_be_marked_failed_without_accepting_evidence(tmp_path) -> None:
+    bench, run, _repo = _seed(tmp_path, with_work=False)
+    task = run.tasks["T-01"]
+    bench._set_state(run, task, "code_finished")
+    bench._set_state(run, task, "accepted")
+    await bench.resolve_reconciliation(
+        run, "T-01", "mark_failed_safe_retry", task["revision"], actor="leader",
+        reason="completion evidence absent",
+        verified_safe_scope="temporary local repository only", risk_accepted=True,
+    )
+    assert task["state"] == "failed"
+    assert task["needs_reconciliation"] is False
+    assert "completion_proof" not in task
+    await bench.close()
+
+
+@pytest.mark.asyncio
 async def test_continue_keeps_block(tmp_path) -> None:
     bench, run, _repo = _seed(tmp_path, with_work=False)
     task = run.tasks["T-01"]

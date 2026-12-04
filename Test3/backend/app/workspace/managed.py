@@ -6,7 +6,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
 import tomllib
@@ -27,6 +26,11 @@ _PUBLISH_LOCK = threading.Lock()
 _IGNORES = (
     "/runs/", "/.venv/", "/node_modules/", "/.env", "/.env.*", "!/.env.example",
     "/secrets/", "/.hexagraph/sync.json", "/.hexagraph/environment-local.json",
+    "/.hexagraph/local-runtime.json",
+    "**/.hexagraph/go/", "**/.hexagraph/go-cache/", "**/.hexagraph/cargo/",
+    "**/.hexagraph/dotnet/", "**/.hexagraph/nuget/", "**/.hexagraph/m2/",
+    "**/.hexagraph/npm-cache/", "**/.hexagraph/pip-cache/", "**/.hexagraph/uv-cache/",
+    "**/node_modules/", "**/.env", "**/.env.*", "!**/.env.example",
     "**/__pycache__/", "**/.pytest_cache/", "*.pem", "*.key",
 )
 
@@ -113,7 +117,7 @@ def ensure_managed_project(
         _development_dependency("pytest", "8.3"), _development_dependency("ruff", "0.8"), "",
     ))
     initial["environment/environment.json"] = json.dumps({
-        "language": "python", "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+        "language": "unresolved", "strategy": "model-planned", "python_tools_only": True,
         "venv": ".venv", "dependencies": "environment/requirements-dev.txt",
         "node_dependencies": "node_modules",
     }, indent=2) + "\n"
@@ -152,8 +156,6 @@ def ensure_managed_project(
     for folder in ("runs", "docs", "audit"):
         (path / folder).mkdir(exist_ok=True)
     environment = path / ".venv"
-    if not python_in(environment).is_file():
-        venv.EnvBuilder(with_pip=False).create(environment)
     metadata = {key: project[key] for key in ("id", "name", "profile")}
     metadata.update(abbreviation=abbr, slug=slug, git_branch=branch)
     metadata_file = path / ".hexagraph/project.json"
@@ -192,12 +194,11 @@ def migrate_run(source: Path, destination: Path) -> None:
         os.replace(staging, destination)
 
 
-def prepare_environment(project: dict[str, Any], dependency_root: Path | None = None) -> dict[str, Any]:
+def environment_dependencies(project: dict[str, Any], dependency_root: Path | None = None) -> tuple[Path, list[Path], list[str], str]:
     root = Path(project["directory"])
     source = (dependency_root or root).resolve()
     if not source.is_relative_to(root.resolve()):
         raise ValueError("dependency source must stay inside the project")
-    python = python_in(root / ".venv")
     requirements = [root / "environment/requirements-dev.txt"]
     requirements.extend(path for path in (source / "requirements.txt", source / "requirements-dev.txt") if path.is_file())
     dependencies: list[str] = []
@@ -219,9 +220,18 @@ def prepare_environment(project: dict[str, Any], dependency_root: Path | None = 
             raise ValueError("dependency manifest escapes the project")
         digest.update(path.read_bytes())
     digest.update(json.dumps(dependencies, sort_keys=True).encode())
+    fingerprint = digest.hexdigest()
+    return source, requirements, dependencies, fingerprint
+
+
+def prepare_environment(project: dict[str, Any], dependency_root: Path | None = None) -> dict[str, Any]:
+    root = Path(project["directory"])
+    source, requirements, dependencies, fingerprint = environment_dependencies(project, dependency_root)
+    python = python_in(root / ".venv")
+    if not python.is_file():
+        venv.EnvBuilder(with_pip=False).create(root / ".venv")
     state_path = root / ".hexagraph/environment-local.json"
     previous = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
-    fingerprint = digest.hexdigest()
     result = subprocess.run(
         [str(python), "-c", "import pytest, ruff"],
         capture_output=True, timeout=20,
@@ -321,6 +331,10 @@ def publish_project(
         leaf = parts[-1]
         if (
             any(part in {".venv", "node_modules", "secrets"} for part in parts) or parts[0] == "runs"
+            or any(part == ".hexagraph" and index + 1 < len(parts) and parts[index + 1] in {
+                "local-runtime.json", "environment-local.json", "go", "go-cache", "cargo", "dotnet", "nuget", "m2",
+                "npm-cache", "pip-cache", "uv-cache",
+            } for index, part in enumerate(parts))
             or leaf in {"master.key", "bot_keys.json"} or leaf.endswith((".pem", ".key"))
             or (leaf.startswith(".env") and leaf not in {".env.example", ".env.sample"})
         ):

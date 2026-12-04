@@ -13,6 +13,7 @@ from app.api.routes_bots import router as bots_router
 from app.api.routes_discussion import router as discussion_router
 from app.api.routes_discussion_control import router as discussion_control_router
 from app.api.routes_discussion_events import router as discussion_events_router
+from app.api.routes_local_run import router as local_run_router
 from app.api.routes_memberships import router as memberships_router
 from app.api.routes_memory import router as memory_router
 from app.api.routes_skills import router as skills_router
@@ -78,6 +79,7 @@ def create_app(*, execution_policy=None) -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(router, prefix="/api")
+    app.include_router(local_run_router, prefix="/api")
     app.include_router(skills_router, prefix="/api")
     app.include_router(bots_router, prefix="/api")
     app.include_router(memberships_router, prefix="/api")

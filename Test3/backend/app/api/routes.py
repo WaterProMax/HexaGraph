@@ -5,13 +5,13 @@ import json
 import time
 import uuid
 from datetime import datetime, timezone
-from subprocess import TimeoutExpired
 from typing import Any, Literal
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
+from app.api.routes_local_run import LocalRunStart, local_run_prepare
 from app.docs.checks import plan_schedule as compute_plan_schedule
 from app.errors import (
     AgentOutputError,
@@ -159,15 +159,12 @@ async def sync_project_repository(project_id: str, request: Request) -> dict[str
 
 
 @router.post("/projects/{project_id}/environment/prepare")
-async def prepare_project_environment(project_id: str, request: Request) -> dict[str, Any]:
-    try:
-        return await wb(request).prepare_project_environment(project_id)
-    except KeyError as exc:
-        raise HTTPException(404, "project not found") from exc
-    except ValidationFailed as exc:
-        raise HTTPException(409, str(exc)) from exc
-    except (RuntimeError, ValueError, OSError, TimeoutError, TimeoutExpired) as exc:
-        raise HTTPException(503, "项目环境准备失败，本地文件已保留，请检查依赖源后重试") from exc
+async def prepare_project_environment(project_id: str, request: Request, body: LocalRunStart | None = None) -> dict[str, Any]:
+    if project_id not in wb(request).projects:
+        raise HTTPException(404, "project not found")
+    if body is None:
+        raise HTTPException(403, "需要明确确认模型分析并安装项目依赖，请使用项目本地运行面板")
+    return await local_run_prepare(project_id, body, request)
 
 
 @router.post("/projects/{project_id}/archive")
@@ -384,6 +381,7 @@ def _public_task(task: dict[str, Any], assignee_names: dict[str, str] | None = N
             "assigned_by_bot_id": str(assignment.get("assigned_by_bot_id") or ""),
             "assigned_at": str(assignment.get("assigned_at") or ""),
             "revision": int(assignment.get("revision") or 0),
+            "source": str(assignment.get("source") or "manual"),
         }
     else:
         public["assignment"] = None

@@ -73,7 +73,7 @@ def _task(code: str, kind: str, parent: str, module: str, deps: list[str], path:
         "code": code, "title": code, "parent": parent, "kind": kind, "module": module,
         "sources": ["F1"], "description": code, "inputs": [],
         "write_set": [path], "outputs": [path],
-        "acceptance": [{"cmd": ["python", "-c", "print(1)"], "pass_criteria": "ok", "from_criterion": "F1"}],
+        "acceptance": [{"cmd": ["python", "-m", "pytest", "-q"], "pass_criteria": "ok", "from_criterion": "F1"}],
         "depends_on": deps, "points": 1, "priority": "P0", "role": "coder",
     }
 

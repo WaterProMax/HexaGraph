@@ -46,6 +46,18 @@ describe("Bot task usage", () => {
     expect(groups.find((group) => group.id === "former-member")).toMatchObject({ name: "former-member", tokens: 1234 });
   });
 
+  it("excludes unverified done tasks from completion counts while retaining their actual usage", () => {
+    render(<BotUsagePanel
+      tasks={[tasks[0]]} members={members}
+      metrics={[{ ...metrics[0], needs_reconciliation: true, status: "blocked" }]}
+    />);
+    const alice = screen.getByTestId("bot-usage-alice");
+    expect(alice.querySelector("summary")!.textContent).toContain("0 已完成");
+    fireEvent.click(alice.querySelector("summary")!);
+    expect(screen.getByTestId("usage-record-T1").textContent).toContain("待核查");
+    expect(screen.getByTestId("usage-record-T1").textContent).toContain("1,234 Token");
+  });
+
   it("expands per-task records, explains the time coverage and keeps previous data after an update error", () => {
     render(<BotUsagePanel tasks={tasks} members={members} metrics={metrics} error="network" />);
     const alice = screen.getByTestId("bot-usage-alice");

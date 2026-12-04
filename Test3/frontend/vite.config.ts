@@ -10,6 +10,7 @@ const apiTarget = process.env.TEST3_E2E_API_TARGET || "http://127.0.0.1:8765";
 const webPort = Number(process.env.TEST3_E2E_WEB_PORT || 5173);
 
 export default defineConfig({
+  cacheDir: process.env.TEST3_E2E_CACHE_DIR || "node_modules/.vite",
   plugins: [react()],
   server: {
     port: webPort,

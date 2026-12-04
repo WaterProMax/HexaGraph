@@ -1,4 +1,5 @@
 visible_types:
+  - project_environment
   - design_input
   - idea_card
   - questions
@@ -27,6 +28,13 @@ visible_types:
   - review_issues
 
 roles:
+  environment_planner:
+    slot: coder
+    temperature: 0.1
+    prompt: prompts/execution/environment_planner.md
+    output_schema: EnvironmentPlan
+    visible: [project_environment]
+    tools: []
   moderator_merge:
     slot: flagship
     temperature: 0.2
