@@ -336,8 +336,8 @@
     },
     {
       "code": "W7-07",
-      "state": "running",
-      "revision": 4
+      "state": "verifying",
+      "revision": 5
     },
     {
       "code": "W7-08",
