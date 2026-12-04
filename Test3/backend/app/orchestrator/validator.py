@@ -21,7 +21,7 @@ def judge_output(exit_code: int, output: str, patterns: dict[str, list[str]] | N
     skip_all = any(p.lower() in low for p in patterns["skip"]) and ("passed" not in low)
     # Node's TAP summary always prints "skipped 0"; presence alone is not a skip.
     counts: dict[str, int] = {}
-    for key, value in re.findall(r"^#\s+(tests|pass|fail|skipped|todo)\s+(\d+)\s*$", low, re.MULTILINE):
+    for key, value in re.findall(r"^\s*(?:#|ℹ)\s+(tests|pass|fail|skipped|todo)\s+(\d+)\s*$", low, re.MULTILINE):
         counts[key] = counts.get(key, 0) + int(value)
     if "tests" in counts and "pass" in counts:
         empty = empty or counts["tests"] == 0

@@ -194,6 +194,32 @@ def test_tap_test_results(tests, passed, failed, skipped, expected) -> None:
         assert result["passed"] == (expected == "passed")
 
 
+NODE_SPEC_OK = (
+    "✔ serves application response (206ms)\n"
+    "ℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 308\n"
+)
+
+
+@pytest.mark.parametrize("marker", ["#", "ℹ"])
+def test_node_summary_passes(marker: str) -> None:
+    out = NODE_SPEC_OK.replace("ℹ", marker)
+    result = judge_output(0, out)
+    assert result["passed"] and not result["all_skipped"] and not result["zero_tests"]
+
+
+@pytest.mark.parametrize("marker", ["#", "ℹ"])
+def test_node_all_skipped_is_not_pass(marker: str) -> None:
+    out = f"{marker} tests 2\n{marker} pass 0\n{marker} fail 0\n{marker} skipped 2\n{marker} todo 0\n"
+    result = judge_output(0, out)
+    assert not result["passed"] and result["all_skipped"]
+
+
+@pytest.mark.parametrize("marker", ["#", "ℹ"])
+def test_node_zero_tests_is_not_pass(marker: str) -> None:
+    out = f"{marker} tests 0\n{marker} pass 0\n{marker} fail 0\n{marker} skipped 0\n"
+    assert judge_output(0, out)["zero_tests"]
+
+
 @pytest.mark.asyncio
 async def test_gateway_retry_fallback_and_scripted(monkeypatch) -> None:
     models = load_models()
