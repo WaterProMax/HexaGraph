@@ -76,25 +76,24 @@ def test_split_simple_command_only_without_shell_meta() -> None:
     assert split_simple_command(["pytest", "-q", "tests/x.py"]) == ["pytest", "-q", "tests/x.py"]
 
 
-def test_resolve_node_cli_on_windows(monkeypatch) -> None:
+def test_resolve_node_cli_windows_layout(tmp_path: Path) -> None:
     from app.tools.sandbox import _resolve_node_cli
 
-    # 非 Windows / 非 npm 前缀不动
-    monkeypatch.setattr("app.tools.sandbox.os.name", "posix")
-    assert _resolve_node_cli(["npm", "install"]) == ["npm", "install"]
-    monkeypatch.setattr("app.tools.sandbox.os.name", "nt")
-    assert _resolve_node_cli(["node", "--check", "a.js"]) == ["node", "--check", "a.js"]
-    # npm/npx 解析成 node + cli 脚本，绕过 .cmd 无法被 CreateProcess 执行的问题
-    monkeypatch.setattr("app.tools.sandbox.shutil.which", lambda name: r"C:\nvm4w\nodejs\node.exe" if name == "node" else None)
-    resolved = _resolve_node_cli(["npm", "install", "--no-audit"])
-    assert resolved[0].endswith("node.exe")
-    assert resolved[1].endswith(r"node_modules\npm\bin\npm-cli.js")
-    assert resolved[2:] == ["install", "--no-audit"]
-    resolved = _resolve_node_cli(["npx", "jest"])
-    assert resolved[1].endswith(r"node_modules\npm\bin\npx-cli.js")
-    # node 不在 PATH 时保持原样（随后由执行失败暴露）
-    monkeypatch.setattr("app.tools.sandbox.shutil.which", lambda name: None)
-    assert _resolve_node_cli(["npm", "install"]) == ["npm", "install"]
+    node = tmp_path / "node.exe"
+    node.write_text("")
+    cli_dir = tmp_path / "node_modules" / "npm" / "bin"
+    cli_dir.mkdir(parents=True)
+    (cli_dir / "npm-cli.js").write_text("")
+    (cli_dir / "npx-cli.js").write_text("")
+    def which(name: str) -> str | None:
+        return str(node) if name == "node" else None
+
+    assert _resolve_node_cli(["npm", "install"], windows=False, which=which) == ["npm", "install"]
+    assert _resolve_node_cli(["node", "--check", "a.js"], windows=True, which=which) == ["node", "--check", "a.js"]
+    resolved = _resolve_node_cli(["npm", "install", "--no-audit"], windows=True, which=which)
+    assert resolved[0] == str(node) and resolved[1].endswith("npm-cli.js") and resolved[2:] == ["install", "--no-audit"]
+    assert _resolve_node_cli(["npx", "jest"], windows=True, which=which)[1].endswith("npx-cli.js")
+    assert _resolve_node_cli(["npm", "install"], windows=True, which=lambda _name: None) == ["npm", "install"]
 
 
 def test_toolset_command_args_accepts_model_variants(tmp_path: Path) -> None:

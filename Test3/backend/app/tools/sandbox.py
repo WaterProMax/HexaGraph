@@ -84,13 +84,15 @@ def command_allowed(cmd: list[str], whitelist: list[str], forbidden: list[str] |
     return False
 
 
-def _resolve_node_cli(cmd: list[str]) -> list[str]:
+def _resolve_node_cli(cmd: list[str], *, windows: bool | None = None, which=shutil.which) -> list[str]:
     """Windows 上 npm/npx 是 .cmd 包装脚本，CreateProcess 无法直接执行
     （WinError 2）。解析成 ``node npm-cli.js ...``，不经任何 shell。
     """
-    if os.name != "nt" or not cmd or cmd[0] not in {"npm", "npx"}:
+    if windows is None:
+        windows = os.name == "nt"
+    if not windows or not cmd or cmd[0] not in {"npm", "npx"}:
         return cmd
-    node = shutil.which("node")
+    node = which("node")
     if not node:
         return cmd
     root = Path(node).resolve().parent
