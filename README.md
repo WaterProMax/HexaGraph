@@ -1,5 +1,5 @@
 # HexaGraph
-HexaGraph: 6-person Multi-Agent Orchestration powered by LangGraph
+HexaGraph: 6-person Multi-Agent Orchestration. Test3 implements the workflow engine in FastAPI; it does not use LangGraph or AutoGen.
 
 ## 工作流设计
 

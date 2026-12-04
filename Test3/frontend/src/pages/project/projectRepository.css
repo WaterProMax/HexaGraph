@@ -1,0 +1,155 @@
+:is(.ws, .ws-page) .project-repository {
+  container-type: inline-size;
+  min-width: 0;
+  margin: 0 0 12px;
+  color: var(--glass-secondary, #304b60);
+  font-size: 13px;
+  line-height: 1.6;
+}
+:is(.ws, .ws-page) .project-repository[data-standalone="true"] { max-width: 1240px; margin: 0 auto; padding: 8px 0 24px; }
+:is(.ws, .ws-page) .project-repository code { font-family: "Geist Mono", ui-monospace, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+:is(.ws, .ws-page) .project-repository-heading { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 0 20px; }
+:is(.ws, .ws-page) .project-repository summary { cursor: pointer; list-style: none; padding: 8px 0; }
+:is(.ws, .ws-page) .project-repository summary::-webkit-details-marker { display: none; }
+:is(.ws, .ws-page) .repo-heading-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border: 1px solid rgba(255, 255, 255, .9);
+  border-radius: 12px;
+  background: rgba(195, 234, 250, .6);
+  color: #0066b5;
+  font-size: 22px;
+}
+:is(.ws, .ws-page) .repo-heading-title { min-width: 0; flex: 1; }
+:is(.ws, .ws-page) .repo-heading-title :is(h2, strong) { display: block; margin: 0; color: var(--glass-ink, #122d42); font-size: 18px; font-weight: 650; line-height: 1.5; }
+:is(.ws, .ws-page) details .repo-heading-title strong { font-size: 14px; }
+:is(.ws, .ws-page) .repo-heading-title code { display: block; margin-top: 2px; font-size: 11px; }
+:is(.ws, .ws-page) .repo-status { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 4px 10px; border-radius: 999px; background: rgba(221, 231, 236, .7); color: var(--glass-muted, #405c71); font-size: 12px; font-weight: 600; }
+:is(.ws, .ws-page) .repo-status[data-status="synced"] { color: #196344; background: #d7eee3; }
+:is(.ws, .ws-page) .repo-status[data-status="syncing"] { color: #005aaa; background: #d4eafd; }
+:is(.ws, .ws-page) .repo-status[data-status="pending"] { color: #865810; background: #f7ebcf; }
+:is(.ws, .ws-page) .repo-status[data-status="failed"] { color: #9b1c27; background: #fbe0e2; }
+:is(.ws, .ws-page) .repo-disclosure { flex-shrink: 0; transition: transform .15s ease; }
+:is(.ws, .ws-page) details[open] > summary .repo-disclosure { transform: rotate(90deg); }
+:is(.ws, .ws-page) .project-repository-content { padding: 4px 0 0; }
+:is(.ws, .ws-page) .repo-overview { display: grid; grid-template-columns: minmax(0, 1fr) 280px; border-block: 1px solid rgba(255, 255, 255, .8); background: rgba(255, 255, 255, .28); }
+:is(.ws, .ws-page) .repo-workspace { padding: 20px 24px 20px 0; min-width: 0; }
+:is(.ws, .ws-page) .repo-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+:is(.ws, .ws-page) .project-repository h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--glass-ink, #122d42); font-size: 14px; font-weight: 650; }
+:is(.ws, .ws-page) .repo-toolbar > h3 { flex: 1; }
+:is(.ws, .ws-page) .project-repository-actions { display: flex; align-items: center; gap: 8px; }
+:is(.ws, .ws-page) .project-repository .repo-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 132px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(103, 151, 183, .28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .72);
+  color: var(--glass-secondary, #304b60);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+:is(.ws, .ws-page) .project-repository .repo-button:hover:not(:disabled) { background: #fff; border-color: #85b5d3; }
+:is(.ws, .ws-page) .project-repository .repo-button-primary { color: #fff; border-color: #006ac6; background: #006ac6; box-shadow: 0 3px 8px rgba(0, 106, 198, .14); }
+:is(.ws, .ws-page) .project-repository .repo-button-primary:hover:not(:disabled) { color: #fff; background: #0058a5; border-color: #0058a5; }
+:is(.ws, .ws-page) .project-repository .repo-button:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+:is(.ws, .ws-page) .project-repository .repo-icon-button { flex: 0 0 36px; width: 36px; min-width: 36px; padding: 0; font-size: 15px; }
+:is(.ws, .ws-page) .project-repository :is(button, summary, a):focus-visible { outline: 2px solid var(--glass-accent, #0088ff); outline-offset: 3px; }
+:is(.ws, .ws-page) .repo-directory { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, .65); border-left: 3px solid #78badf; }
+:is(.ws, .ws-page) .repo-folder-icon { flex-shrink: 0; color: #5886a5; font-size: 28px; }
+:is(.ws, .ws-page) .repo-directory-text { flex: 1; min-width: 0; }
+:is(.ws, .ws-page) .repo-field-label { display: block; color: var(--glass-muted, #405c71); font-size: 11px; }
+:is(.ws, .ws-page) .repo-directory-text strong { display: block; margin: 2px 0 5px; color: var(--glass-ink, #122d42); font-size: 15px; overflow-wrap: anywhere; }
+:is(.ws, .ws-page) .repo-directory-text code { display: block; font-size: 11px; }
+:is(.ws, .ws-page) .repo-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 24px; margin: 20px 0 0; }
+:is(.ws, .ws-page) .repo-facts > div { min-width: 0; }
+:is(.ws, .ws-page) .project-repository dt { color: var(--glass-muted, #405c71); font-size: 11px; }
+:is(.ws, .ws-page) .repo-facts dt { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+:is(.ws, .ws-page) .project-repository dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+:is(.ws, .ws-page) .repo-facts dd > span { display: block; }
+:is(.ws, .ws-page) .repo-branch { display: inline-block; padding: 3px 8px; border-radius: 5px; color: #285d78; background: #dceef6; }
+:is(.ws, .ws-page) .project-repository a { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; color: #0067b3; font-size: 12px; text-decoration: none; }
+:is(.ws, .ws-page) .project-repository a:hover { color: #004e8a; text-decoration: underline; }
+:is(.ws, .ws-page) .repo-sync-commit { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid rgba(87, 130, 157, .14); }
+:is(.ws, .ws-page) .repo-verified { margin-top: 4px; color: var(--glass-muted, #405c71); font-size: 11px; }
+:is(.ws, .ws-page) .repo-environment { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; padding: 24px; background: rgba(255, 247, 226, .65); border-left: 1px solid rgba(191, 157, 84, .2); }
+:is(.ws, .ws-page) .repo-environment[data-ready="true"] { background: rgba(230, 246, 237, .65); border-color: rgba(57, 134, 101, .18); }
+:is(.ws, .ws-page) .repo-env-heading { display: flex; align-items: center; gap: 10px; }
+:is(.ws, .ws-page) .repo-env-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: rgba(255, 255, 255, .7); color: #865810; font-size: 19px; }
+:is(.ws, .ws-page) .repo-env-status { display: flex; align-items: center; gap: 7px; color: #865810; font-size: 13px; font-weight: 600; }
+:is(.ws, .ws-page) .repo-environment[data-ready="true"] :is(.repo-env-icon, .repo-env-status) { color: #196344; }
+:is(.ws, .ws-page) .repo-env-facts { min-width: 0; margin: 0 0 4px; }
+:is(.ws, .ws-page) .repo-env-facts dt { margin-bottom: 6px; }
+:is(.ws, .ws-page) .repo-env-facts code { font-size: 11px; }
+:is(.ws, .ws-page) .repo-environment .repo-button { margin-top: auto; }
+:is(.ws, .ws-page) .repo-history-section { margin-top: 28px; }
+:is(.ws, .ws-page) .repo-history-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+:is(.ws, .ws-page) .repo-history-count { padding: 1px 8px; border-radius: 999px; background: #daeaf2; color: #365b73; font-size: 11px; }
+:is(.ws, .ws-page) .project-repository-history { padding: 0 0 0 4px; margin: 0; list-style: none; }
+:is(.ws, .ws-page) details.project-repository .project-repository-history { max-height: 320px; overflow: auto; }
+:is(.ws, .ws-page) .repo-commit { position: relative; display: grid; grid-template-columns: 108px minmax(0, 1fr) 160px; align-items: center; gap: 16px; min-height: 64px; padding: 14px 12px 14px 28px; border-bottom: 1px solid rgba(95, 137, 161, .12); }
+:is(.ws, .ws-page) .repo-commit::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: #b6d2df; }
+:is(.ws, .ws-page) .repo-commit::after { content: ""; position: absolute; left: 0; top: 27px; width: 9px; height: 9px; border-radius: 50%; background: #82a6ba; box-shadow: 0 0 0 4px #e6f4f9; }
+:is(.ws, .ws-page) .repo-commit:first-child::before { top: 28px; }
+:is(.ws, .ws-page) .repo-commit:last-child::before { bottom: calc(100% - 28px); }
+:is(.ws, .ws-page) .repo-commit:first-child::after { background: #258664; box-shadow: 0 0 0 4px #dbefe6; }
+:is(.ws, .ws-page) .repo-commit:hover { background: rgba(255, 255, 255, .4); }
+:is(.ws, .ws-page) .repo-commit > * { min-width: 0; overflow-wrap: anywhere; }
+:is(.ws, .ws-page) .repo-commit-ref { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+:is(.ws, .ws-page) .repo-commit-ref code { font-size: 11px; color: #3b6682; }
+:is(.ws, .ws-page) .repo-latest { color: #196344; font-size: 10px; font-weight: 600; }
+:is(.ws, .ws-page) .repo-commit-message > span { color: var(--glass-ink, #122d42); font-size: 13px; font-weight: 500; }
+:is(.ws, .ws-page) .repo-commit-message small { display: block; margin-top: 3px; color: var(--glass-muted, #405c71); font-size: 11px; }
+:is(.ws, .ws-page) .repo-commit time { color: var(--glass-muted, #405c71); font-size: 11px; text-align: right; }
+:is(.ws, .ws-page) .repo-history-empty { display: flex; align-items: center; gap: 10px; padding: 24px 0; color: var(--glass-muted, #405c71); }
+:is(.ws, .ws-page) .repo-history-empty > .anticon { font-size: 20px; }
+:is(.ws, .ws-page) .repo-message { display: flex; align-items: baseline; gap: 8px; margin: 12px 0; padding: 10px 14px; border-radius: 6px; overflow-wrap: anywhere; }
+:is(.ws, .ws-page) .repo-message-error { color: #9b1c27; background: rgba(253, 229, 231, .75); }
+:is(.ws, .ws-page) .repo-loading { padding: 20px 0; }
+:is(.ws, .ws-page) .repo-loading p { display: flex; align-items: center; gap: 8px; }
+:is(.ws, .ws-page) .repo-skeleton { display: grid; gap: 12px; margin-top: 20px; }
+:is(.ws, .ws-page) .repo-skeleton span { height: 16px; border-radius: 4px; background: rgba(163, 199, 218, .24); }
+:is(.ws, .ws-page) .repo-skeleton span:first-child { width: 62%; height: 52px; }
+:is(.ws, .ws-page) .repo-skeleton span:last-child { width: 78%; }
+:is(.ws, .ws-page) .repo-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@container (max-width: 760px) {
+  :is(.ws, .ws-page) .repo-overview { grid-template-columns: minmax(0, 1fr); }
+  :is(.ws, .ws-page) .repo-workspace { padding: 20px 0; }
+  :is(.ws, .ws-page) .repo-environment { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 20px; padding: 18px; border-left: 0; border-top: 1px solid rgba(95, 137, 161, .15); }
+  :is(.ws, .ws-page) .repo-env-facts { grid-column: 1 / -1; }
+  :is(.ws, .ws-page) .repo-environment .repo-button { margin-top: 0; }
+  :is(.ws, .ws-page) .repo-commit { grid-template-columns: 92px minmax(0, 1fr); gap: 5px 12px; }
+  :is(.ws, .ws-page) .repo-commit time { grid-column: 2; text-align: left; }
+}
+@container (max-width: 480px) {
+  :is(.ws, .ws-page) .project-repository-heading { flex-wrap: wrap; gap: 10px; }
+  :is(.ws, .ws-page) .repo-heading-icon { flex-basis: 36px; height: 36px; font-size: 19px; border-radius: 10px; }
+  :is(.ws, .ws-page) .repo-heading-title { flex-basis: calc(100% - 48px); }
+  :is(.ws, .ws-page) .repo-heading-title :is(h2, strong) { font-size: 16px; }
+  :is(.ws, .ws-page) .repo-status { margin-left: 46px; }
+  :is(.ws, .ws-page) .repo-disclosure { margin-left: auto; }
+  :is(.ws, .ws-page) .repo-toolbar { align-items: flex-start; }
+  :is(.ws, .ws-page) .repo-toolbar > h3 { flex-basis: 100%; }
+  :is(.ws, .ws-page) .repo-directory { align-items: flex-start; gap: 10px; padding: 12px; }
+  :is(.ws, .ws-page) .repo-folder-icon { display: none; }
+  :is(.ws, .ws-page) .repo-directory-text strong { font-size: 14px; }
+  :is(.ws, .ws-page) .repo-facts { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  :is(.ws, .ws-page) .repo-environment { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  :is(.ws, .ws-page) .repo-commit { grid-template-columns: 78px minmax(0, 1fr); padding-left: 22px; padding-right: 0; gap: 5px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.ws, .ws-page) .repo-disclosure { transition: none; }
+}
+@media (forced-colors: active) {
+  :is(.ws, .ws-page) .project-repository :is(.repo-status, .repo-button, .repo-directory, .repo-environment) { border: 1px solid CanvasText; }
+  :is(.ws, .ws-page) .repo-commit::after { background: CanvasText; box-shadow: none; }
+}

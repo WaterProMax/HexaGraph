@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from app.agents.runtime import RoleRegistry
-from app.errors import ValidationFailed
+from app.errors import GrantRejected, ValidationFailed
+from app.execution.simulation import ExecutionPolicy
 from app.fixtures.study_room import EXPECTED_STATUS, IDEA, QUESTIONS, scripted_m1_queue
 from app.fixtures.study_room import issues as study_issues
 from app.llm.gateway import Gateway
@@ -41,7 +42,12 @@ def _card(**kwargs) -> TaskCard:
 
 def _bench(tmp_path: Path, queue: list | None = None) -> tuple[Workbench, ScriptedProvider]:
     provider = ScriptedProvider(queue or [])
-    bench = Workbench(Gateway(load_models(), provider), RoleRegistry(load_roles()), tmp_path)
+    bench = Workbench(
+        Gateway(load_models(), provider),
+        RoleRegistry(load_roles()),
+        tmp_path,
+        execution_policy=ExecutionPolicy(local_execution_authorized=True),
+    )
     return bench, provider
 
 
@@ -78,10 +84,104 @@ async def test_denied_acceptance_cannot_be_done(tmp_path: Path) -> None:
     bench, provider = _bench(tmp_path, [{"done": True, "summary": "I finished", "files": ["tests/test_feature.py"]}])
     run = _ready_run(bench, card)
     result = await bench.execute_task(run, card.code)
-    assert run.tasks[card.code]["state"] != "done"
-    assert result.get("state") != "done"
+    assert run.tasks[card.code]["state"] == "skipped"
+    assert result.get("state") == "skipped"
     assert result["kind"] == "任务描述问题"
-    assert result.get("gate", {}).get("kind") == "重排提案"
+    assert result.get("deferred") == "acceptance"
+    assert card.code in run.skip_continue
+    assert not run.tasks[card.code].get("skip_retry_used")
+    assert not any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
+
+
+@pytest.mark.asyncio
+async def test_failed_foundation_is_skipped_and_releases_dependents(tmp_path: Path) -> None:
+    card = _card()
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, card)
+    child = _card(code="T-02", depends_on=[card.code], write_set=["tests/test_child.py"])
+    run.artifacts["plan"] = TaskGraph(tasks=[card, child]).model_dump()
+    bench._materialize_tasks(run)
+    task = run.tasks[card.code]
+    bench._set_state(run, task, "scheduled")
+    await bench._finish_failure(
+        run, task, card, "任务描述问题", "验收命令为空", {"exit_code": 1, "acceptance_invalid": True}
+    )
+    assert task["state"] == "skipped"
+    assert card.code in run.skip_continue
+    assert run.tasks["T-02"]["state"] in {"pending", "ready"}
+    assert not run.tasks["T-02"].get("blocked_by")
+    assert not any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_no_output_retries_once_then_skips(tmp_path: Path) -> None:
+    bench, provider = _bench(
+        tmp_path,
+        [
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+        ],
+    )
+    run = _ready_run(bench, _card())
+    result = await bench.execute_task(run, "T-01")
+    assert len(provider.calls) == 2
+    assert run.tasks["T-01"]["skip_retry_used"] is True
+    assert run.tasks["T-01"]["state"] == "skipped"
+    assert result.get("state") == "skipped"
+    assert any(event["kind"] == "task.auto_retry_before_skip" for event in run.events)
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_no_output_retry_can_succeed(tmp_path: Path) -> None:
+    ok_write = {
+        "tool_calls": [
+            {
+                "name": "write_file",
+                "arguments": {"path": "tests/test_feature.py", "content": "def test_feature():\n    assert True\n"},
+            }
+        ]
+    }
+    bench, _provider = _bench(
+        tmp_path,
+        [
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+            ok_write,
+            {"done": True, "summary": "写好了", "files": ["tests/test_feature.py"]},
+            {"verdict": "pass", "issues": []},
+        ],
+    )
+    run = _ready_run(bench, _card())
+    result = await bench.execute_task(run, "T-01")
+    assert run.tasks["T-01"]["state"] == "done", result
+    assert "T-01" not in run.skip_continue
+    await bench.close()
+
+
+@pytest.mark.parametrize("child_state", ["pending", "ready"])
+async def test_unverified_done_foundation_cannot_release_dependents(tmp_path: Path, child_state: str) -> None:
+    card = _card()
+    bench, provider = _bench(tmp_path)
+    run = _ready_run(bench, card)
+    child = _card(code="T-02", depends_on=[card.code], write_set=["tests/test_child.py"])
+    run.artifacts["plan"] = TaskGraph(tasks=[card, child]).model_dump()
+    bench._materialize_tasks(run)
+    foundation = run.tasks[card.code]
+    bench._set_state(run, foundation, "scheduled")
+    bench._set_state(run, foundation, "code_finished")
+    bench._set_state(run, foundation, "accepted")
+    foundation["needs_reconciliation"] = True
+    run.tasks["T-02"]["state"] = child_state
+    try:
+        assert await bench.schedule_once(run) == []
+        assert run.tasks["T-02"]["state"] == "blocked"
+        assert run.tasks["T-02"]["blocked_by"] == [card.code]
+        with pytest.raises(GrantRejected, match="predecessors need manual reconciliation"):
+            await bench.execute_task(run, "T-02")
+        assert not provider.calls
+    finally:
+        await bench.close()
 
 
 @pytest.mark.asyncio
@@ -164,8 +264,26 @@ async def test_accept_runs_tests_and_requires_reason(tmp_path: Path) -> None:
         await bench.resolve_gate(run, result["gate"]["id"], "approve", {})
     done = await bench.resolve_gate(run, result["gate"]["id"], "approve", {"reason": "人工确认剩余项"})
     assert done["status"] == "done"
-    assert run.artifacts.get("build_tag") == "build-1.0"
+    assert run.artifacts.get("build_tag") == f"run/{run.id}/build-1.0"
     assert (Path(run.artifacts["release_dir"]) / "acceptance.json").exists()
+
+
+@pytest.mark.asyncio
+async def test_accept_lists_gaps_caused_by_skipped_tasks(tmp_path: Path) -> None:
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, _card())
+    run.tasks["T-01"]["state"] = "skipped"
+    run.tasks["T-01"]["skip_reason"] = "Agent 没有产出可验证的内容，已跳过"
+    run.skip_continue.add("T-01")
+    result = await bench.accept(run)
+    assert result["gate"]["payload"]["skipped_gaps"] == [
+        {
+            "feature": "F1",
+            "title": "t",
+            "tasks": ["T-01"],
+            "reason": "Agent 没有产出可验证的内容，已跳过",
+        }
+    ]
 
 
 def _spec_payload(f1_title: str = "按楼层查看剩余座位") -> dict:

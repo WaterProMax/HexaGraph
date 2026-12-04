@@ -1,0 +1,35 @@
+:is(.ws, .ws-page) .project-local-run { margin-top: 24px; padding: 20px 0; border-block: 1px solid rgba(95, 137, 161, .2); min-width: 0; }
+:is(.ws, .ws-page) .local-run-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+:is(.ws, .ws-page) .local-run-heading h3 { margin-right: 4px; }
+:is(.ws, .ws-page) .local-run-state { display: inline-flex; gap: 6px; align-items: center; color: #536774; font-size: 12px; }
+:is(.ws, .ws-page) [data-status="running"] > .local-run-heading .local-run-state { color: #196344; }
+:is(.ws, .ws-page) [data-status="failed"] > .local-run-heading .local-run-state { color: #a52c3b; }
+:is(.ws, .ws-page) .local-run-actions { margin-left: auto; display: flex; gap: 8px; }
+:is(.ws, .ws-page) .project-repository .local-run-stop { color: #9c2635; border-color: #dbb2b7; background: #fff3f4; }
+:is(.ws, .ws-page) .local-run-analysis { padding: 16px 0; }
+:is(.ws, .ws-page) .local-run-analysis p { margin: 8px 0 4px; overflow-wrap: anywhere; }
+:is(.ws, .ws-page) .local-run-analysis small { color: var(--glass-muted, #405c71); font-size: 11px; }
+:is(.ws, .ws-page) .local-run-languages { display: flex; gap: 6px; flex-wrap: wrap; }
+:is(.ws, .ws-page) .local-run-languages span { background: #e3eee9; color: #305c4b; border-radius: 4px; padding: 2px 8px; font-size: 11px; }
+:is(.ws, .ws-page) .local-run-empty { padding-block: 16px; }
+:is(.ws, .ws-page) .local-run-services { list-style: none; margin: 0 0 16px; padding: 0; }
+:is(.ws, .ws-page) .local-run-services li { display: grid; grid-template-columns: minmax(100px, 1fr) 100px minmax(150px, 1fr); align-items: center; gap: 12px; min-height: 56px; padding: 10px 12px; border-bottom: 1px solid #c9dce4; background: rgba(255,255,255,.4); }
+:is(.ws, .ws-page) .local-run-services li > div { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+:is(.ws, .ws-page) .local-run-services li > span { font-size: 12px; }
+:is(.ws, .ws-page) .local-run-services a { justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+:is(.ws, .ws-page) .local-run-services a code { width: 100%; text-align: right; font-size: 11px; }
+:is(.ws, .ws-page) .local-run-log summary { padding: 8px 0; font-size: 12px; }
+:is(.ws, .ws-page) .local-run-log summary span { color: var(--glass-muted, #405c71); margin-left: 8px; }
+:is(.ws, .ws-page) .local-run-log pre { margin: 8px 0 0; height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; border-radius: 6px; background: #202b2a; color: #d7e9df; font: 11px/1.7 "Geist Mono", Consolas, monospace; }
+:is(.ws, .ws-page) .local-run-log pre:focus-visible { outline: 2px solid #0088ff; outline-offset: 2px; }
+.project-run-modal .local-run-editor-label { display: block; font-size: 12px; }
+.project-run-modal .local-run-editor-label textarea { display: block; width: 100%; margin-top: 8px; resize: vertical; font: 12px/1.5 Consolas, monospace; border: 1px solid #b5c9d4; border-radius: 6px; padding: 10px; }
+@media (max-width: 640px) {
+  :is(.ws, .ws-page) .local-run-heading { gap: 8px; }
+  :is(.ws, .ws-page) .local-run-actions { width: 100%; margin: 4px 0 0; }
+  :is(.ws, .ws-page) .local-run-actions > :last-child { margin-left: auto; }
+  :is(.ws, .ws-page) .local-run-services li { grid-template-columns: minmax(0, 1fr) 90px; gap: 6px; }
+  :is(.ws, .ws-page) .local-run-services li > :last-child { grid-column: 1 / -1; justify-self: start; }
+  :is(.ws, .ws-page) .local-run-services a { justify-content: flex-start; }
+  :is(.ws, .ws-page) .local-run-services a code { text-align: left; }
+}

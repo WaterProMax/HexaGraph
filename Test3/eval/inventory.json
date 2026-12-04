@@ -1,0 +1,786 @@
+{
+  "count": 130,
+  "total_bytes": 1225827,
+  "files": [
+    {
+      "path": "Test3/examples/study-room/replay/README.md",
+      "bytes": 127,
+      "kind": "example",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/prompts/listening/cluster_fast.md",
+      "bytes": 392,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/change/eval_impact.md",
+      "bytes": 623,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/change/eval_risk.md",
+      "bytes": 626,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/listening/eval_cost.md",
+      "bytes": 626,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/change/eval_value.md",
+      "bytes": 632,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/listening/eval_risk.md",
+      "bytes": 638,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/listening/eval_value.md",
+      "bytes": 638,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/tasks/estimate_dev.md",
+      "bytes": 640,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/tasks/estimate_qa.md",
+      "bytes": 640,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/idea_checker.md",
+      "bytes": 641,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/design/design_checker.md",
+      "bytes": 645,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/docs/review_dev.md",
+      "bytes": 646,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/tasks/graph_checker.md",
+      "bytes": 651,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/docs/review_expert.md",
+      "bytes": 652,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/docs/review_user.md",
+      "bytes": 655,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/listening/distiller.md",
+      "bytes": 660,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/execute/acceptor.md",
+      "bytes": 662,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/change/impact_writer.md",
+      "bytes": 663,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/docs/review_qa.md",
+      "bytes": 664,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/moderator_turn.md",
+      "bytes": 671,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/pm_draft.md",
+      "bytes": 675,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/moderator_final.md",
+      "bytes": 678,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/docs/spec_checker.md",
+      "bytes": 680,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/moderator_merge.md",
+      "bytes": 682,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/docs/spec_writer.md",
+      "bytes": 707,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/execute/reviewer.md",
+      "bytes": 714,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/docs/proposal_writer.md",
+      "bytes": 803,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/dev.md",
+      "bytes": 862,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/pm.md",
+      "bytes": 865,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/qa.md",
+      "bytes": 865,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/payer_rep.md",
+      "bytes": 910,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion/user_rep.md",
+      "bytes": 997,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/frontend/AGENTS.md",
+      "bytes": 1121,
+      "kind": "coding_agent_instruction",
+      "bucket": "ablate"
+    },
+    {
+      "path": "README.md",
+      "bytes": 1125,
+      "kind": "human_readme",
+      "bucket": "keep_operational"
+    },
+    {
+      "path": "Test3/backend/tests/fixtures/shared_skills_bad_hash.md",
+      "bytes": 1153,
+      "kind": "test_fixture",
+      "bucket": "keep_test"
+    },
+    {
+      "path": "Test3/docs/plans/screenshots/P6-index.md",
+      "bytes": 1269,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/contracts/test3-contract.md",
+      "bytes": 1510,
+      "kind": "contract_restatement",
+      "bucket": "enforceable_in_tests"
+    },
+    {
+      "path": "Test3/docs/tasks/test3-workbench.md",
+      "bytes": 1561,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/backend/tests/fixtures/shared_skills_duplicate.md",
+      "bytes": 1596,
+      "kind": "test_fixture",
+      "bucket": "keep_test"
+    },
+    {
+      "path": "Test3/prompts/execute/tester.md",
+      "bytes": 1698,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion_p4/conductor.md",
+      "bytes": 1742,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/execute/coder.md",
+      "bytes": 1768,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/docs/superpowers/briefs/progress-ledger.md",
+      "bytes": 1770,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/AGENTS.md",
+      "bytes": 1801,
+      "kind": "coding_agent_instruction",
+      "bucket": "ablate"
+    },
+    {
+      "path": "Test3/docs/plans/screenshots/ui-redesign/index.md",
+      "bytes": 2120,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/four-boundary-fixes-audit-2026-11-24.md",
+      "bytes": 2196,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/prompts/discussion_p4/leader_spec.md",
+      "bytes": 2290,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/docs/plans/workflow-boundary-fixes-audit-2026-11-24.md",
+      "bytes": 2391,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/superpowers/evidence/task-5-click-log.md",
+      "bytes": 2407,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/prompts/design/review_arch.md",
+      "bytes": 2520,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion_p4/leader_tasks.md",
+      "bytes": 2548,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/design/review_quality.md",
+      "bytes": 2600,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion_p4/leader_package_tasks.md",
+      "bytes": 2614,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/tasks/decomposer.md",
+      "bytes": 2636,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/frontend/tools/README.md",
+      "bytes": 2652,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/contracts/issue-15-api-contract.md",
+      "bytes": 2684,
+      "kind": "contract_restatement",
+      "bucket": "enforceable_in_tests"
+    },
+    {
+      "path": "Test3/frontend/e2e/evidence/verification.md",
+      "bytes": 2774,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/backend/tests/fixtures/shared_skills_valid.md",
+      "bytes": 2783,
+      "kind": "test_fixture",
+      "bucket": "keep_test"
+    },
+    {
+      "path": "Test3/docs/adr/0001-persistence-boundary.md",
+      "bytes": 2829,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/superpowers/evidence/task-5-acceptance.md",
+      "bytes": 2913,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/plans/final-boundary-repair-audit-2026-11-24.md",
+      "bytes": 3052,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/frontend/e2e/evidence/delivery-checklist.md",
+      "bytes": 3095,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/plans/p5-rework-gaps-2026-11-24.md",
+      "bytes": 3227,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/frontend/e2e/README.md",
+      "bytes": 3242,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/superpowers/specs/2026-11-20-bot-library-files-design.md",
+      "bytes": 3351,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/Demo.md",
+      "bytes": 3410,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/prompts/discussion_p4/leader_planning.md",
+      "bytes": 3433,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F03.md",
+      "bytes": 3529,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/prompts/discussion_p4/proposal.md",
+      "bytes": 3724,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/examples/design-specs/self-study-room.md",
+      "bytes": 3943,
+      "kind": "example",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/prompts/discussion_p4/proposal_revise.md",
+      "bytes": 4178,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/prompts/discussion_p4/leader_synthesis.md",
+      "bytes": 4199,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/examples/design-specs/club-signup.md",
+      "bytes": 4352,
+      "kind": "example",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/prompts/docs/spec_importer.md",
+      "bytes": 4354,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F02.md",
+      "bytes": 4356,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/prompts/design/design_importer.md",
+      "bytes": 4361,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/examples/design-specs/club-signup-auto.md",
+      "bytes": 4371,
+      "kind": "example",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/superpowers/briefs/task-1-import-lifecycle.md",
+      "bytes": 4468,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-hardlink-writeback.md",
+      "bytes": 4693,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/superpowers/plans/2026-11-16-display-stability.md",
+      "bytes": 4750,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/prompts/design/architect.md",
+      "bytes": 5055,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-batch1-summary.md",
+      "bytes": 5486,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/Handoff.md",
+      "bytes": 6127,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F04.md",
+      "bytes": 6589,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/prompts/discussion_p4/review.md",
+      "bytes": 6684,
+      "kind": "product_runtime_prompt",
+      "bucket": "keep_product"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F01.md",
+      "bytes": 7226,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F05.md",
+      "bytes": 7449,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/tasks/project-git-history.md",
+      "bytes": 7474,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F12.md",
+      "bytes": 7666,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F11.md",
+      "bytes": 7853,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/workflow-unification-audit-2026-11-24.md",
+      "bytes": 7858,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/four-boundary-fixes-delivery-2026-11-24.md",
+      "bytes": 8300,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/Progress.md",
+      "bytes": 8372,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F10.md",
+      "bytes": 8764,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/tasks/2026-12-02-spec-output-diagnosis.md",
+      "bytes": 8783,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/StaticClassroomDemo.md",
+      "bytes": 8859,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/README.md",
+      "bytes": 9124,
+      "kind": "human_readme",
+      "bucket": "keep_operational"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F09.md",
+      "bytes": 9182,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F08.md",
+      "bytes": 9568,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/UI-redesign-report.md",
+      "bytes": 9756,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/Acceptance.md",
+      "bytes": 9866,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F07.md",
+      "bytes": 9922,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/final-boundary-repair-delivery-2026-11-24.md",
+      "bytes": 10239,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/superpowers/specs/2026-11-20-multi-bot-discussion-design.md",
+      "bytes": 10752,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/plans/workflow-boundary-fixes-delivery-2026-11-24.md",
+      "bytes": 11175,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-isolation-closeout.md",
+      "bytes": 11410,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P1-review-fix-F06.md",
+      "bytes": 12105,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/workflow-unification-delivery-2026-11-24.md",
+      "bytes": 12125,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/comparison-with-se-process-agent-2026-11-25.md",
+      "bytes": 13664,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P3-report.md",
+      "bytes": 13775,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P7-report.md",
+      "bytes": 14004,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P6-report.md",
+      "bytes": 14327,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P5-report.md",
+      "bytes": 14782,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P2-report.md",
+      "bytes": 17240,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P1-report.md",
+      "bytes": 19636,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P4-report.md",
+      "bytes": 21262,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "P1-review.md",
+      "bytes": 23523,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/se-parity-assessment-2026-11-25.md",
+      "bytes": 23575,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/plans/P0-report.md",
+      "bytes": 25765,
+      "kind": "historical_report",
+      "bucket": "not_in_agent_context"
+    },
+    {
+      "path": "Test3/docs/superpowers/plans/2026-11-20-multi-bot-discussion-agent-prompt.md",
+      "bytes": 29604,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/design/UI-Design-System.md",
+      "bytes": 37515,
+      "kind": "ui_spec",
+      "bucket": "code_is_source_css_tokens"
+    },
+    {
+      "path": "Architecture.md",
+      "bytes": 48453,
+      "kind": "cited_authority_spec",
+      "bucket": "human_spec_not_required_reading"
+    },
+    {
+      "path": "Test3/Architecture.md",
+      "bytes": 48453,
+      "kind": "cited_authority_spec",
+      "bucket": "human_spec_not_required_reading"
+    },
+    {
+      "path": "Test3/docs/API.md",
+      "bytes": 54229,
+      "kind": "docs",
+      "bucket": "not_always_on"
+    },
+    {
+      "path": "Test3/docs/design/UI-Redesign-Log.md",
+      "bytes": 64318,
+      "kind": "ui_spec",
+      "bucket": "code_is_source_css_tokens"
+    },
+    {
+      "path": "ImplementationPlan.md",
+      "bytes": 71953,
+      "kind": "cited_authority_spec",
+      "bucket": "human_spec_not_required_reading"
+    },
+    {
+      "path": "Test3/ImplementationPlan.md",
+      "bytes": 71953,
+      "kind": "cited_authority_spec",
+      "bucket": "human_spec_not_required_reading"
+    },
+    {
+      "path": "Design.md",
+      "bytes": 97319,
+      "kind": "cited_authority_spec",
+      "bucket": "human_spec_not_required_reading"
+    },
+    {
+      "path": "Test3/Design.md",
+      "bytes": 97319,
+      "kind": "cited_authority_spec",
+      "bucket": "human_spec_not_required_reading"
+    }
+  ]
+}

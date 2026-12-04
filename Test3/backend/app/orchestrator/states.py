@@ -30,6 +30,7 @@ TASK_TRANSITIONS: dict[tuple[str, str], str] = {
     ("running", "budget_or_stuck"): "needs_human",
     ("verifying", "repair_exceeded"): "needs_human",
     ("pending", "upstream_bad"): "blocked",
+    ("ready", "upstream_bad"): "blocked",
     ("blocked", "upstream_ok"): "pending",
     ("needs_human", "human_retry"): "running",
     ("needs_human", "human_skip"): "skipped",
@@ -41,6 +42,12 @@ TASK_TRANSITIONS: dict[tuple[str, str], str] = {
     ("blocked", "human_skip"): "skipped",
     ("needs_human", "force_pass"): "done",
     ("failed", "force_pass"): "done",
+    # P5: a rejected module acceptance / defect returns the task to a repairable
+    # state.  ``failed`` is already retryable ("failed" + "retry" -> "running");
+    # force-pass is not opened by this edge.
+    ("done", "defect_found"): "failed",
+    ("verifying", "defect_found"): "failed",
+    ("failed", "defect_found"): "failed",
     ("pending", "cancel"): "cancelled",
     ("ready", "cancel"): "cancelled",
     ("running", "cancel"): "cancelled",
@@ -60,6 +67,18 @@ TASK_TRANSITIONS: dict[tuple[str, str], str] = {
     ("ready", "task_issue"): "needs_human",
     ("running", "repair_exceeded"): "needs_human",
     ("ready", "human_pause"): "pending",
+    # Card 3: explicit human reconciliation after a crash. Never automatic.
+    ("running", "reconcile_accepted"): "done",
+    ("verifying", "reconcile_accepted"): "done",
+    ("ready", "reconcile_accepted"): "done",
+    ("running", "reconcile_failed"): "failed",
+    ("verifying", "reconcile_failed"): "failed",
+    ("ready", "reconcile_failed"): "failed",
+    # 对"已跳过/排队中"的任务做人工 reconcile 裁决后同样落到 failed，
+    # 使既有 human retry 通道可以安全重跑（需要人工决定+理由+风险确认）。
+    ("skipped", "reconcile_failed"): "failed",
+    ("pending", "reconcile_failed"): "failed",
+    ("done", "reconcile_failed"): "failed",
     ("running", "interrupted"): "ready",
     ("verifying", "interrupted"): "ready",
 }

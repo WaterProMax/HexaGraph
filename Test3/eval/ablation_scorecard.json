@@ -1,0 +1,95 @@
+{
+  "pruning_rule": "keep larger iff median >= smaller + 2",
+  "tasks": {
+    "FE": {
+      "A": {
+        "median": 7,
+        "scores": [
+          7,
+          7,
+          7
+        ]
+      },
+      "B": {
+        "median": 7,
+        "scores": [
+          7,
+          7,
+          7
+        ]
+      },
+      "C": {
+        "median": 7,
+        "scores": [
+          7,
+          7,
+          7
+        ]
+      },
+      "decisions": {
+        "A_vs_B": "keep B (discard A extra)",
+        "B_vs_C": "keep C (discard B extra)",
+        "A_vs_C": "keep C (discard A extra)"
+      }
+    },
+    "BE": {
+      "A": {
+        "median": 7,
+        "scores": [
+          7,
+          7,
+          7
+        ]
+      },
+      "B": {
+        "median": 7,
+        "scores": [
+          7,
+          7,
+          7
+        ]
+      },
+      "C": {
+        "median": 7,
+        "scores": [
+          7,
+          7,
+          7
+        ]
+      },
+      "decisions": {
+        "A_vs_B": "keep B (discard A extra)",
+        "B_vs_C": "keep C (discard B extra)",
+        "A_vs_C": "keep C (discard A extra)"
+      }
+    }
+  },
+  "never_opened_counts": {
+    "Design.md": 18,
+    "Architecture.md": 16,
+    "ImplementationPlan.md": 17,
+    "Test3/docs/design/UI-Design-System.md": 3,
+    "Test3/docs/design/UI-Redesign-Log.md": 4,
+    "Test3/frontend/AGENTS.md": 2
+  },
+  "n_runs": 18,
+  "winner": "C",
+  "judge": {
+    "method": "blinded code-only diffs compared across conditions after stripping SHAs/canaries/AGENTS.md",
+    "result": "FE AppShell hunks were equivalent (same footer + testid). BE health_limits functions were equivalent (load_limits at request time, no literals). Judge could not award the +2 gap to A or B.",
+    "judge_score_all_runs": 3
+  },
+  "applied": {
+    "kept": "Test3/AGENTS.md (C: code/tests as truth + no force-push/main)",
+    "deleted": [
+      "Test3/frontend/AGENTS.md"
+    ],
+    "removed_from_always_on_context": [
+      "Design.md",
+      "Architecture.md",
+      "ImplementationPlan.md",
+      "UI-Design-System.md",
+      "UI-Redesign-Log.md"
+    ]
+  }
+}

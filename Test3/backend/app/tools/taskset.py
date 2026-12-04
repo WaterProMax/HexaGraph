@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import json
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from app.errors import CommandDenied, WriteDenied
-from app.tools.sandbox import in_write_set, normalize_under, run_command
+from app.tools.command_policy import Classification
+from app.tools.sandbox import in_write_set, normalize_under, run_command, split_simple_command
 
 
 def _tool_spec(name: str, description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -34,6 +37,7 @@ class TaskToolset:
         truncate: int,
         on_denied: Callable[[str, str], None] | None = None,
         forbidden: list[str] | None = None,
+        permission: Callable[[list[str], Classification], Awaitable[bool]] | None = None,
     ) -> None:
         self.root = root
         self.write_set = write_set
@@ -43,6 +47,7 @@ class TaskToolset:
         self.env_allow = env_allow
         self.truncate = truncate
         self.on_denied = on_denied
+        self.permission = permission
         self.written: list[str] = []
         self.denied: list[str] = []
         self.specs = [
@@ -75,23 +80,38 @@ class TaskToolset:
             ),
         ]
 
+    @staticmethod
+    def _command_args(args: dict[str, Any]) -> list[str]:
+        """兼容模型传命令的三种写法：数组、JSON 字符串数组、空白分隔的普通字符串。"""
+        raw: Any = args.get("cmd") or args.get("command") or []
+        if isinstance(raw, list):
+            return [str(part) for part in raw]
+        text = str(raw).strip()
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, list):
+                return [str(part) for part in parsed]
+        return split_simple_command([text]) if text else []
+
     async def execute(self, name: str, arguments: dict[str, Any] | None) -> Any:
         args = arguments or {}
         if name == "write_file":
             return self._write_file(str(args.get("path") or ""), str(args.get("content") or ""))
         if name == "run_command":
-            cmd = args.get("cmd") or args.get("command") or []
-            if isinstance(cmd, str):
-                cmd = cmd.split()
+            cmd = self._command_args(args)
             try:
                 return await run_command(
-                    list(cmd),
+                    cmd,
                     cwd=self.root,
                     whitelist=self.whitelist,
                     timeout=self.timeout,
                     env_allow=self.env_allow,
                     truncate=self.truncate,
                     forbidden=self.forbidden,
+                    permission=self.permission,
                 )
             except CommandDenied as exc:
                 if self.on_denied:

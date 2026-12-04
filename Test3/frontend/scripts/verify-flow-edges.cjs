@@ -54,10 +54,10 @@ async function edgeMetrics(page, id) {
 
 function assertReadable(edge, label) {
   assert.equal(edge.stroke, 'rgb(82, 115, 140)', `${label} stroke`);
-  assert(edge.strokeWidth >= 2 && edge.strokeWidth <= 3, `${label} width: ${edge.strokeWidth}`);
+  assert(edge.strokeWidth >= 1.4 && edge.strokeWidth <= 2.4, `${label} width: ${edge.strokeWidth}`);
   assert(['', 'none'].includes(edge.strokeDasharray), `${label} must be solid: ${edge.strokeDasharray}`);
   assert.equal(edge.markerColor, edge.stroke, `${label} arrow colour`);
-  assert(Number(edge.markerWidth) >= 18 && Number(edge.markerHeight) >= 18, `${label} arrow size`);
+  assert(Number(edge.markerWidth) >= 16 && Number(edge.markerHeight) >= 16, `${label} arrow size`);
 }
 
 async function main() {
@@ -98,7 +98,9 @@ async function main() {
   const taskEdge = await edgeMetrics(page, 'e-T-01-T-02');
   if (shouldAssert) {
     assertReadable(stageEdge, 'STAGE-0 → STAGE-1..3');
-    assertReadable(taskEdge, 'T-01 → T-02');
+    assert(taskEdge.className.includes('flow-edge--in-progress'), 'T-01 → T-02 in-progress class');
+    assert.equal(taskEdge.stroke, 'rgb(0, 84, 184)', 'T-01 → T-02 in-progress stroke');
+    assert.equal(taskEdge.strokeDasharray.replace(/\s+/g, ' ').trim(), '5, 4', `T-01 → T-02 dash: ${taskEdge.strokeDasharray}`);
     const layout = await page.locator('.ws').evaluate(ws => {
       const rows = Array.from(ws.querySelectorAll('.ws-left .phase-items .row'));
       const phase = ws.querySelector('.ws-left .phase');
@@ -139,7 +141,7 @@ async function main() {
     assert(incoming.className.includes('flow-edge--connected'), 'incoming edge highlighted');
     assert(outgoing.className.includes('flow-edge--connected'), 'outgoing edge highlighted');
     assert.equal(incoming.stroke, 'rgb(0, 102, 250)');
-    assert.equal(incoming.strokeWidth, 3);
+    assert.equal(incoming.strokeWidth, 2.4);
     assert(unrelated.className.includes('flow-edge--dimmed'), 'unrelated edge dimmed');
     assert.equal(unrelated.opacity, 0.18);
     await page.screenshot({ path: path.join(out, 'stage-flow-selected.png') });
