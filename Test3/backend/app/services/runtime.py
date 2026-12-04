@@ -291,6 +291,16 @@ def _atomic_write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def skip_reason_text(output: str, fields: dict[str, Any]) -> str:
+    """User-facing reason for an automatic skip. No commands, stacks, or paths."""
+    _ = output
+    if fields.get("denied") or fields.get("acceptance_invalid"):
+        return "这个任务的验收方式无法执行，已跳过"
+    if fields.get("zero_tests"):
+        return "Agent 没有产出可验证的内容，已跳过"
+    return "Agent 反复遇到同一个问题，已跳过"
+
+
 class Workbench:
     def __init__(
         self,
@@ -4747,7 +4757,9 @@ class Workbench:
                 spec_command=command,
             )
         except CommandDenied as exc:
-            return await self._finish_failure(run, task, card, "任务描述问题", str(exc), {"exit_code": 1})
+            return await self._finish_failure(
+                run, task, card, "任务描述问题", str(exc), {"exit_code": 1, "acceptance_invalid": True}
+            )
         except IsolationUnavailable as exc:
             task["last_error"] = "isolation_preflight_failed"
             self.emit(run, "task.isolation_blocked", code, {"reason": exc.reason, "backend": exc.backend})
@@ -4805,7 +4817,9 @@ class Workbench:
             return {"state": task["state"], "kind": "已终止"}
         repo = self.run_directory(run) / "repo"
         if not card.acceptance:
-            return await self._finish_failure(run, task, card, "任务描述问题", "验收命令为空", {"exit_code": 1})
+            return await self._finish_failure(
+                run, task, card, "任务描述问题", "验收命令为空", {"exit_code": 1, "acceptance_invalid": True}
+            )
 
         cmd_results: list[dict[str, Any]] = []
         denied = False
@@ -4831,7 +4845,14 @@ class Workbench:
         output = "\n".join(str(item.get("output") or "") for item in cmd_results)
         task["prev_output"] = output
         if denied:
-            return await self._finish_failure(run, task, card, "任务描述问题", "验收命令被拒", {"exit_code": 1, "denied": True})
+            return await self._finish_failure(
+                run,
+                task,
+                card,
+                "任务描述问题",
+                "验收命令被拒",
+                {"exit_code": 1, "denied": True, "acceptance_invalid": True},
+            )
         if timeout:
             return await self._finish_failure(run, task, card, "环境故障", "验收超时", {"timeout": True, "exit_code": -1})
 
@@ -5020,7 +5041,30 @@ class Workbench:
                     self._set_state(run, task, "defect_repair", extra=extra)
                 return await self.execute_task(run, card.code)
         elif kind == "任务描述问题":
-            run.skip_continue.discard(str(task.get("code") or card.code))
+            code_key = str(task.get("code") or card.code)
+            # 先自动重试一次：同一错误两次、没有产出等，多半是 Agent 卡住而不是任务写错。
+            if not fields.get("acceptance_invalid") and not task.get("skip_retry_used") and run.status != "terminated":
+                task["skip_retry_used"] = True
+                self.emit(run, "task.auto_retry_before_skip", code_key, {"reason": (output or kind)[:200]})
+                if task["state"] == "verifying" and can_transition(task["state"], "defect_repair"):
+                    self._set_state(run, task, "defect_repair", extra=extra)
+                return await self.execute_task(run, card.code)
+            # 流程图中途不再停给人看代码。失败留在任务上，跳过并放行下游，
+            # 由最终验收兜底。（恢复 c82056f，产品决定见任务书 0.1）
+            if can_transition(task["state"], "human_skip"):
+                self._set_state(
+                    run,
+                    task,
+                    "human_skip",
+                    reason="任务未完成，已跳过；功能是否缺失由最终验收判定",
+                    extra=extra,
+                )
+                run.skip_continue.add(code_key)
+                task["skip_reason"] = skip_reason_text(output, fields)
+                self._refresh_ready(run)
+                return {"state": task["state"], "kind": kind, "deferred": "acceptance"}
+            # 兜底：当前状态无法 skip 时才走人工重排。
+            run.skip_continue.discard(code_key)
             event = "task_issue" if can_transition(task["state"], "task_issue") else "budget_or_stuck"
             self._set_state(run, task, event, extra=extra)
             self._refresh_ready(run)

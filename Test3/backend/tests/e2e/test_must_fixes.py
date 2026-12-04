@@ -84,14 +84,17 @@ async def test_denied_acceptance_cannot_be_done(tmp_path: Path) -> None:
     bench, provider = _bench(tmp_path, [{"done": True, "summary": "I finished", "files": ["tests/test_feature.py"]}])
     run = _ready_run(bench, card)
     result = await bench.execute_task(run, card.code)
-    assert run.tasks[card.code]["state"] == "needs_human"
+    assert run.tasks[card.code]["state"] == "skipped"
+    assert result.get("state") == "skipped"
     assert result["kind"] == "任务描述问题"
-    assert card.code not in run.skip_continue
-    assert any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
+    assert result.get("deferred") == "acceptance"
+    assert card.code in run.skip_continue
+    assert not run.tasks[card.code].get("skip_retry_used")
+    assert not any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
 
 
 @pytest.mark.asyncio
-async def test_failed_foundation_blocks_dependents_instead_of_auto_skipping(tmp_path: Path) -> None:
+async def test_failed_foundation_is_skipped_and_releases_dependents(tmp_path: Path) -> None:
     card = _card()
     bench, _ = _bench(tmp_path)
     run = _ready_run(bench, card)
@@ -100,12 +103,59 @@ async def test_failed_foundation_blocks_dependents_instead_of_auto_skipping(tmp_
     bench._materialize_tasks(run)
     task = run.tasks[card.code]
     bench._set_state(run, task, "scheduled")
-    await bench._finish_failure(run, task, card, "任务描述问题", "invalid acceptance", {"exit_code": 1})
-    assert task["state"] == "needs_human"
-    assert run.tasks["T-02"]["state"] == "blocked"
-    assert run.tasks["T-02"]["blocked_by"] == [card.code]
-    assert not run.skip_continue
-    assert await bench.schedule_once(run) == []
+    await bench._finish_failure(
+        run, task, card, "任务描述问题", "验收命令为空", {"exit_code": 1, "acceptance_invalid": True}
+    )
+    assert task["state"] == "skipped"
+    assert card.code in run.skip_continue
+    assert run.tasks["T-02"]["state"] in {"pending", "ready"}
+    assert not run.tasks["T-02"].get("blocked_by")
+    assert not any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_no_output_retries_once_then_skips(tmp_path: Path) -> None:
+    bench, provider = _bench(
+        tmp_path,
+        [
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+        ],
+    )
+    run = _ready_run(bench, _card())
+    result = await bench.execute_task(run, "T-01")
+    assert len(provider.calls) == 2
+    assert run.tasks["T-01"]["skip_retry_used"] is True
+    assert run.tasks["T-01"]["state"] == "skipped"
+    assert result.get("state") == "skipped"
+    assert any(event["kind"] == "task.auto_retry_before_skip" for event in run.events)
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_no_output_retry_can_succeed(tmp_path: Path) -> None:
+    ok_write = {
+        "tool_calls": [
+            {
+                "name": "write_file",
+                "arguments": {"path": "tests/test_feature.py", "content": "def test_feature():\n    assert True\n"},
+            }
+        ]
+    }
+    bench, _provider = _bench(
+        tmp_path,
+        [
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+            ok_write,
+            {"done": True, "summary": "写好了", "files": ["tests/test_feature.py"]},
+            {"verdict": "pass", "issues": []},
+        ],
+    )
+    run = _ready_run(bench, _card())
+    result = await bench.execute_task(run, "T-01")
+    assert run.tasks["T-01"]["state"] == "done", result
+    assert "T-01" not in run.skip_continue
     await bench.close()
 
 
