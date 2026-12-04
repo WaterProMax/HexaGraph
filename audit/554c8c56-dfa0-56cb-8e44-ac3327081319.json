@@ -231,8 +231,8 @@
     },
     {
       "code": "W5-06",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W5-07",
@@ -246,8 +246,8 @@
     },
     {
       "code": "W5-09",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W5-10",
