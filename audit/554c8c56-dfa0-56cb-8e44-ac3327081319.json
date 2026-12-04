@@ -331,8 +331,8 @@
     },
     {
       "code": "W7-06",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W7-07",
@@ -341,8 +341,8 @@
     },
     {
       "code": "W7-08",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W7-09",
