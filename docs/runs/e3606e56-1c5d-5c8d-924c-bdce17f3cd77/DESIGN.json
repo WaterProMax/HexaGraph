@@ -1,0 +1,757 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "账号与权限模块",
+      "responsibility": "维护学生/负责人角色与社团归属，提供登录态与角色判定，对发布、审核、导出等操作做权限校验（学生调用返回 403，负责人仅限本社团活动）。",
+      "sources": [
+        "F-01",
+        "N-07"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "活动管理模块",
+      "responsibility": "负责人创建活动（必填校验、名额>0、截止时间校验），提供活动列表与详情（按活动时间排序、剩余名额与状态计算）。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-04"
+      ],
+      "provides": [
+        "C2",
+        "C3"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "报名核心模块",
+      "responsibility": "集中实现报名三条核心规则：服务端时间截止判定、活动行锁下名额校验与写入、唯一约束防重复；同一事务内按“截止→满额→重复”顺序校验，返回首个失败原因码。",
+      "sources": [
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-06",
+        "N-08"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "D3"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "审核模块",
+      "responsibility": "负责人查看本社团活动报名列表，逐条标记通过/拒绝并附备注，支持改判并记录操作时间与操作人；名额占用在报名成功时确定，审核与改判不改变剩余名额（幂等）。",
+      "sources": [
+        "F-08",
+        "F-11",
+        "N-07"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "D4"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "学生报名状态查询模块",
+      "responsibility": "学生查看自己各活动的报名状态与备注，负责人改判后刷新即见新状态与新备注，且不改变剩余名额。",
+      "sources": [
+        "F-09"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M1",
+        "M3",
+        "M4"
+      ],
+      "data": [
+        "D5"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "导出模块",
+      "responsibility": "负责人导出通过名单 CSV（列固定为学号/姓名/报名时间，不含手机号，单次最多 5000 行，中文不乱码，实时取当前通过集合），生成绑定活动 ID+负责人 ID+生成时间的有时效下载链接并校验下载。",
+      "sources": [
+        "F-10",
+        "F-12",
+        "N-05",
+        "N-07"
+      ],
+      "provides": [
+        "C7",
+        "C8"
+      ],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M4"
+      ],
+      "data": [
+        "D6"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "session_token",
+          "type": "string",
+          "required": true,
+          "description": "登录会话标识"
+        },
+        {
+          "name": "required_role",
+          "type": "string",
+          "required": true,
+          "description": "所需角色：student / organizer"
+        },
+        {
+          "name": "club_id",
+          "type": "string",
+          "required": false,
+          "description": "负责人操作时需校验的社团 ID"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前用户 ID"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "description": "当前用户角色"
+        },
+        {
+          "name": "allowed",
+          "type": "boolean",
+          "required": true,
+          "description": "是否通过权限校验"
+        }
+      ],
+      "errors": [
+        "unauthorized",
+        "forbidden"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M4",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "活动标题"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "活动地点"
+        },
+        {
+          "name": "start_time",
+          "type": "string",
+          "required": true,
+          "description": "活动开始时间（ISO8601）"
+        },
+        {
+          "name": "deadline",
+          "type": "string",
+          "required": true,
+          "description": "报名截止时间（ISO8601）"
+        },
+        {
+          "name": "capacity",
+          "type": "integer",
+          "required": true,
+          "description": "名额上限，须 >0"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动 ID"
+        },
+        {
+          "name": "created",
+          "type": "boolean",
+          "required": true,
+          "description": "是否创建成功"
+        }
+      ],
+      "errors": [
+        "missing_required_field",
+        "invalid_capacity",
+        "invalid_deadline",
+        "forbidden"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": false,
+          "description": "活动 ID，列表查询时可省略"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "activities",
+          "type": "array",
+          "required": true,
+          "description": "活动列表，按活动时间排序，含标题、地点、开始时间、截止时间、剩余名额、状态"
+        },
+        {
+          "name": "remaining",
+          "type": "integer",
+          "required": true,
+          "description": "服务端当前可报名剩余名额"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "未开始/报名中/已截止/已满"
+        }
+      ],
+      "errors": [
+        "not_found"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M3",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动 ID"
+        },
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "学生用户 ID"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "是否报名成功"
+        },
+        {
+          "name": "reason_code",
+          "type": "string",
+          "required": true,
+          "description": "失败原因码：deadline_passed / capacity_full / already_registered / system_busy"
+        },
+        {
+          "name": "remaining",
+          "type": "integer",
+          "required": true,
+          "description": "报名后剩余名额"
+        }
+      ],
+      "errors": [
+        "deadline_passed",
+        "capacity_full",
+        "already_registered",
+        "system_busy"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M4",
+      "consumers": [
+        "M5",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动 ID"
+        },
+        {
+          "name": "registration_id",
+          "type": "string",
+          "required": true,
+          "description": "报名记录 ID"
+        },
+        {
+          "name": "decision",
+          "type": "string",
+          "required": true,
+          "description": "通过 / 拒绝"
+        },
+        {
+          "name": "remark",
+          "type": "string",
+          "required": false,
+          "description": "审核备注"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "待审核/通过/拒绝"
+        },
+        {
+          "name": "operator_id",
+          "type": "string",
+          "required": true,
+          "description": "操作人 ID"
+        },
+        {
+          "name": "operated_at",
+          "type": "string",
+          "required": true,
+          "description": "操作时间"
+        },
+        {
+          "name": "remaining",
+          "type": "integer",
+          "required": true,
+          "description": "剩余名额（改判不改变）"
+        }
+      ],
+      "errors": [
+        "forbidden",
+        "not_found",
+        "invalid_decision"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M5",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "学生用户 ID"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "registrations",
+          "type": "array",
+          "required": true,
+          "description": "该学生各活动的报名状态与备注列表"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "待审核/通过/拒绝"
+        },
+        {
+          "name": "remark",
+          "type": "string",
+          "required": true,
+          "description": "负责人备注"
+        }
+      ],
+      "errors": [
+        "unauthorized"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M6",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动 ID"
+        },
+        {
+          "name": "organizer_id",
+          "type": "string",
+          "required": true,
+          "description": "负责人 ID"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "download_url",
+          "type": "string",
+          "required": true,
+          "description": "有时效的下载链接"
+        },
+        {
+          "name": "expires_at",
+          "type": "string",
+          "required": true,
+          "description": "链接失效时间（生成后 30 分钟）"
+        },
+        {
+          "name": "row_count",
+          "type": "integer",
+          "required": true,
+          "description": "导出行数"
+        }
+      ],
+      "errors": [
+        "forbidden",
+        "row_limit_exceeded"
+      ]
+    },
+    {
+      "code": "C8",
+      "provider": "M6",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "download_token",
+          "type": "string",
+          "required": true,
+          "description": "下载链接中的令牌"
+        },
+        {
+          "name": "requester_id",
+          "type": "string",
+          "required": true,
+          "description": "请求者用户 ID"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "csv_content",
+          "type": "string",
+          "required": true,
+          "description": "CSV 文件内容，列头为学号/姓名/报名时间，不含手机号，UTF-8 中文不乱码"
+        }
+      ],
+      "errors": [
+        "link_not_found",
+        "link_expired",
+        "forbidden"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "用户与社团归属",
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "description": "用户唯一标识"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "description": "student / organizer"
+        },
+        {
+          "name": "club_ids",
+          "type": "array",
+          "description": "负责人归属的社团 ID 列表"
+        },
+        {
+          "name": "password_hash",
+          "type": "string",
+          "description": "加盐哈希后的密码"
+        }
+      ]
+    },
+    {
+      "code": "D2",
+      "name": "活动",
+      "fields": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "description": "活动唯一标识"
+        },
+        {
+          "name": "club_id",
+          "type": "string",
+          "description": "所属社团 ID"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "标题"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "description": "地点"
+        },
+        {
+          "name": "start_time",
+          "type": "string",
+          "description": "开始时间"
+        },
+        {
+          "name": "deadline",
+          "type": "string",
+          "description": "报名截止时间"
+        },
+        {
+          "name": "capacity",
+          "type": "integer",
+          "description": "名额上限"
+        },
+        {
+          "name": "occupied",
+          "type": "integer",
+          "description": "已占用名额（报名成功时增加，审核不释放）"
+        }
+      ]
+    },
+    {
+      "code": "D3",
+      "name": "报名记录",
+      "fields": [
+        {
+          "name": "registration_id",
+          "type": "string",
+          "description": "报名记录唯一标识"
+        },
+        {
+          "name": "activity_id",
+          "type": "string",
+          "description": "活动 ID"
+        },
+        {
+          "name": "user_id",
+          "type": "string",
+          "description": "学生用户 ID"
+        },
+        {
+          "name": "registered_at",
+          "type": "string",
+          "description": "报名时间"
+        },
+        {
+          "name": "unique_constraint",
+          "type": "string",
+          "description": "（活动 ID，用户 ID）唯一约束"
+        }
+      ]
+    },
+    {
+      "code": "D4",
+      "name": "审核状态",
+      "fields": [
+        {
+          "name": "registration_id",
+          "type": "string",
+          "description": "报名记录 ID"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "待审核/通过/拒绝"
+        },
+        {
+          "name": "remark",
+          "type": "string",
+          "description": "审核备注"
+        },
+        {
+          "name": "operator_id",
+          "type": "string",
+          "description": "操作人 ID"
+        },
+        {
+          "name": "operated_at",
+          "type": "string",
+          "description": "操作时间"
+        }
+      ]
+    },
+    {
+      "code": "D5",
+      "name": "学生报名状态视图",
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "description": "学生用户 ID"
+        },
+        {
+          "name": "activity_id",
+          "type": "string",
+          "description": "活动 ID"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "待审核/通过/拒绝"
+        },
+        {
+          "name": "remark",
+          "type": "string",
+          "description": "负责人备注"
+        }
+      ]
+    },
+    {
+      "code": "D6",
+      "name": "导出会话",
+      "fields": [
+        {
+          "name": "download_token",
+          "type": "string",
+          "description": "下载令牌，不可公开猜测"
+        },
+        {
+          "name": "activity_id",
+          "type": "string",
+          "description": "绑定活动 ID"
+        },
+        {
+          "name": "organizer_id",
+          "type": "string",
+          "description": "绑定负责人 ID"
+        },
+        {
+          "name": "generated_at",
+          "type": "string",
+          "description": "生成时间"
+        },
+        {
+          "name": "expires_at",
+          "type": "string",
+          "description": "失效时间（生成后 30 分钟）"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "报名三条核心规则（截止、防超卖、防重复）集中在 M3 一处实现，并在同一事务内按“截止→满额→重复”固定顺序校验，满足 N-08 与 F-04。"
+    },
+    {
+      "id": "DEC-02",
+      "text": "名额占用在报名成功时确定，审核与改判（含重复拒绝）不改变剩余名额，满足 F-11 与 F-08。"
+    },
+    {
+      "id": "DEC-03",
+      "text": "导出链接绑定活动 ID+负责人 ID+生成时间，校验顺序为“链接存在→未过期→请求者即绑定负责人”，满足 F-12。"
+    },
+    {
+      "id": "DEC-04",
+      "text": "所有时间判定使用服务端时间，不信任客户端，满足 F-07 与 N-06。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q1",
+      "text": "F-02 截止时间校验口径存在两种表述（是否拒绝早于当前时间）。预案：本版按 F-02 验收条目实现“截止时间晚于开始时间或早于当前时间均拒绝并提示具体字段”；若后续裁决改为仅拒绝晚于开始时间，仅调整 M2 的 C2 校验分支，不影响其他模块。"
+    },
+    {
+      "code": "Q2",
+      "text": "导出 CSV 手机号字段的模糊表述。预案：F-10 已明确不含手机号列，本版按不含手机号列实现；若用户后续要求包含，需变更 F-10 与 N-07 后再调整 M6 的 C8 输出列。"
+    },
+    {
+      "code": "Q3",
+      "text": "“拒绝不回补名额”的交付承诺待用户确认。预案：确认前按 F-11 实现（拒绝不释放名额、重复拒绝幂等）；若用户要求回补，需变更 F-11 并调整 M3 的 D2.occupied 与 M4 的 C5 输出。"
+    },
+    {
+      "code": "Q4",
+      "text": "F-02 第 6 节新增“不接受早于当前时间的活动创建”与正文/验收不一致。预案：与 Q1 合并处理，本版按 F-02 验收条目实现；若裁决不同，仅调整 M2 的 C2 校验。"
+    },
+    {
+      "code": "Q5",
+      "text": "Q5 与 Q3 为同一分歧重复登记。预案：合并为 Q3 一条待确认事项，确认前按 F-11 交付边界执行。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1；F-02→M2；F-03→M2；F-04→M3；F-05→M3；F-06→M3；F-07→M3；F-08→M4；F-09→M5；F-10→M6；F-11→M4；F-12→M6。非功能：N-01/N-02/N-03/N-06/N-08→M3；N-04→M2；N-05/N-07→M6 与 M1。争议编号 Q1–Q5 已在预案中记录。"
+}
