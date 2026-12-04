@@ -5089,8 +5089,12 @@ class Workbench:
         outs = []
         for dep in card.depends_on:
             other = run.tasks.get(dep)
-            if other:
-                outs.append({"code": dep, "state": other["state"], "evidence": other.get("evidence") or []})
+            if not other:
+                continue
+            item = {"code": dep, "state": other["state"], "evidence": other.get("evidence") or []}
+            if other["state"] == "skipped" and dep in run.skip_continue:
+                item["note"] = "上游任务未完成，已被跳过，不要假设它的文件或接口存在；需要时请自行补齐最小实现或在任务说明范围内绕开。"
+            outs.append(item)
         return outs
 
     async def _run_regression(self, run: RunState, repo: Path, code: str = "") -> dict[str, Any]:

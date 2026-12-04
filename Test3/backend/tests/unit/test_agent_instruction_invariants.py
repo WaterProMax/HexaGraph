@@ -136,6 +136,12 @@ def test_tracked_instruction_files_are_the_known_set() -> None:
     assert found == {"Test3/AGENTS.md"}
 
 
+def test_execute_prompts_warn_when_upstream_was_skipped() -> None:
+    sentence = "dependency_outputs 里 note 字段说明上游被跳过时，不要假设其产出存在"
+    for name in ("coder.md", "tester.md"):
+        assert sentence in _read(TEST3_ROOT / "prompts" / "execute" / name)
+
+
 def test_agents_md_stays_minimal_and_does_not_restate_enforced_rules() -> None:
     text = _read(TEST3_ROOT / "AGENTS.md")
     assert len(text.encode("utf-8")) <= 400
