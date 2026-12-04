@@ -116,13 +116,13 @@
     },
     {
       "code": "W3-03",
-      "state": "running",
-      "revision": 4
+      "state": "skipped",
+      "revision": 5
     },
     {
       "code": "W3-04",
       "state": "running",
-      "revision": 4
+      "revision": 5
     },
     {
       "code": "W3-05",
@@ -131,8 +131,8 @@
     },
     {
       "code": "W3-06",
-      "state": "running",
-      "revision": 5
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W3-07",
@@ -146,8 +146,8 @@
     },
     {
       "code": "W3-09",
-      "state": "pending",
-      "revision": 1
+      "state": "ready",
+      "revision": 2
     },
     {
       "code": "W3-10",
