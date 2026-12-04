@@ -193,3 +193,11 @@ class ImpactNarrative(BaseModel):
 
 class FeedbackBatch(BaseModel):
     items: list[dict[str, Any]] = Field(default_factory=list)
+
+class ConductorDecision(BaseModel):
+    """What the discussion conductor decides to do with a user supplement."""
+
+    action: Literal["append", "revise_remaining", "rerun_round"]
+    instruction: str = Field(min_length=1, max_length=600)
+    reason: str = Field(default="", max_length=600)
+

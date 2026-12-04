@@ -307,3 +307,11 @@ roles:
     output_schema: FBScore
     visible: [feedback_group, baseline]
     tools: []
+
+  discussion_conductor:
+    slot: design_author
+    temperature: 0.1
+    prompt: prompts/discussion_p4/conductor.md
+    output_schema: ConductorDecision
+    visible: [requirement, completed_proposals, user_text]
+    tools: []

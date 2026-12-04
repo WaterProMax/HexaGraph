@@ -34,19 +34,29 @@ class DuplicateProposal(Exception):
     pass
 
 
+def _is_stale(row: DiscussionProposalRow) -> bool:
+    payload = row.payload or {}
+    return bool(payload.get("stale"))
+
+
 async def _round_rows(session: AsyncSession, session_id: str, round_no: int):
     stmt = (
-        select(
-            DiscussionProposalRow.author_bot_id,
-            DiscussionProposalRow.sealed,
-        )
+        select(DiscussionProposalRow)
         .where(
             DiscussionProposalRow.session_id == session_id,
             DiscussionProposalRow.round == round_no,
         )
-        .order_by(DiscussionProposalRow.author_bot_id)
+        .order_by(DiscussionProposalRow.author_bot_id, DiscussionProposalRow.proposal_id)
     )
-    return (await session.execute(stmt)).all()
+    return list((await session.execute(stmt)).scalars())
+
+
+async def _active_authors(session: AsyncSession, session_id: str, round_no: int) -> set[str]:
+    return {
+        row.author_bot_id
+        for row in await _round_rows(session, session_id, round_no)
+        if not _is_stale(row)
+    }
 
 
 def _next_round(
@@ -152,6 +162,7 @@ async def _submit_once(
     author_bot_id: str,
     body_md: str,
     generation: DiscussionGenerationToken | None = None,
+    payload: dict | None = None,
 ) -> dict:
     store = DiscussionSessionStore(session)
     record = await store.get_locked(session_id)
@@ -163,15 +174,10 @@ async def _submit_once(
         raise InvalidStatus(record.status)
     if author_bot_id not in record.participant_bot_ids:
         raise NotParticipant(author_bot_id)
-    existing = await session.execute(
-        select(DiscussionProposalRow).where(
-            DiscussionProposalRow.session_id == session_id,
-            DiscussionProposalRow.author_bot_id == author_bot_id,
-            DiscussionProposalRow.round == record.current_round,
-        )
-    )
-    if existing.scalars().first() is not None:
-        raise DuplicateProposal(author_bot_id)
+    # A superseded (stale) proposal does not block the author's rewritten one.
+    for row in await _round_rows(session, session_id, record.current_round):
+        if row.author_bot_id == author_bot_id and not _is_stale(row):
+            raise DuplicateProposal(author_bot_id)
     proposal_id = str(uuid.uuid4())
     session.add(
         DiscussionProposalRow(
@@ -181,6 +187,7 @@ async def _submit_once(
             round=record.current_round,
             sealed=1,
             body_md=body_md,
+            payload=dict(payload or {}),
         )
     )
     try:
@@ -205,13 +212,38 @@ async def submit_proposal(
     *,
     session: AsyncSession,
     generation: DiscussionGenerationToken | None = None,
+    payload: dict | None = None,
 ) -> dict:
     return await retry_locked(
         session,
         lambda: _submit_once(
-            session, session_id, author_bot_id, body_md, generation=generation
+            session, session_id, author_bot_id, body_md, generation=generation, payload=payload
         ),
     )
+
+
+async def mark_round_stale(
+    session_id: str,
+    round_no: int,
+    steer_id: str,
+    *,
+    session: AsyncSession,
+    author_bot_id: str | None = None,
+) -> int:
+    """Mark the round's live proposals stale; they stay visible but leave review."""
+    rows = await _round_rows(session, session_id, round_no)
+    marked = 0
+    for row in rows:
+        if _is_stale(row):
+            continue
+        if author_bot_id is not None and row.author_bot_id != author_bot_id:
+            continue
+        row.payload = {**(row.payload or {}), "stale": True, "steer_id": steer_id}
+        row.sealed = 0
+        marked += 1
+    if marked:
+        await session.flush()
+    return marked
 
 
 async def _unseal_once(session: AsyncSession, session_id: str) -> bool:
@@ -220,7 +252,7 @@ async def _unseal_once(session: AsyncSession, session_id: str) -> bool:
     if record.status not in {"round1_independent", "round_n_revise"}:
         return False
     rows = await _round_rows(session, session_id, record.current_round)
-    authors = {row.author_bot_id for row in rows}
+    authors = {row.author_bot_id for row in rows if not _is_stale(row)}
     if not set(record.participant_bot_ids) <= authors:
         return False
     await session.execute(
@@ -248,12 +280,13 @@ async def _open_once(session: AsyncSession, session_id: str) -> DiscussionSessio
     if record.status not in {"round1_independent", "round_n_revise"}:
         raise InvalidStatus(record.status)
     rows = await _round_rows(session, session_id, record.current_round)
+    active = [row for row in rows if not _is_stale(row)]
     if not rows:
         raise InvalidStatus("no proposals for the current round")
-    authors = {row.author_bot_id for row in rows}
+    authors = {row.author_bot_id for row in active}
     if not set(record.participant_bot_ids) <= authors:
         raise InvalidStatus("not every participant has submitted")
-    if any(row.sealed != 0 for row in rows):
+    if any(row.sealed != 0 for row in active):
         raise InvalidStatus("proposals are still sealed")
     updated = record.model_copy(update={"status": "cross_review"})
     await store.save(updated)
@@ -293,12 +326,15 @@ async def list_proposals(
     items: list[dict] = []
     for row in rows:
         visible = row.sealed == 0 or viewer_bot_id == row.author_bot_id
+        payload = row.payload or {}
         items.append(
             {
                 "proposal_id": row.proposal_id,
                 "author_bot_id": row.author_bot_id,
                 "round": row.round,
                 "sealed": bool(row.sealed),
+                "stale": bool(payload.get("stale")),
+                "steer_id": payload.get("steer_id"),
                 "body_md": row.body_md if visible else None,
             }
         )

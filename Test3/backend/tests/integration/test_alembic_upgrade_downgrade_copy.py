@@ -1,4 +1,4 @@
-"""P7-T02: Alembic compatibility on a *copy* of a P0-era database.
+﻿"""P7-T02: Alembic compatibility on a *copy* of a P0-era database.
 
 The source is a fresh database migrated only to ``0001`` (the head recorded in
 the P0 report).  Every upgrade/downgrade runs on a copy inside pytest's
@@ -16,7 +16,7 @@ from app.settings import get_settings
 from app.storage.migrate import alembic_config
 
 P0_HEAD = "0001"
-CURRENT_HEAD = "0012"
+CURRENT_HEAD = "0013"
 
 REQUIRED_TABLES = {
     "bots",

@@ -84,6 +84,10 @@ class DiscussionSession(BaseModel):
     checkpoint: dict = Field(default_factory=dict)
     interventions: list[dict] = Field(default_factory=list)
     round_end_reason: dict | None = None
+    # Conductor steering: every accepted user supplement bumps the revision so
+    # in-flight model calls captured before it can be marked stale.
+    conductor_revision: int = 0
+    steers: list[dict] = Field(default_factory=list)
 
 
 @dataclass

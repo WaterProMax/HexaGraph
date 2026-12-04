@@ -344,12 +344,7 @@ class DiscussionSessionRow(Base):
 class DiscussionProposalRow(Base):
     __tablename__ = "discussion_proposals"
     __table_args__ = (
-        UniqueConstraint(
-            "session_id",
-            "author_bot_id",
-            "round",
-            name="uq_discussion_proposals_author_round",
-        ),
+        Index("ix_discussion_proposals_session_round", "session_id", "round"),
     )
 
     proposal_id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -358,6 +353,9 @@ class DiscussionProposalRow(Base):
     round: Mapped[int] = mapped_column(Integer, nullable=False)
     sealed: Mapped[int] = mapped_column(Integer, nullable=False)
     body_md: Mapped[str] = mapped_column(Text, nullable=False)
+    # ``stale``/``steer_id`` live here: a superseded proposal for the same
+    # (session, author, round) is kept for history and excluded from review.
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
 
 
 class DiscussionReviewRow(Base):
