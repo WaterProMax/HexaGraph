@@ -91,6 +91,7 @@ from app.execution.trace_log import (
     EXECUTION_PATH_LEGACY,
     EXECUTION_PATH_SIMULATED,
     ExecutionTraceRecorder,
+    redact_text,
 )
 from app.ids import IdAllocator
 from app.listening.cluster import cluster
@@ -108,6 +109,8 @@ from app.orchestrator.scheduler import select_tasks
 from app.orchestrator.states import can_transition
 from app.orchestrator.transition import apply_transition, restore_task_state
 from app.orchestrator.validator import judge_output
+from app.policy.autonomy import decide, normalize_mode
+from app.policy.permissions import PermissionBroker
 from app.schemas.bot import BotInstance
 from app.schemas.common import IdeaCheck, IdeaDraft
 from app.schemas.design_input import DesignSource
@@ -131,6 +134,7 @@ from app.stage.engine import StageEngine
 from app.storage.db import make_engine, session_factory, sqlite_url
 from app.storage.migrate import upgrade_database
 from app.storage.models import BotRow, EventRow, ProjectMembershipRow
+from app.tools.command_policy import Classification
 from app.tools.sandbox import in_write_set, run_command
 from app.tools.taskset import TaskToolset
 from app.trace.service import TraceGraph
@@ -291,9 +295,11 @@ def _atomic_write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def skip_reason_text(output: str, fields: dict[str, Any]) -> str:
+def skip_reason_text(output: str, fields: dict[str, Any], denied_summary: str = "") -> str:
     """User-facing reason for an automatic skip. No commands, stacks, or paths."""
     _ = output
+    if denied_summary:
+        return f'因你拒绝了"{denied_summary}"，该任务被跳过'
     if fields.get("denied") or fields.get("acceptance_invalid"):
         return "这个任务的验收方式无法执行，已跳过"
     if fields.get("zero_tests"):
@@ -344,6 +350,7 @@ class Workbench:
         self._discussion_plan_locks: dict[str, asyncio.Lock] = {}
         self._loop_rejections: dict[str, str] = {}
         self._run_locks = RunLockRegistry()
+        self.permissions = PermissionBroker(emit=self._emit_permission)
         self._generations = GenerationGuard()
         self._import_tasks: dict[str, asyncio.Task[None]] = {}
         self._discussion_design_tasks: dict[str, asyncio.Task[None]] = {}
@@ -1989,7 +1996,59 @@ class Workbench:
         async with self._db_factory() as session:
             yield session
 
+    def _emit_permission(self, kind: str, task_code: str, payload: dict[str, Any]) -> None:
+        run = self.runs.get(str(payload.get("run_id") or ""))
+        if run is not None:
+            self.emit(run, kind, task_code, payload)
+
+    def project_autonomy(self, project_id: str) -> str:
+        return normalize_mode(self.projects[project_id].get("autonomy"))
+
+    def set_project_autonomy(self, project_id: str, mode: str, *, actor: str = "owner") -> dict[str, Any]:
+        project = self.projects[project_id]
+        new_mode = normalize_mode(mode)
+        old_mode = normalize_mode(project.get("autonomy"))
+        project["autonomy"] = new_mode
+        log = list(project.get("autonomy_log") or [])[-19:]
+        log.append({"at": datetime.now(timezone.utc).isoformat(), "from": old_mode, "to": new_mode, "actor": actor})
+        project["autonomy_log"] = log
+        _atomic_write(self.data_dir / "projects.json", json.dumps(self.projects, ensure_ascii=False))
+        for run in self.runs.values():
+            if run.project_id == project_id and run.status not in {"done", "terminated"}:
+                self.emit(run, "permission.mode_changed", project_id, {"from": old_mode, "to": new_mode}, actor)
+        return {"mode": new_mode}
+
+    def _command_permission(self, run: RunState, code: str):
+        async def ask(argv: list[str], verdict: Classification) -> bool:
+            mode = self.project_autonomy(run.project_id)
+            decision = decide(verdict.tier, mode)
+            self.emit(
+                run,
+                "permission.decided",
+                code,
+                {
+                    "decision": decision,
+                    "mode": mode,
+                    "tier": verdict.tier,
+                    "command": redact_text(" ".join(argv))[:300],
+                },
+            )
+            if decision == "allow":
+                return True
+            if decision == "deny":
+                return False
+            allowed = await self.permissions.request(
+                run.id, code, argv, verdict.summary or verdict.reason, verdict.tier
+            )
+            if not allowed:
+                run.tasks[code]["last_permission_denied"] = verdict.summary or verdict.reason
+            return allowed
+
+        return ask
+
     async def close(self) -> None:
+        for run_id in list(self.runs):
+            self.permissions.deny_all(run_id)
         await self.local_runner.close()
         if self._db_engine is not None:
             await self._db_engine.dispose()
@@ -4643,6 +4702,7 @@ class Workbench:
             truncate=int(self.profile.get("output_truncate") or 8000),
             on_denied=lambda _kind, rel: self.emit(run, "task.write_denied", code, {"path": rel}),
             forbidden=self._forbidden(),
+            permission=self._command_permission(run, code),
         )
         # Legacy tool-agent path: the only path that injects a task context block
         # into the prompt, so ``context_injected`` is true (even when the block
@@ -4834,6 +4894,7 @@ class Workbench:
                     env_allow=list(self.profile.get("env_allowlist") or ["PATH"]),
                     truncate=int(self.profile.get("output_truncate") or 8000),
                     forbidden=self._forbidden(),
+                    permission=self._command_permission(run, code),
                 )
             except CommandDenied as exc:
                 denied = True
@@ -5060,7 +5121,7 @@ class Workbench:
                     extra=extra,
                 )
                 run.skip_continue.add(code_key)
-                task["skip_reason"] = skip_reason_text(output, fields)
+                task["skip_reason"] = skip_reason_text(output, fields, str(task.get("last_permission_denied") or ""))
                 self._refresh_ready(run)
                 return {"state": task["state"], "kind": kind, "deferred": "acceptance"}
             # 兜底：当前状态无法 skip 时才走人工重排。
@@ -5483,6 +5544,9 @@ class Workbench:
     def set_run_control(self, run: RunState, action: str, actor: str = "owner", *, confirm: bool = False) -> RunState:
         if action == "terminate" and not confirm:
             raise ValidationFailed("终止运行需二次确认")
+        # 批准等待发生在任务写锁内。先拒绝等待中的许可，终止/暂停才不会反过来等这把锁。
+        if action in {"pause", "terminate"}:
+            self.permissions.deny_all(run.id)
         if action == "pause":
             run.paused = True
             # P5: invalidate in-flight generations so late replies are dropped.
