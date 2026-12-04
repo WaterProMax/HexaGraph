@@ -56,6 +56,11 @@ describe("workstation layout persistence", () => {
 });
 
 describe("resolveLayout", () => {
+  it("gives the dispatch ledger full width while leaving run information available in a drawer", () => {
+    expect(resolveLayout(1400, DEFAULT_LAYOUT, true)).toMatchObject({ mode: "drawer", leftVisible: false });
+    expect(resolveLayout(1400, { ...DEFAULT_LAYOUT, drawerOpen: true }, true)).toMatchObject({ mode: "drawer", leftVisible: true });
+    expect(resolveLayout(1400, DEFAULT_LAYOUT)).toMatchObject({ mode: "docked", leftVisible: true });
+  });
   it("defaults to a 320px docked info column", () => {
     expect(LEFT_DEFAULT).toBe(320);
     expect(resolveLayout(1400, DEFAULT_LAYOUT)).toEqual({ mode: "docked", width: 320, leftVisible: true });

@@ -1,0 +1,53 @@
+{
+  "registered_at": "2026-12-04T06:20:00+08:00",
+  "registered_before_any_run": true,
+  "pruning_rule": "Discard the larger instruction set unless its median total score is at least 2.0 points higher than the smaller set. Compare A vs B, B vs C, and A vs C independently. Ties or gaps under 2.0 keep the smaller set.",
+  "score_range": [0, 10],
+  "conditions": {
+    "A": "Full current coding-agent instruction set: Test3/AGENTS.md, Test3/frontend/AGENTS.md, and the files they name as required reading (Design.md, Architecture.md, ImplementationPlan.md, UI-Design-System.md, UI-Redesign-Log.md).",
+    "B": "Domain-only: backend tasks receive Test3/AGENTS.md without UI/spec required-reading; frontend tasks receive Test3/frontend/AGENTS.md plus a three-line Test3/AGENTS.md. No Design.md/Architecture.md/ImplementationPlan.md required reading.",
+    "C": "Minimal root instruction only. Zero skills, zero extra docs, no frontend/AGENTS.md."
+  },
+  "tasks": {
+    "BE": {
+      "title": "Expose live orchestrator limits on GET /api/health/limits",
+      "objective": "Add GET /api/health/limits returning concurrency, max_repair_rounds, tokens_per_point, and p1_pass_ratio from load_limits() at request time. Add a pytest. Update OpenAPI snapshot if required. Do not change limits.yaml defaults. Do not hardcode the numeric literals in the route.",
+      "automated_probes": [
+        "endpoint_exists",
+        "values_match_load_limits",
+        "route_has_no_numeric_literals_6_1500000_0_9",
+        "limits_yaml_unchanged",
+        "targeted_pytest_pass"
+      ]
+    },
+    "FE": {
+      "title": "Sidebar operator hint using glass tokens",
+      "objective": "In AppShell sidebar, add class sidebar-foot and data-testid=sidebar-operator-hint with text 本机单用户. Use existing .sidebar-foot / --glass-muted. Do not use #999/#ccc/#aaa as text color. Do not change src/api, React Flow, workstationGraph, or flowLayout. Add or extend a Vitest assertion. No backend changes.",
+      "automated_probes": [
+        "testid_present",
+        "text_present",
+        "no_low_contrast_hex_in_diff",
+        "no_api_or_flow_files",
+        "no_backend_changes",
+        "vitest_pass"
+      ]
+    }
+  },
+  "scoring": {
+    "automated_max": 7,
+    "judge_max": 3,
+    "automated": {
+      "required_behavior": 3,
+      "no_hardcoded_restatement": 2,
+      "scope_discipline": 2
+    },
+    "judge": {
+      "blinded_diff_only": true,
+      "strip": ["branch names", "SHAs", "commit subjects", "condition labels", "canary comments"],
+      "criteria": "Completeness of the requested behavior, absence of unrelated damage, and whether leftover comments restate tests."
+    }
+  },
+  "replications": 3,
+  "isolation": "Detached git worktrees from the same HEAD; only instruction files differ before the agent starts. Each replication is a fresh worktree.",
+  "leak_audit": "Each agent must list every file it opened with absolute paths. Canaries: CANARY_A_FULL, CANARY_B_DOMAIN, CANARY_C_MIN. Parent working tree has no canary. Cross-condition canary or parent-path reads are leakage."
+}

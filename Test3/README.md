@@ -54,6 +54,18 @@ cd Test3 && make dev-backend   # http://127.0.0.1:8765
 cd Test3 && make dev-frontend  # http://127.0.0.1:5173/workstation ，/api 代理到后端
 ```
 
+Windows 上没装 make 时，直接双击 `Test3/dev.bat`（自动开两个窗口启动后端与前端）。注意：后端故意不用 `--reload`——Windows 上 uvicorn 热重载杀不掉旧 worker，改代码后关窗口重启即可。
+
+讨论流程 e2e（隔离脚本后端 + 真实浏览器，一条命令，自动起停 8766/5174 服务）：
+
+```bash
+cd Test3/frontend && npm run test:e2e:discussion
+```
+
+首次运行前需 `npx playwright install chromium`（一次即可）。
+
+真实模型：`.env` 里 `TEST3_LLM_PROVIDER=dashscope` + `DASHSCOPE_API_KEY`（当前 models.yaml 指向 DeepSeek 的 OpenAI 兼容端点，key 用 DeepSeek 的）；`TEST3_LLM_PROVIDER=scripted` + `TEST3_SCRIPTED_FIXTURE=study-room` 时返回预置自习室输出，与输入想法无关。
+
 默认 `scripted` + `study-room`：在前端 Workstation（`/workstation`）或 API 创建项目并提交自习室想法后，会按 Design.md 金标准走完想法 → 讨论 → 方案 → 评审 → SPEC → 设计规格（DESIGN）→ 任务分解（PLAN）→ 编排器执行（T-01/T-02）→ 验收导出。此路径会启动 5 秒自动调度。设计规格离线主演示请用 `examples/design-specs/self-study-room.md` 和 `backend/tests/e2e/design_spec_http_server.py`（手动调度，见 `docs/Demo.md`）；不要把 `club-signup.md` 说成生成了座位任务。Workstation 左侧支持输入需求并查看分阶段任务进度，右侧通过 React Flow Twin Graph 可视化全流程及任务依赖图，并支持任务级控制（pause/resume/retry/skip/force-pass/takeover/submit-takeover）。
 
 示例想法：
@@ -69,11 +81,79 @@ cd Test3 && make dev-frontend  # http://127.0.0.1:5173/workstation ，/api 代�
 - `/workstation/static-classroom`：独立静态课堂演示。
 - `/deepseek`、`/deepseek/:id`：DeepSeek 专用真实运行。
 
-历史运行的 `provenance.mode === "deepseek"` 快照仍可只读查看（列表、详情、artifacts、事件、任务），但新建、重试、恢复、调度和继续生成 PLAN 会返回受控 4xx，不会回退到百炼或 scripted。通用 OpenAI 兼容模型仍可在「模型槽位」（`/settings`）配置；离线测试继续使用 `scripted` / `replay`。静态课堂的历史说明保留在 [静态课堂演示文档](docs/StaticClassroomDemo.md)。
+历史运行的 `provenance.mode === "deepseek"` 快照仍可只读查看（列表、详情、artifacts、事件、任务），但新建、重试、恢复、调度和继续生成 PLAN 会返回受控 4xx，不会回退到百炼或 scripted。通用 OpenAI 兼容模型在 Bot 的模型配置里按供应商选择；离线测试继续使用 `scripted` / `replay`。静态课堂的历史说明保留在 [静态课堂演示文档](docs/StaticClassroomDemo.md)。
+
+## 项目目录与 Git 历史
+
+每次创建项目会立即生成 `Test3/frontend/projects/<缩写>-<8位ID>/`，可用
+`TEST3_PROJECTS_DIR` 覆盖根目录。创建时可填写 2–16 位英文缩写；留空时英文名称取
+单词首字母（单个英文单词取前三位），中文名称取拼音首字母。ID 后缀避免同名、
+同缩写项目冲突，创建后路径稳定。
+
+```text
+frontend/projects/ca-12345678/
+  .git/                         独立 Git 历史
+  .hexagraph/project.json       项目身份、缩写和分支
+  .venv/                        需要 Python 时创建（不上传）
+  environment/                  依赖声明、版本信息和 setup.py
+  src/、tests/、README.md        初始源码、测试与说明
+  .env.example                  环境变量样例，不含真实密钥
+  docs/runs/<run_id>/            需求、方案、规格、设计、计划、验收文档
+  audit/<run_id>.json            运行与任务状态摘要
+  runs/<run_id>/                快照、事件、工作区、证据及 release（不上传原始记录）
+```
+
+真实执行使用项目仓库的 worktree，运行代码为 `runs/<run_id>/repo/`，
+集成分支为 `run/<run_id>/main`，任务分支为 `run/<run_id>/task/<task_code>`，
+构建标签为 `run/<run_id>/build-<version>`。不同运行不会覆盖同名任务分支或标签。
+模拟执行不会创建运行 worktree，也不会伪造任务提交。
+
+启动时将旧项目与运行复制到新目录，原目录保留作备份；复制的 Git 仓库独立于旧
+worktree 链接。旧历史汇入 `legacy/<run_id>/<sha>/...` 不可变引用。原执行证据中的路径
+不篡改；路径绑定的旧证据不会因此自动成为新工作区的有效执行授权。
+
+项目分支为 `project/<缩写>-<8位ID>`，默认自动推送到 `WaterProMax/HexaGraph`，
+不提交或推送 HexaGraph 应用源码、不改远端 `main`、不 force-push。初次创建后同步
+初始分支，后续同步文档和审计记录；通过评审及回归的代码才汇入项目分支。Git 使用
+本机凭据管理器，认证、网络或合并失败会显示失败状态并保留本地内容，不会伪报已上传。
+历史中包含私有环境、密钥文件或原始 runs 文件时阻止推送。
+
+项目页的“项目文件与 Git”显示目录、分支、同步状态、已核验 SHA 和提交历史，并提供
+同步重试、环境准备和本地运行操作。点击“一键启动”并确认后，系统通过已配置的
+`coder` 模型判断实际语言、依赖和入口，校验方案，准备对应依赖并启动 HTTP 服务。
+模板中的 Python 测试文件不代表应用语言，不再为所有新项目提前创建 Python 环境。
+“准备项目环境”使用同一模型流程，但不启动服务；支持重新分析或手动编辑运行配置。
+
+运行方案在 `environment/run.json`，语言判断和阻塞原因在 `environment/analysis.json`，
+进入项目 Git 记录，可沿项目分支同步；不自动提交其它用户改动。
+界面显示分析/准备/启动进度、服务健康地址和脱敏日志，可以停止、失败重试。
+只有健康检查通过才显示可打开的地址，打开项目本身不会调用模型或执行代码。
+
+固定适配器覆盖 npm、Python Web、静态网页、Go、Rust/Cargo、.NET、Spring Boot/Maven、
+PHP；不是任意技术栈/CLI 的自动运行器。Node 使用项目 `node_modules`，Python 按需使用
+项目 `.venv`，其它受支持依赖缓存也留在项目内。系统级 Node/JDK/Go 等工具链须预装，
+数据库、账号和密钥需自行提供。未知栈、缺少入口或配置时会明确阻塞，不默认改成 Python。
+模型只能返回受约束的方案，不能直接执行任意 shell；安装依赖仍可能执行项目脚本，
+因此只能启动可信项目，这不是安全沙箱，也不是公网一键部署。
+
+`.env` 不发送给模型，也不上传；日志与敏感字段脱敏，原始运行状态保存在
+`.hexagraph/local-runtime.json`（忽略）。虚拟环境、`node_modules` 和缓存不上传 GitHub；
+环境声明与重建脚本上传。基础 Python 测试工具仍可用 `python environment/setup.py`
+单独重建。接口与运行配置字段见 `docs/API.md`。
+
+通过 `GET /api/projects/<project_id>/repository?limit=50` 查看分支和提交记录，
+返回完整 SHA、父提交、作者、时间、提交说明和引用；`limit` 范围为 1–200。
+也可以在项目目录运行：
+
+```bash
+git log --all --graph --decorate --oneline
+git show <sha>
+git branch --all
+```
 
 ## 测试
 
-前端视觉维护请先读 [Ice Glass UI 设计规范](docs/design/UI-Design-System.md)；本轮修改与验证记录见 [UI 改版记录](docs/design/UI-Redesign-Log.md)。
+前端视觉 token 以 `frontend/src/workstation-glass.css` 为准，并由 Vitest 锁定。设计背景见 [Ice Glass UI 设计规范](docs/design/UI-Design-System.md) 与 [UI 改版记录](docs/design/UI-Redesign-Log.md)。
 
 ```bash
 cd Test3

@@ -13,6 +13,7 @@ from app.schemas.docs import (
     ReviewOpinion,
     ReviewSheet,
     SpecDoc,
+    TaskCard,
     TaskGraph,
 )
 
@@ -120,8 +121,19 @@ def check_spec(doc: SpecDoc, issues: list[Issue], sheets: list[ReviewSheet] | No
     if not any(item.priority == "P0" for item in doc.features):
         errors.append("至少要有一个 P0 功能")
     for item in doc.features:
-        if not item.priority or not item.impact or not item.scenario or not item.acceptance or not item.sources:
-            errors.append(f"{item.code} 字段不齐全")
+        missing = [
+            name
+            for name, value in (
+                ("priority", item.priority),
+                ("impact", item.impact),
+                ("scenario", item.scenario),
+                ("acceptance", item.acceptance),
+                ("sources", item.sources),
+            )
+            if not value
+        ]
+        if missing:
+            errors.append(f"{item.code} 字段不齐全（缺: {'、'.join(missing)}）")
         if item.scenario and item.scenario not in scenario_ids:
             errors.append(f"{item.code} 对应场景不存在")
     adopted = [i for i in issues if i.status == "采纳"]
@@ -206,6 +218,59 @@ def check_design(doc: DesignDoc, spec: SpecDoc, issues: list[Issue], *, max_modu
     return errors
 
 
+def check_work_packages(graph: TaskGraph, spec: SpecDoc, design: DesignDoc) -> list[str]:
+    packages = graph.work_packages
+    if not packages:
+        return []
+    errors: list[str] = []
+    if not 3 <= len(packages) <= 10:
+        errors.append(f"工作包数量 {len(packages)} 需在 3-10 之间")
+    seen: set[str] = set()
+    modules = {module.code for module in design.modules}
+    known = {item.code for item in spec.features + spec.nonfunc} | modules | {
+        item.code for item in design.interfaces
+    } | {str(item.get("code")) for item in design.decisions if item.get("code")}
+    for package in packages:
+        if package.code in seen:
+            errors.append(f"工作包编号重复: {package.code}")
+        seen.add(package.code)
+        if not package.title.strip():
+            errors.append(f"{package.code} 缺少标题")
+        if package.module not in modules:
+            errors.append(f"{package.code} 的所属模块无效: {package.module}")
+        if not package.sources:
+            errors.append(f"{package.code} 缺少来源")
+        for source in package.sources:
+            if source not in known:
+                errors.append(f"{package.code} 来源不存在: {source}")
+    if graph.tasks:
+        counts = {package.code: 0 for package in packages}
+        for task in graph.tasks:
+            if task.parent in counts:
+                counts[task.parent] += 1
+        for code, count in counts.items():
+            if count < 1:
+                errors.append(f"{code} 至少需要 1 个叶子任务，当前 {count} 个")
+    return errors
+
+
+def _acceptance_cmd_error(cmd: list[str]) -> str | None:
+    """验收命令必须可被执行器直接运行：argv 数组、无 shell 元字符、白名单前缀。
+
+    与执行期共用 profile 与 command_allowed，避免生成后才被白名单拒绝。
+    """
+    from app.settings import load_profile
+    from app.tools.sandbox import command_allowed, split_simple_command
+
+    if not cmd:
+        return "命令为空"
+    normalized = split_simple_command(cmd)
+    profile = load_profile()
+    if command_allowed(normalized, profile["whitelist_prefixes"], profile.get("forbidden_prefixes")):
+        return None
+    return f"命令不在执行白名单或含 shell 元字符: {str(normalized[0])[:60]}"
+
+
 def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacity: int) -> list[str]:
     errors: list[str] = []
     if not graph.tasks:
@@ -219,6 +284,12 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
     for task in graph.tasks:
         if not task.acceptance or any(not item.cmd for item in task.acceptance):
             errors.append(f"{task.code} 验收命令为空")
+        for item in task.acceptance:
+            if not item.cmd:
+                continue
+            bad = _acceptance_cmd_error(item.cmd)
+            if bad:
+                errors.append(f"{task.code} 验收命令不可执行: {bad}")
         if task.code in task.depends_on:
             errors.append(f"{task.code} 存在自依赖")
         if task.points > 8:
@@ -230,7 +301,7 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
                 errors.append(f"{task.code} 悬空依赖 {dep}")
         known = {i.code for i in spec.features + spec.nonfunc} | {m.code for m in design.modules} | {
             c.code for c in design.interfaces
-        }
+        } | {str(d.get("code")) for d in design.decisions if d.get("code")}
         for src in task.sources:
             if src not in known:
                 errors.append(f"{task.code} 来源不存在: {src}")
@@ -241,6 +312,16 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
                 produced = any(ref in other.outputs for other in graph.tasks if other.code in task.depends_on)
                 if not produced and ref not in {c.code for c in design.interfaces}:
                     errors.append(f"{task.code} 输入引用不存在: {ref}")
+    errors.extend(check_work_packages(graph, spec, design))
+    if graph.work_packages:
+        package_codes = {package.code for package in graph.work_packages}
+        for task in graph.tasks:
+            if not task.parent:
+                errors.append(f"{task.code} 缺少所属工作包")
+            elif task.parent not in package_codes:
+                errors.append(f"{task.code} 的工作包不存在: {task.parent}")
+    elif any(task.parent for task in graph.tasks):
+        errors.append("任务引用了工作包，但计划未声明 work_packages")
     if _task_cycle(graph):
         errors.append("任务图有环: " + " -> ".join(_task_cycle(graph) or []))
     for item in spec.features:
@@ -286,6 +367,82 @@ def critical_path(graph: TaskGraph) -> list[str]:
         current = max(downs, key=lambda c: remaining[c])
         path.append(current)
     return path
+
+
+def plan_schedule(graph: TaskGraph) -> dict[str, object]:
+    """Forward/backward CPM on the current plan, measured in task points.
+
+    ``on_critical_path`` is membership in ``critical_path(graph)``, not a
+    local ``slack == 0`` inference (equal-length branches can all have zero
+    slack while only one path is returned).
+    """
+
+    empty: dict[str, object] = {"span": 0, "unit": "points", "critical_path": [], "tasks": []}
+    if not graph.tasks:
+        return empty
+
+    tasks = {task.code: task for task in graph.tasks}
+    es: dict[str, int] = {}
+    ef: dict[str, int] = {}
+
+    def earliest(code: str) -> tuple[int, int]:
+        if code in es:
+            return es[code], ef[code]
+        start = 0
+        for pred in tasks[code].depends_on:
+            if pred not in tasks:
+                continue
+            start = max(start, earliest(pred)[1])
+        es[code] = start
+        ef[code] = start + tasks[code].points
+        return es[code], ef[code]
+
+    for code in tasks:
+        earliest(code)
+    span = max(ef.values(), default=0)
+
+    successors: dict[str, list[str]] = defaultdict(list)
+    for task in graph.tasks:
+        for pred in task.depends_on:
+            if pred in tasks:
+                successors[pred].append(task.code)
+
+    ls: dict[str, int] = {}
+    lf: dict[str, int] = {}
+
+    def latest(code: str) -> tuple[int, int]:
+        if code in lf:
+            return ls[code], lf[code]
+        downs = [succ for succ in successors[code] if succ in tasks]
+        finish = span if not downs else min(latest(succ)[0] for succ in downs)
+        lf[code] = finish
+        ls[code] = finish - tasks[code].points
+        return ls[code], lf[code]
+
+    for code in tasks:
+        latest(code)
+
+    path = critical_path(graph)
+    on_path = set(path)
+    rows: list[dict[str, object]] = []
+    for task in graph.tasks:
+        slack = ls[task.code] - es[task.code]
+        rows.append(
+            {
+                "code": task.code,
+                "title": task.title,
+                "points": task.points,
+                "depends_on": list(task.depends_on),
+                "role": task.role,
+                "es": es[task.code],
+                "ef": ef[task.code],
+                "ls": ls[task.code],
+                "lf": lf[task.code],
+                "slack": slack,
+                "on_critical_path": task.code in on_path,
+            }
+        )
+    return {"span": span, "unit": "points", "critical_path": path, "tasks": rows}
 
 
 def _write_set_overlap_errors(graph: TaskGraph) -> list[str]:

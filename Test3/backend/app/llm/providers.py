@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -61,6 +62,11 @@ class ScriptedProvider:
     def push(self, item: Any) -> None:
         self.queue.append(item)
 
+    def next_item(self, slot: str, messages: list[dict[str, Any]], **kwargs: Any) -> Any:
+        if not self.queue:
+            raise RuntimeError(f"scripted queue empty for slot={slot}")
+        return self.queue.pop(0)
+
     async def complete(
         self,
         slot: str,
@@ -72,9 +78,7 @@ class ScriptedProvider:
     ) -> LLMResult:
         self.calls.append({"slot": slot, "messages": messages, "schema": schema, "tools": tools})
         validate_tool_protocol(messages, tools)
-        if not self.queue:
-            raise RuntimeError(f"scripted queue empty for slot={slot}")
-        item = self.queue.pop(0)
+        item = self.next_item(slot, messages, **kwargs)
         if isinstance(item, Exception):
             raise item
         if isinstance(item, LLMResult):
@@ -150,6 +154,29 @@ class DashScopeProvider:
     def __init__(self, models: ModelsFile) -> None:
         self.models = models
         self._client = None
+        self._bot_clients: dict[tuple[str, str], Any] = {}
+
+    def _bot_client(self, base_url: str, api_key: str) -> Any:
+        """Client for a bot's own provider key; cached per (base_url, key)."""
+        cache_key = (base_url, hashlib.sha256(api_key.encode("utf-8")).hexdigest())
+        client = self._bot_clients.get(cache_key)
+        if client is None:
+            from openai import AsyncOpenAI
+
+            client = AsyncOpenAI(
+                base_url=base_url,
+                api_key=api_key,
+                # SDK 重试关闭：一次卡住的调用会让 SDK 静默重复提交生成请求
+                # （多扣费且让单次调用看起来拖到几十分钟）。重试与备用模型
+                # 由 Gateway 按 Design.md 15.7 确定性处理。
+                max_retries=0,
+                http_client=httpx.AsyncClient(
+                    timeout=httpx.Timeout(600.0, connect=10.0),
+                    trust_env=bool(get_settings().test3_http_trust_env),
+                ),
+            )
+            self._bot_clients[cache_key] = client
+        return client
 
     def _client_obj(self) -> Any:
         if self._client is None:
@@ -162,11 +189,15 @@ class DashScopeProvider:
                 raise AgentOutputError("模型配置或凭据不可用", category="auth")
             # Default to a direct connection: do not inherit shell http(s)_proxy / all_proxy,
             # so a socks5h:// proxy without socksio cannot fail before the request is built.
+            # 读超时 180s 配合流式请求：字节持续到达时不会被误杀，
+            # 服务端卡死（连接挂起、无任何字节）会在 3 分钟内失败，
+            # 让 Gateway 有机会在 10 分钟看门狗内重试并切换备用模型。
             self._client = AsyncOpenAI(
                 base_url=self.models.base_url,
                 api_key=key,
+                max_retries=0,
                 http_client=httpx.AsyncClient(
-                    timeout=httpx.Timeout(600.0, connect=10.0),
+                    timeout=httpx.Timeout(180.0, connect=10.0),
                     trust_env=bool(settings.test3_http_trust_env),
                 ),
             )
@@ -183,10 +214,34 @@ class DashScopeProvider:
     ) -> LLMResult:
         cfg = self.models.slots[slot]
         started = time.perf_counter()
-        extra: dict[str, Any] = {"extra_body": cfg.extra_body} if cfg.extra_body else {}
-        if cfg.json_mode:
-            extra["response_format"] = {"type": "json_object"}
-        
+        # A bot's own endpoint (base_url + its API key) replaces the workbench client.
+        endpoint = kwargs.get("endpoint")
+        own_endpoint = isinstance(endpoint, dict) and endpoint.get("api_key") and endpoint.get("base_url")
+        foreign = bool(own_endpoint) and endpoint["base_url"] != self.models.base_url
+        # extra_body is tuned for the configured provider; do not leak it to others.
+        extra: dict[str, Any] = {"extra_body": cfg.extra_body} if cfg.extra_body and not foreign else {}
+        # Callers that want free text (bot chat) pass json_mode=False.
+        # 有 tools 时关闭 json_object：工具协议优先于 JSON 模式。强制
+        # response_format=json_object 会诱导模型把工具名和参数写进正文，
+        # 而不是发原生 tool_calls，所以即使 cfg.json_mode 或调用方
+        # json_mode 为 True，带工具的请求也不得设置 response_format。
+        if not tools:
+            if kwargs.get("use_json_schema") and schema:
+                # 服务端结构强制：调用方给出 JSON Schema 且显式开启时，
+                # 用 response_format json_schema 让模型输出直接符合契约，
+                # 替代只在提示词里贴 schema（qwen 系经常忽略提示词约束，
+                # 把数组写成逗号拼接字符串）。strict=False 兼容带默认值的字段。
+                extra["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": kwargs.get("schema_name") or "output",
+                        "schema": schema,
+                        "strict": False,
+                    },
+                }
+            elif kwargs.get("json_mode", cfg.json_mode):
+                extra["response_format"] = {"type": "json_object"}
+
         if tools:
             if cfg.tool_calls:
                 extra["tools"] = tools
@@ -195,13 +250,30 @@ class DashScopeProvider:
                 raise ValueError(f"Model {cfg.model} for slot {slot} does not support tool_calls (cfg.tool_calls is false).")
 
         try:
-            completion = await self._client_obj().chat.completions.create(
-                model=kwargs.get("model") or cfg.model,
-                messages=messages,
-                temperature=kwargs.get("temperature", cfg.temperature),
-                max_tokens=cfg.max_tokens,
-                **extra,
+            client = (
+                self._bot_client(endpoint["base_url"], endpoint["api_key"]) if own_endpoint else self._client_obj()
             )
+            if own_endpoint:
+                # Bot 自带的第三方端点能力未知，保守走非流式请求。
+                completion = await client.chat.completions.create(
+                    model=kwargs.get("model") or cfg.model,
+                    messages=messages,
+                    temperature=kwargs.get("temperature", cfg.temperature),
+                    max_tokens=cfg.max_tokens,
+                    **extra,
+                )
+            else:
+                # 工作台端点走流式请求：百炼兼容接口在生成期间持续下发字节，
+                # 180s 读超时只对"服务端卡死"生效，不会误杀长生成。
+                async with client.chat.completions.stream(
+                    model=kwargs.get("model") or cfg.model,
+                    messages=messages,
+                    temperature=kwargs.get("temperature", cfg.temperature),
+                    max_tokens=cfg.max_tokens,
+                    stream_options={"include_usage": True},
+                    **extra,
+                ) as stream:
+                    completion = await stream.get_final_completion()
         except AgentOutputError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -222,6 +294,7 @@ class DashScopeProvider:
             tokens_out=getattr(usage, "completion_tokens", 0) or 0,
             latency_ms=int((time.perf_counter() - started) * 1000),
             model=completion.model,
+            finish_reason=getattr(choice, "finish_reason", "") or "",
         )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
