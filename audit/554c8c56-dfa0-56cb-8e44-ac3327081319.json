@@ -146,8 +146,8 @@
     },
     {
       "code": "W3-09",
-      "state": "running",
-      "revision": 5
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W3-10",
