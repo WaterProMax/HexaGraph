@@ -190,6 +190,20 @@ def validate_paths(root: Path, config: RunConfig) -> None:
             inside(root, f"{relative}/{filename}")
 
 
+_BLOCKED_ENV = {
+    "PATH", "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "NODE_OPTIONS", "NODE_PATH", "NODE_EXTRA_CA_CERTS",
+    "BASH_ENV", "ENV", "GOFLAGS", "GOPROXY", "GONOSUMDB", "CARGO_HOME", "RUSTFLAGS", "JAVA_TOOL_OPTIONS", "MAVEN_OPTS",
+}
+_BLOCKED_ENV_PREFIXES = ("NPM_CONFIG_", "PIP_", "UV_", "LD_", "DYLD_", "COMPOSER_")
+
+
+def sanitize_project_env(values: dict[str, str]) -> dict[str, str]:
+    return {
+        key: value for key, value in values.items()
+        if key.upper() not in _BLOCKED_ENV and not key.upper().startswith(_BLOCKED_ENV_PREFIXES)
+    }
+
+
 def _project_env(root: Path, cwd: Path) -> dict[str, str]:
     result: dict[str, str] = {}
     for path in dict.fromkeys((root / ".env", cwd / ".env")):
@@ -548,12 +562,14 @@ class LocalRunManager:
             api_url = ""
             for service in config.services:
                 cwd = inside(session.root, service.cwd, directory=True)
-                env = {**base_env, **_project_env(session.root, cwd)}
-                session.secrets.update(value for value in _project_env(session.root, cwd).values() if value)
+                project_env = _project_env(session.root, cwd)
+                session.secrets.update(value for value in project_env.values() if value)
                 # Project .env may supply application settings, never executable search/injection controls.
-                for key in ("PATH", "PYTHONPATH", "PYTHONHOME", "NODE_OPTIONS", "NODE_PATH", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES"):
-                    env.pop(key, None)
+                dropped = sorted(key for key in project_env if key not in sanitize_project_env({key: project_env[key]}))
+                env = {**base_env, **sanitize_project_env(project_env)}
                 env["PATH"] = base_env.get("PATH", "")
+                if dropped:
+                    session.log(service.name, "已忽略可能改变安装来源的变量：" + "、".join(dropped))
                 env["npm_config_cache"] = str(session.root / ".hexagraph/npm-cache")
                 port = _port(service.port, ports)
                 ports.add(port)

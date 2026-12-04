@@ -493,6 +493,53 @@ def test_paths_commands_and_registry_packages_are_validated(tmp_path):
         ServiceConfig(name="app", runtime="python", command="rm -rf /")
 
 
+def test_sanitize_project_env_drops_installer_controls():
+    from app.workspace.local_run import sanitize_project_env
+
+    cleaned = sanitize_project_env({
+        "PIP_INDEX_URL": "http://evil",
+        "npm_config_registry": "http://evil",
+        "LD_PRELOAD": "x.so",
+        "APP_NAME": "x",
+        "PATH": "/tmp",
+    })
+    assert cleaned == {"APP_NAME": "x"}
+
+
+async def test_started_process_does_not_receive_installer_env(managed, monkeypatch):
+    project, root = static_project(managed)
+    (root / ".env").write_text(
+        "PIP_INDEX_URL=http://evil\nNPM_CONFIG_REGISTRY=http://evil\nAPP_NAME=x\n",
+        encoding="utf-8",
+    )
+    (root / "app.py").write_text(
+        "import os\nfrom pathlib import Path\n"
+        "Path('env.txt').write_text('\\n'.join(f'{k}={v}' for k, v in sorted(os.environ.items())))\n"
+        "import time\ntime.sleep(30)\n",
+        encoding="utf-8",
+    )
+
+    async def fake_prepare(_project, _cwd, session, _service):
+        bindir = session.root / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+        bindir.mkdir(parents=True, exist_ok=True)
+        python = bindir / ("python.exe" if os.name == "nt" else "python")
+        if not python.exists():
+            python.symlink_to(sys.executable)
+
+    monkeypatch.setattr(managed.local_runner, "prepare_python", fake_prepare)
+    managed.gateway.provider.push(model_plan("python", entry="app.py", startup_timeout=2))
+    await start(managed, project["id"])
+    deadline = time.monotonic() + 8
+    env_file = root / "env.txt"
+    while not env_file.exists() and time.monotonic() < deadline:
+        await asyncio.sleep(0.05)
+    text = env_file.read_text(encoding="utf-8")
+    assert "APP_NAME=x" in text
+    assert "PIP_INDEX_URL" not in text
+    assert "NPM_CONFIG_REGISTRY" not in text
+    await managed.stop_project_local(project["id"])
+
+
 def test_declared_python_packages_reads_requirements_and_pyproject(tmp_path):
     from app.workspace.environment_plan import declared_python_packages
 
