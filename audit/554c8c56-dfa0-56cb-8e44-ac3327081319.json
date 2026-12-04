@@ -236,8 +236,8 @@
     },
     {
       "code": "W5-07",
-      "state": "running",
-      "revision": 5
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W5-08",
