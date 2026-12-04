@@ -5,10 +5,12 @@ import os
 import shutil
 import signal
 import sys
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 from app.errors import CommandDenied, WriteDenied
+from app.tools.command_policy import Classification, classify
 
 
 def normalize_under(root: Path, raw: str) -> Path:
@@ -123,10 +125,18 @@ async def run_command(
     env_allow: list[str],
     truncate: int = 8000,
     forbidden: list[str] | None = None,
+    permission: Callable[[list[str], Classification], Awaitable[bool]] | None = None,
 ) -> dict[str, Any]:
     cmd = split_simple_command(cmd)
     if not command_allowed(cmd, whitelist, forbidden):
         raise CommandDenied(f"命令不在白名单: {cmd}")
+    verdict = classify(cmd, workspace=cwd)
+    if verdict.tier == "C":
+        raise CommandDenied(f"命令被安全策略拒绝：{verdict.reason}")
+    if verdict.tier == "B":
+        allowed = await permission(cmd, verdict) if permission is not None else False
+        if not allowed:
+            raise CommandDenied(f"该操作需要用户同意：{verdict.summary or verdict.reason}")
     cmd = _resolve_node_cli(cmd)
     env = {k: os.environ[k] for k in env_allow if k in os.environ}
     # 优先使用项目自己的 venv；旧工作区才回退到服务环境，避免命中系统 Python。

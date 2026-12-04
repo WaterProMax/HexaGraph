@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from app.errors import CommandDenied, WriteDenied
+from app.tools.command_policy import Classification
 from app.tools.sandbox import in_write_set, normalize_under, run_command, split_simple_command
 
 
@@ -35,6 +37,7 @@ class TaskToolset:
         truncate: int,
         on_denied: Callable[[str, str], None] | None = None,
         forbidden: list[str] | None = None,
+        permission: Callable[[list[str], Classification], Awaitable[bool]] | None = None,
     ) -> None:
         self.root = root
         self.write_set = write_set
@@ -44,6 +47,7 @@ class TaskToolset:
         self.env_allow = env_allow
         self.truncate = truncate
         self.on_denied = on_denied
+        self.permission = permission
         self.written: list[str] = []
         self.denied: list[str] = []
         self.specs = [
@@ -107,6 +111,7 @@ class TaskToolset:
                     env_allow=self.env_allow,
                     truncate=self.truncate,
                     forbidden=self.forbidden,
+                    permission=self.permission,
                 )
             except CommandDenied as exc:
                 if self.on_denied:

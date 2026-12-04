@@ -142,15 +142,16 @@ async def test_command_timeout_and_cancellation_stop_descendants(tmp_path: Path,
     from app.tools.sandbox import run_command
 
     (tmp_path / "child.py").write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
-    (tmp_path / "parent.py").write_text(
+    (tmp_path / "test_sleep.py").write_text(
         "import pathlib, subprocess, sys, time\n"
-        "child = subprocess.Popen([sys.executable, 'child.py'])\n"
-        "pathlib.Path('child.pid').write_text(str(child.pid))\n"
-        "time.sleep(60)\n",
+        "def test_sleep():\n"
+        "    child = subprocess.Popen([sys.executable, 'child.py'])\n"
+        "    pathlib.Path('child.pid').write_text(str(child.pid))\n"
+        "    time.sleep(60)\n",
         encoding="utf-8",
     )
     command = asyncio.create_task(run_command(
-        ["python", "parent.py"], cwd=tmp_path, whitelist=["python"],
+        ["python", "-m", "pytest", "-q", "test_sleep.py"], cwd=tmp_path, whitelist=["python"],
         timeout=30 if cancel else 3, env_allow=["PATH", "SYSTEMROOT", "WINDIR"],
     ))
     for _ in range(100):

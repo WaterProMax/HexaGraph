@@ -23,7 +23,7 @@
 - `title` 写动作；`description` 写做什么、边界和完成定义。
 - `module` 必须是 design 中已有模块；`kind` 用 scaffold/stub/impl/test/integration/spike/doc；`role` 用 coder 或 tester；`priority` 用 P0/P1/P2。
 - 每个任务的每条 `acceptance` 都必须完整包含 cmd（非空）、pass_criteria、from_criterion；后半段任务也不能省略字段。
-- acceptance 的 cmd 必须是可直接执行的命令参数数组（argv 形式，如 `["npm", "test", "--", "runInBand"]`），不得写 shell 字符串、管道、重定向或 `cd X && Y`；只允许这些前缀：pytest、python -m pytest、python -m ruff、ruff check、npm、node、npx、grep、test。命令要能在工作区根目录直接运行（不要 cd）。
+- acceptance 的 cmd 必须是可直接执行的命令参数数组（argv 形式，如 `["npm", "test", "--", "runInBand"]`），不得写 shell 字符串、管道、重定向或 `cd X && Y`；只允许这些前缀：pytest、python -m pytest、python -m ruff、ruff check、npm、node、npx、grep、test。不要使用 npx、npm install、node -e；只用 npm test、npm run <package.json 里已有脚本>、node --test。命令要能在工作区根目录直接运行（不要 cd）。
 - `parent` 留空字符串，后端会按当前工作包补齐。
 - `depends_on_packages` 固定输出空数组。
 

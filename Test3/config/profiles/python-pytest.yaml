@@ -16,6 +16,7 @@ initial_files:
 # 生成期与执行期均通过 command_allowed 校验此白名单。
 # 注意：故意不放行裸 python（python -c 等于任意代码执行），
 # python 相关只保留测试/静态检查子命令。
+# npm/node/npx/grep/test 的具体参数由 app/tools/command_policy.py 二次校验。
 whitelist_prefixes:
   - pytest
   - python -m pytest

@@ -184,13 +184,16 @@ async def test_commands_use_project_python_not_the_backend_environment(managed):
     project = managed.create_project("Interpreter")
     run = managed.create_run(project["id"], "python")
     repo = managed._ensure_run_repo(run)
-    venv.EnvBuilder(with_pip=False).create(Path(project["directory"]) / ".venv")
+    venv_root = Path(project["directory"]) / ".venv"
+    venv.EnvBuilder(with_pip=False).create(venv_root)
+    sites = list(venv_root.glob("lib/python*/site-packages")) + list(venv_root.glob("Lib/site-packages"))
+    (sites[0] / "pytest.py").write_text("import sys\nprint(sys.prefix)\n", encoding="utf-8")
     result = await run_command(
-        ["python", "-c", "print(__import__('sys').prefix)"], cwd=repo,
-        whitelist=["python -c"], timeout=20, env_allow=["PATH", "SYSTEMROOT", "WINDIR"],
+        ["python", "-m", "pytest"], cwd=repo,
+        whitelist=["python -m pytest"], timeout=20, env_allow=["PATH", "SYSTEMROOT", "WINDIR"],
     )
-    assert result["exit_code"] == 0
-    assert Path(result["output"].strip()) == Path(project["directory"]) / ".venv"
+    assert result["exit_code"] == 0, result.get("output")
+    assert Path(result["output"].strip()) == venv_root
 
 
 async def test_publication_refuses_protected_branch_remote_changes_and_private_history(managed, tmp_path):

@@ -136,6 +136,19 @@ def test_tracked_instruction_files_are_the_known_set() -> None:
     assert found == {"Test3/AGENTS.md"}
 
 
+def test_command_prompts_forbid_install_and_eval() -> None:
+    sentence = "不要使用 npx、npm install、node -e；只用 npm test、npm run <package.json 里已有脚本>、node --test"
+    paths = [
+        TEST3_ROOT / "prompts" / "execute" / "coder.md",
+        TEST3_ROOT / "prompts" / "execute" / "tester.md",
+        TEST3_ROOT / "prompts" / "tasks" / "decomposer.md",
+        TEST3_ROOT / "prompts" / "discussion_p4" / "leader_tasks.md",
+        TEST3_ROOT / "prompts" / "discussion_p4" / "leader_package_tasks.md",
+    ]
+    for path in paths:
+        assert sentence in _read(path), path.name
+
+
 def test_execute_prompts_warn_when_upstream_was_skipped() -> None:
     sentence = "dependency_outputs 里 note 字段说明上游被跳过时，不要假设其产出存在"
     for name in ("coder.md", "tester.md"):

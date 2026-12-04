@@ -259,16 +259,30 @@ def _acceptance_cmd_error(cmd: list[str]) -> str | None:
 
     与执行期共用 profile 与 command_allowed，避免生成后才被白名单拒绝。
     """
+    import tempfile
+    from pathlib import Path
+
     from app.settings import load_profile
+    from app.tools.command_policy import classify
     from app.tools.sandbox import command_allowed, split_simple_command
 
     if not cmd:
         return "命令为空"
     normalized = split_simple_command(cmd)
     profile = load_profile()
-    if command_allowed(normalized, profile["whitelist_prefixes"], profile.get("forbidden_prefixes")):
-        return None
-    return f"命令不在执行白名单或含 shell 元字符: {str(normalized[0])[:60]}"
+    if not command_allowed(normalized, profile["whitelist_prefixes"], profile.get("forbidden_prefixes")):
+        return f"命令不在执行白名单或含 shell 元字符: {str(normalized[0])[:60]}"
+    # 计划阶段没有项目工作区，不查 package.json；只拒绝 C，并禁止验收里的 B 层命令。
+    verdict = classify(
+        normalized,
+        workspace=Path(tempfile.gettempdir()) / "hexagraph-plan-cmd",
+        check_scripts=False,
+    )
+    if verdict.tier == "C":
+        return verdict.reason
+    if verdict.tier == "B":
+        return "验收命令不应包含安装或联网操作"
+    return None
 
 
 def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacity: int) -> list[str]:
