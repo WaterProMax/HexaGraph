@@ -63,8 +63,10 @@ def _task_durations(events: list[dict[str, Any]]) -> dict[str, float]:
             continue
         if to == "running":
             starts[code] = ts
-        elif to in {"done", "failed", "needs_human", "skipped", "cancelled"} and code in starts:
-            finished[code] = max(0.0, (ts - starts[code]).total_seconds())
+        elif to in {"done", "failed", "needs_human", "skipped", "cancelled", "blocked", "ready", "pending"}:
+            start = starts.pop(code, None)
+            if start is not None:
+                finished[code] = max(0.0, (ts - start).total_seconds())
     return finished
 
 
@@ -131,7 +133,8 @@ def build_monitor_snapshot(
                 "code": str(code),
                 "title": str(card.get("title") or code),
                 "state": state,
-                "status": _status(state),
+                "status": "blocked" if task.get("needs_reconciliation") else _status(state),
+                "needs_reconciliation": bool(task.get("needs_reconciliation")),
                 "role": role,
                 "slot": slot,
                 "model": model,

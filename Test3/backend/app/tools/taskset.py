@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.errors import CommandDenied, WriteDenied
-from app.tools.sandbox import in_write_set, normalize_under, run_command
+from app.tools.sandbox import in_write_set, normalize_under, run_command, split_simple_command
 
 
 def _tool_spec(name: str, description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -90,7 +90,7 @@ class TaskToolset:
                 parsed = None
             if isinstance(parsed, list):
                 return [str(part) for part in parsed]
-        return text.split() if text else []
+        return split_simple_command([text]) if text else []
 
     async def execute(self, name: str, arguments: dict[str, Any] | None) -> Any:
         args = arguments or {}

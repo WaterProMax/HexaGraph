@@ -96,10 +96,18 @@ export const api = {
     req("/projects", { method: "POST", body: JSON.stringify({ name, ...(abbreviation ? { abbreviation } : {}) }) }),
   projectRepository: (projectId: string): Promise<import("./types").ProjectRepository> =>
     req(`/projects/${encodeURIComponent(projectId)}/repository`),
+  projectLocalRun: (id: string, signal?: AbortSignal): Promise<import("./types").LocalRunStatus> =>
+    req(`/projects/${encodeURIComponent(id)}/local-run`, { signal }),
+  startProjectLocal: (id: string, body: import("./types").LocalRunConfirmation, prepare = false): Promise<import("./types").LocalRunStatus> =>
+    req(`/projects/${encodeURIComponent(id)}/local-run/${prepare ? "prepare" : "start"}`, { method: "POST", body: JSON.stringify(body) }),
+  stopProjectLocal: (id: string): Promise<import("./types").LocalRunStatus> =>
+    req(`/projects/${encodeURIComponent(id)}/local-run/stop`, { method: "POST", body: "{}" }),
+  saveProjectRunConfig: (id: string, config: import("./types").LocalRunConfig): Promise<import("./types").LocalRunStatus> =>
+    req(`/projects/${encodeURIComponent(id)}/local-run/config`, { method: "PUT", body: JSON.stringify(config) }),
   syncProjectRepository: (projectId: string) =>
     req(`/projects/${encodeURIComponent(projectId)}/repository/sync`, { method: "POST", body: "{}" }),
-  prepareProjectEnvironment: (projectId: string) =>
-    req(`/projects/${encodeURIComponent(projectId)}/environment/prepare`, { method: "POST", body: "{}" }),
+  prepareProjectEnvironment: (projectId: string, body: import("./types").LocalRunConfirmation) =>
+    req(`/projects/${encodeURIComponent(projectId)}/environment/prepare`, { method: "POST", body: JSON.stringify(body) }),
   archiveProject: (projectId: string) =>
     req(`/projects/${encodeURIComponent(projectId)}/archive`, { method: "POST", body: JSON.stringify({}) }),
   restoreProject: (projectId: string) =>

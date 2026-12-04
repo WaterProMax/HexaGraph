@@ -28,7 +28,12 @@
 | POST/GET | `/projects` | 建项目 / 列表；默认隐藏已归档，`?include_archived=true` 返回全部 |
 | GET | `/projects/{id}/repository?limit=50` | 只读项目 Git 历史：分支、完整提交 SHA、父提交、作者、时间、说明和引用；`limit` 为 1–200，未知项目 404 |
 | POST | `/projects/{id}/repository/sync` | 同步项目专属分支并核验远端 SHA；失败返回 `status: failed`，本地数据保留；未知项目 404 |
-| POST | `/projects/{id}/environment/prepare` | 准备项目自己的 Python 开发依赖；未知项目 404，安装失败 503 |
+| POST | `/projects/{id}/environment/prepare` | 本地环境准备兼容入口；与 `local-run/prepare` 相同，需要显式确认与源码指纹 |
+| GET | `/projects/{id}/local-run` | 只读运行状态、环境方案、服务、脱敏日志与确认指纹，不调用模型、不启动应用 |
+| POST | `/projects/{id}/local-run/prepare` | 后台模型规划并准备所需语言环境，不启动应用 |
+| POST | `/projects/{id}/local-run/start` | 后台模型规划、安装依赖、启动服务、健康检查 |
+| POST | `/projects/{id}/local-run/stop` | 取消分析/安装/启动，停止本次拥有的进程树 |
+| PUT | `/projects/{id}/local-run/config` | 校验并保存手动 `RunConfig`；活动会话中拒绝修改 |
 | POST | `/projects/{id}/archive` | 归档项目：保留全部记录，仅从默认列表隐藏 |
 | POST | `/projects/{id}/restore` | 取消归档 |
 | POST | `/projects/{id}/runs` | 建运行并立刻 `start_idea` |
@@ -107,9 +112,48 @@ worktree 链接。分支与标签历史导入 `legacy/<run_id>/<sha>/...` 不可
 记为 `synced`，并附 `sha`、`verified_at`。失败附安全的错误摘要，需主动重试。
 `.venv`、原始 `runs`、真实环境变量、缓存不上传，Git 历史含私密环境文件时阻止推送。
 
-环境准备安装项目独立 `.venv` 中的模板开发依赖，同时读取项目的 `requirements.txt`、
-`requirements-dev.txt` 和 `pyproject.toml` 运行依赖。返回 `status`、`python`、
-`prepared_at` 和依赖指纹；密钥不复制到项目仓库。
+### 项目本地运行
+
+创建项目不再预设应用为 Python，也不立即创建 `.venv`。原 Python 模板只是工作台测试工具，
+不作为应用语言证据。明确确认后，`environment_planner` 通过已配置的 `coder` 模型槽分析
+有界、脱敏的实际源码和依赖清单，生成 `EnvironmentPlan`；模型无工具权限，不得返回 shell 命令。
+模型失败、未知技术栈、缺少真实入口或外部服务时停止，并返回可查验的原因，不退回默认 Python。
+
+准备与启动请求体相同：
+
+```json
+{
+  "confirm_local_execution": true,
+  "config_hash": "从最新 GET 复制；无方案时为空字符串",
+  "source_hash": "最新 GET 的 64 位十六进制源码指纹",
+  "reanalyze": false
+}
+```
+
+操作仅允许本机来源、回环 Host/Origin，拒绝跨站写入。未确认 403，方案/源码已变更 409，
+无效结构 422，未知项目 404。请求立即返回会话，随后轮询 GET；重复启动返回现有活动会话。
+状态为 `analyzing → preparing → starting → running`，仅准备时为 `prepared`，
+错误为 `failed`，停止后为 `stopped`。访问 URL 只有健康检查通过且端口属于本次进程树才视为就绪。
+工作台重启后，上次活动记录显示 `interrupted`，不会根据落盘 PID 自动接管或终止其它进程。
+
+`RunConfig` 为 `{"version":1,"services":[...]}`，最多六项。每项必须有 `name`、`runtime`；
+其余字段为 `cwd`、`entry`、`script`、`port`、`health_path`、`required_env`、
+`startup_timeout`、`packages`。禁止额外字段和项目外路径，`packages` 仅接受 Python 注册表包名/
+版本约束。支持 npm、FastAPI、Flask、Streamlit、HTTP Python 入口、静态网页、
+Go、Cargo、.NET、Maven Spring Boot、PHP 的固定适配器；不是任意项目命令执行器。
+Go/Rust/通用脚本必须实际支持 `HOST/PORT`。不支持 yarn/pnpm、GUI/小程序专用工具、任意 CLI 或云部署。
+
+方案和分析摘要分别保存到项目 `environment/run.json`、`environment/analysis.json`，
+仅提交这些文件，不夹带用户暂存内容；沿用项目分支同步策略。源码未变更时可复用方案，
+用户可主动重新分析。Python 仅在需要时创建项目 `.venv`；Node 使用各服务目录的 `node_modules`；
+Go/Cargo/.NET/Maven 缓存置于项目 `.hexagraph` 下并忽略。系统级工具链需本机预装，
+不能由模型任意安装。依赖安装可能执行生命周期脚本，**本地运行不是安全沙箱**，只适用于可信代码。
+
+本地 `.env` 只供应用读取，不作为模型资料、不在响应中返回值；必要变量仅返回名称，
+日志按变量值和密钥模式脱敏，最多 400 条，每条最多 4096 字符。记录写入忽略的
+`.hexagraph/local-runtime.json`。数据库、Redis、账号与密钥需要自行提供；不会伪造配置。
+应用文件的硬编码敏感字段也会尽力脱敏，但仍需在确认前清理源码中的私密资料。
+安装器可能更新依赖锁文件，这些变化保留在本地，不自动夹带进环境方案提交。
 
 ## 设计规格导入
 
@@ -509,7 +553,9 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 - Body：`{"assignee_bot_id": "bot-a" | null, "expected_revision": <任务 revision>}`。`null` 表示取消派发。**CAS 来源是任务级 revision**（与 `POST /tasks/{id}/{action}` 一致，见开头乐观锁说明）；成功后任务 revision 与 run revision 同时 +1。
 - 目标 Bot 必须是本项目在籍、未归档成员，否则 400 `assignee_not_member`。
 - 运行 `done` / `terminated` 后只读：409 `run_read_only`（UI 同步禁用）。
-- 不做批量派发、不做「成员签收」第二步；`POST /runs/{id}/schedule` 不要求先派发，未派发任务仍按角色自动调度。
+- 不做「成员签收」第二步；`POST /runs/{id}/schedule` 不要求先手动派发。通过执行授权后、任务开始前，自动从项目活跃成员中指定负责人：依次匹配项目角色、Bot 角色模板、执行槽位，同优先级按未完成任务数、总派发数、Bot ID 稳定选择。
+- 手动指定的在籍活跃负责人不会被覆盖；负责人离开项目或归档后，下一次执行重新自动选择。无活跃成员的旧项目仍按角色执行，但不伪造 Bot 或历史派发。
+- 自动派发沿用同一任务覆盖、revision、快照和审计事件；`source=auto`，`assigned_by_bot_id=system`。手动操作为 `source=manual`，旧数据读取时默认 `manual`。取消派发只清除当前覆盖，之后执行时会重新自动选择。
 
 公共读回（`GET /runs/{id}/tasks`、`GET /tasks/{id}`）：`assignment` 未派发时统一为 `null`；已派发时为
 
@@ -519,7 +565,8 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
   "assignee_display_name": "Alice",
   "assigned_by_bot_id": "bot-leader",
   "assigned_at": "2026-11-26T10:00:00+00:00",
-  "revision": 1
+  "revision": 1,
+  "source": "manual"
 }
 ```
 
@@ -529,10 +576,17 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 
 | kind | subject | payload |
 |---|---|---|
-| `task.assigned` | task_code | `assignee_bot_id, assignee_display_name, assigned_by_bot_id, previous_assignee_bot_id, role` |
+| `task.assigned` | task_code | `assignee_bot_id, assignee_display_name, assigned_by_bot_id, previous_assignee_bot_id, role, source, selection_reason` |
 | `task.assignment_cleared` | task_code | `previous_assignee_bot_id, assigned_by_bot_id, role` |
 
 `role` 只是当时任务卡角色的只读回显，不暗示记忆键变化。错误体沿用 `{"error_category", "detail"}`。
+
+2026-12-04 执行纠错：
+
+- 任务描述或验收命令不合法时进入 `needs_human` 与重排关卡，不再自动跳过并放行依赖任务；人工明确跳过仍使用原控制接口。
+- 监控任务增加 `needs_reconciliation`；需要核查时公共 `status=blocked`，保留原始 `state`，前端显示“待核查”并排除已完成计数。`done` 但证据不完整的任务可经有理由、有风险确认的既有核查接口转为失败后重试。
+- 耗时在本轮首次离开执行状态时结算；之后的人工归档不会把等待时间加到本轮耗时。
+- 验收区分 Node TAP 的 `skipped 0`、真实全部跳过、零测试和失败；计划生成与运行共用命令白名单校验，结构化 argv 中带空格的参数不会再次拆分。Windows 验收超时或取消会清理命令进程树。
 
 ## 工作流阶段投影（加法字段，2026-11-24）
 

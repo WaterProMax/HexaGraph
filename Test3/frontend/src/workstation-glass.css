@@ -3786,6 +3786,16 @@
   font-size: 11.5px;
   color: var(--glass-muted, #405c71);
 }
+.task-assignment .assignment-source {
+  color: #207450;
+  background: #e8f5ed;
+  border: 1px solid #b9ddc9;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
 .task-assignment .assignment-note {
   flex-basis: 100%;
   margin: 0;

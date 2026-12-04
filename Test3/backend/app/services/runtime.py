@@ -134,6 +134,15 @@ from app.storage.models import BotRow, EventRow, ProjectMembershipRow
 from app.tools.sandbox import in_write_set, run_command
 from app.tools.taskset import TaskToolset
 from app.trace.service import TraceGraph
+from app.workspace.environment_plan import (
+    ANALYSIS_FILE,
+    cached_config,
+    config_digest,
+    project_secrets,
+    public_plan,
+    safe_text,
+    source_evidence,
+)
 from app.workspace.gitops import (
     _git_sync,
     changed_files,
@@ -145,6 +154,7 @@ from app.workspace.gitops import (
     rollback_merge,
     tag_build,
 )
+from app.workspace.local_run import ACTIVE, CONFIG_FILE, LocalRunError, LocalRunManager, RunConfig, inside, validate_paths
 from app.workspace.managed import (
     ensure_managed_project,
     export_run_records,
@@ -154,6 +164,7 @@ from app.workspace.managed import (
     record_project_progress,
 )
 from app.workspace.projects import (
+    checked_git,
     create_run_worktree,
     ensure_project_repository,
     import_legacy_history,
@@ -307,6 +318,7 @@ class Workbench:
         self._project_sync_task: asyncio.Task[None] | None = None
         self._project_sync_locks: dict[str, asyncio.Lock] = {}
         self._environment_locks: dict[str, asyncio.Lock] = {}
+        self.local_runner = LocalRunManager()
         self._project_sync_revisions: dict[str, int] = {}
         self.projects: dict[str, dict[str, Any]] = {}
         self.runs: dict[str, RunState] = {}
@@ -1047,7 +1059,7 @@ class Workbench:
                     }
                 )
                 if not remaining:
-                    if state != "done" and can_transition(state, event):
+                    if can_transition(state, event) and (state != "done" or decision == "mark_failed_safe_retry"):
                         self._set_state(run, task, event, reason=reason or decision, actor=actor)
                     if decision == "accept_evidence" and report is not None:
                         task["completion_proof"] = report
@@ -1129,7 +1141,15 @@ class Workbench:
             resolved = PROFILE_UNSPECIFIED
             hashes = {}
         run.execution_profile = resolved
-        run.approved_baseline_hashes = hashes if resolved == PROFILE_GRANTED else {}
+        if resolved == PROFILE_GRANTED:
+            run.approved_baseline_hashes = hashes
+        elif resolved == PROFILE_LEGACY:
+            # Legacy 运行没有 SQLite 授权权威，快照中的批准哈希就是唯一权威。
+            # 之前每次重启都把 legacy 的批准哈希清空，导致 DESIGN/PLAN 基线
+            # 在重启后"丢失"（prepare_run 因此拒绝重新生成计划）。
+            run.approved_baseline_hashes = dict(normalized_snapshot_hashes)
+        else:
+            run.approved_baseline_hashes = {}
         if resolved in (PROFILE_LEGACY, PROFILE_GRANTED):
             run.artifacts["execution_profile"] = resolved
             if resolved == PROFILE_GRANTED:
@@ -1243,12 +1263,22 @@ class Workbench:
         }
 
     def _ensure_tasks_from_events(self, run: RunState) -> None:
+        # 有计划时，事件只能恢复计划内任务：旧计划里已不存在的任务编号
+        # （重排/重生成后）不能被历史事件复活成孤儿任务。
+        plan = (run.artifacts or {}).get("plan") or {}
+        plan_codes = (
+            {str(t.get("code")) for t in plan.get("tasks") or []}
+            if isinstance(plan, dict) and plan.get("tasks")
+            else None
+        )
         for event in run.events:
             if event.get("kind") != "task.state_changed":
                 continue
             payload = event.get("payload") or {}
             code = str(payload.get("code") or event.get("subject") or "")
             if not code or code in run.tasks:
+                continue
+            if plan_codes is not None and code not in plan_codes:
                 continue
             run.tasks[code] = {
                 "id": f"{run.id}:{code}",
@@ -1398,6 +1428,126 @@ class Workbench:
         lock = self._environment_locks.setdefault(project_id, asyncio.Lock())
         async with lock:
             return await asyncio.to_thread(prepare_environment, project, dependency_root)
+
+    def _local_project(self, project_id: str, *, allow_archived: bool = False) -> dict[str, Any]:
+        project = self.projects[project_id]
+        if not self.projects_root or getattr(self, "simulated_executor", None) is not None:
+            raise LocalRunError("当前工作区不支持真实本地运行")
+        if project.get("archived") and not allow_archived:
+            raise LocalRunError("请先恢复项目，再启动本地应用")
+        root = Path(project["repo_path"]).resolve()
+        if root.parent != self.projects_root or not (root / ".hexagraph/project.json").is_file():
+            raise LocalRunError("项目目录不属于当前工作区")
+        marker = inside(root, ".hexagraph/project.json")
+        if (self._read_json_file(marker) or {}).get("id") != project_id:
+            raise LocalRunError("项目身份信息不匹配")
+        return project
+
+    async def project_local_status(self, project_id: str) -> dict[str, Any]:
+        project = self._local_project(project_id, allow_archived=True)
+        root = Path(project["repo_path"]).resolve()
+        snapshot = self.local_runner.snapshot(project_id, root)
+        current = await asyncio.to_thread(public_plan, root)
+        return {**current, **snapshot}
+
+    def _record_environment_plan(self, project_id: str, config: RunConfig | None, record: dict[str, Any]) -> None:
+        root = Path(self.projects[project_id]["repo_path"]).resolve()
+        paths = [ANALYSIS_FILE]
+        if config is not None:
+            _atomic_write(inside(root, CONFIG_FILE), config.model_dump_json(indent=2) + "\n")
+            paths.append(CONFIG_FILE)
+        _atomic_write(inside(root, ANALYSIS_FILE), json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+        # Commit only these owned files; never sweep user-staged files into the record.
+        checked_git(root, "add", "--", *paths)
+        if checked_git(root, "diff", "--cached", "--name-only", "--", *paths):
+            checked_git(root, "commit", "--only", "-m", "chore: record project environment plan", "--", *paths)
+            self._queue_project_sync(project_id)
+
+    async def save_project_run_config(self, project_id: str, config: RunConfig) -> dict[str, Any]:
+        project = self._local_project(project_id)
+        async with self.local_runner.locks.setdefault(project_id, asyncio.Lock()):
+            if self.local_runner.snapshot(project_id)["status"] in ACTIVE:
+                raise LocalRunError("请先停止应用，再修改运行配置")
+            root = Path(project["repo_path"]).resolve()
+            validate_paths(root, config)
+            evidence = await asyncio.to_thread(source_evidence, root)
+            record = {
+                "source": "manual", "languages": sorted({s.runtime for s in config.services}),
+                "summary": "使用手动运行配置", "blockers": [],
+                "fingerprint": evidence["fingerprint"], "config_digest": config_digest(config),
+            }
+            async with self._project_sync_locks.setdefault(project_id, asyncio.Lock()):
+                self._record_environment_plan(project_id, config, record)
+        return await self.project_local_status(project_id)
+
+    async def start_project_local(self, project_id: str, config_hash: str, source_hash: str, prepare_only: bool = False, reanalyze: bool = False) -> dict[str, Any]:
+        from app.schemas.project_run import EnvironmentPlan
+
+        project = self._local_project(project_id)
+        root = Path(project["repo_path"]).resolve()
+
+        async def prepare(cwd, session, service):
+            async with self._environment_locks.setdefault(project_id, asyncio.Lock()):
+                await self.local_runner.prepare_python(project, cwd, session, service)
+
+        async def analyze(session):
+            from app.workspace.local_run import plan as read_run_plan
+
+            session.secrets.update(await asyncio.to_thread(project_secrets, root))
+            evidence = await asyncio.to_thread(source_evidence, root)
+            if evidence["fingerprint"] != source_hash:
+                raise LocalRunError("项目源码已改变，请刷新并重新确认")
+            cached = await asyncio.to_thread(cached_config, root, evidence, reanalyze=reanalyze)
+            if cached:
+                config, record = cached
+                session.log("system", "使用已核验的环境方案：" + record.get("summary", ""))
+                return config
+            try:
+                result = await asyncio.wait_for(call_agent(
+                    "environment_planner", {"project_environment": evidence},
+                    registry=self.registry, gateway=self.gateway,
+                ), timeout=120)
+                result = EnvironmentPlan.model_validate(result.model_dump())
+                result.summary = safe_text(result.summary, session.secrets)
+                result.languages = [safe_text(value, session.secrets) for value in result.languages]
+                result.blockers = [safe_text(value, session.secrets) for value in result.blockers]
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                raise LocalRunError("模型环境规划失败，请检查模型配置后重试；未执行安装或启动命令") from exc
+            after = await asyncio.to_thread(source_evidence, root)
+            if after["fingerprint"] != evidence["fingerprint"]:
+                raise LocalRunError("分析期间项目源码已改变，请重新分析")
+            if read_run_plan(root)["config_hash"] != config_hash:
+                raise LocalRunError("分析期间运行配置已改变，已保留现有配置，请重新确认")
+            config = result.config
+            if config is not None:
+                validate_paths(root, config)
+            record = {
+                "source": "model", "languages": result.languages, "summary": result.summary,
+                "blockers": result.blockers, "fingerprint": evidence["fingerprint"],
+                "config_digest": config_digest(config) if config is not None else None,
+                "analyzed_at": datetime.now(timezone.utc).isoformat(),
+                "model_slot": self.registry.get("environment_planner").slot,
+            }
+            async with self._project_sync_locks.setdefault(project_id, asyncio.Lock()):
+                self._record_environment_plan(project_id, config, record)
+            session.log("system", result.summary)
+            if result.blockers or config is None:
+                raise LocalRunError("；".join(result.blockers) or "项目暂无可运行入口")
+            return config
+
+        await self.local_runner.start(
+            project_id, root, config_hash, prepare, analyze=analyze,
+            prepare_only=prepare_only, source_hash=source_hash,
+        )
+        return await self.project_local_status(project_id)
+
+    async def stop_project_local(self, project_id: str) -> dict[str, Any]:
+        if project_id not in self.projects:
+            raise KeyError(project_id)
+        await self.local_runner.stop(project_id)
+        return await self.project_local_status(project_id)
 
     async def sync_project_repository(self, project_id: str) -> dict[str, Any]:
         project = self.projects[project_id]
@@ -1830,6 +1980,7 @@ class Workbench:
             yield session
 
     async def close(self) -> None:
+        await self.local_runner.close()
         if self._db_engine is not None:
             await self._db_engine.dispose()
             self._db_engine = None
@@ -3940,6 +4091,11 @@ class Workbench:
             self._refresh_ready(run)
             return
         run.artifacts["plan_materialized"] = fingerprint
+        # 重排/重生成计划后，旧计划里有而新计划没有的任务必须移除，
+        # 否则孤儿任务残留在任务板与状态统计里（也不属于任何工作包）。
+        graph_codes = {task.code for task in graph.tasks}
+        for stale_code in [code for code in run.tasks if code not in graph_codes]:
+            run.tasks.pop(stale_code, None)
         for task in graph.tasks:
             existing = run.tasks.get(task.code)
             if existing and existing["state"] == "done":
@@ -3976,11 +4132,11 @@ class Workbench:
         self._refresh_ready(run)
 
     def _refresh_ready(self, run: RunState) -> None:
-        states = {code: t["state"] for code, t in run.tasks.items()}
+        states = {code: "needs_human" if t.get("needs_reconciliation") else t["state"] for code, t in run.tasks.items()}
         failed_deps = {"failed", "cancelled", "needs_human"}
         for code, task in run.tasks.items():
             was_dependency_blocked = bool(task.get("blocked_by"))
-            if task["state"] != "pending" and not (task["state"] == "blocked" and was_dependency_blocked):
+            if task["state"] not in {"pending", "ready"} and not (task["state"] == "blocked" and was_dependency_blocked):
                 continue
             deps = list(task["card"]["depends_on"])
             blocked_by = [d for d in deps if states.get(d) in failed_deps]
@@ -3993,12 +4149,12 @@ class Workbench:
             task["blocked_by"] = blocked_by
             task["waiting_on"] = waiting_on
             if blocked_by:
-                if task["state"] == "pending":
+                if task["state"] in {"pending", "ready"}:
                     self._set_state(run, task, "upstream_bad")
                 continue
             if task["state"] == "blocked":
                 self._set_state(run, task, "upstream_ok")
-            if not waiting_on:
+            if not waiting_on and task["state"] == "pending":
                 self._set_state(run, task, "deps_met")
 
     def _task_over_budget(self, run: RunState, task: dict[str, Any]) -> bool:
@@ -4111,6 +4267,7 @@ class Workbench:
         for task in run.tasks.values():
             if task["state"] == "stale" and not task.get("paused"):
                 self._set_state(run, task, "change_approved")
+        self._refresh_ready(run)
         started: list[str] = []
         while not run.paused:
             conflict_ready = [
@@ -4130,7 +4287,7 @@ class Workbench:
                 self._refresh_ready(run)
                 continue
             graph = TaskGraph.model_validate(run.artifacts["plan"])
-            states = {c: t["state"] for c, t in run.tasks.items()}
+            states = {c: "needs_human" if t.get("needs_reconciliation") else t["state"] for c, t in run.tasks.items()}
             running = [TaskCard.model_validate(t["card"]) for t in run.tasks.values() if t["state"] == "running"]
             picked = [
                 card
@@ -4383,6 +4540,13 @@ class Workbench:
                 status_code=409,
             )
         card = TaskCard.model_validate(task["card"])
+        unverified_deps = [dep for dep in card.depends_on if (run.tasks.get(dep) or {}).get("needs_reconciliation")]
+        if unverified_deps:
+            raise GrantRejected(
+                "needs_reconciliation",
+                f"predecessors need manual reconciliation: {', '.join(unverified_deps)}",
+                status_code=409,
+            )
         if run.status == "terminated":
             self.emit(run, "task.late_result_ignored", code, {"reason": "run terminated"}, "system")
             return {"state": task["state"], "kind": "已终止"}
@@ -4390,6 +4554,7 @@ class Workbench:
             return {"state": task["state"], "kind": "locked"}
         context_snapshot, context_meta = self._build_task_context(run, code, card)
         if getattr(self, "simulated_executor", None) is not None:
+            await self._auto_assign_task(run, code)
             self._begin_attempt(run, task, code, context_meta=context_meta)
             return await self._execute_simulated_task(run, task, code, card)
         # Real execution boundary: granted_v1 is validated before any revision
@@ -4413,6 +4578,7 @@ class Workbench:
             blocked = self._block_unless_isolated(run, task, code)
             if blocked is not None:
                 return blocked
+        await self._auto_assign_task(run, code)
         if self.projects_root and run_execution_profile(run) != PROFILE_GRANTED:
             dependency_root = self.run_directory(run) / "repo"
             await self.prepare_project_environment(run.project_id, dependency_root if dependency_root.exists() else None)
@@ -4851,21 +5017,10 @@ class Workbench:
                     self._set_state(run, task, "defect_repair", extra=extra)
                 return await self.execute_task(run, card.code)
         elif kind == "任务描述问题":
-            # 流程图中途不再停给人看代码。失败留在任务上，跳过并放行下游，
-            # 由后续 tester 任务验收。
-            if can_transition(task["state"], "human_skip"):
-                self._set_state(
-                    run,
-                    task,
-                    "human_skip",
-                    reason="任务未完成，交给后续测试任务",
-                    extra=extra,
-                )
-                run.skip_continue.add(str(task.get("code") or card.code))
-                self._refresh_ready(run)
-                return {"state": task["state"], "kind": kind, "deferred": "tester"}
+            run.skip_continue.discard(str(task.get("code") or card.code))
             event = "task_issue" if can_transition(task["state"], "task_issue") else "budget_or_stuck"
             self._set_state(run, task, event, extra=extra)
+            self._refresh_ready(run)
             result = self._gate(run, "重排提案", {"task": card.code, "kind": kind})
             result["kind"] = kind
             return result
@@ -5073,6 +5228,57 @@ class Workbench:
         self._refresh_ready(run)
         return task
 
+    async def _auto_assign_task(self, run: RunState, code: str) -> None:
+        """Record responsibility after authorization, without changing execution identity."""
+        task = run.tasks[code]
+        role = str((task.get("card") or {}).get("role") or "")
+        aliases = {
+            "coder": {"coder", "developer", "dev", "开发"},
+            "tester": {"tester", "qa", "test", "测试"},
+        }.get(role, {role})
+        role_config = self.registry.roles.get(role)
+        slot = str(getattr(role_config, "slot", "") or "")
+        async with self.db_session() as session:
+            rows = (await session.execute(
+                select(ProjectMembershipRow, BotRow)
+                .join(BotRow, ProjectMembershipRow.bot_id == BotRow.bot_id)
+                .where(ProjectMembershipRow.project_id == run.project_id)
+            )).all()
+            candidates = [
+                (membership, BotInstance.model_validate(bot.payload))
+                for membership, bot in rows
+                if bot.status != "archived"
+                and BotInstance.model_validate(bot.payload).status == "active"
+            ]
+            previous = task.get("assignment") or {}
+            if any(bot.bot_id == previous.get("assignee_bot_id") for _, bot in candidates):
+                return
+            if not candidates:
+                # Legacy runs with no project team may still execute by role.
+                return
+
+            def rank(candidate):
+                membership, bot = candidate
+                match = (
+                    0 if membership.role_in_project in aliases else
+                    1 if bot.role_template in aliases else
+                    2 if slot and bot.slot == slot else 3
+                )
+                assigned = [
+                    item for item in run.tasks.values()
+                    if (item.get("assignment") or {}).get("assignee_bot_id") == bot.bot_id
+                ]
+                active = sum(item["state"] not in {"done", "skipped", "cancelled"} for item in assigned)
+                return match, active, len(assigned), bot.bot_id
+
+            selected = min(candidates, key=rank)
+            bot = selected[1]
+            self._commit_assignment(
+                run, code, bot.bot_id, int(task.get("revision") or 1),
+                actor="system", assignee_name=bot.display_name, source="auto",
+                selection_reason=("project_role", "bot_role", "slot", "load_balance")[rank(selected)[0]],
+            )
+
     async def assign_task(
         self,
         run: RunState,
@@ -5136,6 +5342,8 @@ class Workbench:
         *,
         actor: str,
         assignee_name: str,
+        source: str = "manual",
+        selection_reason: str = "",
     ) -> dict[str, Any]:
         """Copy-on-write commit; the caller holds the per-run write lock.
 
@@ -5162,6 +5370,7 @@ class Workbench:
                 "assigned_by_bot_id": actor,
                 "assigned_at": datetime.now(timezone.utc).isoformat(),
                 "revision": int((previous or {}).get("revision") or 0) + 1,
+                "source": source,
             }
         staged_task["revision"] = int(task.get("revision") or 1) + 1
         old_run_revision = run.revision
@@ -5198,6 +5407,8 @@ class Workbench:
                     "assigned_by_bot_id": actor,
                     "previous_assignee_bot_id": previous_bot,
                     "role": role,
+                    "source": source,
+                    "selection_reason": selection_reason,
                 },
                 actor,
             )

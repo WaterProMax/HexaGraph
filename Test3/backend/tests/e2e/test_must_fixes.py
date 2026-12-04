@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.agents.runtime import RoleRegistry
-from app.errors import ValidationFailed
+from app.errors import GrantRejected, ValidationFailed
 from app.execution.simulation import ExecutionPolicy
 from app.fixtures.study_room import EXPECTED_STATUS, IDEA, QUESTIONS, scripted_m1_queue
 from app.fixtures.study_room import issues as study_issues
@@ -84,12 +84,54 @@ async def test_denied_acceptance_cannot_be_done(tmp_path: Path) -> None:
     bench, provider = _bench(tmp_path, [{"done": True, "summary": "I finished", "files": ["tests/test_feature.py"]}])
     run = _ready_run(bench, card)
     result = await bench.execute_task(run, card.code)
-    assert run.tasks[card.code]["state"] == "skipped"
-    assert result.get("state") == "skipped"
+    assert run.tasks[card.code]["state"] == "needs_human"
     assert result["kind"] == "任务描述问题"
-    assert result.get("deferred") == "tester"
-    assert card.code in run.skip_continue
-    assert not any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
+    assert card.code not in run.skip_continue
+    assert any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
+
+
+@pytest.mark.asyncio
+async def test_failed_foundation_blocks_dependents_instead_of_auto_skipping(tmp_path: Path) -> None:
+    card = _card()
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, card)
+    child = _card(code="T-02", depends_on=[card.code], write_set=["tests/test_child.py"])
+    run.artifacts["plan"] = TaskGraph(tasks=[card, child]).model_dump()
+    bench._materialize_tasks(run)
+    task = run.tasks[card.code]
+    bench._set_state(run, task, "scheduled")
+    await bench._finish_failure(run, task, card, "任务描述问题", "invalid acceptance", {"exit_code": 1})
+    assert task["state"] == "needs_human"
+    assert run.tasks["T-02"]["state"] == "blocked"
+    assert run.tasks["T-02"]["blocked_by"] == [card.code]
+    assert not run.skip_continue
+    assert await bench.schedule_once(run) == []
+    await bench.close()
+
+
+@pytest.mark.parametrize("child_state", ["pending", "ready"])
+async def test_unverified_done_foundation_cannot_release_dependents(tmp_path: Path, child_state: str) -> None:
+    card = _card()
+    bench, provider = _bench(tmp_path)
+    run = _ready_run(bench, card)
+    child = _card(code="T-02", depends_on=[card.code], write_set=["tests/test_child.py"])
+    run.artifacts["plan"] = TaskGraph(tasks=[card, child]).model_dump()
+    bench._materialize_tasks(run)
+    foundation = run.tasks[card.code]
+    bench._set_state(run, foundation, "scheduled")
+    bench._set_state(run, foundation, "code_finished")
+    bench._set_state(run, foundation, "accepted")
+    foundation["needs_reconciliation"] = True
+    run.tasks["T-02"]["state"] = child_state
+    try:
+        assert await bench.schedule_once(run) == []
+        assert run.tasks["T-02"]["state"] == "blocked"
+        assert run.tasks["T-02"]["blocked_by"] == [card.code]
+        with pytest.raises(GrantRejected, match="predecessors need manual reconciliation"):
+            await bench.execute_task(run, "T-02")
+        assert not provider.calls
+    finally:
+        await bench.close()
 
 
 @pytest.mark.asyncio

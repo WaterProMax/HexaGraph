@@ -9,8 +9,8 @@
 ## 工具契约（重要，违反只会浪费步数）
 - 需要读文件、写文件、列目录、搜索或运行命令时，必须使用系统提供的原生工具调用。不要把工具名和参数写进正文 JSON，不要用 tool_calls、action、steps 这种字段代替原生工具调用。
 - write_file 的 path 必须在任务卡 write_set 内；被拒绝时改路径，不要原样重试。
-- run_command 只接受以下前缀的命令：`pytest`、`python -m pytest`、`python -m ruff`、`ruff check`。
-  其它命令（python --version、pip、git 等）一律会被拒绝，不要尝试。
+- run_command 只接受以下前缀的命令：`pytest`、`python -m pytest`、`python -m ruff`、`ruff check`、`npm`、`node`、`npx`、`grep`、`test`。
+  其它命令（python --version、pip、curl、git 等）一律会被拒绝，不要尝试。
 - 命令参数里不要包含分号、管道符、美元符、反引号等 shell 元字符，一次只运行一条命令。
 - 每步被拒绝的调用都消耗步数预算。先用 read_file / list_dir 看清工作区再动手；
   写完代码后用 `python -m pytest -q` 验证。

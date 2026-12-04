@@ -50,7 +50,7 @@ type PublicTask = {
   code: string;
   state: string;
   revision: number;
-  assignment: { assignee_bot_id: string; assignee_display_name: string } | null;
+  assignment: { assignee_bot_id: string; assignee_display_name: string; source?: string } | null;
 };
 
 test("classroom demo: members/Leader → dispatch → monitor → observation styles", async ({ page, request }) => {
@@ -91,9 +91,9 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
 
   const created = await jsonOk(await request.post(`/api/projects/${projectId}/runs`, { data: { idea: IDEA } }));
   const runId = String(created.run.id);
-  await approveAllGates(request, runId);
-  // Keep the 5s auto scheduler from finishing tasks while the UI dispatches them.
+  // Pause before PLAN approval; a scheduler tick must not race the UI setup.
   await jsonOk(await request.post(`/api/runs/${runId}/pause`));
+  await approveAllGates(request, runId);
 
   // Unassigned tasks are honestly null before any dispatch.
   let tasks = await getJson<PublicTask[]>(request, `/api/runs/${runId}/tasks`);
@@ -156,8 +156,7 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
   await expect(page.getByTestId("graph-assignee-T-02")).toContainText("未派发");
   await page.screenshot({ path: test.info().outputPath("assignment-01-graph.png"), fullPage: true });
 
-  // 4. Schedule still works with T-02 unassigned (no dispatch gate), then the
-  //    monitor shows role + assignee + completion on the same screen.
+  // 4. Scheduling fills T-02's responsibility while preserving T-01's manual choice.
   await jsonOk(await request.post(`/api/runs/${runId}/resume`));
   await jsonOk(await request.post(`/api/runs/${runId}/schedule`, { data: {}, timeout: 60000 }));
   await expect
@@ -166,13 +165,18 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
       intervals: [300, 1000],
     })
     .toBe("done");
+  tasks = await getJson<PublicTask[]>(request, `/api/runs/${runId}/tasks`);
+  const automatic = tasks.find((task) => task.code === "T-02")!.assignment!;
+  expect(automatic.source).toBe("auto");
+  expect([leaderBot.bot_id, memberBot.bot_id]).toContain(automatic.assignee_bot_id);
+  expect(tasks.find((task) => task.code === "T-01")!.assignment?.source).toBe("manual");
 
   await page.getByTestId("workstation-tabs").getByRole("button", { name: "执行", exact: true }).click();
   const monitorPanel = page.getByTestId("run-monitor");
   await expect(monitorPanel).toBeVisible({ timeout: 20000 });
   await expect(monitorPanel.getByTestId("monitor-task-assignee-T-01")).toContainText("E2E Member", { timeout: 30000 });
-  await expect(monitorPanel.getByTestId("monitor-task-assignee-T-02")).toContainText("未派发");
-  await expect(monitorPanel.getByTestId("monitor-assigned-kpi")).toContainText("1/2");
+  await expect(monitorPanel.getByTestId("monitor-task-assignee-T-02")).toContainText(automatic.assignee_display_name);
+  await expect(monitorPanel.getByTestId("monitor-assigned-kpi")).toContainText("2/2");
 
   const t01Row = monitorPanel.locator(".mon-task").filter({ hasText: "T-01" }).first();
   await t01Row.click();
@@ -201,8 +205,15 @@ test("classroom demo: members/Leader → dispatch → monitor → observation st
   const snapshot = await getJson<{ tasks: Array<{ code: string; tokens_used: number }> }>(request, `/api/runs/${runId}/monitor`);
   const taskTokens = snapshot.tasks.find((task) => task.code === "T-01")!.tokens_used;
   await expect(page.getByTestId("usage-record-T-01")).toContainText(`${taskTokens.toLocaleString("zh-CN")} Token`);
-  await expect(page.getByTestId("bot-usage-__unassigned__")).toContainText("1 项任务");
+  await expect(page.getByTestId("bot-usage-__unassigned__")).toHaveCount(0);
+  await expect(page.getByTestId("assignment-assignee-T-02")).toContainText(`${automatic.assignee_display_name} · 自动派发`);
+  await expect(page.getByTestId("assignment-source-T-02")).toBeVisible();
+  await expect(page.getByTestId("assignment-unassigned-count")).toContainText("0");
   await page.screenshot({ path: test.info().outputPath("assignment-03-usage.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(page.getByTestId("assignment-assignee-T-02")).toContainText("自动派发");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("assignment-04-mobile.png"), fullPage: true });
   // The project links into the shared run workstation.
   expect(page.url()).toContain(`/workstation/${runId}`);
   expect(pageErrors, `page errors: ${pageErrors.join(" | ")}`).toEqual([]);

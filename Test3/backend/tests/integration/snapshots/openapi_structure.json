@@ -178,6 +178,16 @@
         "422"
       ]
     },
+    "GET /api/projects/{project_id}/local-run": {
+      "body": null,
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/projects/{project_id}/memberships": {
       "body": null,
       "params": [
@@ -769,6 +779,36 @@
         "422"
       ]
     },
+    "POST /api/projects/{project_id}/local-run/prepare": {
+      "body": "LocalRunStart",
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "POST /api/projects/{project_id}/local-run/start": {
+      "body": "LocalRunStart",
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "POST /api/projects/{project_id}/local-run/stop": {
+      "body": null,
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/projects/{project_id}/memberships": {
       "body": null,
       "params": [
@@ -973,6 +1013,16 @@
         "422"
       ]
     },
+    "PUT /api/projects/{project_id}/local-run/config": {
+      "body": "RunConfig",
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "PUT /api/runs/{run_id}/tasks/{task_code}/assignment": {
       "body": null,
       "params": [
@@ -1073,6 +1123,17 @@
       },
       "required": []
     },
+    "LocalRunStart": {
+      "properties": {
+        "config_hash": "string",
+        "confirm_local_execution": "boolean",
+        "reanalyze": "boolean",
+        "source_hash": "string"
+      },
+      "required": [
+        "source_hash"
+      ]
+    },
     "ReconciliationBody": {
       "properties": {
         "attempt_id": "string",
@@ -1087,11 +1148,38 @@
         "expected_revision"
       ]
     },
+    "RunConfig": {
+      "properties": {
+        "services": "array",
+        "version": "integer"
+      },
+      "required": [
+        "services"
+      ]
+    },
     "ScheduleRequest": {
       "properties": {
         "task_codes": "anyOf"
       },
       "required": []
+    },
+    "ServiceConfig": {
+      "properties": {
+        "cwd": "string",
+        "entry": "string",
+        "health_path": "string",
+        "name": "string",
+        "packages": "array",
+        "port": "integer",
+        "required_env": "array",
+        "runtime": "string",
+        "script": "string",
+        "startup_timeout": "integer"
+      },
+      "required": [
+        "name",
+        "runtime"
+      ]
     },
     "SupplementBody": {
       "properties": {

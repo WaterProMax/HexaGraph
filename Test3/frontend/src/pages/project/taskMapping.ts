@@ -17,6 +17,7 @@ export type WorkstationTask = TaskInputConstraints & {
   revision?: number;
   /** A1 dispatch overlay; null when unassigned. Execution stays role-scoped. */
   assignment?: TaskAssignment | null;
+  needsReconciliation?: boolean;
 };
 
 export function progressForState(state: string): number {
@@ -44,6 +45,10 @@ export function mapTasks(tasks: RunTask[]): WorkstationTask[] {
       status: String(task.state),
     };
     if (typeof task.revision === "number") mapped.revision = task.revision;
+    if (task.needs_reconciliation === true) {
+      mapped.needsReconciliation = true;
+      mapped.progress = 0;
+    }
     if ("assignment" in task) {
       const assignment = (task as Record<string, unknown>).assignment;
       mapped.assignment =

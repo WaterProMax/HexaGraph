@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import venv
 from pathlib import Path
 
 import pytest
@@ -57,7 +58,8 @@ async def test_project_owns_code_environment_records_and_stable_acronym_folder(m
     assert re.fullmatch(r"ca-[a-z0-9]{8}", root.name)
     assert root != Path(second["directory"])
     assert checked_git(root, "branch", "--show-current") == first["git_branch"] == f"project/{root.name}"
-    assert python_in(root / ".venv").is_file()
+    assert not python_in(root / ".venv").exists()
+    assert json.loads((root / "environment/environment.json").read_text())["language"] == "unresolved"
     assert (root / "environment/setup.py").is_file()
     assert checked_git(root, "status", "--porcelain") == ""
     run = managed.create_run(first["id"], "example")
@@ -72,7 +74,7 @@ async def test_project_owns_code_environment_records_and_stable_acronym_folder(m
     assert not (managed.data_dir / "runs" / run.id).exists()
     repo = managed._ensure_run_repo(run)
     assert (repo / ".git").is_file()
-    assert _project_environment(repo) == root / ".venv"
+    assert _project_environment(repo) is None
     assert _project_environment(managed.data_dir) is None
     assert checked_git(root, "check-ignore", ".venv/pyvenv.cfg", f"runs/{run.id}/snapshot.json")
     restored = _bench(managed.data_dir, managed.projects_root)
@@ -182,6 +184,7 @@ async def test_commands_use_project_python_not_the_backend_environment(managed):
     project = managed.create_project("Interpreter")
     run = managed.create_run(project["id"], "python")
     repo = managed._ensure_run_repo(run)
+    venv.EnvBuilder(with_pip=False).create(Path(project["directory"]) / ".venv")
     result = await run_command(
         ["python", "-c", "print(__import__('sys').prefix)"], cwd=repo,
         whitelist=["python -c"], timeout=20, env_allow=["PATH", "SYSTEMROOT", "WINDIR"],

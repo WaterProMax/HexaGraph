@@ -47,7 +47,10 @@ slots:
     price_per_1k_out: 0.0
     extra_body: {}
   coder:
-    model: qwen-plus
+    # 编码 Agent 需要稳定遵守工具协议：qwen-plus 常把完成声明写成
+    # markdown 围栏里的 {"CoderDone": {...}}，qwen3-coder-flash 实测
+    # 原生 tool_calls 干净、速度快（0.7s/步）。
+    model: qwen3-coder-flash
     temperature: 0.2
     max_tokens: 8192
     fallback: qwen-flash

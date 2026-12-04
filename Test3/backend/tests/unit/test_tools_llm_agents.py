@@ -24,18 +24,23 @@ def test_path_safety(tmp_path: Path) -> None:
         normalize_under(root, "/etc/passwd")
     with pytest.raises(WriteDenied):
         normalize_under(root, "a/../../etc/passwd")
-    outside = tmp_path.parent / "outside.txt"
-    outside.write_text("no")
-    link = root / "link"
-    try:
-        link.symlink_to(outside)
-        with pytest.raises(WriteDenied):
-            normalize_under(root, "link")
-    except WriteDenied:
-        raise
     ok = normalize_under(root, "ok.txt")
     assert in_write_set(ok, root, ["ok.txt"])
     assert not in_write_set(ok, root, ["other"])
+
+
+def test_symlink_escape_is_rejected(tmp_path: Path) -> None:
+    outside = tmp_path.parent / "outside.txt"
+    outside.write_text("no")
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(outside)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows does not permit creating symlinks for this user")
+        raise
+    with pytest.raises(WriteDenied):
+        normalize_under(tmp_path, "link")
 
 
 def test_command_whitelist() -> None:
@@ -56,6 +61,42 @@ def test_command_whitelist() -> None:
     assert not command_allowed(["pytest; rm -rf /"], wl, forbidden)
 
 
+def test_split_simple_command_only_without_shell_meta() -> None:
+    from app.tools.sandbox import split_simple_command
+
+    # 单元素空格串 → 拆回 argv
+    assert split_simple_command(["npm run build --workspace server"]) == ["npm", "run", "build", "--workspace", "server"]
+    assert split_simple_command(["test -f server/src/index.ts"]) == ["test", "-f", "server/src/index.ts"]
+    assert split_simple_command(['grep -q "a b" f.js']) == ["grep", "-q", "a b", "f.js"]
+    # 含 shell 元字符的一律保持原样，交给白名单拒绝
+    assert split_simple_command(["cd server && node -e 'x'"]) == ["cd server && node -e 'x'"]
+    assert split_simple_command(["npm test 2>&1 | tail"]) == ["npm test 2>&1 | tail"]
+    assert split_simple_command(["node", "-e", "const a=1; b()"]) == ["node", "-e", "const a=1; b()"]
+    # 已是 argv 数组则不动
+    assert split_simple_command(["pytest", "-q", "tests/x.py"]) == ["pytest", "-q", "tests/x.py"]
+
+
+def test_resolve_node_cli_on_windows(monkeypatch) -> None:
+    from app.tools.sandbox import _resolve_node_cli
+
+    # 非 Windows / 非 npm 前缀不动
+    monkeypatch.setattr("app.tools.sandbox.os.name", "posix")
+    assert _resolve_node_cli(["npm", "install"]) == ["npm", "install"]
+    monkeypatch.setattr("app.tools.sandbox.os.name", "nt")
+    assert _resolve_node_cli(["node", "--check", "a.js"]) == ["node", "--check", "a.js"]
+    # npm/npx 解析成 node + cli 脚本，绕过 .cmd 无法被 CreateProcess 执行的问题
+    monkeypatch.setattr("app.tools.sandbox.shutil.which", lambda name: r"C:\nvm4w\nodejs\node.exe" if name == "node" else None)
+    resolved = _resolve_node_cli(["npm", "install", "--no-audit"])
+    assert resolved[0].endswith("node.exe")
+    assert resolved[1].endswith(r"node_modules\npm\bin\npm-cli.js")
+    assert resolved[2:] == ["install", "--no-audit"]
+    resolved = _resolve_node_cli(["npx", "jest"])
+    assert resolved[1].endswith(r"node_modules\npm\bin\npx-cli.js")
+    # node 不在 PATH 时保持原样（随后由执行失败暴露）
+    monkeypatch.setattr("app.tools.sandbox.shutil.which", lambda name: None)
+    assert _resolve_node_cli(["npm", "install"]) == ["npm", "install"]
+
+
 def test_toolset_command_args_accepts_model_variants(tmp_path: Path) -> None:
     tools = TaskToolset(
         tmp_path,
@@ -70,6 +111,7 @@ def test_toolset_command_args_accepts_model_variants(tmp_path: Path) -> None:
     assert tools._command_args({"cmd": '["pytest", "-q"]'}) == ["pytest", "-q"]
     assert tools._command_args({"cmd": "pytest -q"}) == ["pytest", "-q"]
     assert tools._command_args({"command": "python -m pytest"}) == ["python", "-m", "pytest"]
+    assert tools._command_args({"command": 'pytest "tests/test feature.py"'}) == ["pytest", "tests/test feature.py"]
     assert tools._command_args({"cmd": 'not json [x'}) == ["not", "json", "[x"]
     assert tools._command_args({}) == []
 
@@ -92,11 +134,64 @@ async def test_run_command_resolves_venv_python(tmp_path: Path) -> None:
     assert result["exit_code"] == 0, result.get("output")
 
 
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_command_timeout_and_cancellation_stop_descendants(tmp_path: Path, cancel: bool) -> None:
+    import asyncio
+
+    import psutil
+
+    from app.tools.sandbox import run_command
+
+    (tmp_path / "child.py").write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    (tmp_path / "parent.py").write_text(
+        "import pathlib, subprocess, sys, time\n"
+        "child = subprocess.Popen([sys.executable, 'child.py'])\n"
+        "pathlib.Path('child.pid').write_text(str(child.pid))\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    command = asyncio.create_task(run_command(
+        ["python", "parent.py"], cwd=tmp_path, whitelist=["python"],
+        timeout=30 if cancel else 3, env_allow=["PATH", "SYSTEMROOT", "WINDIR"],
+    ))
+    for _ in range(100):
+        if (tmp_path / "child.pid").exists():
+            break
+        await asyncio.sleep(.05)
+    assert (tmp_path / "child.pid").exists()
+    pid = int((tmp_path / "child.pid").read_text())
+    if cancel:
+        command.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await command
+    else:
+        result = await command
+        assert result["timeout"] and result["exit_code"] == -1
+    assert not psutil.pid_exists(pid)
+
+
 def test_validator_outputs() -> None:
     assert judge_output(0, "collected 0 items")["zero_tests"]
     assert judge_output(0, "2 skipped")["all_skipped"]
     assert not judge_output(1, "failed")["passed"]
     assert judge_output(0, "1 passed")["passed"]
+
+
+@pytest.mark.parametrize(("tests", "passed", "failed", "skipped", "expected"), [
+    (1, 1, 0, 0, "passed"),
+    (2, 1, 0, 1, "passed"),
+    (1, 0, 0, 1, "all_skipped"),
+    (0, 0, 0, 0, "zero_tests"),
+    (1, 0, 1, 0, "failed"),
+])
+def test_tap_test_results(tests, passed, failed, skipped, expected) -> None:
+    output = f"TAP version 13\n# tests {tests}\n# pass {passed}\n# fail {failed}\n# skipped {skipped}\n# todo 0\n"
+    result = judge_output(1 if failed else 0, output)
+    if expected == "failed":
+        assert not result["passed"]
+    else:
+        assert result[expected]
+        assert result["passed"] == (expected == "passed")
 
 
 @pytest.mark.asyncio
@@ -426,3 +521,29 @@ def test_execute_prompts_require_native_tool_calls() -> None:
         assert "只输出 JSON" not in text, name
         assert "原生工具调用" in text, name
         assert "尚未完成时" in text, name
+
+
+def test_extract_completion_payload_tolerates_qwen_forms() -> None:
+    from app.agents.runtime import extract_completion_payload
+
+    # 直接 JSON
+    assert extract_completion_payload('{"done": true, "summary": "ok"}') == {"done": True, "summary": "ok"}
+    # markdown 围栏 + 前后缀废话
+    text = '我需要按照正确的格式输出完成 JSON。让我重新输出：\n```json\n{"done": true, "summary": "ok", "files": []}\n```'
+    assert extract_completion_payload(text) == {"done": True, "summary": "ok", "files": []}
+    # {"CoderDone": {...}} 包裹
+    text = '完成了。\n```json\n{"CoderDone": {"done": true, "summary": "ok", "files": ["a.js"]}}\n```'
+    assert extract_completion_payload(text) == {"done": True, "summary": "ok", "files": ["a.js"]}
+    # 无围栏、正文中嵌 JSON（括号配平扫描）
+    text = '全部完成，输出如下： {"CoderDone": {"done": true, "summary": "ok"}} 请验收。'
+    assert extract_completion_payload(text) == {"done": True, "summary": "ok"}
+
+
+def test_extract_completion_payload_rejects_non_completion_json() -> None:
+    from app.agents.runtime import extract_completion_payload
+
+    # done 不是 true / 字段不符合 CoderDone → 不当作完成
+    assert extract_completion_payload('{"done": false, "summary": "还没做完"}') is None
+    assert extract_completion_payload('{"foo": 1, "bar": 2}') is None
+    assert extract_completion_payload("没有 JSON 的正文") is None
+    assert extract_completion_payload(None) is None

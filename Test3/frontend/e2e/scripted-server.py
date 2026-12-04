@@ -35,6 +35,8 @@ if __name__ == '__main__':
 
     with tempfile.TemporaryDirectory(prefix='hexagraph-e2e-') as data:
         os.environ['TEST3_DATA_DIR'] = data
+        os.environ['TEST3_PROJECTS_DIR'] = str(Path(data) / 'projects')
+        os.environ['TEST3_PROJECT_AUTO_PUSH'] = 'false'
         app = create_app(execution_policy=ExecutionPolicy(local_execution_authorized=True))
         # Port is overridable so the integration suite can avoid a local dev
         # stack that already owns the documented 8765 pair.

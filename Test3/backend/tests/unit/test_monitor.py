@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from app.agents.runtime import RoleRegistry
 from app.llm.gateway import Gateway
 from app.llm.providers import ScriptedProvider
-from app.services.monitor import build_monitor_snapshot
+from app.services.monitor import _task_durations, build_monitor_snapshot
 from app.services.runtime import RunState, Workbench
 from app.settings import load_models, load_roles
 
@@ -119,3 +119,35 @@ def test_monitor_endpoint_events_carry_timestamps(tmp_path: Path) -> None:
     snapshot = bench.monitor_snapshot(run)
     assert snapshot["run"]["id"] == "run-1"
     assert snapshot["run"]["first_event_at"] == event["ts"]
+
+
+def test_duration_stops_at_first_terminal_and_does_not_count_late_archival() -> None:
+    events = [
+        {"kind": "task.state_changed", "subject": "T1", "ts": ts, "payload": {"to": state}}
+        for ts, state in [
+            ("2026-12-03T10:00:00+08:00", "running"),
+            ("2026-12-03T10:00:05+08:00", "needs_human"),
+            ("2026-12-04T10:00:00+08:00", "failed"),
+            ("2026-12-04T10:00:05+08:00", "skipped"),
+        ]
+    ]
+    assert _task_durations(events) == {"T1": 5.0}
+    events += [
+        {"kind": "task.state_changed", "subject": "T1", "ts": ts, "payload": {"to": state}}
+        for ts, state in [
+            ("2026-12-04T11:00:00+08:00", "running"),
+            ("2026-12-04T11:00:09+08:00", "done"),
+        ]
+    ]
+    assert _task_durations(events) == {"T1": 9.0}
+
+
+def test_unverified_done_task_does_not_count_as_completed() -> None:
+    run = _run()
+    run.tasks["W1-01"]["needs_reconciliation"] = True
+    snapshot = build_monitor_snapshot(run, None, None)
+    assert snapshot["run"]["done"] == 0
+    row = next(item for item in snapshot["tasks"] if item["code"] == "W1-01")
+    assert row["state"] == "done"
+    assert row["status"] == "blocked"
+    assert row["needs_reconciliation"] is True

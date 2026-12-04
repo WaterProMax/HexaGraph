@@ -32,10 +32,10 @@ from app.schemas.bot import BotCreate
 from app.schemas.docs import TaskCard, TaskGraph
 from app.services.monitor import build_monitor_snapshot
 from app.services.runtime import (
+    AssigneeNotMember,
     AssignmentBotNotFound,
     AssignmentForbidden,
     AssignmentRunReadOnly,
-    AssigneeNotMember,
     Workbench,
 )
 from app.settings import load_models, load_roles
@@ -132,6 +132,71 @@ async def env(tmp_path: Path):
 
 async def test_unassigned_task_has_no_overlay(env) -> None:
     assert env.run.tasks["T1"].get("assignment") is None
+
+
+async def test_auto_assignment_matches_role_and_persists_audit(env) -> None:
+    async with env.bench.db_session() as session:
+        tester = await BotRegistry(session).create(_bot("QA").model_copy(update={"role_template": "tester"}))
+        await MembershipService(session).add(
+            env.project_id, MembershipCreate(bot_id=tester.bot_id, role_in_project="tester"),
+        )
+        await session.commit()
+    before = copy.deepcopy(env.run.tasks["T2"]["card"])
+    async with env.bench._run_locks.write_scope(env.run.id):
+        await env.bench._auto_assign_task(env.run, "T2")
+    task = env.run.tasks["T2"]
+    assert task["assignment"]["assignee_bot_id"] == tester.bot_id
+    assert task["assignment"]["source"] == "auto"
+    assert task["card"] == before
+    event = env.run.events[-1]
+    assert event["kind"] == "task.assigned"
+    assert event["actor"] == "system"
+    assert event["payload"]["selection_reason"] == "project_role"
+    restored = env.bench._deserialize_run(json.loads(
+        (env.tmp_path / "runs" / env.run.id / "snapshot.json").read_text(encoding="utf-8")
+    ))
+    assert restored.tasks["T2"]["assignment"] == task["assignment"]
+
+
+async def test_auto_assignment_balances_load_and_is_idempotent(env) -> None:
+    for index in range(3, 10):
+        code = f"T{index}"
+        env.run.tasks[code] = _task(env.run, code, "coder")
+    async with env.bench._run_locks.write_scope(env.run.id):
+        for code in ("T1", *(f"T{i}" for i in range(3, 10))):
+            await env.bench._auto_assign_task(env.run, code)
+    assignments = [task["assignment"]["assignee_bot_id"] for task in env.run.tasks.values() if task.get("assignment")]
+    assert assignments.count(env.leader) == assignments.count(env.member) == 4
+    count = len(env.run.events)
+    revision = env.run.tasks["T1"]["revision"]
+    await env.bench._auto_assign_task(env.run, "T1")
+    assert len(env.run.events) == count
+    assert env.run.tasks["T1"]["revision"] == revision
+
+
+async def test_auto_assignment_preserves_manual_choice_but_replaces_archived_member(env) -> None:
+    await env.bench.assign_task(env.run, "T2", env.member, 1, actor=env.leader)
+    before = copy.deepcopy(env.run.tasks["T2"]["assignment"])
+    await env.bench._auto_assign_task(env.run, "T2")
+    assert env.run.tasks["T2"]["assignment"] == before
+    async with env.bench.db_session() as session:
+        await BotRegistry(session).archive(env.member)
+        await session.commit()
+    await env.bench._auto_assign_task(env.run, "T2")
+    assert env.run.tasks["T2"]["assignment"]["assignee_bot_id"] == env.leader
+    assert env.run.events[-1]["payload"]["previous_assignee_bot_id"] == env.member
+
+
+async def test_auto_assignment_with_no_active_members_never_invents_a_bot(env) -> None:
+    async with env.bench.db_session() as session:
+        service = MembershipService(session)
+        await service.remove(env.project_id, env.leader)
+        await service.remove(env.project_id, env.member)
+        await session.commit()
+    count = len(env.run.events)
+    await env.bench._auto_assign_task(env.run, "T1")
+    assert env.run.tasks["T1"].get("assignment") is None
+    assert len(env.run.events) == count
 
 
 async def test_leader_assign_writes_overlay_and_bumps_revisions(env) -> None:
