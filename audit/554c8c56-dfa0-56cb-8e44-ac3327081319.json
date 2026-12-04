@@ -356,8 +356,8 @@
     },
     {
       "code": "W8-01",
-      "state": "running",
-      "revision": 9
+      "state": "skipped",
+      "revision": 10
     },
     {
       "code": "W8-02",
