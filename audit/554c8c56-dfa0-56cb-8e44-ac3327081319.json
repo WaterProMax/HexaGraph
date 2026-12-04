@@ -446,8 +446,8 @@
     },
     {
       "code": "W9-09",
-      "state": "running",
-      "revision": 5
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W9-10",
