@@ -134,6 +134,7 @@ async def test_python_uses_model_packages_in_project_venv(managed, monkeypatch):
     project = managed.create_project("Python API")
     root = Path(project["directory"])
     (root / "main.py").write_text("from fastapi import FastAPI\napp = FastAPI()\n")
+    (root / "requirements.txt").write_text("fastapi>=0.115\nuvicorn\n", encoding="utf-8")
     managed.gateway.provider.push({
         **model_plan(), "languages": ["Python"],
         "config": {"services": [{"name": "api", "runtime": "fastapi", "entry": "main:app", "packages": ["fastapi>=0.115", "uvicorn"]}]},
@@ -146,7 +147,7 @@ async def test_python_uses_model_packages_in_project_venv(managed, monkeypatch):
     monkeypatch.setattr(managed.local_runner, "prepare_python", prepare)
     await start(managed, project["id"], True)
     state = await wait_state(managed, project["id"], {"prepared", "failed"})
-    assert state["status"] == "prepared", state
+    assert state["status"] == "prepared", state.get("error") or state
     assert prepared[0][0] == root
     assert prepared[0][1].packages == ["fastapi>=0.115", "uvicorn"]
 

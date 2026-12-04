@@ -707,3 +707,6 @@ class LocalRunManager:
         finally:
             await self._cleanup(session)
             session._persist(force=True)
+            from app.workspace.environment_plan import invalidate_evidence
+
+            invalidate_evidence(session.root)
