@@ -134,7 +134,7 @@ async def test_legacy_tool_loop_steps_reach_trace_api(tmp_path: Path) -> None:
         llm_steps = [step for step in steps if step["kind"] == "llm"]
         assert all(step["name"] == "coder" for step in llm_steps)
         assert all(step["model"] for step in llm_steps)
-        assert all(step["slot"] == "coder" for step in llm_steps)
+        assert all(step["slot"] == "design_author" for step in llm_steps)
         assert "system:" in llm_steps[0]["input_summary"]
 
         # write_file: path + length + sha only; the body never enters the trace.

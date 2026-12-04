@@ -663,6 +663,9 @@ export function AppShell({ navItems, currentPath, children }: AppShellProps) {
             })}
             </section>
         </div>
+        <footer className="sidebar-foot" data-testid="sidebar-operator-hint">
+          本机单用户
+        </footer>
       </aside>
       <main className="main">{children}</main>
       {sidebarMenu && (

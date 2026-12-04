@@ -445,7 +445,7 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 
 | 方法 | 路径 | 请求 | 成功 | 失败 |
 |---|---|---|---|---|
-| POST | `/api/discussion-sessions/{session_id}/supplement` | `{text}`，1–2000 字符 | 201，关联上一会话的新讨论 | 400 空白或密钥内容，403 非 Leader，409 已结束或成员变更 |
+| POST | `/api/discussion-sessions/{session_id}/supplement` | `{text}`，1–2000 字符 | 200，`{session_id, steer:{id, action, instruction}}`；协调模型整理补充并通知后续 Bot，不终止会话、不删除已有方案 | 400 空白或密钥内容，403 非 Leader，409 已结束，502 协调模型失败（补充未送达） |
 | POST | `/api/discussion-sessions/{session_id}/design` | 空或 `{retry:boolean}`（OpenAPI `DesignBody`） | 新 attempt 返回 202 `{run_id,status,attempt,started:true}`；复用/读取现有状态返回 200 且 `started:false` | 403 非项目 Leader，409 需求未批准，422 请求体或同步设计校验失败，502 同步模型失败 |
 | POST | `/api/discussion-sessions/{session_id}/plan` | 无请求体 | 200 `{run_id}`，进入 PLAN 确认 | 403 非项目 Leader，409 需求未批准或 DESIGN 基线未确认（`design_not_approved`），422 计划校验失败，502 模型失败 |
 

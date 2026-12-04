@@ -153,7 +153,7 @@ git branch --all
 
 ## 测试
 
-前端视觉维护请先读 [Ice Glass UI 设计规范](docs/design/UI-Design-System.md)；本轮修改与验证记录见 [UI 改版记录](docs/design/UI-Redesign-Log.md)。
+前端视觉 token 以 `frontend/src/workstation-glass.css` 为准，并由 Vitest 锁定。设计背景见 [Ice Glass UI 设计规范](docs/design/UI-Design-System.md) 与 [UI 改版记录](docs/design/UI-Redesign-Log.md)。
 
 ```bash
 cd Test3

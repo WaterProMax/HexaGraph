@@ -57,6 +57,13 @@ describe("AppShell navigation", () => {
     fireEvent.click(toggle);
     expect(screen.getByRole("button", { name: "展开导航" }).getAttribute("aria-expanded")).toBe("false");
   });
+
+  it("shows the local single-user operator hint in the sidebar footer", () => {
+    renderShell();
+    const hint = screen.getByTestId("sidebar-operator-hint");
+    expect(hint.className).toContain("sidebar-foot");
+    expect(hint.textContent).toBe("本机单用户");
+  });
 });
 
 describe("route table", () => {

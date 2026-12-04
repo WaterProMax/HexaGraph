@@ -8,7 +8,12 @@ from typing import Any, Callable
 
 from pydantic import BaseModel, ValidationError
 
-from app.agents.design_output import normalize_design_output
+from app.agents.design_output import (
+    normalize_design_output,
+    normalize_review_output,
+    normalize_spec_output,
+    normalize_task_output,
+)
 from app.bots.snapshot import BotPinError, get_frozen_pin
 from app.errors import AgentOutputError
 from app.llm.bot_secrets import BotSecretStore
@@ -220,6 +225,22 @@ async def call_agent(
         if schema_cls and payload is not None:
             if schema_cls is doc_schemas.DesignDoc:
                 payload = normalize_design_output(payload)
+            elif (
+                schema_cls is design_input_schemas.DesignIntake
+                and isinstance(payload, dict)
+                and isinstance(payload.get("design"), dict)
+            ):
+                payload = {**payload, "design": normalize_design_output(payload["design"])}
+            elif (
+                schema_cls is design_input_schemas.SpecIntake
+                and isinstance(payload, dict)
+                and isinstance(payload.get("spec"), dict)
+            ):
+                payload = {**payload, "spec": normalize_spec_output(payload["spec"])}
+            elif schema_cls is doc_schemas.TaskGraph and isinstance(payload, dict):
+                payload = normalize_task_output(payload)
+            elif schema_cls is common_schemas.CodeReview and isinstance(payload, dict):
+                payload = normalize_review_output(payload)
             try:
                 return schema_cls.model_validate(payload)
             except ValidationError as exc:
@@ -262,6 +283,44 @@ async def call_agent(
 #: 工具循环与外层服务共用的失败文案：模型没有给出可执行的工具调用，
 #: 也没有给出合法完成声明。禁止用 "max tool steps" 兜底这种非步数耗尽的失败。
 NO_TOOL_CALL_SUMMARY = "模型未以工具调用格式返回"
+
+
+def parse_model_json(text: str | None) -> Any:
+    """Read a JSON object from raw text or a fenced block in a prose reply."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
+    if fenced:
+        parsed = _json_object_slice(fenced.group(1))
+        if parsed is not None:
+            return parsed
+    return _json_object_slice(text)
+
+
+def _json_object_slice(text: str) -> Any:
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        return None
+
+
+def unwrap_completion(payload: Any) -> Any:
+    """Accept ``{"CoderDone": {"done": true, ...}}`` as the completion itself."""
+    if is_completion_payload(payload):
+        return payload
+    if isinstance(payload, dict) and len(payload) == 1:
+        inner = next(iter(payload.values()))
+        if is_completion_payload(inner):
+            return inner
+    return payload
 
 
 def is_completion_payload(payload: Any) -> bool:
@@ -624,12 +683,8 @@ async def run_tool_agent(
         )
         calls = list(result.tool_calls or [])
         if not calls:
-            payload = result.parsed
-            if payload is None:
-                try:
-                    payload = json.loads(result.text)
-                except (json.JSONDecodeError, TypeError):
-                    payload = None
+            payload = result.parsed if result.parsed is not None else parse_model_json(getattr(result, "text", None))
+            payload = unwrap_completion(payload)
             if is_completion_payload(payload):
                 return payload
             # qwen 系常把完成 JSON 包进 ```json 围栏、前后缀着解释文字，

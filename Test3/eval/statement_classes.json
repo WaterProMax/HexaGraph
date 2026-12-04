@@ -1,0 +1,46 @@
+{
+  "Test3/AGENTS.md": {
+    "bytes": 1801,
+    "statements": [
+      {"text": "Mode 2 / Scale L / teamwork-001", "class": "restatement", "action": "delete"},
+      {"text": "Authority ladder Design.md > Architecture.md > ImplementationPlan.md", "class": "judgment", "action": "ablate; default delete unless A median >= C median + 2"},
+      {"text": "Python/FastAPI/Pydantic/SQLAlchemy/React stack list", "class": "restatement", "action": "delete; pyproject.toml and package.json"},
+      {"text": "Do not use LangGraph/AutoGen", "class": "enforceable", "action": "test_banned_agent_frameworks_are_not_dependencies"},
+      {"text": "Rules must be deterministic pure functions", "class": "judgment", "action": "keep one line if ablation keeps C-equivalent"},
+      {"text": "SQLite PRAGMA foreign_keys ON and WAL", "class": "enforceable", "action": "test_sqlite_connections_enable_foreign_keys_and_wal"},
+      {"text": "Secrets not in db/responses/logs", "class": "enforceable", "action": "existing redaction tests"},
+      {"text": "Hard limits 6 / 6 / 1.5M / 90%", "class": "enforceable", "action": "config/limits.yaml + test_limits_yaml_is_the_default_source"},
+      {"text": "Layering api -> engines -> ...", "class": "restatement", "action": "delete"},
+      {"text": "task.state only via transition()", "class": "enforceable", "action": "test_app_code_does_not_assign_task_state_outside_transition"},
+      {"text": "No force-push / no direct main", "class": "judgment", "action": "keep; no CI in this repo"}
+    ]
+  },
+  "Test3/frontend/AGENTS.md": {
+    "bytes": 1121,
+    "statements": [
+      {"text": "Read UI-Design-System.md and UI-Redesign-Log.md first", "class": "judgment", "action": "ablate; tokens now in glassTokens.test.ts"},
+      {"text": "Reuse workstation-glass.css tokens / no low-contrast gray", "class": "enforceable", "action": "glassTokens.test.ts"},
+      {"text": "Visual-only must not change API/mutations/approvals/flow layout", "class": "judgment", "action": "ablate; keep one line if B beats C by 2"},
+      {"text": "Run tsc/vitest/build before done", "class": "enforceable", "action": "package.json scripts; Makefile; agent should not restate"}
+    ]
+  },
+  "root_README.md": {
+    "bytes": 1058,
+    "statements": [
+      {"text": "powered by LangGraph", "class": "restatement_false", "action": "deleted"}
+    ]
+  },
+  "cited_specs": {
+    "Design.md": 97319,
+    "Architecture.md": 48453,
+    "ImplementationPlan.md": 71953,
+    "UI-Design-System.md": 37515,
+    "UI-Redesign-Log.md": 64318,
+    "note": "Human/product specs. Not always-on agent context after AGENTS.md stops requiring them. Token table replaced by glassTokens.test.ts. Numeric limits replaced by limits.yaml tests."
+  },
+  "product_prompts": {
+    "count": 49,
+    "note": "Runtime LLM prompts for HexaGraph roles. Not coding-agent instructions. Kept. Output shapes already checked by Pydantic + prompt contract tests."
+  },
+  "absent": ["Cursor rules (.mdc)", "repo skills (SKILL.md)", "CLAUDE.md", ".cursorrules"]
+}

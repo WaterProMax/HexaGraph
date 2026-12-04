@@ -198,7 +198,7 @@ async def test_duplicate_schedule_requests_dispatch_once(tmp_path: Path) -> None
     started = [code for batch in results for code in batch]
     assert started.count("A") == 1
     assert run.tasks["A"]["state"] == "done"
-    assert sum(1 for call in provider.calls if call["slot"] == "coder") == 2
+    assert sum(1 for call in provider.calls if call["slot"] == "design_author") == 3
 
 
 @pytest.mark.asyncio

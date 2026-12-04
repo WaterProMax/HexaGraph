@@ -2,3 +2,4 @@
 .ruff_cache/
 .tmp-impl-notes/
 .tmp-shots/
+.worktrees/

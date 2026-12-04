@@ -6,13 +6,20 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.agents.design_output import normalize_design_output
+from app.agents.design_output import (
+    normalize_design_output,
+    normalize_review_output,
+    normalize_spec_output,
+    normalize_task_output,
+)
 from app.agents.runtime import RoleRegistry, call_agent
 from app.docs.checks import check_design
 from app.errors import AgentOutputError
 from app.llm.gateway import Gateway
 from app.llm.providers import ScriptedProvider
-from app.schemas.docs import DesignDoc, SpecDoc
+from app.schemas.design_input import DesignIntake, SpecIntake
+from app.schemas.common import CodeReview
+from app.schemas.docs import DesignDoc, SpecDoc, TaskGraph
 from app.settings import load_models, load_roles
 
 
@@ -104,6 +111,120 @@ def test_ambiguous_interface_content_is_not_reinterpreted(value) -> None:
         DesignDoc.model_validate(normalize_design_output(raw))
 
 
+def test_flattened_key_value_lines_become_one_record() -> None:
+    raw = {
+        "chapters": ["概述", "模块", "接口", "数据", "决策", "预案", "附录"],
+        "modules": [
+            "code: M1",
+            "name: 温度转换",
+            "responsibility: 实现摄氏温度到华氏温度的转换功能。",
+            'sources: ["F1"]',
+            'provides: ["C1"]',
+            "depends_on: []",
+            "data: []",
+        ],
+        "interfaces": [
+            "code: C1",
+            "provider: M1",
+            "consumers: []",
+            'inputs: [{"name": "celsius", "type": "float", "required": true, "description": "摄氏温度值"}]',
+            'outputs: [{"name": "fahrenheit", "type": "float", "required": true, "description": "华氏温度值"}]',
+            "errors: []",
+        ],
+        "data": [],
+        "decisions": [
+            "code: D1",
+            "decision: 函数实现放在 src/convert.py。",
+            "reason: 原文明确要求。",
+        ],
+        "contingencies": [],
+    }
+    before = copy.deepcopy(raw)
+    doc = DesignDoc.model_validate(normalize_design_output(raw))
+    assert raw == before
+    assert doc.modules[0].code == "M1"
+    assert doc.modules[0].sources == ["F1"]
+    assert doc.modules[0].depends_on == []
+    assert doc.interfaces[0].inputs[0].name == "celsius"
+    assert doc.interfaces[0].inputs[0].type == "float"
+    assert doc.decisions[0]["code"] == "D1"
+    assert normalize_design_output(doc.model_dump()) == doc.model_dump()
+
+
+def test_spec_keeps_embedded_record_and_decodes_object_strings() -> None:
+    raw = {
+        "chapters": ["用户与场景", "功能", "非功能需求", "还没定的问题", "附录"],
+        "scenarios": ["S1: 开发者在测试中调用换算函数。"],
+        "features": [
+            "F1: 摄氏转华氏",
+            'F1: {"code":"F1","kind":"功能","title":"摄氏转华氏","scenario":"S1","priority":"P0","impact":"核心换算","acceptance":["0 得到 32.0"],"sources":["功能"]}',
+        ],
+        "nonfunc": [],
+        "out_of_scope": ['{"code":"N1","title":"命令行工具"}'],
+        "open_questions": [],
+    }
+    before = copy.deepcopy(raw)
+    spec = SpecIntake.model_validate({"spec": normalize_spec_output(raw), "missing": [], "notes": ""}).spec
+    assert raw == before
+    assert spec.scenarios == [{"code": "S1", "title": "开发者在测试中调用换算函数。"}]
+    assert spec.features[0].acceptance == ["0 得到 32.0"]
+    assert spec.out_of_scope == [{"code": "N1", "title": "命令行工具"}]
+    assert len(spec.features) == 1
+
+
+def test_review_ok_flag_maps_to_pass_fail() -> None:
+    passed = CodeReview.model_validate(normalize_review_output({"ok": True, "verdict": "pytest 已通过"}))
+    failed = CodeReview.model_validate(normalize_review_output({"ok": False}))
+    kept = CodeReview.model_validate(normalize_review_output({"ok": False, "verdict": "pass", "issues": []}))
+    assert passed.verdict == "pass"
+    assert failed.verdict == "fail"
+    assert kept.verdict == "pass"
+
+
+def test_null_task_lists_become_empty_and_budget_uses_default() -> None:
+    raw = {
+        "tasks": [{
+            "code": "T1",
+            "title": "脚手架",
+            "kind": "scaffold",
+            "module": "M1",
+            "sources": None,
+            "description": "创建文件",
+            "inputs": None,
+            "write_set": None,
+            "outputs": None,
+            "acceptance": None,
+            "depends_on": None,
+            "points": 2,
+            "priority": "P0",
+            "role": "coder",
+            "budget": None,
+        }],
+        "capacity": 40,
+        "notes": "",
+    }
+    before = copy.deepcopy(raw)
+    graph = TaskGraph.model_validate(normalize_task_output(raw))
+    assert raw["tasks"][0]["sources"] is None
+    assert before["tasks"][0]["budget"] is None
+    task = graph.tasks[0]
+    assert task.sources == task.write_set == task.acceptance == []
+    assert task.budget.max_tool_steps == 30
+
+
+def test_spec_title_line_without_a_record_still_fails() -> None:
+    raw = {"features": ["F1: 摄氏转华氏"], "scenarios": [], "nonfunc": [], "out_of_scope": []}
+    with pytest.raises(ValidationError):
+        SpecDoc.model_validate(normalize_spec_output(raw))
+
+
+def test_prose_string_list_is_not_rebuilt() -> None:
+    raw = _model_output()
+    raw["modules"] = ["温度转换模块负责换算"]
+    with pytest.raises(ValidationError):
+        DesignDoc.model_validate(normalize_design_output(raw))
+
+
 def test_normalization_does_not_bypass_dependency_checks() -> None:
     raw = _model_output()
     raw["modules"][0]["depends_on"] = "M404"
@@ -135,6 +256,28 @@ async def test_unrepairable_design_reports_paths_without_model_values() -> None:
     assert "modules.0.sources (list_type)" in caught.value.validation_details
     assert "PRIVATE-MODEL-OUTPUT" not in caught.value.validation_details
     assert "PRIVATE-MODEL-OUTPUT" not in provider.calls[1]["messages"][-1]["content"]
+
+
+@pytest.mark.asyncio
+async def test_design_importer_repairs_flattened_records_before_retry() -> None:
+    design = {
+        "chapters": ["概述", "模块", "接口", "数据", "决策", "预案", "附录"],
+        "modules": ["code: M1", "name: 温度转换", "responsibility: 换算", 'sources: ["F1"]', "provides: []", "depends_on: []", "data: []"],
+        "interfaces": [],
+        "data": [],
+        "decisions": [],
+        "contingencies": [],
+    }
+    provider = ScriptedProvider([{"design": design, "missing": [], "notes": "", "section_map": []}])
+    result = await call_agent(
+        "design_importer",
+        {"design_input": {}, "spec": {}},
+        registry=RoleRegistry(load_roles()),
+        gateway=Gateway(load_models(), provider),
+    )
+    assert isinstance(result, DesignIntake)
+    assert len(provider.calls) == 1
+    assert result.design.modules[0].sources == ["F1"]
 
 
 @pytest.mark.asyncio

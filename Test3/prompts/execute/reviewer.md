@@ -13,5 +13,5 @@
 ## 规则
 回应必须引用争议编号；涉及事实或假设要标注。流程由程序决定，不要改分流。
 ## 输出格式
-只输出 JSON，字段符合 CodeReview。
-示例：{"ok": true}
+只输出 JSON，字段符合 CodeReview。verdict 只能是 pass 或 fail。
+示例：{"verdict":"pass","issues":[]}

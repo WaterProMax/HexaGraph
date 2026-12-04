@@ -211,6 +211,32 @@ async def test_native_tool_calls_still_execute(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_schema_wrapped_completion_in_prose_is_accepted(tmp_path: Path) -> None:
+    text = (
+        "任务已经完成。\n"
+        '{"CoderDone": {"done": true, "summary": "骨架已写好", "files": ["src/convert.py"]}}'
+    )
+    result, provider, _tools = await _run(tmp_path, [LLMResult(text=text, parsed=None)])
+    assert result["done"] is True
+    assert result["summary"] == "骨架已写好"
+    assert len(provider.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_fenced_completion_in_prose_is_accepted(tmp_path: Path) -> None:
+    text = (
+        "验证通过。\n\nCoderDone JSON:\n```json\n"
+        '{"done": true, "summary": "wrote the stub", "files": ["src/convert.py"]}\n'
+        "```\n"
+    )
+    result, provider, tools = await _run(tmp_path, [LLMResult(text=text, parsed=None)])
+    assert result["done"] is True
+    assert result["files"] == ["src/convert.py"]
+    assert len(provider.calls) == 1
+    assert tools.written == []
+
+
+@pytest.mark.asyncio
 async def test_completion_returns_immediately_without_tools(tmp_path: Path) -> None:
     payload = {"done": True, "summary": "ok", "files": []}
     result, provider, tools = await _run(tmp_path, [_text_result(payload)])

@@ -135,6 +135,13 @@
         "200"
       ]
     },
+    "GET /api/health/limits": {
+      "body": null,
+      "params": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /api/memory/records": {
       "body": null,
       "params": [
@@ -680,7 +687,7 @@
         "path:session_id*"
       ],
       "responses": [
-        "201",
+        "200",
         "422"
       ]
     },

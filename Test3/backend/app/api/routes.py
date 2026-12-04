@@ -36,6 +36,7 @@ from app.services.runtime import (
     AssignmentRunReadOnly,
     Workbench,
 )
+from app.settings import load_limits
 from app.workflow.evidence import evidence_for_run
 
 router = APIRouter()
@@ -125,6 +126,19 @@ async def health(request: Request) -> dict[str, str]:
     bench = getattr(request.app.state, "workbench", None)
     mode = getattr(bench, "schedule_mode", None) if bench is not None else None
     return {"status": "ok", "schedule_mode": mode if mode in {"auto", "manual"} else "manual"}
+
+
+@router.get("/health/limits")
+async def health_limits() -> dict[str, Any]:
+    limits = load_limits()
+    orchestrator = limits["orchestrator"]
+    acceptance = limits["acceptance"]
+    return {
+        "concurrency": orchestrator["concurrency"],
+        "max_repair_rounds": orchestrator["max_repair_rounds"],
+        "tokens_per_point": orchestrator["tokens_per_point"],
+        "p1_pass_ratio": acceptance["p1_pass_ratio"],
+    }
 
 
 @router.post("/projects")

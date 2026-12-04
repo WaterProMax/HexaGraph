@@ -4862,12 +4862,15 @@ class Workbench:
 
         if task["state"] == "running":
             self._set_state(run, task, "code_finished")
-        review = await call_agent(
-            "code_reviewer",
-            {"task_card": card.model_dump(), "interfaces": [], "diff": "", "command_output": output},
-            registry=self.registry,
-            gateway=self._gateway_for(run),
-        )
+        try:
+            review = await call_agent(
+                "code_reviewer",
+                {"task_card": card.model_dump(), "interfaces": [], "diff": "", "command_output": output},
+                registry=self.registry,
+                gateway=self._gateway_for(run),
+            )
+        except AgentOutputError as exc:
+            return await self._finish_failure(run, task, card, "代码缺陷", str(exc), {"exit_code": 1})
         issues = list(getattr(review, "issues", []) or [])
         task["review_issues"] = [i.model_dump() if hasattr(i, "model_dump") else i for i in issues]
         blocking = any(getattr(i, "blocking", False) for i in issues)

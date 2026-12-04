@@ -26,6 +26,9 @@ visible_types:
   - rewrite
   - prev_output
   - review_issues
+  - requirement
+  - completed_proposals
+  - user_text
 
 roles:
   environment_planner:
@@ -155,7 +158,7 @@ roles:
     visible: [spec, proposal, issue_list, review_sheet]
     tools: []
   spec_importer:
-    slot: flagship
+    slot: design_author
     temperature: 0.1
     prompt: prompts/docs/spec_importer.md
     output_schema: SpecIntake
@@ -169,7 +172,7 @@ roles:
     visible: [spec, rewrite, change_request, baseline]
     tools: []
   design_importer:
-    slot: flagship
+    slot: design_author
     temperature: 0.2
     prompt: prompts/design/design_importer.md
     output_schema: DesignIntake
@@ -197,7 +200,7 @@ roles:
     visible: [spec, design]
     tools: []
   decomposer:
-    slot: flagship
+    slot: design_author
     temperature: 0.2
     prompt: prompts/tasks/decomposer.md
     output_schema: TaskGraph
@@ -225,21 +228,21 @@ roles:
     visible: [spec, design, task_graph]
     tools: []
   coder:
-    slot: coder
+    slot: design_author
     temperature: 0.2
     prompt: prompts/execute/coder.md
     output_schema: CoderDone
     visible: [task_card, interfaces, dependency_outputs, prev_output, review_issues]
     tools: [read_file, write_file, list_dir, search, run_command]
   tester:
-    slot: flagship_alt
+    slot: design_author
     temperature: 0.2
     prompt: prompts/execute/tester.md
     output_schema: CoderDone
     visible: [task_card, interfaces, dependency_outputs, prev_output, review_issues]
     tools: [read_file, write_file, list_dir, search, run_command]
   code_reviewer:
-    slot: flagship_alt
+    slot: design_author
     temperature: 0.1
     prompt: prompts/execute/reviewer.md
     output_schema: CodeReview
