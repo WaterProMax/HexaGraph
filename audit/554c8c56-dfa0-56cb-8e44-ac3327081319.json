@@ -416,8 +416,8 @@
     },
     {
       "code": "W9-03",
-      "state": "running",
-      "revision": 5
+      "state": "skipped",
+      "revision": 6
     },
     {
       "code": "W9-04",
@@ -441,13 +441,13 @@
     },
     {
       "code": "W9-08",
-      "state": "pending",
-      "revision": 1
+      "state": "ready",
+      "revision": 2
     },
     {
       "code": "W9-09",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 4
     },
     {
       "code": "W9-10",
