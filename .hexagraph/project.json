@@ -1,5 +1,8 @@
 {
   "id": "6613dc11-b948-403e-b5f7-4fd604c6ab5c",
   "name": "个人记账小程序",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "grjzxcx",
+  "slug": "grjzxcx-6613dc11",
+  "git_branch": "project/grjzxcx-6613dc11"
 }
