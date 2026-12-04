@@ -6,6 +6,26 @@
 
 export type GrantStatus = "active" | "stale" | "revoked" | "consumed";
 
+export type LocalServiceConfig = {
+  name: string;
+  runtime: "node" | "fastapi" | "flask" | "streamlit" | "python" | "static" | "go" | "rust" | "dotnet" | "maven" | "php";
+  cwd?: string; entry?: string; script?: string; port?: number; health_path?: string;
+  required_env?: string[]; startup_timeout?: number; packages?: string[];
+};
+export type LocalRunConfig = { version: 1; services: LocalServiceConfig[] };
+export type LocalRunStatus = {
+  status: "stopped" | "analyzing" | "preparing" | "starting" | "running" | "stopping" | "prepared" | "failed" | "interrupted";
+  available: boolean; reason: string; error: string; source: string;
+  config: LocalRunConfig | null; config_hash: string; source_hash: string;
+  missing_env: string[]; analysis_stale?: boolean;
+  analysis?: { source: string; languages: string[]; summary: string; blockers: string[]; analyzed_at?: string; model_slot?: string } | null;
+  services: { name: string; runtime: string; url: string; port: number; status: string }[];
+  logs: { time: string; service: string; text: string }[];
+};
+export type LocalRunConfirmation = {
+  confirm_local_execution: boolean; config_hash: string; source_hash: string; reanalyze?: boolean;
+};
+
 export type ProjectRepository = {
   project_id: string;
   directory: string;
@@ -16,7 +36,7 @@ export type ProjectRepository = {
   remote_url: string;
   branch_url: string;
   sync: { status: "pending" | "syncing" | "synced" | "failed"; sha?: string; verified_at?: string; error?: string };
-  environment: { status: string; python?: string };
+  environment: { status: string; python?: string; languages?: string[] };
   branches: { name: string; sha: string }[];
   commits: { sha: string; parents: string[]; authored_at: string; author: string; subject: string; refs: string }[];
 };
@@ -370,6 +390,7 @@ export type TaskAssignment = {
   assigned_by_bot_id: string;
   assigned_at: string;
   revision: number;
+  source?: "manual" | "auto";
 };
 
 export type TaskAssignmentUpdate = {
@@ -410,6 +431,7 @@ export type MonitorTask = {
   review_issue_count: number;
   revision: number;
   paused: boolean;
+  needs_reconciliation?: boolean;
   duration_seconds: number | null;
   /** I0 trace summary — counts only; step I/O stays behind `executionTrace()`. */
   execution_path: ExecutionTrace["execution_path"];

@@ -13,6 +13,7 @@ from app.schemas.docs import (
     ReviewOpinion,
     ReviewSheet,
     SpecDoc,
+    TaskCard,
     TaskGraph,
 )
 
@@ -253,6 +254,23 @@ def check_work_packages(graph: TaskGraph, spec: SpecDoc, design: DesignDoc) -> l
     return errors
 
 
+def _acceptance_cmd_error(cmd: list[str]) -> str | None:
+    """验收命令必须可被执行器直接运行：argv 数组、无 shell 元字符、白名单前缀。
+
+    与执行期共用 profile 与 command_allowed，避免生成后才被白名单拒绝。
+    """
+    from app.settings import load_profile
+    from app.tools.sandbox import command_allowed, split_simple_command
+
+    if not cmd:
+        return "命令为空"
+    normalized = split_simple_command(cmd)
+    profile = load_profile()
+    if command_allowed(normalized, profile["whitelist_prefixes"], profile.get("forbidden_prefixes")):
+        return None
+    return f"命令不在执行白名单或含 shell 元字符: {str(normalized[0])[:60]}"
+
+
 def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacity: int) -> list[str]:
     errors: list[str] = []
     if not graph.tasks:
@@ -266,6 +284,12 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
     for task in graph.tasks:
         if not task.acceptance or any(not item.cmd for item in task.acceptance):
             errors.append(f"{task.code} 验收命令为空")
+        for item in task.acceptance:
+            if not item.cmd:
+                continue
+            bad = _acceptance_cmd_error(item.cmd)
+            if bad:
+                errors.append(f"{task.code} 验收命令不可执行: {bad}")
         if task.code in task.depends_on:
             errors.append(f"{task.code} 存在自依赖")
         if task.points > 8:

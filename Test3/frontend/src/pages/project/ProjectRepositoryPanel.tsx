@@ -7,6 +7,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { ProjectRepository } from "../../api/types";
+import { ProjectLocalRunPanel } from "./ProjectLocalRunPanel";
 import "./projectRepository.css";
 
 const syncLabels = { pending: "待同步", syncing: "同步中", synced: "已核验", failed: "同步失败" };
@@ -25,6 +26,7 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState(false);
+  const [prepareRequest, setPrepareRequest] = useState(0);
   const load = useCallback(async () => {
     try {
       const value = await api.projectRepository(projectId);
@@ -47,12 +49,11 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
     return () => window.clearInterval(timer);
   }, [load]);
 
-  async function act(kind: "sync" | "environment") {
+  async function act(kind: "sync") {
     setBusy(kind);
     setError("");
     try {
-      if (kind === "sync") await api.syncProjectRepository(projectId);
-      else await api.prepareProjectEnvironment(projectId);
+      await api.syncProjectRepository(projectId);
       await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "操作失败");
@@ -163,18 +164,19 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
                   {environmentReady ? <CheckCircleOutlined /> : <ClockCircleOutlined />}
                   {environmentReady ? "依赖已就绪" : "依赖待准备"}
                 </span>
+                {repository.environment?.languages && <span>{repository.environment.languages.join(" / ")}</span>}
                 {repository.environment?.python && (
                   <dl className="repo-env-facts">
                     <dt>Python 解释器</dt>
                     <dd><code>{repository.environment.python}</code></dd>
                   </dl>
                 )}
-                <button type="button" className="chip repo-button repo-button-secondary" disabled={Boolean(busy)} onClick={() => void act("environment")}>
-                  {busy === "environment" ? <LoadingOutlined spin /> : <ToolOutlined />}
-                  {busy === "environment" ? "准备中…" : "准备项目环境"}
+                <button type="button" className="chip repo-button repo-button-secondary" onClick={() => setPrepareRequest(value => value + 1)}>
+                  <ToolOutlined />准备项目环境
                 </button>
               </aside>
             </div>
+            <ProjectLocalRunPanel projectId={projectId} prepareRequest={prepareRequest} onChange={() => void load()} />
             {repository.sync?.error && <p className="repo-message repo-message-error" role="alert"><ExclamationCircleOutlined />{repository.sync.error}</p>}
             <section className="repo-history-section" aria-label="项目提交记录">
               <div className="repo-history-heading">

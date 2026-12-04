@@ -19,10 +19,11 @@ from app.memory.store import SecretInBody, assert_no_secrets
 from app.schemas import common as common_schemas
 from app.schemas import design_input as design_input_schemas
 from app.schemas import docs as doc_schemas
+from app.schemas import project_run as project_run_schemas
 from app.settings import ROOT, RolesFile
 
 SCHEMA_MAP: dict[str, type[BaseModel]] = {}
-for module in (doc_schemas, common_schemas, design_input_schemas):
+for module in (doc_schemas, common_schemas, design_input_schemas, project_run_schemas):
     for name in dir(module):
         obj = getattr(module, name)
         if isinstance(obj, type) and issubclass(obj, BaseModel) and obj is not BaseModel:
@@ -270,6 +271,78 @@ def is_completion_payload(payload: Any) -> bool:
     if payload.get("done") is True:
         return True
     return bool(payload) and "done" not in payload and set(payload) <= {"summary", "files"}
+
+
+def _unwrap_completion_wrapper(payload: dict[str, Any]) -> dict[str, Any]:
+    """模型常把完成声明包成 {"CoderDone": {...}}；拆掉这层包裹。"""
+    for key in ("CoderDone", "coder_done", "coderDone"):
+        value = payload.get(key)
+        if isinstance(value, dict) and len(payload) == 1:
+            return value
+    return payload
+
+
+def _first_balanced_json_object(text: str) -> dict[str, Any] | None:
+    """扫描正文里第一个括号配平的 {...} 并尝试解析；失败继续找下一个。"""
+    start = text.find("{")
+    while start != -1:
+        depth = 0
+        in_str = False
+        escaped = False
+        for index in range(start, len(text)):
+            ch = text[index]
+            if in_str:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_str = False
+                continue
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        obj = json.loads(text[start : index + 1])
+                    except json.JSONDecodeError:
+                        break
+                    if isinstance(obj, dict):
+                        return obj
+                    break
+        start = text.find("{", start + 1)
+    return None
+
+
+def extract_completion_payload(text: Any) -> dict[str, Any] | None:
+    """从模型正文里提取完成声明。
+
+    qwen 系经常把完成 JSON 包在 `````json ``` 围栏里、前后缀着解释文字，
+    或再包一层 {"CoderDone": {...}}。这里容忍这些形态；只返回合法的完成声明，
+    不把正文里任意的 JSON 对象当成完成。
+    """
+    if not isinstance(text, str) or not text.strip():
+        return None
+    candidates: list[str] = [text]
+    candidates.extend(re.findall(r"```(?:json)?\s*(.+?)```", text, flags=re.DOTALL))
+    for candidate in candidates:
+        try:
+            obj = json.loads(candidate.strip())
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(obj, dict):
+            payload = _unwrap_completion_wrapper(obj)
+            if is_completion_payload(payload):
+                return payload
+    obj = _first_balanced_json_object(text)
+    if obj is not None:
+        payload = _unwrap_completion_wrapper(obj)
+        if is_completion_payload(payload):
+            return payload
+    return None
 
 
 def _arguments_dict(value: Any) -> dict[str, Any] | None:
@@ -559,6 +632,11 @@ async def run_tool_agent(
                     payload = None
             if is_completion_payload(payload):
                 return payload
+            # qwen 系常把完成 JSON 包进 ```json 围栏、前后缀着解释文字，
+            # 或再包一层 {"CoderDone": {...}}：从正文里直接提取合法完成声明。
+            extracted = extract_completion_payload(result.text)
+            if extracted is not None:
+                return extracted
             # 正文里的工具意图必须还原并执行，不能当最终结果提前返回。
             calls = recover_text_tool_calls(payload, specs)
             if not calls:

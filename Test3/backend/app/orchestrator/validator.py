@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 
@@ -18,6 +19,16 @@ def judge_output(exit_code: int, output: str, patterns: dict[str, list[str]] | N
     low = output.lower()
     empty = any(p.lower() in low for p in patterns["empty"])
     skip_all = any(p.lower() in low for p in patterns["skip"]) and ("passed" not in low)
+    # Node's TAP summary always prints "skipped 0"; presence alone is not a skip.
+    counts: dict[str, int] = {}
+    for key, value in re.findall(r"^#\s+(tests|pass|fail|skipped|todo)\s+(\d+)\s*$", low, re.MULTILINE):
+        counts[key] = counts.get(key, 0) + int(value)
+    if "tests" in counts and "pass" in counts:
+        empty = empty or counts["tests"] == 0
+        skip_all = (
+            counts["tests"] > 0 and counts["pass"] == 0 and counts.get("fail", 0) == 0
+            and counts.get("skipped", 0) + counts.get("todo", 0) >= counts["tests"]
+        )
     passed = exit_code == 0 and not empty and not skip_all
     return {
         "passed": passed,

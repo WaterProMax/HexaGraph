@@ -94,7 +94,7 @@ cd Test3/frontend && npm run test:e2e:discussion
 frontend/projects/ca-12345678/
   .git/                         独立 Git 历史
   .hexagraph/project.json       项目身份、缩写和分支
-  .venv/                        项目专用 Python 环境（不上传）
+  .venv/                        需要 Python 时创建（不上传）
   environment/                  依赖声明、版本信息和 setup.py
   src/、tests/、README.md        初始源码、测试与说明
   .env.example                  环境变量样例，不含真实密钥
@@ -119,12 +119,27 @@ worktree 链接。旧历史汇入 `legacy/<run_id>/<sha>/...` 不可变引用。
 历史中包含私有环境、密钥文件或原始 runs 文件时阻止推送。
 
 项目页的“项目文件与 Git”显示目录、分支、同步状态、已核验 SHA 和提交历史，并提供
-同步重试及环境准备按钮。`.venv` 在创建时生成；依赖在真实执行前或点击“准备项目环境”
-时安装，同时读取项目的 `requirements.txt`、`requirements-dev.txt` 和 `pyproject.toml`
-运行依赖。也可在项目
-目录运行 `python environment/setup.py` 重建基础环境。其它依赖也应安装到同一个
-`.venv`，不应使用工作台后端的环境。虚拟环境、`node_modules`、缓存和真实密钥
-不上传 GitHub；环境声明与重建脚本上传。
+同步重试、环境准备和本地运行操作。点击“一键启动”并确认后，系统通过已配置的
+`coder` 模型判断实际语言、依赖和入口，校验方案，准备对应依赖并启动 HTTP 服务。
+模板中的 Python 测试文件不代表应用语言，不再为所有新项目提前创建 Python 环境。
+“准备项目环境”使用同一模型流程，但不启动服务；支持重新分析或手动编辑运行配置。
+
+运行方案在 `environment/run.json`，语言判断和阻塞原因在 `environment/analysis.json`，
+进入项目 Git 记录，可沿项目分支同步；不自动提交其它用户改动。
+界面显示分析/准备/启动进度、服务健康地址和脱敏日志，可以停止、失败重试。
+只有健康检查通过才显示可打开的地址，打开项目本身不会调用模型或执行代码。
+
+固定适配器覆盖 npm、Python Web、静态网页、Go、Rust/Cargo、.NET、Spring Boot/Maven、
+PHP；不是任意技术栈/CLI 的自动运行器。Node 使用项目 `node_modules`，Python 按需使用
+项目 `.venv`，其它受支持依赖缓存也留在项目内。系统级 Node/JDK/Go 等工具链须预装，
+数据库、账号和密钥需自行提供。未知栈、缺少入口或配置时会明确阻塞，不默认改成 Python。
+模型只能返回受约束的方案，不能直接执行任意 shell；安装依赖仍可能执行项目脚本，
+因此只能启动可信项目，这不是安全沙箱，也不是公网一键部署。
+
+`.env` 不发送给模型，也不上传；日志与敏感字段脱敏，原始运行状态保存在
+`.hexagraph/local-runtime.json`（忽略）。虚拟环境、`node_modules` 和缓存不上传 GitHub；
+环境声明与重建脚本上传。基础 Python 测试工具仍可用 `python environment/setup.py`
+单独重建。接口与运行配置字段见 `docs/API.md`。
 
 通过 `GET /api/projects/<project_id>/repository?limit=50` 查看分支和提交记录，
 返回完整 SHA、父提交、作者、时间、提交说明和引用；`limit` 范围为 1–200。

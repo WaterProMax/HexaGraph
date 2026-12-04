@@ -5,6 +5,15 @@ test("discussion and development repository views fit desktop and mobile", async
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const posts: string[] = [];
+  let slowRead = true;
+  let local = {
+    status: "stopped", available: true, reason: "", error: "", source: "file",
+    config_hash: "a".repeat(64), source_hash: "b".repeat(64), config: null,
+    missing_env: [] as string[], services: [] as { name: string; runtime: string; status: string; url: string; port: number }[],
+    logs: [] as { time: string; service: string; text: string }[],
+    analysis: { source: "model", languages: ["TypeScript", "Python"], summary: "Vite 前端与 FastAPI 服务", blockers: [], model_slot: "coder" },
+  };
+  let failNextStart = false;
   const repository = {
     project_id: "workspace-project",
     directory: "D:\\HexaGraph\\Test3\\frontend\\projects\\communityactivity-12345678",
@@ -20,7 +29,7 @@ test("discussion and development repository views fit desktop and mobile", async
       author: "HexaGraph",
     })),
   };
-  await page.route("**/api/**", (route) => {
+  await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (!path.startsWith("/api/")) return route.continue();
     if (route.request().method() === "POST") posts.push(path);
@@ -38,7 +47,27 @@ test("discussion and development repository views fit desktop and mobile", async
     if (path.endsWith("/budget")) return route.fulfill({ json: { used: 0, limit: 1 } });
     if (path.endsWith("/repository")) return route.fulfill({ json: repository });
     if (path.endsWith("/repository/sync")) return route.fulfill({ json: repository.sync });
-    if (path.endsWith("/environment/prepare")) return route.fulfill({ json: repository.environment });
+    if (path.endsWith("/local-run/prepare")) {
+      local = { ...local, status: "prepared", error: "" };
+      return route.fulfill({ json: local });
+    }
+    if (path.endsWith("/local-run/start")) {
+      local = { ...local, status: failNextStart ? "failed" : "analyzing", error: failNextStart ? "本机缺少 Go 工具链" : "" };
+      return route.fulfill({ json: local });
+    }
+    if (path.endsWith("/local-run/stop")) {
+      local = { ...local, status: "stopped", services: [], error: "" };
+      return route.fulfill({ json: local });
+    }
+    if (path.endsWith("/local-run")) {
+      if (slowRead) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      if (local.status === "analyzing") local = { ...local, status: "running",
+        services: [{ name: "web", runtime: "node", status: "running", url: "http://127.0.0.1:4321", port: 4321 }],
+        logs: [{ time: "2026-12-03T08:00:00Z", service: "web", text: "健康检查通过；本地服务已经启动" }] };
+      return route.fulfill({ json: local });
+    }
     return route.fulfill({ json: { items: [] } });
   });
   for (const width of [1440, 1024, 768, 390]) {
@@ -46,12 +75,16 @@ test("discussion and development repository views fit desktop and mobile", async
     await page.goto("/projects/workspace-project");
     const panel = page.getByLabel("项目文件与 Git");
     await expect(panel).toBeVisible({ timeout: 30000 });
-    await panel.locator("summary").click();
+    await panel.locator(":scope > summary").click();
+    await expect(panel.getByRole("region", { name: "项目本地运行" }).getByText("未启动", { exact: true })).toBeVisible({ timeout: 15000 });
+    slowRead = false;
     await expect(panel.getByText(repository.directory, { exact: true })).toBeVisible();
     await expect(panel.getByRole("link", { name: /GitHub 分支/ })).toHaveAttribute("href", repository.branch_url);
     await panel.getByRole("button", { name: /同步项目分支/ }).click();
     await expect(panel.getByRole("button", { name: /同步项目分支/ })).toBeEnabled();
     await panel.getByRole("button", { name: /准备项目环境/ }).click();
+    await page.getByRole("button", { name: "确认并准备" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(panel.getByRole("button", { name: /准备项目环境/ })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const overflow = await panel.evaluate((element) =>
@@ -74,10 +107,12 @@ test("discussion and development repository views fit desktop and mobile", async
     await expect(records.getByRole("list", { name: "Git 提交历史" }).getByRole("listitem")).toHaveCount(8);
     await expect(records.getByText("最新", { exact: true })).toHaveCount(1);
     await expect(records.getByRole("link", { name: /GitHub 分支/ })).toHaveAttribute("href", repository.branch_url);
-    await expect(records.locator("summary")).toHaveCount(0);
+    await expect(records.locator(":scope > summary")).toHaveCount(0);
     await records.getByRole("button", { name: /同步项目分支/ }).click();
     await expect(records.getByRole("button", { name: /同步项目分支/ })).toBeEnabled();
     await records.getByRole("button", { name: /准备项目环境/ }).click();
+    await page.getByRole("button", { name: "确认并准备" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(records.getByRole("button", { name: /准备项目环境/ })).toBeEnabled();
     await page.reload();
     await expect(page.getByTestId("repository-tab")).toBeVisible({ timeout: 30000 });
@@ -93,6 +128,27 @@ test("discussion and development repository views fit desktop and mobile", async
           rect.right <= other.left || other.right <= rect.left || rect.bottom <= other.top || other.bottom <= rect.top));
     })).toBe(true);
     await page.screenshot({ path: `../.tmp-shots/repository-ui-${width}.png`, fullPage: true });
+    const runner = records.getByRole("region", { name: "项目本地运行" });
+    const before = posts.length;
+    await runner.getByRole("button", { name: /一键启动|重新启动/ }).click();
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    expect(posts).toHaveLength(before);
+    await runner.getByRole("button", { name: /一键启动|重新启动/ }).click();
+    await page.getByRole("button", { name: "确认并启动" }).click();
+    await expect(runner.getByRole("link", { name: /打开应用/ })).toHaveAttribute("href", "http://127.0.0.1:4321", { timeout: 15000 });
+    await expect(runner.getByLabel("运行日志内容")).toContainText("健康检查通过");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: `../.tmp-shots/local-run-running-${width}.png`, fullPage: true });
+    await runner.getByRole("button", { name: "停止", exact: true }).click();
+    await expect(runner.getByRole("link")).toHaveCount(0);
+    failNextStart = true;
+    await runner.getByRole("button", { name: "一键启动", exact: true }).click();
+    await page.getByRole("button", { name: "确认并启动" }).click();
+    await expect(runner.getByRole("alert")).toHaveText("本机缺少 Go 工具链");
+    await expect(runner.getByRole("link")).toHaveCount(0);
+    await page.screenshot({ path: `../.tmp-shots/local-run-failed-${width}.png`, fullPage: true });
+    failNextStart = false;
+    local = { ...local, status: "stopped", services: [], error: "" };
   }
   repository.sync.status = "failed";
   repository.sync.error = "GitHub 身份验证失败，请检查登录凭据";
@@ -109,6 +165,8 @@ test("discussion and development repository views fit desktop and mobile", async
     await page.screenshot({ path: `../.tmp-shots/repository-ui-pending-${width}.png`, fullPage: true });
   }
   expect(posts).toContain("/api/projects/workspace-project/repository/sync");
-  expect(posts).toContain("/api/projects/workspace-project/environment/prepare");
+  expect(posts).toContain("/api/projects/workspace-project/local-run/prepare");
+  expect(posts).toContain("/api/projects/workspace-project/local-run/start");
+  expect(posts).toContain("/api/projects/workspace-project/local-run/stop");
   expect(errors).toEqual([]);
 });

@@ -40,6 +40,7 @@ export default defineConfig({
       env: {
         TEST3_E2E_API_TARGET: API_ORIGIN,
         TEST3_E2E_WEB_PORT: WEB_PORT,
+        TEST3_E2E_CACHE_DIR: `node_modules/.vite-e2e-${WEB_PORT}`,
       },
     },
   ],

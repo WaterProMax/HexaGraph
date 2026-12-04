@@ -24,6 +24,7 @@ export type AssignmentBoardTask = {
   status: string;
   revision?: number;
   assignment?: TaskAssignment | null;
+  needsReconciliation?: boolean;
 };
 
 export type TaskAssignmentBoardProps = {
@@ -164,7 +165,7 @@ export function TaskAssignmentBoard({
       <div className="assignment-head">
         <h2 className="assignment-title">任务派发</h2>
         <span className="assignment-count" data-testid="assignment-unassigned-count">
-          还有 {unassigned} 项未派发{compact ? "" : "（不阻断按角色自动调度）"}
+          还有 {unassigned} 项未指定负责人{compact ? "" : "（调度时自动派发）"}
         </span>
       </div>
       <div className="assignment-workspace">
@@ -247,7 +248,7 @@ export function TaskAssignmentBoard({
                 />
               </td>
               <td>
-                <span className={`chip status-${row.status}`}>{row.status}</span>
+                <span className={`chip status-${row.needsReconciliation ? "blocked" : row.status}`}>{row.needsReconciliation ? "待核查" : row.status}</span>
               </td>
               <td className="assignment-usage-cell">
                 <strong>{usageByCode.has(row.code) ? `${usageByCode.get(row.code)!.tokens_used.toLocaleString("zh-CN")} Token` : "—"}</strong>

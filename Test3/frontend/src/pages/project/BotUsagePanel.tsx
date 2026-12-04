@@ -40,7 +40,7 @@ export function BotUsagePanel({ tasks, members, metrics, loading, error, staticR
             <summary>
               <div className="usage-bot-identity">
                 {group.member ? <BotAvatar bot={group.member} size={32} /> : <span className="usage-unassigned" aria-hidden>↗</span>}
-                <div><strong>{group.name}</strong><span>{group.records.length} 项任务 · {group.records.filter(({ task }) => task.status === "done" || task.status === "completed").length} 已完成</span></div>
+                <div><strong>{group.name}</strong><span>{group.records.length} 项任务 · {group.records.filter(({ task, metric }) => !task.needsReconciliation && !metric?.needs_reconciliation && (task.status === "done" || task.status === "completed")).length} 已完成</span></div>
                 <span className="usage-chevron" aria-hidden>⌄</span>
               </div>
               <div className="usage-bot-totals">
@@ -54,7 +54,7 @@ export function BotUsagePanel({ tasks, members, metrics, loading, error, staticR
                 <div className="usage-record" key={task.code} data-testid={`usage-record-${task.code}`}>
                   <div className="usage-record-head">
                     <button type="button" disabled={!onLocateTask} onClick={() => onLocateTask?.(task.code)} title={task.title}>{task.code} · {task.title}</button>
-                    <span className={`usage-state status-${metric?.state || task.status}`}>{metric?.state || task.status}</span>
+                    <span className={`usage-state status-${task.needsReconciliation || metric?.needs_reconciliation ? "blocked" : metric?.status || task.status}`}>{task.needsReconciliation || metric?.needs_reconciliation ? "待核查" : metric?.state || task.status}</span>
                   </div>
                   <div className="usage-record-metrics"><span>{formatNumber(metric?.tokens_used)} Token</span><span>{formatDuration(metric?.duration_seconds)}</span><span>{metric ? `${metric.execution_step_count} 步 · ${metric.repair_rounds} 轮修复` : "等待记录"}</span></div>
                 </div>

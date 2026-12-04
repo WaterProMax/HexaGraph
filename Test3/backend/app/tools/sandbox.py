@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
 import signal
 import sys
 from pathlib import Path
@@ -42,6 +43,26 @@ def in_write_set(path: Path, root: Path, write_set: list[str]) -> bool:
 
 _SHELL_META = set(";&|`$<>")
 
+def split_simple_command(cmd: list[str]) -> list[str]:
+    """把模型常写的单元素命令串（如 ``"npm run build --workspace server"``）
+    拆回 argv 数组。只拆不含 shell 元字符的元素：含 ``|``/``>``/``;``/``&``
+    等的一律保持原样，随后会被 command_allowed 拒绝——不提供任何 shell 语义。
+    """
+    import shlex
+
+    if len(cmd) != 1:
+        return list(cmd)
+    out: list[str] = []
+    for arg in cmd:
+        if isinstance(arg, str) and any(ch.isspace() for ch in arg) and not any(ch in arg for ch in _SHELL_META):
+            try:
+                out.extend(shlex.split(arg))
+                continue
+            except ValueError:
+                pass
+        out.append(arg)
+    return out
+
 
 def command_allowed(cmd: list[str], whitelist: list[str], forbidden: list[str] | None = None) -> bool:
     if not cmd:
@@ -61,6 +82,23 @@ def command_allowed(cmd: list[str], whitelist: list[str], forbidden: list[str] |
         if cmd[: len(parts)] == parts:
             return True
     return False
+
+
+def _resolve_node_cli(cmd: list[str]) -> list[str]:
+    """Windows 上 npm/npx 是 .cmd 包装脚本，CreateProcess 无法直接执行
+    （WinError 2）。解析成 ``node npm-cli.js ...``，不经任何 shell。
+    """
+    if os.name != "nt" or not cmd or cmd[0] not in {"npm", "npx"}:
+        return cmd
+    node = shutil.which("node")
+    if not node:
+        return cmd
+    root = Path(node).resolve().parent
+    script = "npm-cli.js" if cmd[0] == "npm" else "npx-cli.js"
+    cli = root / "node_modules" / "npm" / "bin" / script
+    if cli.is_file():
+        return [str(node), str(cli), *cmd[1:]]
+    return cmd
 
 
 def _project_environment(cwd: Path) -> Path | None:
@@ -84,8 +122,10 @@ async def run_command(
     truncate: int = 8000,
     forbidden: list[str] | None = None,
 ) -> dict[str, Any]:
+    cmd = split_simple_command(cmd)
     if not command_allowed(cmd, whitelist, forbidden):
         raise CommandDenied(f"命令不在白名单: {cmd}")
+    cmd = _resolve_node_cli(cmd)
     env = {k: os.environ[k] for k in env_allow if k in os.environ}
     # 优先使用项目自己的 venv；旧工作区才回退到服务环境，避免命中系统 Python。
     environment = _project_environment(cwd) or Path(sys.prefix)
@@ -117,16 +157,39 @@ async def run_command(
         stderr=asyncio.subprocess.STDOUT,
         start_new_session=True,
     )
-    try:
-        raw, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-    except TimeoutError:
-        if proc.pid:
+    job = None
+
+    async def terminate() -> None:
+        if job is not None:
+            await asyncio.to_thread(job.close)
+        elif os.name != "nt":
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
-                proc.kill()
+                pass
+        elif proc.returncode is None:
+            proc.kill()
         await proc.wait()
-        return {"exit_code": -1, "output": "timeout", "timeout": True, "truncated": False}
+
+    try:
+        if os.name == "nt":
+            from app.tools.process_job import WindowsJob
+
+            job = WindowsJob(proc.pid)
+        try:
+            raw, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        except TimeoutError:
+            await terminate()
+            return {"exit_code": -1, "output": "timeout", "timeout": True, "truncated": False}
+        except asyncio.CancelledError:
+            await terminate()
+            raise
+    except OSError:
+        await terminate()
+        raise
+    finally:
+        if job is not None:
+            await asyncio.to_thread(job.close)
     text = raw.decode("utf-8", errors="replace")
     truncated = len(text) > truncate
     if truncated:

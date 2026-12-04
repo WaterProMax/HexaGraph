@@ -24,7 +24,7 @@ describe("ProjectRepositoryPanel", () => {
     expect(screen.getByText("initialize project")).toBeTruthy();
   });
 
-  it("retries failed synchronization and exposes environment preparation", async () => {
+  it("retries failed synchronization and confirms environment preparation before any writes", async () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") calls.push(url);
@@ -37,7 +37,9 @@ describe("ProjectRepositoryPanel", () => {
     await waitFor(() => expect(calls).toContain("/api/projects/one/repository/sync"));
     await waitFor(() => expect((screen.getByRole("button", { name: /准备项目环境/ }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: /准备项目环境/ }));
-    await waitFor(() => expect(calls).toContain("/api/projects/one/environment/prepare"));
+    expect(await screen.findByRole("dialog", { name: "准备项目环境" })).toBeTruthy();
+    expect(calls).not.toContain("/api/projects/one/environment/prepare");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
   });
 
   it("renders standalone records immediately and allows retry after an initial read failure", async () => {
