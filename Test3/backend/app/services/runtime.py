@@ -177,6 +177,7 @@ from app.workspace.projects import (
     import_legacy_history,
     repository_history,
 )
+from app.workspace.storage import storage_parent
 
 logger = logging.getLogger(__name__)
 SHARED_SKILLS_PATH = CONFIG_DIR / "shared-skills.md"
@@ -1414,11 +1415,18 @@ class Workbench:
         self._drain_gateway(run)
         self._emit_budget(run, task)
 
-    def create_project(self, name: str, profile: str = "python-pytest", abbreviation: str = "") -> dict[str, Any]:
+    def create_project(
+        self, name: str, profile: str = "python-pytest", abbreviation: str = "",
+        storage_directory: str = "",
+    ) -> dict[str, Any]:
         pid = str(uuid.uuid4())
         project = {"id": pid, "name": name, "profile": profile}
         if abbreviation:
             project["abbreviation"] = abbreviation
+        if self.projects_root:
+            project["storage_parent"] = str(storage_parent(storage_directory.strip() or self.projects_root))
+        elif storage_directory:
+            raise ValueError("当前工作区未启用独立项目存储")
         self._ensure_project(project)
         # Projects without runs (e.g. discussion-only) never reach a run snapshot,
         # so persist the registry here or they vanish on restart.
@@ -1465,7 +1473,8 @@ class Workbench:
         if project.get("archived") and not allow_archived:
             raise LocalRunError("请先恢复项目，再启动本地应用")
         root = Path(project["repo_path"]).resolve()
-        if root.parent != self.projects_root or not (root / ".hexagraph/project.json").is_file():
+        registered_parent = Path(project.get("storage_parent") or self.projects_root).resolve()
+        if root.parent != registered_parent or root.name != project.get("slug") or not (root / ".hexagraph/project.json").is_file():
             raise LocalRunError("项目目录不属于当前工作区")
         marker = inside(root, ".hexagraph/project.json")
         if (self._read_json_file(marker) or {}).get("id") != project_id:

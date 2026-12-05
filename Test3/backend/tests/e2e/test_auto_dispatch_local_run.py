@@ -68,8 +68,11 @@ async def test_auto_dispatch_generates_accepts_integrates_and_runs(tmp_path: Pat
         execution_policy=ExecutionPolicy(local_execution_authorized=True),
     )
     try:
-        project = bench.create_project("Dispatch E2E")
+        selected = tmp_path / "user-selected" / "Projects"
+        project = bench.create_project("Dispatch E2E", storage_directory=str(selected))
         root = Path(project["directory"])
+        assert root.parent == selected
+        assert root.parent != bench.projects_root
         run = bench.create_run(project["id"], "Create an HTTP application")
         run.engine.current = "7"
         async with bench.db_session() as session:

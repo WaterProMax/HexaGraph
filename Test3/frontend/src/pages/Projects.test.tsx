@@ -10,6 +10,11 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Projects from "./Projects";
 
+const storage = {
+  default_root: "D:\\Projects", path: "D:\\", parent: null, roots: ["D:\\"],
+  directories: [], selectable: true, reason: "", truncated: false,
+};
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -49,7 +54,7 @@ describe("Projects create dialog", () => {
   it("renders only the create dialog, with no project list", () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => json([])),
+      vi.fn(async () => json(storage)),
     );
     renderAt("/projects/new");
     expect(screen.getByRole("dialog", { name: "创建项目" })).toBeTruthy();
@@ -60,7 +65,7 @@ describe("Projects create dialog", () => {
   it("enables creation when the project name is filled", () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => json([])),
+      vi.fn(async () => json(storage)),
     );
     renderAt("/projects/new");
     const button = screen.getByRole("button", {
@@ -83,7 +88,7 @@ describe("Projects create dialog", () => {
         calls.push({ url, method: init?.method || "GET" });
         if (url === "/api/projects" && init?.method === "POST")
           return json({ id: "proj-9", name: "座位查询" }, 201);
-        return json([]);
+        return json(storage);
       }),
     );
     renderAt("/projects/new");
@@ -94,14 +99,14 @@ describe("Projects create dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
     expect(await screen.findByTestId("project-page")).toBeTruthy();
     await waitFor(() =>
-      expect(calls).toEqual([{ url: "/api/projects", method: "POST" }]),
+      expect(calls.filter((call) => call.method === "POST")).toEqual([{ url: "/api/projects", method: "POST" }]),
     );
   });
 
   it("closes back to bots with the ✕ button and with Escape", () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => json([])),
+      vi.fn(async () => json(storage)),
     );
     const { unmount } = renderAt("/projects/new");
     fireEvent.click(screen.getByRole("button", { name: "关闭" }));

@@ -14,6 +14,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { api, controlEnabled } from "../api/client";
 import type { GrantStatus, RunTask, TaskAssignment } from "../api/types";
 import DesignSpecInput from "../components/DesignSpecInput";
+import ProjectStorageField from "../components/ProjectStorageField";
 import DesignSpecPreview from "../components/DesignSpecPreview";
 import { designComposerForced } from "../components/designImportWait";
 import TaskGanttChart from "../components/TaskGanttChart";
@@ -130,6 +131,7 @@ export default function Workstation() {
   const routeBase = "/workstation";
 
   const [projectName, setProjectName] = useState("自习室空位查询小程序");
+  const [storageDirectory, setStorageDirectory] = useState("");
   const [ideaInput, setIdeaInput] = useState(DEFAULT_IDEA);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [controlReason, setControlReason] = useState("");
@@ -346,7 +348,7 @@ export default function Workstation() {
     mutationFn: async (opts: { autoToExec?: boolean }) => {
       const pName = projectName.trim() || "Workstation Project";
       const idea = ideaInput.trim() || DEFAULT_IDEA;
-      const proj = await api.createProject(pName);
+      const proj = await api.createProject(pName, "", storageDirectory.trim());
       const created = await api.createRun(proj.id, idea);
       let currentRunId: string = created.run.id;
 
@@ -936,6 +938,7 @@ export default function Workstation() {
                     onChange={(e) => setProjectName(e.target.value)}
                     placeholder="项目名称"
                   />
+                  <ProjectStorageField value={storageDirectory} onChange={setStorageDirectory} disabled={startRunMut.isPending} />
                   <textarea
                     aria-label="产品想法"
                     rows={3}

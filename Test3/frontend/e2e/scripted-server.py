@@ -30,6 +30,7 @@ if __name__ == '__main__':
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'backend'))
     import uvicorn
+
     from app.execution.simulation import ExecutionPolicy
     from app.main import create_app
 

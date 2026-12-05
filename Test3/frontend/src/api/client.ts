@@ -92,8 +92,13 @@ export const api = {
   health: () => req("/health"),
   projects: async (includeArchived = false) =>
     withStaticProject(await req(`/projects${includeArchived ? "?include_archived=true" : ""}`)),
-  createProject: (name: string, abbreviation = "") =>
-    req("/projects", { method: "POST", body: JSON.stringify({ name, ...(abbreviation ? { abbreviation } : {}) }) }),
+  createProject: (name: string, abbreviation = "", storageDirectory = "") =>
+    req("/projects", { method: "POST", body: JSON.stringify({
+      name, ...(abbreviation ? { abbreviation } : {}),
+      ...(storageDirectory ? { storage_directory: storageDirectory } : {}),
+    }) }),
+  projectStorage: (path = "", signal?: AbortSignal): Promise<import("./types").ProjectStorage> =>
+    req(`/project-storage${path ? `?path=${encodeURIComponent(path)}` : ""}`, { signal }),
   projectRepository: (projectId: string): Promise<import("./types").ProjectRepository> =>
     req(`/projects/${encodeURIComponent(projectId)}/repository`),
   projectLocalRun: (id: string, signal?: AbortSignal): Promise<import("./types").LocalRunStatus> =>

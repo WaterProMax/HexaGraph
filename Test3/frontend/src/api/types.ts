@@ -6,6 +6,12 @@
 
 export type GrantStatus = "active" | "stale" | "revoked" | "consumed";
 
+export type ProjectStorage = {
+  default_root: string; path: string; parent: string | null;
+  roots: string[]; directories: { name: string; path: string }[];
+  selectable: boolean; reason: string; truncated: boolean;
+};
+
 export type LocalServiceConfig = {
   name: string;
   runtime: "node" | "fastapi" | "flask" | "streamlit" | "python" | "static" | "go" | "rust" | "dotnet" | "maven" | "php";
