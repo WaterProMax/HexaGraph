@@ -6,8 +6,8 @@
   "tasks": [
     {
       "code": "W1-01",
-      "state": "ready",
-      "revision": 3
+      "state": "running",
+      "revision": 5
     },
     {
       "code": "W1-02",
@@ -56,8 +56,8 @@
     },
     {
       "code": "W2-01",
-      "state": "ready",
-      "revision": 3
+      "state": "running",
+      "revision": 5
     },
     {
       "code": "W2-02",
@@ -382,27 +382,27 @@
     {
       "code": "W8-06",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "W8-07",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "W8-08",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "W8-09",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "W8-10",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     }
   ]
 }
