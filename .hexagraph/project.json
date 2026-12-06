@@ -1,5 +1,8 @@
 {
   "id": "ffd47548-d44e-482c-94fc-ee4fac9150d6",
   "name": "活动管理小程序",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "hdglxcx",
+  "slug": "hdglxcx-ffd47548",
+  "git_branch": "project/hdglxcx-ffd47548"
 }
