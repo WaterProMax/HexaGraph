@@ -1,0 +1,8 @@
+{
+  "language": "unresolved",
+  "strategy": "model-planned",
+  "python_tools_only": true,
+  "venv": ".venv",
+  "dependencies": "environment/requirements-dev.txt",
+  "node_dependencies": "node_modules"
+}
