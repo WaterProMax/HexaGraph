@@ -1,0 +1,13 @@
+{
+  "source": "model",
+  "languages": [],
+  "summary": "根据提供的资料，项目中仅包含脚手架文件（src/__init__.py、tests/__init__.py、tests/test_smoke.py），无实际应用源码或依赖声明。这些文件不能作为识别应用语言和框架的依据。因此，无法确定项目使用的具体技术栈。",
+  "blockers": [
+    "项目中未发现任何实际的应用源码或依赖声明文件（如 requirements.txt、package.json 等）",
+    "脚手架文件（src/__init__.py、tests/__init__.py、tests/test_smoke.py）不能作为识别应用语言和框架的依据"
+  ],
+  "fingerprint": "e9e6f8a5bfc9e191b19dd035454d155b95db90f2fc2011160ff8eb6731da001a",
+  "config_digest": null,
+  "analyzed_at": "2026-12-06T08:29:19.471559+00:00",
+  "model_slot": "coder"
+}
