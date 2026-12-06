@@ -876,6 +876,26 @@
         "422"
       ]
     },
+    "POST /api/runs/{run_id}/automation/start": {
+      "body": "AutomationStart",
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "POST /api/runs/{run_id}/automation/stop": {
+      "body": null,
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/runs/{run_id}/crs": {
       "body": "object",
       "params": [
@@ -1065,6 +1085,19 @@
     }
   },
   "schemas": {
+    "AutomationStart": {
+      "properties": {
+        "confirm_local_execution": "boolean",
+        "expected_revision": "integer",
+        "gate_id": "string",
+        "plan_hash": "string"
+      },
+      "required": [
+        "expected_revision",
+        "gate_id",
+        "plan_hash"
+      ]
+    },
     "ConfirmBody": {
       "properties": {
         "confirm": "boolean"

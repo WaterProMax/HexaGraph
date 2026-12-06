@@ -10,12 +10,19 @@ const repository = {
   sync: { status: "synced", sha: "a".repeat(40) }, environment: { status: "created" },
   commits: [{ sha: "a".repeat(40), authored_at: "2026-12-03T08:00:00Z", subject: "initialize project" }],
 };
+const local = {
+  status: "stopped", source_hash: "b".repeat(64), config_hash: "", config: null,
+  logs: [], services: [], missing_env: [], analysis: null,
+};
+function respond(url: string, value: unknown = repository) {
+  return new Response(JSON.stringify(url.endsWith("/local-run") ? local : value));
+}
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("ProjectRepositoryPanel", () => {
   it("shows directory, remote branch, verified SHA and history", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(repository))));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => respond(url)));
     render(<ProjectRepositoryPanel projectId="one" />);
     expect(screen.getByLabelText("项目文件与 Git").tagName).toBe("DETAILS");
     expect(await screen.findByText(repository.directory)).toBeTruthy();
@@ -24,20 +31,23 @@ describe("ProjectRepositoryPanel", () => {
     expect(screen.getByText("initialize project")).toBeTruthy();
   });
 
-  it("retries failed synchronization and confirms environment preparation before any writes", async () => {
+  it("keeps preparation in advanced preview settings and confirms before any writes", async () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") calls.push(url);
-      return new Response(JSON.stringify({ ...repository, sync: { status: "failed", error: "Authentication required" } }));
+      return respond(url, { ...repository, sync: { status: "failed", error: "Authentication required" } });
     }));
     render(<ProjectRepositoryPanel projectId="one" />);
     expect(await screen.findByText("Authentication required")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /GitHub 分支/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /同步项目分支/ }));
     await waitFor(() => expect(calls).toContain("/api/projects/one/repository/sync"));
-    await waitFor(() => expect((screen.getByRole("button", { name: /准备项目环境/ }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole("button", { name: /准备项目环境/ }));
-    expect(await screen.findByRole("dialog", { name: "准备项目环境" })).toBeTruthy();
+    await screen.findByRole("button", { name: "启动预览" });
+    expect(screen.queryByRole("button", { name: /准备项目环境|一键启动/ })).toBeNull();
+    expect(screen.getByText("高级设置").closest("details")?.open).toBe(false);
+    fireEvent.click(screen.getByText("高级设置"));
+    fireEvent.click(screen.getByRole("button", { name: "准备预览环境" }));
+    expect(await screen.findByRole("dialog", { name: "准备预览环境" })).toBeTruthy();
     expect(calls).not.toContain("/api/projects/one/environment/prepare");
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
   });
@@ -59,23 +69,24 @@ describe("ProjectRepositoryPanel", () => {
   it("groups workspace, Python environment and a latest-marked commit timeline", async () => {
     const python = `${repository.directory}\\.venv\\Scripts\\python.exe`;
     const verifiedAt = "2026-12-03T08:01:00Z";
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => respond(url, {
       ...repository,
       environment: { status: "ready", python },
+      development_environment: { status: "not_configured", languages: [], automation_active: false },
       sync: { ...repository.sync, verified_at: verifiedAt },
       commits: [
         { ...repository.commits[0], author: "HexaGraph" },
         { ...repository.commits[0], sha: "b".repeat(40), subject: "previous commit" },
       ],
-    }))));
+    })));
     render(<ProjectRepositoryPanel projectId="one" standalone />);
     const workspace = await screen.findByRole("region", { name: "项目仓库信息" });
     expect(within(workspace).getByText(repository.directory)).toBeTruthy();
     expect(workspace.querySelector(`time[datetime="${verifiedAt}"]`)).toBeTruthy();
-    const environment = screen.getByRole("complementary", { name: "项目环境" });
-    expect(within(environment).getByText("依赖已就绪")).toBeTruthy();
+    const environment = screen.getByRole("complementary", { name: "环境状态" });
+    expect(within(environment).getByText("最近准备通过")).toBeTruthy();
+    expect(within(environment).getByText("暂无验证记录")).toBeTruthy();
     expect(within(environment).getByText(python)).toBeTruthy();
-    expect(environment.getAttribute("data-ready")).toBe("true");
     const commits = within(screen.getByRole("list", { name: "Git 提交历史" })).getAllByRole("listitem");
     expect(commits).toHaveLength(2);
     expect(within(commits[0]).getByText("最新")).toBeTruthy();
@@ -84,7 +95,7 @@ describe("ProjectRepositoryPanel", () => {
   });
 
   it("copies the exact directory without triggering a repository write", async () => {
-    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(repository)));
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) => respond(url));
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("fetch", fetch);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -103,7 +114,58 @@ describe("ProjectRepositoryPanel", () => {
     await act(async () => { resolve(new Response(JSON.stringify({ ...repository, sync: { status: "syncing" } }))); });
     expect(await screen.findByText("同步中")).toBeTruthy();
     expect((screen.getByRole("button", { name: /同步项目分支/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("依赖待准备")).toBeTruthy();
+    expect(screen.getByText("尚未准备预览")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /GitHub 分支/ })).toBeNull();
+  });
+
+  it("keeps verified development independent from an unprepared application preview", async () => {
+    const verifiedAt = "2026-12-06T07:55:28Z";
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => respond(url, {
+      ...repository,
+      development_environment: {
+        status: "verified", languages: ["JavaScript/TypeScript"], automation_active: false,
+        run_id: "current-run", verified_at: verifiedAt,
+      },
+    })));
+    render(<ProjectRepositoryPanel projectId="one" standalone />);
+    const environment = await screen.findByRole("complementary", { name: "环境状态" });
+    expect(within(environment).getByText("最近验证通过")).toBeTruthy();
+    expect(within(environment).getByText("JavaScript/TypeScript")).toBeTruthy();
+    expect(within(environment).getByText("尚未准备预览")).toBeTruthy();
+    expect(environment.querySelector(`time[datetime="${verifiedAt}"]`)).toBeTruthy();
+    expect(screen.queryByText("依赖待准备")).toBeNull();
+    expect(await screen.findByRole("button", { name: "启动预览" })).toBeTruthy();
+  });
+
+  it("distinguishes an outdated backend from missing verification and refreshes without writes", async () => {
+    let updated = false;
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) => respond(url, updated ? {
+      ...repository,
+      development_environment: {
+        status: "verified", languages: ["JavaScript/TypeScript"], automation_active: false,
+        run_id: "restored-run", verified_at: "2026-12-06T07:58:56Z",
+      },
+    } : repository));
+    vi.stubGlobal("fetch", fetch);
+    render(<ProjectRepositoryPanel projectId="one" standalone />);
+    expect(await screen.findByText("开发环境状态不可用")).toBeTruthy();
+    expect(screen.queryByText("暂无验证记录")).toBeNull();
+    updated = true;
+    fireEvent.click(screen.getByRole("button", { name: "刷新项目记录" }));
+    expect(await screen.findByText("最近验证通过")).toBeTruthy();
+    expect(screen.queryByText("开发环境状态不可用")).toBeNull();
+    expect(fetch.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
+  });
+
+  it("passes automation ownership to the manual preview controls", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => respond(url, {
+      ...repository,
+      development_environment: { status: "preparing", languages: ["TypeScript"], automation_active: true },
+    })));
+    render(<ProjectRepositoryPanel projectId="one" standalone />);
+    expect(await screen.findByText("正在配置")).toBeTruthy();
+    const start = await screen.findByRole("button", { name: "启动预览" });
+    expect((start as HTMLButtonElement).disabled).toBe(true);
+    expect(start.title).toBe("自动执行进行中");
   });
 });

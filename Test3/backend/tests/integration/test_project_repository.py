@@ -144,6 +144,66 @@ async def test_project_repository_api_is_read_only_bounded_and_survives_archive(
             assert (await client.get(f"/api/projects/{project['id']}/repository?limit={limit}")).status_code == 422
 
 
+async def test_development_environment_requires_real_verification_and_is_separate_from_preview(bench):
+    project = bench.create_project("Environment states")
+    other = bench.create_project("Other project")
+    assert bench.project_repository(project["id"])["development_environment"] == {
+        "status": "not_configured", "languages": [], "automation_active": False,
+    }
+    run = bench.create_run(project["id"], "Node application")
+    workspace = f"runs/{run.id}/repo"
+    run.artifacts["automation"] = {"status": "preparing", "approved_at": 1}
+    run.artifacts["environment_configurations"] = {workspace: {"languages": ["JavaScript/TypeScript"]}}
+    # A model-selected configuration alone never implies a prepared environment.
+    assert bench.project_repository(project["id"])["development_environment"]["status"] == "not_configured"
+    bench.emit(run, "automation.environment_agent", run.id, {"workspace": workspace})
+    assert bench.project_repository(project["id"])["development_environment"]["status"] == "preparing"
+    bench.emit(run, "automation.environment_ready", run.id, {"workspace": workspace, "initial": True})
+    verified_at = run.events[-1]["ts"]
+    # Later execution failure does not invalidate the earlier environment verification.
+    run.artifacts["automation"]["status"] = "blocked"
+    bench.emit(run, "automation.environment_agent", run.id, {"workspace": f"runs/{run.id}/wt/W1-01"})
+    result = bench.project_repository(project["id"])
+    assert result["development_environment"] == {
+        "status": "verified", "languages": ["JavaScript/TypeScript"], "run_id": run.id,
+        "workspace": workspace, "verified_at": verified_at, "automation_active": False,
+    }
+    assert result["environment"]["status"] != "ready"
+    assert bench.project_repository(other["id"])["development_environment"]["status"] == "not_configured"
+    bench._persist_snapshot(run)
+    restored = _bench(bench.data_dir)
+    try:
+        assert restored.project_repository(project["id"])["development_environment"] == result["development_environment"]
+        app = create_app()
+        app.state.workbench = restored
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(f"/api/projects/{project['id']}/repository")
+        assert response.status_code == 200
+        assert response.json()["development_environment"] == result["development_environment"]
+    finally:
+        await restored.close()
+
+
+async def test_development_environment_uses_latest_approval_not_run_id_order(bench):
+    project = bench.create_project("Latest environment")
+    runs = [bench.create_run(project["id"], f"idea {number}") for number in range(2)]
+    older, newer = sorted(runs, key=lambda run: run.id, reverse=True)
+    for number, run in enumerate((older, newer), start=1):
+        run.artifacts["automation"] = {"status": "blocked", "approved_at": number}
+        bench.emit(run, "automation.environment_agent", run.id, {"workspace": f"runs/{run.id}/repo"})
+        if run is older:
+            bench.emit(run, "automation.environment_ready", run.id, {"initial": True})
+    state = bench.project_repository(project["id"])["development_environment"]
+    assert state["run_id"] == newer.id
+    assert state["status"] == "incomplete"
+    assert state["verified_at"] is None
+    bench.emit(newer, "automation.environment_ready", newer.id, {"initial": True})
+    assert bench.project_repository(project["id"])["development_environment"]["status"] == "verified"
+    # A fresh configuration attempt must not continue displaying an old success.
+    bench.emit(newer, "automation.environment_agent", newer.id, {"workspace": f"runs/{newer.id}/repo"})
+    assert bench.project_repository(project["id"])["development_environment"]["status"] == "incomplete"
+
+
 async def test_legacy_rewritten_branches_and_tags_keep_previous_audit_records(bench):
     project = bench.create_project("Legacy retries")
     project_repo = Path(project["repo_path"])

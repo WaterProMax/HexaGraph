@@ -268,7 +268,24 @@ def _acceptance_cmd_error(cmd: list[str]) -> str | None:
     profile = load_profile()
     if command_allowed(normalized, profile["whitelist_prefixes"], profile.get("forbidden_prefixes")):
         return None
-    return f"命令不在执行白名单或含 shell 元字符: {str(normalized[0])[:60]}"
+    detail = f"命令不在执行白名单或含 shell 元字符: {str(normalized[:2])[:120]}"
+    return (
+        detail + "；所有参数都禁止 ; & | ` $ < >。将复杂检查写入测试文件并纳入写集和输出，"
+        "使用 node --test tests/xxx.test.js 或 python -m pytest 执行，不要内联代码或拼接 shell 命令"
+    )
+
+
+def check_task_acceptance(task: TaskCard) -> list[str]:
+    """Share command validation between package retries and final graph checks."""
+    errors: list[str] = []
+    if not task.acceptance or any(not item.cmd for item in task.acceptance):
+        errors.append(f"{task.code} 验收命令为空")
+    for item in task.acceptance:
+        if item.cmd:
+            bad = _acceptance_cmd_error(item.cmd)
+            if bad:
+                errors.append(f"{task.code} 验收命令不可执行: {bad}")
+    return errors
 
 
 def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacity: int) -> list[str]:
@@ -282,14 +299,7 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
         else:
             tasks[task.code] = task
     for task in graph.tasks:
-        if not task.acceptance or any(not item.cmd for item in task.acceptance):
-            errors.append(f"{task.code} 验收命令为空")
-        for item in task.acceptance:
-            if not item.cmd:
-                continue
-            bad = _acceptance_cmd_error(item.cmd)
-            if bad:
-                errors.append(f"{task.code} 验收命令不可执行: {bad}")
+        errors.extend(check_task_acceptance(task))
         if task.code in task.depends_on:
             errors.append(f"{task.code} 存在自依赖")
         if task.points > 8:

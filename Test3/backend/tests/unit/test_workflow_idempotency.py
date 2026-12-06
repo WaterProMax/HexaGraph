@@ -400,3 +400,62 @@ def test_baseline_hash_is_stable_and_canonical() -> None:
     assert hash_artifact(left) == hash_artifact(right)
     assert canonical_artifact_bytes(left) == canonical_artifact_bytes(right)
     assert json.loads(canonical_artifact_bytes(left)) == left
+
+
+@pytest.mark.parametrize("cr_attempt,expected", [(None, "failed"), (1, "failed"), (0, "blocked")])
+def test_restore_reconciles_failed_approved_design_cr_without_model_calls(tmp_path, cr_attempt, expected) -> None:
+    bench = _bench(tmp_path)
+    run = bench.create_run("P1", "idea")
+    run.engine.current = "5"
+    run.status = "waiting"
+    run.artifacts.update(
+        discussion_session_id="S-1", design_attempt=1,
+        design_progress={"status": "blocked", "attempt": 1, "step": "review_quality"},
+    )
+    cr = {"code": "CR-01", "status": "rewrite_failed", "errors": ["至少要有一个 P0 功能"]}
+    if cr_attempt is not None:
+        cr["design_attempt"] = cr_attempt
+    run.crs.append(cr)
+    run.gates.append({"id": "G-CR", "kind": "变更决定", "status": "approved", "payload": {"cr": cr}})
+    bench._persist_snapshot(run)
+
+    restored = _bench(tmp_path)
+    saved = restored.runs[run.id]
+    assert saved.artifacts["design_progress"]["status"] == expected
+    assert saved.gates[0]["status"] == "approved"
+    assert saved.approved_baseline_hashes == {}
+    assert saved.artifacts["design_attempt"] == 1
+    assert restored.gateway.provider.queue == []
+    if expected == "failed":
+        assert saved.status == "stopped"
+        assert saved.artifacts["design_progress"]["errors"] == ["至少要有一个 P0 功能"]
+        assert saved.artifacts["design_progress"]["error_category"] == "design_review_cr_rewrite_failed"
+        again = _bench(tmp_path).runs[run.id]
+        assert again.artifacts["design_progress"] == saved.artifacts["design_progress"]
+
+
+@pytest.mark.parametrize("pending_candidate", [False, True])
+def test_restore_handles_cr_approval_saved_before_rewrite_result(tmp_path, pending_candidate) -> None:
+    bench = _bench(tmp_path)
+    run = bench.create_run("P1", "idea")
+    run.engine.current = "5"
+    run.status = "waiting"
+    run.artifacts.update(
+        discussion_session_id="S-1", design_attempt=1,
+        design_progress={"status": "blocked", "attempt": 1, "step": "review_quality"},
+    )
+    cr = {"code": "CR-01", "status": "analyzed"}
+    run.crs.append(cr)
+    run.gates.append({"id": "G-CR", "kind": "变更决定", "status": "approved", "payload": {"cr": cr}})
+    if pending_candidate:
+        run.gates.append({"id": "G-CANDIDATE", "kind": "PLAN基线确认", "status": "pending", "payload": {}})
+    bench._persist_snapshot(run)
+
+    saved = _bench(tmp_path).runs[run.id]
+    progress = saved.artifacts["design_progress"]
+    assert progress["status"] == ("blocked" if pending_candidate else "failed")
+    if not pending_candidate:
+        assert progress["error_category"] == "design_review_cr_interrupted"
+        assert "结果未保存" in progress["message"]
+    assert saved.gates[0]["status"] == "approved"
+    assert saved.approved_baseline_hashes == {}

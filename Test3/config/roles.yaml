@@ -37,7 +37,7 @@ roles:
     prompt: prompts/execution/environment_planner.md
     output_schema: EnvironmentPlan
     visible: [project_environment]
-    tools: []
+    tools: [inspect_environment, prepare_environment, verify_environment, repair_dependency_manifest]
   moderator_merge:
     slot: flagship
     temperature: 0.2

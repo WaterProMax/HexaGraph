@@ -4,7 +4,7 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from pydantic import BaseModel, ValidationError
 
@@ -616,6 +616,10 @@ async def run_tool_agent(
     max_steps: int = 30,
     context_block: str = "",
     on_step: Callable[[str, dict[str, Any]], Any] | None = None,
+    bot_id: str | None = None,
+    run_id: str | None = None,
+    project_id: str | None = None,
+    before_step: Callable[[], Awaitable[None]] | None = None,
 ) -> Any:
     role = registry.get(name)
     messages: list[dict[str, Any]] = render_prompt(role, inputs)
@@ -627,7 +631,24 @@ async def run_tool_agent(
             "content": messages[-1]["content"] + "\n\n" + context_block,
         }
     specs = getattr(toolset, "specs", None)
+    pin_kwargs: dict[str, Any] = {}
+    if bot_id is not None:
+        if not run_id:
+            raise BotPinError("run_id_required", "bot_id requires run_id")
+        db_path = gateway.data_dir / "test3.db" if gateway.data_dir is not None else None
+        pin = await get_frozen_pin(run_id, bot_id, db_path=db_path)
+        pin_kwargs = {"model": pin["model"], "provider_ref": pin["provider_ref"]}
+        endpoint = bot_endpoint(gateway, bot_id, pin["provider_ref"])
+        if endpoint is not None:
+            pin_kwargs["endpoint"] = endpoint
+        memory = _render_memory_slot(await build_memory_slot(
+            bot_id, project_id=project_id, run_id=run_id, db_path=db_path,
+        ))
+        if memory:
+            messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + memory}
     for _ in range(max_steps):
+        if before_step:
+            await before_step()
         llm_started = time.perf_counter()
         # 双保险：带工具时显式关闭 JSON 模式，让模型走原生 tool_calls，
         # 而不是把工具写进正文（DashScopeProvider 侧同样保证有 tools 不设 json_object）。
@@ -640,6 +661,7 @@ async def run_tool_agent(
                 messages,
                 role=name,
                 temperature=role.temperature,
+                **pin_kwargs,
                 **complete_kwargs,
             )
         except Exception as exc:
@@ -686,6 +708,12 @@ async def run_tool_agent(
             payload = result.parsed if result.parsed is not None else parse_model_json(getattr(result, "text", None))
             payload = unwrap_completion(payload)
             if is_completion_payload(payload):
+                return payload
+            if (
+                isinstance(payload, dict) and payload.get("done") is False
+                and isinstance(payload.get("summary"), str)
+                and set(payload) <= {"done", "summary", "files"}
+            ):
                 return payload
             # qwen 系常把完成 JSON 包进 ```json 围栏、前后缀着解释文字，
             # 或再包一层 {"CoderDone": {...}}：从正文里直接提取合法完成声明。
