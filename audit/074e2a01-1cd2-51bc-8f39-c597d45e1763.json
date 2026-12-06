@@ -2,6 +2,407 @@
   "run_id": "074e2a01-1cd2-51bc-8f39-c597d45e1763",
   "project_id": "1c177ee6-0824-4b42-8b15-2d18283dc0ae",
   "status": "waiting",
-  "stage": "6",
-  "tasks": []
+  "stage": "7",
+  "tasks": [
+    {
+      "code": "W1-01",
+      "state": "ready",
+      "revision": 2
+    },
+    {
+      "code": "W1-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W1-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W1-04",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W1-05",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W1-06",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W1-07",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W1-08",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W1-09",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W1-10",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-01",
+      "state": "ready",
+      "revision": 2
+    },
+    {
+      "code": "W2-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-04",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-05",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-06",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-07",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-08",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-09",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-10",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-01",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-04",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-05",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-06",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-07",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-08",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-09",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-10",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-01",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-04",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-05",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-06",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-07",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-08",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-09",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-10",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-01",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-04",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-05",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-06",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-07",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-08",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-09",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-10",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-01",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-04",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-05",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-06",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-07",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-08",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-09",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W6-10",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-01",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-04",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-05",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-06",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-07",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-08",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-09",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W7-10",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-01",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-04",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-05",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-06",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-07",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-08",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-09",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W8-10",
+      "state": "pending",
+      "revision": 1
+    }
+  ]
 }
