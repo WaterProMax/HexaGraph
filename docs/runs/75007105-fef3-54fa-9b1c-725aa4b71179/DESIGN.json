@@ -1,0 +1,142 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "greet 函数模块",
+      "responsibility": "在 src/greet.py 中提供唯一对外函数 greet(name)，用 f-string 将名字原样嵌入并打印 \"Hello, {name}!\\n\"；模块导入时不执行任何打印，仅使用标准库，保持单函数、除打印外无副作用并带简短 docstring。",
+      "sources": [
+        "F-01",
+        "F-03",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "pytest 测试模块",
+      "responsibility": "在 tests/test_greet.py 中显式把 src 加入 sys.path 后 from greet import greet，用 capsys 捕获 stdout 并断言 greet(\"World\") 输出严格等于 \"Hello, World!\\n\"，使仓库根目录执行 pytest 即可收集并通过。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D2"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "要问候的名字，原样嵌入输出，不做转义或截断；空字符串与非 ASCII 字符均按原样处理（F-01）"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "stdout",
+          "type": "string",
+          "required": true,
+          "description": "标准输出恰为 \"Hello, {name}!\\n\"，无多余空格、前缀或额外行（F-01）"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "src/greet.py",
+      "description": "唯一运行时源文件，仅含 greet 函数与简短 docstring，不读写文件、不读环境变量、不发网络请求（N-04、N-05）"
+    },
+    {
+      "code": "D2",
+      "name": "tests/test_greet.py",
+      "description": "唯一测试文件，含把 src 加入 sys.path 的显式路径处理与 capsys 断言；不新增 conftest.py 或其他测试文件（F-02、F-03、O-04）"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "title": "输出格式由 f-string 固定",
+      "content": "greet 使用 f-string 生成 \"Hello, {name}!\" 并 print，保证严格输出 Hello, World!\\n；f-string 满足 Python 3.8+ 兼容（N-02）。",
+      "sources": [
+        "F-01",
+        "N-02"
+      ]
+    },
+    {
+      "id": "DEC-02",
+      "title": "测试通过 sys.path 显式导入",
+      "content": "tests/test_greet.py 内显式把 src 加入 sys.path 后 from greet import greet，避免依赖包安装或打包配置（O-02），满足干净环境仅装 pytest 即可通过（F-02、F-03）。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "O-02"
+      ]
+    },
+    {
+      "id": "DEC-03",
+      "title": "不引入任何第三方运行时依赖",
+      "content": "运行时代码只用标准库，测试仅依赖 pytest；不新增 lint 配置、CI 配置或打包文件（N-01、O-03、O-07）。",
+      "sources": [
+        "N-01",
+        "O-03",
+        "O-07"
+      ]
+    },
+    {
+      "id": "DEC-04",
+      "title": "非字符串输入不处理",
+      "content": "按 O-05，本版不校验 None、数字等非字符串输入，不设异常分支；返回值恒为 None，只打印（O-06）。",
+      "sources": [
+        "O-05",
+        "O-06"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "title": "空字符串断言是否补入测试",
+      "plan": "若确认补充，则在 tests/test_greet.py 中增加一条 greet(\"\") 的 capsys 断言，期望输出恰为 \"Hello, !\\n\"；不新增测试文件（O-04）。未确认前测试仅覆盖 greet(\"World\")，F-01 的空字符串验收点由人工核对。"
+    },
+    {
+      "code": "Q-02",
+      "title": "sys.path 导入方式待确认",
+      "plan": "若 Leader 否决 sys.path 方案，则改为在仓库根目录直接 from src.greet import greet 的导入路径，并同步调整 tests/test_greet.py；模块划分与 C1 接口不变。未确认前按 DEC-02 的 sys.path 方案设计。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1；F-02→M2；F-03→M1、M2；N-01→M1、M2；N-02/N-03/N-04/N-05→M1。范围外项 O-01 至 O-07 均不设计对应模块。待定争议 Q-01、Q-02 已记入预案。"
+}
