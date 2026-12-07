@@ -1,0 +1,370 @@
+{
+  "users": [
+    {
+      "id": "U1",
+      "profile": "校园内丢失物品的学生或教职工",
+      "assumption": "希望快速发布失物信息，并能在列表中检索到相关条目"
+    },
+    {
+      "id": "U2",
+      "profile": "校园内拾到物品并愿意归还的学生或教职工",
+      "assumption": "希望发布拾物信息，并在物品归还后更新状态"
+    },
+    {
+      "id": "U3",
+      "profile": "在本地运行该 Web 应用的开发者或维护者",
+      "assumption": "使用 Python 标准库即可运行，测试期使用 pytest"
+    }
+  ],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "发布失物或拾物信息",
+      "text": "用户在表单填写标题、地点、时间、描述、联系方式与类型，校验通过后提交，数据写入本地文件并看到发布成功提示。"
+    },
+    {
+      "code": "S2",
+      "title": "浏览与检索条目",
+      "text": "用户在首页按发布时间从新到旧浏览全部条目，并用关键词搜索标题/描述/地点，快速定位相关记录。"
+    },
+    {
+      "code": "S3",
+      "title": "查看详情并标记已找回",
+      "text": "用户打开某条记录详情查看完整信息（含联系方式），在物品找回后执行标记已找回，状态在列表与详情中同步显示。"
+    },
+    {
+      "code": "S4",
+      "title": "提交非法表单",
+      "text": "用户漏填必填项、填写非法时间或非法类型时提交，系统拒绝写入并回显对应错误提示。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "title": "发布失物/拾物",
+      "story": "作为校园用户，我希望通过统一表单发布失物或拾物信息，以便信息集中可查。",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "让失物与拾物信息集中进入统一列表，替代分散在群聊和贴吧的发布方式。",
+      "acceptance": [
+        "给定合法表单，当提交发布，则 data/items.json 新增一条记录，字段与输入一致、id 唯一，页面提示发布成功。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-01"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "title": "列表按时间倒序",
+      "story": "作为校园用户，我希望首页按发布时间从新到旧展示条目，以便优先看到最新信息。",
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "最新信息排在前面，避免旧信息沉底导致错过。",
+      "acceptance": [
+        "给定空数据目录，当启动服务并访问首页，则返回 200 且显示“暂无记录”空态。",
+        "给定已发布 A、B 两条，当访问首页，则 B 排在 A 之前，且列表页 HTML 中不出现任何记录的联系方式文本。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-02"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "title": "关键词搜索",
+      "story": "作为校园用户，我希望用关键词搜索标题/描述/地点，以便从列表中快速找到相关记录。",
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "大幅缩短在大量条目中查找相关记录的时间。",
+      "acceptance": [
+        "给定含关键词的查询，当提交搜索，则结果每条命中标题/描述/地点之一、不含未命中条目；大小写不同仍能命中；空关键词返回全部；两个关键词时结果每条同时含两者；无命中时显示空态。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-03"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "title": "详情页",
+      "story": "作为校园用户，我希望按 id 查看单条完整信息，以便获取联系方式等细节。",
+      "scenario": "S3",
+      "priority": "P0",
+      "impact": "提供查看完整信息与联系方式的唯一入口。",
+      "acceptance": [
+        "给定已存在的 id，当访问详情页，则返回 200 且字段与存储一致；给定不存在的 id，则返回 404 而非 500。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-04"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-05",
+      "kind": "功能",
+      "title": "标记已找回",
+      "story": "作为发布者，我希望在物品找回后标记已找回，以便他人不再重复联系。",
+      "scenario": "S3",
+      "priority": "P0",
+      "impact": "保持条目状态与实际情况一致，减少无效沟通。",
+      "acceptance": [
+        "给定一条未找回记录，当执行标记已找回，则状态变更并在列表、详情、JSON 三处一致可见；重启服务后仍为已找回。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-05"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-06",
+      "kind": "功能",
+      "title": "表单校验与错误提示",
+      "story": "作为校园用户，我希望表单错误被明确提示，以便修正后成功发布。",
+      "scenario": "S4",
+      "priority": "P0",
+      "impact": "防止非法或残缺数据进入存储，并降低发布失败时的困惑。",
+      "acceptance": [
+        "给定缺失必填项、时间写为 2024/13/40 之类非法值或类型非 lost/found 的表单，当提交，则记录数不变且页面显示对应错误提示。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-06"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-07",
+      "kind": "功能",
+      "title": "静态资源与基础样式",
+      "story": "作为校园用户，我希望页面布局清晰可用且不依赖外网，以便在断网环境正常使用。",
+      "scenario": "S2",
+      "priority": "P1",
+      "impact": "保证页面在无外网环境下仍可正常阅读与操作。",
+      "acceptance": [
+        "给定断网环境，当打开列表、详情、表单页，则样式正常加载且无外部 CDN 请求。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-07"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-08",
+      "kind": "功能",
+      "title": "搜索与倒序的组合行为",
+      "story": "作为校园用户，我希望搜索结果同样按发布时间倒序，以便优先看到最新的相关记录。",
+      "scenario": "S2",
+      "priority": "P1",
+      "impact": "保证搜索结果的排序与列表一致，便于判断信息时效。",
+      "acceptance": [
+        "给定三条记录、以命中其中两条的关键词搜索，当查看结果，则返回两条且较新者在前；提交空关键词时结果条数等于总条数。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-08"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-09",
+      "kind": "功能",
+      "title": "pytest 覆盖",
+      "story": "作为维护者，我希望用 pytest 覆盖主路径，以便改动后快速验证核心行为。",
+      "scenario": "S1",
+      "priority": "P1",
+      "impact": "为发布、搜索、标记已找回三条主路径提供回归保障。",
+      "acceptance": [
+        "给定仓库根目录，当运行 pytest，则全部用例通过，且存在分别对应 F-01、F-03、F-05 的用例，全程无第三方依赖。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-09"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [
+    {
+      "text": "用户账号、登录、权限、管理员审核与“仅发布者可标记”的鉴权。"
+    },
+    {
+      "text": "图片/附件上传、分类标签、分页、排序切换、按类型/时间范围筛选等高级检索。"
+    },
+    {
+      "text": "数据库、ORM、前端框架、任何第三方运行时依赖、ruff 等 lint 工具。"
+    },
+    {
+      "text": "撤销“已找回”、删除/编辑条目、并发写锁与多进程部署、数据备份机制。"
+    },
+    {
+      "text": "部署上线、HTTPS、反向代理、公网访问。"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "title": "依赖约束",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "保证应用在仅有 Python 标准库的环境下可直接运行。",
+      "acceptance": [
+        "运行时仅用 Python 标准库（http.server、json、html、urllib.parse 等）；pytest 仅测试期使用，不进入运行路径；不使用 ruff。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "title": "数据存储与写入安全",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "避免文件半写损坏导致数据不可读。",
+      "acceptance": [
+        "单文件 data/items.json，首次运行自动创建目录与空列表；写入采用“读—改—整体重写”，先写临时文件再替换，避免半写损坏。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "title": "性能",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "保证常见数据量下操作即时响应。",
+      "acceptance": [
+        "以单校园千条记录量级设计，1000 条以内列表与搜索应即时返回（本地环境单次请求不超过 1 秒）；超出 1000 条不承诺性能。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "title": "并发与一致性",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "明确使用边界，避免对并发正确性产生误解。",
+      "acceptance": [
+        "http.server 单线程串行处理，本版按单用户本地使用设计，不承诺并发写正确性。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "title": "安全与隐私",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "防止 XSS 并限制联系方式暴露范围。",
+      "acceptance": [
+        "所有用户输入输出到 HTML 前做转义防 XSS；联系方式明文存储，仅详情页展示，列表页不展示；不做登录鉴权，不承诺访问控制。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "title": "兼容性",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "明确支持的浏览器范围，避免移动端预期落空。",
+      "acceptance": [
+        "面向现代桌面浏览器（Chrome/Firefox/Edge 近两个大版本）；移动端适配不做承诺。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-07",
+      "kind": "非功能",
+      "title": "可访问性",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "提升表单与页面的可读性与可操作性。",
+      "acceptance": [
+        "表单控件带 <label>，页面有语义化标题。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-08",
+      "kind": "非功能",
+      "title": "可维护性",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "便于测试直接调用与后续替换存储实现。",
+      "acceptance": [
+        "数据访问与路由分层到独立模块，便于测试直接调用与后续替换存储。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [
+    {
+      "code": "Q-01",
+      "text": "F-02 的“按时间倒序”未界定是发布时间还是条目填写的事件时间，两者可能不一致，建议明确为发布时间以消除验收歧义。"
+    },
+    {
+      "code": "Q-02",
+      "text": "在搜索性能口径上存在分歧：第 4 节承诺 1000 条不卡顿，第 6 节又声明不承诺大数据量搜索性能，建议明确 1000 条是否在承诺范围内。"
+    }
+  ],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
