@@ -1,0 +1,578 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "实现 src/greet.py 问候函数并附单元测试",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-01",
+        "F-02",
+        "F-04",
+        "N-01",
+        "N-02",
+        "N-04",
+        "N-05"
+      ],
+      "description": "在 src/greet.py 中实现 greet(name)：用模板字面拼接并打印 `Hello, {name}!` 加一个换行到标准输出，不做任何校验或规范化（空字符串按字面输出 `Hello, !`）。仅使用标准库，无全局状态，文件不超过约 20 行，greet 带简短 docstring，兼容 Python 3.8+。同时在 tests/test_greet.py 中编写 pytest 用例：在测试文件内将 src 目录注入 sys.path 后以 `from greet import greet` 导入，用 capsys 捕获标准输出并断言等于 `Hello, Alice!\\n`，并补一个空字符串用例断言 `Hello, !\\n`。本任务一并产出实现与测试文件，保证验收命令可独立执行。",
+      "inputs": [],
+      "write_set": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "outputs": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "pytest 收集并执行 tests/test_greet.py 中全部用例，全部通过，退出码为 0。",
+          "from_criterion": "F-03：给定已安装 pytest 的环境，当在仓库根目录执行 pytest 时，则 tests/test_greet.py 中的用例被收集并执行，全部通过，退出码为 0。"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "用例捕获标准输出并断言等于 `Hello, Alice!\\n`，空字符串用例断言等于 `Hello, !\\n`，均通过。",
+          "from_criterion": "F-01：给定 greet(\"Alice\")，当执行该调用时，则标准输出恰为 Hello, Alice! 加一个换行，且无其他输出；给定空字符串，当调用 greet(\"\") 时，则输出 Hello, !。"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "测试文件以 `from greet import greet` 导入成功，无 ModuleNotFoundError，用例正常执行。",
+          "from_criterion": "F-02：给定测试文件，当以 from greet import greet 导入时，则导入成功，无 ModuleNotFoundError。"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "校验交付依赖与文件清单约束",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "F-04",
+        "N-01",
+        "N-02",
+        "N-04"
+      ],
+      "description": "在 tests/test_delivery.py 中编写交付约束检查：用标准库 ast 解析 src/greet.py 与 tests/test_greet.py 的 import 语句，断言仅来自标准库或本项目模块（pytest 仅作为测试工具允许出现在测试文件）；断言 src/greet.py 行数不超过 20 行且含 docstring；断言仓库中实现/测试文件仅 src/greet.py 与 tests/test_greet.py，不含 Web/前端/数据库相关文件。检查逻辑全部写入测试文件，不使用内联代码。",
+      "inputs": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "write_set": [
+        "tests/test_delivery.py"
+      ],
+      "outputs": [
+        "tests/test_delivery.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_delivery.py"
+          ],
+          "pass_criteria": "依赖与文件清单检查用例全部通过，退出码为 0；import 仅来自标准库或本项目模块，实现/测试文件仅两个。",
+          "from_criterion": "F-04：给定 src/greet.py 与 tests/test_greet.py 的 import 语句，当逐条检查时，则全部来自标准库或本项目模块，无其他第三方包；给定交付文件清单，当检查仓库时，则仅存在 src/greet.py 与 tests/test_greet.py 两个实现/测试文件。"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_delivery.py"
+          ],
+          "pass_criteria": "src/greet.py 行数不超过 20 行且 greet 带 docstring、无全局状态的检查通过。",
+          "from_criterion": "N-04：src/greet.py 不超过约 20 行，greet 带简短 docstring，不含全局状态。"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "在测试文件内实现 sys.path 注入与导入自检",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-02",
+        "F-03",
+        "F-04",
+        "N-02"
+      ],
+      "description": "创建 tests/test_greet.py 的导入前置部分：在文件顶部用标准库 sys、os 计算仓库根下的 src 目录并插入 sys.path，随后执行 from greet import greet。为遵守“仅两个文件”约束，不新增 conftest.py 或 pytest.ini（DEC-05、Q-02、Q-06 预案）。本任务只负责导入路径与可导入性，不写断言用例；文件内先放置一个导入自检用例，断言 greet 为可调用对象。完成定义：文件存在，导入不抛 ModuleNotFoundError。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_greet.py"
+      ],
+      "outputs": [
+        "tests/test_greet.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "pytest 收集并执行 tests/test_greet.py，退出码 0，无 ModuleNotFoundError",
+          "from_criterion": "F-02 给定测试文件，当以 from greet import greet 导入时，则导入成功，无 ModuleNotFoundError"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "导入自检用例通过，greet 可被调用",
+          "from_criterion": "F-03 给定已安装 pytest 的环境，当在仓库根目录执行 pytest 时，则 tests/test_greet.py 中的用例被收集并执行，全部通过，退出码为 0"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "补充输出断言用例并整体验收零第三方依赖",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C1",
+        "F-01",
+        "F-03",
+        "F-04",
+        "N-02"
+      ],
+      "description": "在 tests/test_greet.py 中新增用例：用 capsys 捕获标准输出，断言 greet(\"Alice\") 的输出恰为 \"Hello, Alice!\\n\"；再断言 greet(\"\") 输出 \"Hello, !\\n\"（DEC-02 空字符串按字面拼接）。同时在同文件内新增一个依赖检查用例，用标准库 ast 解析 src/greet.py 与 tests/test_greet.py 的 import 节点，断言顶层模块名仅来自标准库白名单（sys、os、ast、io、contextlib）或本项目模块 greet，pytest 仅作为测试工具。完成定义：全部用例通过，且不引入第三方运行时依赖。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_greet.py"
+      ],
+      "outputs": [
+        "tests/test_greet.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0；greet(\"Alice\") 输出等于 Hello, Alice!\\n，greet(\"\") 输出等于 Hello, !\\n",
+          "from_criterion": "F-03 给定测试文件，当执行用例时，则捕获标准输出并断言等于 Hello, Alice!\\n"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "依赖检查用例通过：两个文件的 import 顶层模块均属于标准库白名单或本项目模块 greet",
+          "from_criterion": "F-04 给定 src/greet.py 与 tests/test_greet.py 的 import 语句，当逐条检查时，则全部来自标准库或本项目模块，无其他第三方包"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "实现 greet 函数并编写基础测试用例",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C1",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "N-02",
+        "N-04"
+      ],
+      "description": "在 src/greet.py 中实现 greet(name)：按模板字面拼接并打印 Hello, {name}! 加换行到标准输出，仅用标准库，无全局状态，文件不超过约 20 行并带简短 docstring；空字符串按字面输出 Hello, !，不做校验。同时创建 tests/test_greet.py：在文件内将 src 目录注入 sys.path（满足仅两个文件的约束），以 from greet import greet 导入，使用 pytest 的 capsys 捕获标准输出并断言等于 Hello, Alice!\\n，另加一个空字符串用例断言 Hello, !\\n。完成定义：两个文件均创建，pytest 可在仓库根目录收集并通过。",
+      "inputs": [],
+      "write_set": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "outputs": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "pytest 收集并执行 tests/test_greet.py 中的用例，全部通过，退出码为 0",
+          "from_criterion": "F-03：给定已安装 pytest 的环境，当在仓库根目录执行 pytest 时，则 tests/test_greet.py 中的用例被收集并执行，全部通过，退出码为 0"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "测试以 from greet import greet 导入成功，无 ModuleNotFoundError；捕获标准输出断言等于 Hello, Alice!\\n",
+          "from_criterion": "F-02：给定测试文件，当以 from greet import greet 导入时，则导入成功，无 ModuleNotFoundError；F-01：greet(\"Alice\") 输出恰为 Hello, Alice! 加一个换行"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W2-01",
+        "W2-02",
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "验收测试与依赖范围检查",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C1",
+        "F-01",
+        "F-04",
+        "N-02",
+        "N-04"
+      ],
+      "description": "在 tests/test_greet.py 中补充范围与依赖检查用例（不新增文件，保持仅两个交付文件）：用 ast 解析 src/greet.py 与 tests/test_greet.py 的 import 语句，断言仅来自标准库或本项目模块（pytest 作为测试工具允许）；断言 src/greet.py 行数不超过约 20 行且 greet 带 docstring、无模块级可变全局状态；断言 greet(\"\") 输出 Hello, !\\n。完成定义：新增用例随同文件一起通过 pytest。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_greet.py"
+      ],
+      "outputs": [
+        "tests/test_greet.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "新增的依赖与范围检查用例全部通过，退出码为 0",
+          "from_criterion": "F-04：给定 src/greet.py 与 tests/test_greet.py 的 import 语句，当逐条检查时，则全部来自标准库或本项目模块，无其他第三方包"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "空字符串用例断言标准输出为 Hello, !\\n，且 greet 带 docstring、文件行数不超过约 20 行",
+          "from_criterion": "F-01：给定空字符串，当调用 greet(\"\") 时，则输出 Hello, !；N-04：src/greet.py 不超过约 20 行，greet 带简短 docstring"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W2-01",
+        "W2-02",
+        "W3-01",
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "实现 greet 函数并编写验收测试",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-01",
+        "F-02",
+        "F-04",
+        "N-01",
+        "N-02",
+        "N-04"
+      ],
+      "description": "在 src/greet.py 中实现 greet(name)：按模板字面拼接并 print 输出 Hello, {name}! 加一个换行，仅用标准库，无全局状态，文件不超过约 20 行并带简短 docstring；空字符串按字面输出 Hello, !，不做校验。同时在 tests/test_greet.py 中自行处理 sys.path 注入（将 src 目录加入 sys.path），以 from greet import greet 导入，并用 capsys 捕获标准输出断言等于 Hello, Alice!\\n，另加一个空字符串用例断言 Hello, !\\n。测试文件与实现文件一并由本任务创建，保证验收命令可执行。",
+      "inputs": [],
+      "write_set": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "outputs": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "pytest 收集并执行 tests/test_greet.py 全部用例，退出码 0，无失败与错误",
+          "from_criterion": "F-03：给定已安装 pytest 的环境，当在仓库根目录执行 pytest 时，则 tests/test_greet.py 中的用例被收集并执行，全部通过，退出码为 0"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "用例断言 greet(\"Alice\") 的标准输出恰为 Hello, Alice!\\n，且 greet(\"\") 输出 Hello, !\\n；from greet import greet 导入成功无 ModuleNotFoundError",
+          "from_criterion": "F-01/F-02：greet(\"Alice\") 输出恰为 Hello, Alice! 加换行；以 from greet import greet 导入成功"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "src/greet.py",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "ruff check 无错误输出，退出码 0（若环境无 ruff 则该命令跳过，以 pytest 结果为准）",
+          "from_criterion": "N-04：src/greet.py 不超过约 20 行，greet 带简短 docstring，不含全局状态"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "端到端验收与依赖清单检查",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M1",
+        "M2",
+        "C1",
+        "F-02",
+        "F-03",
+        "F-04",
+        "N-02"
+      ],
+      "description": "在仓库根目录执行完整 pytest 验收，确认全部用例通过、退出码 0；并新增 tests/test_delivery.py 检查交付边界：仅存在 src/greet.py 与 tests/test_greet.py 两个实现/测试文件（无 Web/前端/数据库文件），且两文件的 import 仅来自标准库或本项目模块（pytest 仅作测试工具）。测试文件由本任务创建并纳入写集。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_delivery.py"
+      ],
+      "outputs": [
+        "tests/test_delivery.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q"
+          ],
+          "pass_criteria": "仓库根目录执行 pytest，全部用例（含 tests/test_greet.py 与 tests/test_delivery.py）被收集并执行，全部通过，退出码 0",
+          "from_criterion": "F-03：给定已安装 pytest 的环境，当在仓库根目录执行 pytest 时，则用例被收集并执行，全部通过，退出码为 0"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_delivery.py"
+          ],
+          "pass_criteria": "tests/test_delivery.py 断言仅存在 src/greet.py 与 tests/test_greet.py 两个实现/测试文件，且二者 import 均来自标准库或本项目模块，无第三方运行时依赖，全部通过",
+          "from_criterion": "F-04：交付仅两个实现/测试文件，import 全部来自标准库或本项目模块，无其他第三方包"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "问候函数模块实现",
+      "module": "M1",
+      "summary": "在 src/greet.py 中实现 greet(name)：按模板字面拼接并打印 Hello, {name}! 加换行，仅用标准库，无全局状态，文件不超过约 20 行并带简短 docstring；空字符串按字面输出 Hello, !，不做校验。",
+      "sources": [
+        "M1",
+        "C1",
+        "F-01",
+        "F-02",
+        "F-04",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "导入路径与测试可执行性",
+      "module": "M2",
+      "summary": "保证 tests/test_greet.py 能以 from greet import greet 导入 src/greet.py：在仅两个文件的约束下于测试文件内处理 sys.path 注入；若允许最小测试配置则改用 conftest.py，并同步 F-04 验收口径。",
+      "sources": [
+        "M2",
+        "F-02",
+        "F-03",
+        "F-04",
+        "N-02"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "基础测试用例",
+      "module": "M2",
+      "summary": "编写 tests/test_greet.py 用例：捕获标准输出并断言等于 Hello, Alice!\\n，测试期仅依赖 pytest，可在仓库根目录执行 pytest 收集并通过。",
+      "sources": [
+        "M2",
+        "C1",
+        "F-03",
+        "F-01",
+        "N-02"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "端到端验收与依赖检查",
+      "module": "M1",
+      "summary": "按验收标准整体验证：导入成功、输出恰为 Hello, Alice!\\n、pytest 全部通过退出码 0；检查交付仅两个实现/测试文件且 import 仅来自标准库或本项目模块。",
+      "sources": [
+        "M1",
+        "M2",
+        "C1",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "N-01",
+        "N-02"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
