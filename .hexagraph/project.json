@@ -1,5 +1,8 @@
 {
   "id": "868cd716-a800-4288-ae49-70dc0d9fae5e",
   "name": "Hello",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "hel",
+  "slug": "hel-868cd716",
+  "git_branch": "project/hel-868cd716"
 }
