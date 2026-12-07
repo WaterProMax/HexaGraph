@@ -1,0 +1,263 @@
+{
+  "users": [
+    {
+      "id": "U1",
+      "profile": "需要最小示例、教学素材或脚本起点的 Python 使用者",
+      "assumption": "已自行安装 Python 3.8+ 与 pytest，能读懂简单 Python 代码"
+    }
+  ],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "调用问候函数",
+      "text": "使用者在 Python 中导入 greet 并调用 greet(\"Alice\")，标准输出得到 Hello, Alice! 加一个换行。"
+    },
+    {
+      "code": "S2",
+      "title": "运行测试验证",
+      "text": "使用者在仓库根目录执行 pytest，测试用例被收集并执行，全部通过。"
+    },
+    {
+      "code": "S3",
+      "title": "检查依赖与文件清单",
+      "text": "使用者检查交付文件与 import 语句，确认仅两个实现/测试文件且无第三方运行时依赖。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "title": "问候函数",
+      "story": "作为 Python 使用者，我希望调用 greet(name) 打印问候语，以便得到最小可用示例。",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "提供工具的核心能力，决定示例是否可用。",
+      "acceptance": [
+        "给定 greet(\"Alice\")，当执行该调用时，则标准输出恰为 Hello, Alice! 加一个换行，且无其他输出。",
+        "给定空字符串，当调用 greet(\"\") 时，则输出 Hello, !（按模板字面拼接，不做额外校验）。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "title": "可导入模块",
+      "story": "作为 Python 使用者，我希望以 from greet import greet 导入，以便在测试或脚本中复用。",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "决定模块能否被正常引用，是测试可执行的前提。",
+      "acceptance": [
+        "给定测试文件，当以 from greet import greet 导入时，则导入成功，无 ModuleNotFoundError。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "title": "基础测试",
+      "story": "作为 Python 使用者，我希望有 pytest 用例验证输出，以便确认实现正确。",
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "提供可重复的正确性验证手段。",
+      "acceptance": [
+        "给定已安装 pytest 的环境，当在仓库根目录执行 pytest 时，则 tests/test_greet.py 中的用例被收集并执行，全部通过，退出码为 0（以导入路径问题已裁决为前提）。",
+        "给定测试文件，当执行用例时，则捕获标准输出并断言等于 Hello, Alice!\\n。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "title": "零第三方依赖",
+      "story": "作为 Python 使用者，我希望实现仅用标准库，以便无需额外安装即可运行。",
+      "scenario": "S3",
+      "priority": "P1",
+      "impact": "降低使用门槛，保证交付物轻量可移植。",
+      "acceptance": [
+        "给定交付文件清单，当检查仓库时，则仅存在 src/greet.py 与 tests/test_greet.py 两个实现/测试文件，无 Web、前端、数据库相关文件。",
+        "给定 src/greet.py 与 tests/test_greet.py 的 import 语句，当逐条检查时，则全部来自标准库或本项目模块，无其他第三方包（pytest 仅作为测试工具使用）。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [
+    {
+      "code": "O-01",
+      "text": "不做 __main__ 命令行入口、argparse 参数解析、python -m 调用方式，以及参数缺失时的用法提示与退出码处理。"
+    },
+    {
+      "code": "O-02",
+      "text": "不做输入校验、异常处理、多语言、大小写或空白规范化。"
+    },
+    {
+      "code": "O-03",
+      "text": "不做打包配置（pyproject.toml/setup.py）、CI 配置、类型检查与 lint 配置、README。"
+    },
+    {
+      "code": "O-04",
+      "text": "不做 Web 服务、前端页面、数据库或持久化，不引入任何第三方运行时依赖。"
+    },
+    {
+      "code": "O-05",
+      "text": "不做空字符串、特殊字符、超长输入的专门处理策略。"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "title": "兼容性",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "决定工具可在哪些 Python 环境运行。",
+      "acceptance": [
+        "支持 Python 3.8 及以上；不使用 3.9+ 专属语法，不承诺更低版本与 Python 2。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "title": "依赖约束",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "保证运行环境无需额外安装。",
+      "acceptance": [
+        "运行时仅用标准库；测试期仅额外依赖 pytest，不引入其他第三方包。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "title": "性能",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "保证调用开销可忽略。",
+      "acceptance": [
+        "单次调用为常数时间，本版不设量化时延指标。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "title": "可维护性",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "便于阅读与教学使用。",
+      "acceptance": [
+        "src/greet.py 不超过约 20 行，greet 带简短 docstring，不含全局状态。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "title": "隐私与权限",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "避免任何数据外泄风险。",
+      "acceptance": [
+        "不读写文件、不联网、不收集任何用户数据。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "title": "可访问性",
+      "story": null,
+      "scenario": null,
+      "priority": "P2",
+      "impact": "输出在终端中可读。",
+      "acceptance": [
+        "命令行输出为纯文本，本版不承诺颜色或本地化。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [
+    {
+      "code": "Q-01",
+      "text": "导入路径待定：src/ 布局下 from greet import greet 需要 src 在 sys.path 中（如 conftest.py、pythonpath 配置或 PYTHONPATH=src）。采用哪种方式待 Leader 确认；未解决前不承诺根目录直接 pytest 即通过，降级为需设置 PYTHONPATH=src 后运行。"
+    },
+    {
+      "code": "Q-02",
+      "text": "文件清单待定：若为满足导入而增加 conftest.py 或 pytest.ini，将与只要两个文件的要求冲突。待用户裁决是否允许增加最小测试配置；不允许则只能在测试文件内自行处理 sys.path。"
+    },
+    {
+      "code": "Q-03",
+      "text": "输出方式假设：按打印理解为写入标准输出而非返回字符串。若实际期望返回字符串，F-01 验收需改写；待用户确认，确认前按打印实现。"
+    },
+    {
+      "code": "Q-04",
+      "text": "测试环境假设：假定执行方已具备 pytest，本版不负责安装或环境搭建。"
+    },
+    {
+      "code": "Q-05",
+      "text": "name 为空字符串或仅空白时的行为待定（报错还是原样输出 Hello, !）；确认前只承诺非空 name 的正常路径。"
+    },
+    {
+      "code": "Q-06",
+      "text": "src 目录的导入方式待定（是否加 __init__.py、测试是否用 sys.path 注入或 conftest.py）；需 Leader 确认工程约定，未解决时以 conftest.py 注入路径作为降级办法。"
+    },
+    {
+      "code": "Q-07",
+      "text": "是否要求 python -m src.greet 形式调用待用户确认；确认前只承诺脚本路径调用方式。"
+    }
+  ],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
