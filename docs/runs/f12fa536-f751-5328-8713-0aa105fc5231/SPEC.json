@@ -1,0 +1,267 @@
+{
+  "users": [
+    {
+      "id": "U1",
+      "profile": "需要快速确认浏览器、静态托管或部署链路是否正常的开发者",
+      "assumption": "具备基本浏览器操作能力，可直接打开本地 HTML 文件"
+    },
+    {
+      "id": "U2",
+      "profile": "需要零依赖、零构建、离线可用占位页的非技术同事",
+      "assumption": "只会双击文件或通过浏览器“打开文件”，不安装任何工具"
+    }
+  ],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "验证打开链路",
+      "text": "开发者拿到单个 HTML 文件，双击用浏览器打开，确认页面正常显示 Hello，以此判断浏览器与部署链路可用。"
+    },
+    {
+      "code": "S2",
+      "title": "离线占位使用",
+      "text": "非技术同事在断网环境下双击打开该文件，页面正中显示 Hello，无任何资源加载失败提示。"
+    },
+    {
+      "code": "S3",
+      "title": "跨浏览器检查",
+      "text": "使用者在 Chrome、Edge、Firefox、Safari 当前稳定版中分别打开同一文件，显示与居中效果一致。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "title": "单页静态展示",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "用户打开文件即可看到唯一文本 Hello，是验证链路与占位的最小可见结果。",
+      "acceptance": [
+        "给定交付的 HTML 文件，当用 Chrome、Edge、Firefox、Safari 当前稳定版中任一浏览器双击打开时，则页面显示且仅显示“Hello”，无报错、无空白页。",
+        "给定页面源码，当检查字符编码与语言声明时，则存在 UTF-8 字符集声明与 lang 属性，且“Hello”可被浏览器查找（Ctrl+F）命中。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：方案 GuoTingting 的 F-01"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "title": "居中样式",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "Hello 稳定居于视口正中，保证不同窗口尺寸下观感一致。",
+      "acceptance": [
+        "给定浏览器窗口，当把窗口从最小可用尺寸调整到全屏（含 800×600 与 1920×1080），则“Hello”的水平与垂直中心与视口中心的偏差不超过 2% 视口宽/高，不出现滚动条、贴边或溢出。",
+        "给定断网环境，当打开该文件时，则显示效果与联网时一致，无资源加载失败提示，开发者工具 Network 面板无任何外部请求。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：方案 GuoTingting 的 F-02"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "title": "直接可打开",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "用户无需构建、安装或本地服务器即可使用，降低使用门槛。",
+      "acceptance": [
+        "交付物为单个 .html 文件，双击或用浏览器“打开文件”即可运行，无需构建、安装或本地服务器。",
+        "给定页面源码，当检索外部资源引用（http/https 链接、外链 script/link）时，则结果为空；交付物只有一个 HTML 文件。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：方案 GuoTingting 的 F-03"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "title": "无干扰内容",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "页面只保留 Hello，避免占位页误导或引入额外依赖。",
+      "acceptance": [
+        "页面不包含标题栏文字、按钮、图片、链接、页脚等其他可见元素，也不引用任何外部资源（http/https 链接、外链 script/link）。",
+        "给定页面源码，当检索面向用户的可见文本时，则除“Hello”外无其他可见文案；<title> 等不可见文案不计入可见文本判定。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：方案 GuoTingting 的 F-04、方案 Water 的 F-01"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-05",
+      "kind": "功能",
+      "title": "跨浏览器一致",
+      "story": null,
+      "scenario": "S3",
+      "priority": "P1",
+      "impact": "主流浏览器下表现一致，避免用户因浏览器差异看到不同结果。",
+      "acceptance": [
+        "在 Chrome、Edge、Firefox、Safari 当前稳定版中打开，均满足 F-01 与 F-02。",
+        "给定交付的 HTML 文件，当用上述任一浏览器双击打开时，则页面显示且仅显示“Hello”，无报错、无空白页。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：方案 Water 的 F-03"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [
+    {
+      "code": "O-01",
+      "text": "不做交互（按钮、输入、跳转、动画）。"
+    },
+    {
+      "code": "O-02",
+      "text": "不做多语言、主题切换、深色背景适配。"
+    },
+    {
+      "code": "O-03",
+      "text": "不做响应式精细适配与移动端专项优化。"
+    },
+    {
+      "code": "O-04",
+      "text": "不做部署、托管配置或构建流程，仅交付文件本身。"
+    },
+    {
+      "code": "O-05",
+      "text": "不引入任何框架、打包工具、外部字体或外部资源。"
+    },
+    {
+      "code": "O-06",
+      "text": "不做自动化测试脚本与 CI。"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "title": "兼容性",
+      "story": null,
+      "scenario": "S3",
+      "priority": "P0",
+      "impact": "覆盖主流桌面浏览器，保证绝大多数用户可正常打开。",
+      "acceptance": [
+        "支持 Chrome、Edge、Firefox、Safari 当前稳定版；移动端浏览器保证可打开并居中，不承诺像素级一致；IE 及旧版不承诺。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：非功能需求-兼容性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "title": "体积",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P1",
+      "impact": "便于通过聊天工具或邮件直接传输。",
+      "acceptance": [
+        "单文件不超过 5 KB。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：非功能需求-体积"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "title": "性能",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P1",
+      "impact": "打开即见，无可感知等待。",
+      "acceptance": [
+        "无外部请求，首屏渲染无可感知等待；不承诺具体加载时延指标。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：非功能需求-性能"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "title": "隐私与权限",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "不产生任何数据外发，使用无隐私顾虑。",
+      "acceptance": [
+        "不采集、不发送任何数据，不使用 Cookie、统计脚本或第三方请求。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：非功能需求-隐私与权限"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "title": "可访问性",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P1",
+      "impact": "文本可被浏览器查找命中，基础可访问性可用。",
+      "acceptance": [
+        "页面设置 lang 与 UTF-8 字符集声明，Hello 作为可见文本可被浏览器查找命中；本版不承诺屏幕阅读器专项优化。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：非功能需求-可访问性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "title": "可维护性",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P1",
+      "impact": "后续替换文案时改动集中、成本低。",
+      "acceptance": [
+        "结构与样式集中在一个文件内，居中样式集中在一处，便于后续替换文案。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格：非功能需求-可维护性"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [
+    {
+      "code": "Q-01",
+      "text": "在“页面正中”的验收口径上存在分歧：方案用“中心附近”表述且未给像素容差，建议明确可判定的偏差范围。"
+    }
+  ],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
