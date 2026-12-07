@@ -1,0 +1,244 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "问候实现模块",
+      "responsibility": "在 src/greet.py 中提供 greet(name) 函数，向标准输出打印一行 \"Hello, {name}!\" 并换行；模块导入无副作用，仅使用标准库，兼容 CPython 3.8+。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "行为验证测试模块",
+      "responsibility": "在 tests/test_greet.py 中用 pytest 与 capsys 断言 greet(\"World\") 的标准输出等于 \"Hello, World!\\n\"，并验证导入无输出副作用；不新增其它测试文件。",
+      "sources": [
+        "F-03",
+        "F-04",
+        "N-01",
+        "N-02"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D1"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "问候对象名称，原样拼接到输出中，不做类型校验或空值处理（见 Q-02、Q-07）"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "stdout_line",
+          "type": "string",
+          "required": true,
+          "description": "写入标准输出的单行文本 \"Hello, {name}!\"，末尾恰好一个换行，无颜色与控制字符"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "问候输出文本",
+      "description": "由 greet 函数生成的纯文本行，格式为 \"Hello, {name}!\\n\"；测试通过 capsys 捕获并与该精确字符串比较。",
+      "fields": [
+        {
+          "name": "prefix",
+          "type": "string",
+          "required": true,
+          "description": "固定前缀 \"Hello, \""
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "调用方传入的名称，原样拼接"
+        },
+        {
+          "name": "suffix",
+          "type": "string",
+          "required": true,
+          "description": "固定后缀 \"!\\n\""
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "title": "输出方式采用 print 到标准输出",
+      "context": "Q-06 待定 greet 是打印还是返回字符串；F-01 验收以 capsys 捕获标准输出为准。",
+      "decision": "按 SPEC 验收口径实现为 print 到 stdout，不返回字符串。",
+      "consequences": "若后续用户要求返回值，需改写 F-01 验收与 C1 输出定义。",
+      "sources": [
+        "F-01",
+        "Q-06"
+      ]
+    },
+    {
+      "id": "DEC-02",
+      "title": "name 原样拼接、不做校验",
+      "context": "Q-02、Q-07 待定空串与非字符串输入行为；O-05 明确不做类型校验与空值处理。",
+      "decision": "greet 直接用 f-string 拼接 name，不校验类型与空值；测试只覆盖非空常规输入 \"World\"。",
+      "consequences": "greet(\"\") 将输出 \"Hello, !\\n\"，非字符串输入行为由 f-string 决定，均不在本版承诺范围。",
+      "sources": [
+        "F-01",
+        "O-05",
+        "Q-02",
+        "Q-07"
+      ]
+    },
+    {
+      "id": "DEC-03",
+      "title": "Python 3.8 兼容写法",
+      "context": "Q-03 待定最低版本；N-01 要求 3.8+ 兼容。",
+      "decision": "不使用 3.9+ 专属语法（如内置泛型注解），f-string 可用；不承诺更低版本。",
+      "consequences": "源码与测试可在 CPython 3.8 及以上运行。",
+      "sources": [
+        "N-01",
+        "Q-03"
+      ]
+    },
+    {
+      "id": "DEC-04",
+      "title": "交付物仅两个文件、零第三方运行期依赖",
+      "context": "F-04 与 O-02、O-03、O-04 约束交付清单与依赖边界。",
+      "decision": "源码仅 src/greet.py，测试仅 tests/test_greet.py；不写 requirements/pyproject、lock、ruff 配置、CI 或额外测试文件；运行期仅标准库，测试期仅 pytest 且不锁版本。",
+      "consequences": "不生成 __init__.py 或 conftest.py（见 Q-09 预案）。",
+      "sources": [
+        "F-04",
+        "N-02",
+        "O-02",
+        "O-03",
+        "O-04"
+      ]
+    },
+    {
+      "id": "DEC-05",
+      "title": "导入无副作用",
+      "context": "F-02 要求 import greet 不产生标准输出。",
+      "decision": "模块顶层只定义函数与 docstring，不执行 print 或其它 I/O；不提供命令行入口。",
+      "consequences": "Q-01、Q-04 涉及的命令行行为不在本版实现。",
+      "sources": [
+        "F-02",
+        "Q-01",
+        "Q-04"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "issue": "命令行入口是否属于本版范围存在分歧。",
+      "plan": "本版不实现命令行入口，仅提供 greet(name) 函数；若用户确认纳入，再新增入口并补充对应验收。",
+      "sources": [
+        "Q-01"
+      ]
+    },
+    {
+      "code": "Q-02",
+      "issue": "name 为空或含空格时的行为待定。",
+      "plan": "按原样拼接、不校验实现；测试只覆盖非空常规输入，待用户确认后再决定是否加校验或用例。",
+      "sources": [
+        "Q-02"
+      ]
+    },
+    {
+      "code": "Q-03",
+      "issue": "Python 最低版本待定。",
+      "plan": "按 3.8 兼容写法交付，不承诺更低版本；若用户确认更高版本，可放宽语法限制。",
+      "sources": [
+        "Q-03"
+      ]
+    },
+    {
+      "code": "Q-04",
+      "issue": "命令行未传参数时的行为待定。",
+      "plan": "本版不提供命令行入口，因此不承诺该场景，测试不覆盖。",
+      "sources": [
+        "Q-04"
+      ]
+    },
+    {
+      "code": "Q-05",
+      "issue": "src/greet.py 位于 src/ 下，裸 pytest 可能因 src 不在 sys.path 而导入失败。",
+      "plan": "未确认前不承诺裸 pytest 即可通过；若用户允许，可在 tests/test_greet.py 内插入 sys.path 或改用 python -m pytest，且不新增 conftest.py。",
+      "sources": [
+        "Q-05"
+      ]
+    },
+    {
+      "code": "Q-06",
+      "issue": "greet 是打印还是返回字符串待定。",
+      "plan": "按打印实现（DEC-01）；若用户要求返回值，需改写 F-01 验收与 C1 输出定义。",
+      "sources": [
+        "Q-06"
+      ]
+    },
+    {
+      "code": "Q-07",
+      "issue": "name 非字符串输入行为待定。",
+      "plan": "本版不校验，行为由 f-string 决定；待用户确认是否纳入范围。",
+      "sources": [
+        "Q-07"
+      ]
+    },
+    {
+      "code": "Q-08",
+      "issue": "测试数量待定，本规格写 1 个测试用例。",
+      "plan": "本版仅 1 个用例覆盖 greet(\"World\")；若需覆盖空串、中文名等场景，需用户确认后追加用例，且仍只放在 tests/test_greet.py。",
+      "sources": [
+        "Q-08"
+      ]
+    },
+    {
+      "code": "Q-09",
+      "issue": "若后续要求加入 __init__.py 或 conftest.py 会与两文件清单验收冲突。",
+      "plan": "本版不生成 __init__.py 或 conftest.py；若用户要求加入，需先裁决并同步修改 F-04 验收。",
+      "sources": [
+        "Q-09"
+      ]
+    }
+  ],
+  "appendix": "模块来源映射：F-01/F-02 由 M1 实现、M2 验证；F-03 由 M2 实现；F-04 由 M1 与 M2 共同满足（文件清单与依赖边界）。非功能 N-01~N-06 由 M1 实现、M2 回归验证。所有待定问题 Q-01~Q-09 均已在 contingencies 中记录预案，未确认前按 SPEC 原口径交付。"
+}
