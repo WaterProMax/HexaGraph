@@ -1,5 +1,8 @@
 {
   "id": "a0eac816-58de-419d-953e-13a536d7bacd",
   "name": "问候命令行",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "greet2",
+  "slug": "greet2-a0eac816",
+  "git_branch": "project/greet2-a0eac816"
 }
