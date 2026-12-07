@@ -1,0 +1,389 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "数据存储层",
+      "responsibility": "负责 data/items.json 的初始化、读取、整体重写与原子替换，提供条目新增、按 id 查询、状态更新与全量读取能力",
+      "sources": [
+        "F-01",
+        "F-04",
+        "F-05",
+        "N-02",
+        "N-08"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "items.json"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "校验与检索服务",
+      "responsibility": "对发布表单做必填、时间合法性、类型 lost/found 校验；对条目做关键词搜索（标题/描述/地点，大小写不敏感、多关键词同时命中）并按发布时间倒序排序",
+      "sources": [
+        "F-03",
+        "F-06",
+        "F-08",
+        "N-03"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": []
+    },
+    {
+      "code": "M3",
+      "name": "HTTP 路由与页面渲染",
+      "responsibility": "基于 http.server 处理首页列表、搜索、详情、发布提交与标记已找回请求，渲染 HTML 并对所有用户输入做转义，列表页不输出联系方式",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-04",
+        "F-05",
+        "F-07",
+        "N-01",
+        "N-05",
+        "N-07"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": []
+    },
+    {
+      "code": "M4",
+      "name": "静态资源",
+      "responsibility": "提供本地 CSS 样式文件，保证断网环境下列表、详情、表单页样式正常且无外部 CDN 请求",
+      "sources": [
+        "F-07",
+        "N-06"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [],
+      "data": []
+    },
+    {
+      "code": "M5",
+      "name": "测试套件",
+      "responsibility": "用 pytest 覆盖发布、搜索、标记已找回三条主路径，测试期依赖，不进入运行路径",
+      "sources": [
+        "F-09"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "item",
+          "type": "object",
+          "required": false,
+          "description": "新增条目，含 title/location/event_time/description/contact/type 字段"
+        },
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": false,
+          "description": "条目唯一 id，用于查询或状态更新"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "目标状态，本版仅 found"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "type": "array",
+          "required": true,
+          "description": "全部条目列表"
+        },
+        {
+          "name": "item",
+          "type": "object",
+          "required": true,
+          "description": "单条记录，不存在时为 null"
+        },
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "写入是否成功"
+        }
+      ],
+      "errors": [
+        "item_not_found",
+        "storage_write_failed"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "form",
+          "type": "object",
+          "required": true,
+          "description": "发布表单原始字段"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "搜索关键词，可为空"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "required": true,
+          "description": "待搜索与排序的条目列表"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "valid",
+          "type": "boolean",
+          "required": true,
+          "description": "表单是否通过校验"
+        },
+        {
+          "name": "errors",
+          "type": "array",
+          "required": true,
+          "description": "字段级错误提示列表"
+        },
+        {
+          "name": "results",
+          "type": "array",
+          "required": true,
+          "description": "命中并按发布时间倒序排列的条目"
+        }
+      ],
+      "errors": [
+        "missing_required_field",
+        "invalid_event_time",
+        "invalid_type"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "method",
+          "type": "string",
+          "required": true,
+          "description": "HTTP 方法"
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "请求路径，如 /、/search、/items/{id}、/items/{id}/found"
+        },
+        {
+          "name": "query",
+          "type": "object",
+          "required": true,
+          "description": "查询参数，含 q 关键词"
+        },
+        {
+          "name": "form",
+          "type": "object",
+          "required": true,
+          "description": "发布表单提交体"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "integer",
+          "required": true,
+          "description": "HTTP 状态码，200/302/404"
+        },
+        {
+          "name": "html",
+          "type": "string",
+          "required": true,
+          "description": "渲染后的页面 HTML"
+        }
+      ],
+      "errors": [
+        "not_found_404",
+        "validation_failed"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "css",
+          "type": "string",
+          "required": true,
+          "description": "本地样式表内容"
+        }
+      ],
+      "errors": [
+        "asset_not_found"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "items.json",
+      "path": "data/items.json",
+      "description": "单文件 JSON 数组，存放全部失物/拾物条目，首次运行自动创建为空列表，写入采用临时文件替换"
+    },
+    {
+      "name": "item",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "唯一标识"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "location",
+          "type": "string"
+        },
+        {
+          "name": "event_time",
+          "type": "string",
+          "description": "事件时间，需通过合法性校验"
+        },
+        {
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "contact",
+          "type": "string",
+          "description": "联系方式，仅详情页展示"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "description": "lost 或 found"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "open 或 found"
+        },
+        {
+          "name": "created_at",
+          "type": "string",
+          "description": "发布时间，用于列表与搜索结果倒序排序"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-01",
+      "topic": "排序依据",
+      "choice": "列表与搜索结果统一按 created_at（发布时间）倒序",
+      "rationale": "消除 Q-01 歧义，保证 F-02 与 F-08 口径一致",
+      "status": "待确认",
+      "refs": [
+        "Q-01"
+      ]
+    },
+    {
+      "id": "D-02",
+      "topic": "搜索性能承诺范围",
+      "choice": "按 1000 条以内即时返回设计，超出不承诺",
+      "rationale": "对齐 N-03 与 Q-02 分歧，实现上采用内存过滤",
+      "status": "待确认",
+      "refs": [
+        "Q-02",
+        "N-03"
+      ]
+    },
+    {
+      "id": "D-03",
+      "topic": "技术形态",
+      "choice": "Python 标准库 http.server 服务端渲染 HTML，无前端框架与第三方运行时依赖",
+      "rationale": "满足 N-01 与 out_of_scope 对第三方依赖的排除",
+      "status": "已定",
+      "refs": [
+        "N-01"
+      ]
+    },
+    {
+      "id": "D-04",
+      "topic": "联系方式暴露范围",
+      "choice": "列表页与搜索结果不渲染联系方式，仅详情页展示",
+      "rationale": "满足 F-02 验收与 N-05",
+      "status": "已定",
+      "refs": [
+        "N-05",
+        "F-02"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "plan": "若确认排序依据为事件时间而非发布时间，仅调整 M2 排序字段与 F-02/F-08 验收描述，接口 C2 输出结构不变"
+    },
+    {
+      "code": "Q-02",
+      "plan": "若确认 1000 条不在性能承诺内，则删除 N-03 中 1 秒指标，M2 实现不变"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1/M3；F-02→M3；F-03→M2；F-04→M1/M3；F-05→M1/M3；F-06→M2；F-07→M3/M4；F-08→M2；F-09→M5。非功能映射：N-01→M3；N-02→M1；N-03→M2；N-04→M3；N-05→M3；N-06→M4；N-07→M3；N-08→M1/M2。本次重写仅修正接口 C3 缺少调用方的问题，将 M5 加入 C3 的 consumers。"
+}
