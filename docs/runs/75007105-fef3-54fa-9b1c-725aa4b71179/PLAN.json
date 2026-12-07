@@ -1,0 +1,159 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "实现 greet 函数并配套 pytest 测试",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "M1",
+        "M2",
+        "C1"
+      ],
+      "description": "交付 src/greet.py：仅用标准库，定义单函数 greet(name)，用 f-string 打印 \"Hello, {name}!\\n\"，带简短 docstring，导入时不打印任何内容、无文件/环境变量/网络访问。同时交付 tests/test_greet.py：显式把 src 加入 sys.path 后 from greet import greet，用 pytest capsys 断言 greet(\"World\") 输出严格等于 \"Hello, World!\\n\"，并补充 greet(\"\") 输出恰为 \"Hello, !\\n\" 以及含空格/非 ASCII 名字（\"Ada Lovelace\"、\"张三\"）原样嵌入的断言；不新增 conftest.py、delivery 测试文件或其他文件。完成定义：在仓库根目录执行 pytest 收集到 tests/test_greet.py 并全部通过、退出码 0。",
+      "inputs": [],
+      "write_set": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "outputs": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "pytest 收集到 tests/test_greet.py 的全部用例并通过，退出码为 0",
+          "from_criterion": "F-02：仓库根目录执行 pytest，tests/test_greet.py 被收集、全部用例通过，退出码 0"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "断言 greet(\"World\") 捕获的 stdout 严格等于 \"Hello, World!\\n\"，且 greet(\"\") 输出恰为 \"Hello, !\\n\"、含空格与非 ASCII 名字原样嵌入的用例均通过",
+          "from_criterion": "F-01：输出严格等于 Hello, World!\\n；空字符串输出 Hello, !\\n；含空格或非 ASCII 名字原样嵌入"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "测试通过 sys.path 显式注入导入 greet，导入阶段 stdout 为空且 greet 可调用，无需安装包或第三方运行时依赖",
+          "from_criterion": "F-03：模块可导入且导入无副作用，仅依赖标准库与 pytest"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "编写 tests/test_greet.py 并完成端到端验收",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01",
+        "M2",
+        "C1"
+      ],
+      "description": "在 tests/test_greet.py 中显式把仓库根目录下的 src 加入 sys.path，随后 from greet import greet；用 capsys 断言 greet(\"World\") 输出严格等于 \"Hello, World!\\n\"，并补充 greet(\"\") 输出恰为 \"Hello, !\\n\" 以及含空格/非 ASCII 名字（\"Ada Lovelace\"、\"张三\"）原样嵌入的断言，覆盖 F-01 验收点。不新增 conftest.py 或其他测试文件，不引入第三方依赖。完成定义：仓库根目录执行 pytest 收集到该文件并全部通过，退出码 0。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_greet.py"
+      ],
+      "outputs": [
+        "tests/test_greet.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "pytest 收集 tests/test_greet.py 并全部用例通过，退出码为 0",
+          "from_criterion": "F-02：仓库根目录执行 pytest，tests/test_greet.py 被收集、全部用例通过，退出码 0"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "greet 函数实现",
+      "module": "M1",
+      "summary": "交付 src/greet.py：单函数 greet(name)，用 f-string 打印 \"Hello, {name}!\\n\"，带简短 docstring，仅用标准库、导入无副作用。",
+      "sources": [
+        "F-01",
+        "F-03",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "M1",
+        "C1"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "pytest 测试与端到端验收",
+      "module": "M2",
+      "summary": "交付 tests/test_greet.py：显式把 src 加入 sys.path 后 from greet import greet，用 capsys 断言 greet(\"World\") 输出严格等于 \"Hello, World!\\n\"；在仓库根目录执行 pytest 全部通过、退出码 0。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01",
+        "M2",
+        "M1",
+        "C1"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
