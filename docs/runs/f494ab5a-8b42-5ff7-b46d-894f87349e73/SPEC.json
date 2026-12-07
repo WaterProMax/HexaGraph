@@ -1,0 +1,283 @@
+{
+  "users": [
+    {
+      "id": "U1",
+      "profile": "需要在本机脚本、教学演示或 CI 冒烟中快速验证最小问候输出的 Python 使用者",
+      "assumption": "已具备 Python 3 环境，测试期可安装 pytest"
+    },
+    {
+      "id": "U2",
+      "profile": "审阅交付物清单与源码的项目维护者",
+      "assumption": "关注文件清单与依赖边界是否与规格一致"
+    }
+  ],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "调用 greet 打印问候",
+      "text": "用户在已导入 greet 模块的环境中调用 greet(\"World\")，标准输出得到一行 Hello, World! 并换行。"
+    },
+    {
+      "code": "S2",
+      "title": "导入模块无副作用",
+      "text": "用户执行 import greet，导入过程不产生任何标准输出，导入后 greet 可调用。"
+    },
+    {
+      "code": "S3",
+      "title": "运行 pytest 验证行为",
+      "text": "用户在仓库根目录执行 pytest，tests/test_greet.py 中用例通过，退出码为 0。"
+    },
+    {
+      "code": "S4",
+      "title": "检查交付物与依赖边界",
+      "text": "维护者检查仓库文件，确认源码仅 src/greet.py、测试仅 tests/test_greet.py，且无第三方依赖与额外配置。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "title": "greet 函数打印问候",
+      "story": "作为 Python 使用者，我希望调用 greet(name) 直接得到标准化的问候输出，以便在脚本或演示中复用。",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "提供工具的核心行为，是全部验收的基础。",
+      "acceptance": [
+        "给定已导入的 greet 模块，当调用 greet(\"World\") 并用 capsys 捕获输出，则捕获的标准输出等于 \"Hello, World!\\n\"，无多余空格或空行。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-01"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "title": "模块可导入且无输出副作用",
+      "story": "作为 Python 使用者，我希望导入模块时不产生输出，以便安全地在其它代码中引用。",
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "保证模块可被安全复用，避免导入阶段污染标准输出。",
+      "acceptance": [
+        "给定 import greet 的执行过程，当导入完成，则标准输出为空，且模块对象含可调用的 greet。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-02"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "title": "pytest 测试验证输出",
+      "story": "作为维护者，我希望有一个 pytest 用例用 capsys 断言输出，以便回归验证。",
+      "scenario": "S3",
+      "priority": "P0",
+      "impact": "为唯一核心行为提供自动化回归保障。",
+      "acceptance": [
+        "给定已安装 pytest 的 Python 3 环境，当在仓库根目录执行 pytest，则 tests/test_greet.py 中所有用例通过，退出码为 0，无 error、无 skip。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-03"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "title": "零第三方依赖与最小交付清单",
+      "story": "作为维护者，我希望交付物只有两个文件且不引入第三方依赖，以便低成本审阅与部署。",
+      "scenario": "S4",
+      "priority": "P1",
+      "impact": "控制交付范围与依赖面，降低维护成本。",
+      "acceptance": [
+        "给定交付物清单，当检查仓库文件，则源码仅含 src/greet.py，测试仅含 tests/test_greet.py，不存在 Web、前端、数据库相关文件，不存在 ruff 配置，也不存在额外的 delivery 测试文件。",
+        "给定 src/greet.py 内容，当人工审阅，则文件内无第三方包导入，无网络、文件读写或数据库访问。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-04"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [
+    {
+      "code": "O-01",
+      "text": "不做 Web 服务、前端页面、数据库或持久化。"
+    },
+    {
+      "code": "O-02",
+      "text": "不引入第三方依赖，不写 requirements/pyproject 依赖声明，不生成 lock 文件或打包配置。"
+    },
+    {
+      "code": "O-03",
+      "text": "不配置 ruff 或其他 lint/format 工具，不加 CI 配置，不做打包发布。"
+    },
+    {
+      "code": "O-04",
+      "text": "不新增除 tests/test_greet.py 之外的任何测试文件（含 delivery 测试）。"
+    },
+    {
+      "code": "O-05",
+      "text": "不做 name 的类型校验、空值处理、本地化或多语言问候。"
+    },
+    {
+      "code": "O-06",
+      "text": "不做配置文件与日志。"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "title": "Python 版本兼容性",
+      "story": null,
+      "scenario": "S3",
+      "priority": "P1",
+      "impact": "决定可运行环境范围，影响用户能否直接使用。",
+      "acceptance": [
+        "给定 CPython 3.8 及以上环境，当运行源码与测试，则不使用 3.9+ 专属语法（如内置泛型注解），f-string 可用。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求 兼容性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "title": "依赖边界",
+      "story": null,
+      "scenario": "S4",
+      "priority": "P1",
+      "impact": "确保运行期无需安装额外包，测试期依赖可控。",
+      "acceptance": [
+        "给定运行期环境，当执行 greet，则仅使用标准库；测试期仅依赖 pytest，且不锁定具体版本。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求 依赖边界"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "title": "输出确定性",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "保证输出可被精确断言，避免下游解析歧义。",
+      "acceptance": [
+        "给定单次 greet 调用，当执行完成，则只向 stdout 写一行，末尾一个换行；正常路径不写 stderr；纯文本输出，无颜色与终端控制字符。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求 输出确定性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "title": "可维护性",
+      "story": null,
+      "scenario": "S4",
+      "priority": "P1",
+      "impact": "保持实现极简，便于教学演示与人工审阅。",
+      "acceptance": [
+        "给定 src/greet.py，当人工审阅，则单文件、全文不超过 10 行有效代码，函数带一行 docstring。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求 可维护性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "title": "隐私与权限",
+      "story": null,
+      "scenario": "S4",
+      "priority": "P1",
+      "impact": "避免引入安全与合规风险。",
+      "acceptance": [
+        "给定源码与测试，当人工审阅，则不读取环境变量、不写文件、不联网，无敏感数据处理。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求 隐私与权限"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "title": "性能",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P2",
+      "impact": "明确本版不承诺时延指标，避免过度设计。",
+      "acceptance": [
+        "给定单次 greet 调用，当执行完成，则为常数时间，本版不承诺具体时延指标。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求 性能"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [
+    {
+      "code": "Q-01",
+      "text": "命令行入口是否属于本版范围存在分歧：用户只要求 greet(name)，方案加入可执行脚本，需用户确认后再承诺。"
+    },
+    {
+      "code": "Q-02",
+      "text": "name 为空或含空格时的行为（如 greet(\"\") 输出 Hello, ! 还是报错）待定；未确认前按原样拼接、不校验实现，测试只覆盖非空常规输入。"
+    },
+    {
+      "code": "Q-03",
+      "text": "Python 最低版本（3.8 还是更高）待定；未确认前按 3.8 兼容写法交付，不承诺更低版本。"
+    },
+    {
+      "code": "Q-04",
+      "text": "命令行未传参数时的行为（报错退出还是打印用法）待定；未确认前不承诺该场景，测试不覆盖。"
+    },
+    {
+      "code": "Q-05",
+      "text": "导入路径待定：src/greet.py 位于 src/ 下，直接 pytest 可能因 src 不在 sys.path 而导入失败；是否允许测试文件内插入 sys.path 或改用 python -m pytest 需用户确认，未确认前不承诺裸 pytest 即可通过。"
+    },
+    {
+      "code": "Q-06",
+      "text": "输出方式待定：greet 是 print 到标准输出还是返回字符串；本规格按打印实现，若需返回值则 F-01 验收需改写。"
+    },
+    {
+      "code": "Q-07",
+      "text": "name 非字符串输入待定：本版不校验，行为由 f-string 决定，需用户确认是否纳入范围。"
+    },
+    {
+      "code": "Q-08",
+      "text": "测试数量待定：本规格写 1 个测试用例；若需覆盖空串、中文名等场景需追加用例，需用户确认。"
+    },
+    {
+      "code": "Q-09",
+      "text": "风险：用户要求只要两个文件，若后续要求加入 __init__.py 或 conftest 会与文件清单验收冲突，需用户裁决。"
+    }
+  ],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
