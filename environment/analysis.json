@@ -1,0 +1,12 @@
+{
+  "source": "model",
+  "languages": [],
+  "summary": "项目中仅包含 Python 测试文件和一个简单的 greet 函数模块，无实际应用入口或 HTTP 服务。src/__init__.py 和 tests/test_smoke.py 是脚手架文件，不能作为应用语言证据。所有文件均为标准库依赖，未发现任何框架或 Web 服务相关代码。",
+  "blockers": [
+    "当前项目为纯命令行/函数库，无 HTTP/Web 预览入口"
+  ],
+  "fingerprint": "b541d6821140d2a0dde8617e45a35e0b577ef43bd0cbd34a463cd1b33c32401e",
+  "config_digest": null,
+  "analyzed_at": "2026-12-07T12:01:05.014342+00:00",
+  "model_slot": "coder"
+}
