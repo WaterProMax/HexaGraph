@@ -1,8 +1,8 @@
 {
   "run_id": "f494ab5a-8b42-5ff7-b46d-894f87349e73",
   "project_id": "a0eac816-58de-419d-953e-13a536d7bacd",
-  "status": "waiting",
-  "stage": "7",
+  "status": "done",
+  "stage": "done",
   "tasks": [
     {
       "code": "W1-01",
@@ -11,8 +11,8 @@
     },
     {
       "code": "W2-01",
-      "state": "running",
-      "revision": 6
+      "state": "skipped",
+      "revision": 7
     }
   ]
 }

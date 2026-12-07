@@ -1,0 +1,304 @@
+{
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01"
+      ],
+      "reason": ""
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "priority": "P2",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/greet2-a0eac816/runs/f494ab5a-8b42-5ff7-b46d-894f87349e73/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    }
+  ],
+  "open_questions": [],
+  "leftovers": [],
+  "matrix": [
+    {
+      "from": "F-01",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-03",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-05",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-06",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-03",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-05",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-06",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    }
+  ],
+  "cost": {},
+  "manual_passes": []
+}
