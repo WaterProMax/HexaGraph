@@ -2,7 +2,7 @@
   "run_id": "c7f02737-0700-5ed1-b018-3b5386bd1fdf",
   "project_id": "02096cad-a67c-487b-83c0-08c4d7aa0dba",
   "status": "waiting",
-  "stage": "7",
+  "stage": "8",
   "tasks": [
     {
       "code": "W1-01",
@@ -31,8 +31,8 @@
     },
     {
       "code": "W3-02",
-      "state": "verifying",
-      "revision": 9
+      "state": "done",
+      "revision": 10
     },
     {
       "code": "W4-01",
