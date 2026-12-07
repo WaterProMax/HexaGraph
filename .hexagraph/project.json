@@ -1,5 +1,8 @@
 {
   "id": "76bddab6-cdd1-401f-96cb-559be6fd463e",
   "name": "校园失物招领",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "lost2",
+  "slug": "lost2-76bddab6",
+  "git_branch": "project/lost2-76bddab6"
 }
