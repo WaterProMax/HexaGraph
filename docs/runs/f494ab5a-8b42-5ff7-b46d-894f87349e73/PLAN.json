@@ -1,0 +1,165 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "实现 greet 函数并配套 pytest 用例",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06",
+        "C1"
+      ],
+      "description": "创建 src/greet.py：定义 greet(name)，用 f-string 向 stdout 打印一行 \"Hello, {name}!\" 并换行，模块顶层仅定义函数与 docstring、无导入副作用、无第三方依赖、不使用 3.9+ 专属语法，全文不超过 10 行有效代码且函数带一行 docstring。同时创建 tests/test_greet.py：在文件内将 src 目录插入 sys.path（不新增 conftest.py 或 __init__.py），用 capsys 断言 greet(\"World\") 输出精确等于 \"Hello, World!\\n\"，并验证导入模块时无标准输出副作用且 greet 可调用。交付物严格只有这两个文件。",
+      "inputs": [],
+      "write_set": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "outputs": [
+        "src/greet.py",
+        "tests/test_greet.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "tests/test_greet.py 全部用例通过，退出码 0，无 error、无 skip",
+          "from_criterion": "F-03：给定已安装 pytest 的 Python 3 环境，在仓库根目录执行 pytest，tests/test_greet.py 中所有用例通过，退出码为 0"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "capsys 捕获 greet(\"World\") 的标准输出精确等于 \"Hello, World!\\n\"，且导入模块时标准输出为空、greet 可调用",
+          "from_criterion": "F-01/F-02：greet(\"World\") 输出等于 \"Hello, World!\\n\"；import 过程无输出且 greet 可调用"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "运行 pytest 验证 greet 输出与导入无副作用",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "F-04",
+        "N-01",
+        "N-02",
+        "C1"
+      ],
+      "description": "在仓库根目录执行 pytest 运行 tests/test_greet.py（由 W1-01 已交付，含 capsys 断言 greet(\"World\") 输出等于 \"Hello, World!\\n\" 及导入无输出副作用用例），确认全部用例通过、退出码 0、无 error 与 skip；本任务不新增或修改任何文件，仅做验证闭环，确保交付清单仍为 src/greet.py 与 tests/test_greet.py 两个文件、零第三方运行期依赖。",
+      "inputs": [],
+      "write_set": [],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "pytest 退出码为 0，tests/test_greet.py 中所有用例通过，无 error、无 skip。",
+          "from_criterion": "F-03：给定已安装 pytest 的 Python 3 环境，当在仓库根目录执行 pytest，则 tests/test_greet.py 中所有用例通过，退出码为 0，无 error、无 skip。"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "capsys 用例通过，捕获的 stdout 精确等于 \"Hello, World!\\n\"，无多余空格或空行。",
+          "from_criterion": "F-01：给定已导入的 greet 模块，当调用 greet(\"World\") 并用 capsys 捕获输出，则捕获的标准输出等于 \"Hello, World!\\n\"。"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_greet.py"
+          ],
+          "pass_criteria": "导入无副作用用例通过，导入 greet 后 stdout 为空且 greet 可调用。",
+          "from_criterion": "F-02：给定 import greet 的执行过程，当导入完成，则标准输出为空，且模块对象含可调用的 greet。"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "greet 函数实现",
+      "module": "M1",
+      "summary": "交付 src/greet.py：实现 greet(name) 向 stdout 打印一行 \"Hello, {name}!\" 并换行，模块导入无副作用，仅用标准库，兼容 CPython 3.8+，单文件不超过 10 行有效代码且函数带一行 docstring。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06",
+        "C1"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "pytest 行为验证与交付清单核对",
+      "module": "M2",
+      "summary": "交付 tests/test_greet.py：用 pytest 与 capsys 断言 greet(\"World\") 输出等于 \"Hello, World!\\n\"，并验证导入无输出副作用；处理 src 导入路径，确保仓库根目录执行 pytest 通过；核对交付物仅两个文件、零第三方依赖。",
+      "sources": [
+        "F-03",
+        "F-04",
+        "N-01",
+        "N-02",
+        "C1"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
