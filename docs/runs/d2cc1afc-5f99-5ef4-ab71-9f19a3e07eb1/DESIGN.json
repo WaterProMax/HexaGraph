@@ -1,0 +1,401 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "成员管理模块",
+      "responsibility": "维护成员名单：添加、重命名、停用成员；停用成员不再进入排班候选，但已排班次保留并标注“已停用”（F-01）。",
+      "sources": [
+        "F-01",
+        "S2"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [
+        "M4"
+      ],
+      "data": [
+        "成员表"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "本周排班模块",
+      "responsibility": "为当前周逐日指定一名或多名值日人，支持一键轮转按成员列表顺序循环填充未安排日期，未指定日期显示“未安排”，停用成员不出现在候选中（F-02）。",
+      "sources": [
+        "F-02",
+        "S1"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1",
+        "M4"
+      ],
+      "data": [
+        "排班表"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "完成标记模块",
+      "responsibility": "对某天某人的值日记录标记已完成并记录标记时间，可取消标记并清除时间；未排班日期拒绝标记；一天多人时仅变更目标条目（F-03）。",
+      "sources": [
+        "F-03",
+        "S3"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M2",
+        "M4"
+      ],
+      "data": [
+        "排班表"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "本地存储模块",
+      "responsibility": "以固定键分别整体读写成员表与排班表，缺键视为空数据；每次增删改与完成标记后立即写回；写入失败时提示“本地存储已满，本次未保存”（F-05、N-02、N-05、N-06）。",
+      "sources": [
+        "F-05",
+        "N-02",
+        "N-05",
+        "N-06",
+        "S4"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [],
+      "data": [
+        "成员表",
+        "排班表"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "本周总览模块",
+      "responsibility": "一屏显示本周每天的日期、值日人、完成状态及“已完成 x/y”（按排班条目计数，一天多人分别计数），刷新后与刷新前一致（F-04）。",
+      "sources": [
+        "F-04",
+        "S3"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "data": [
+        "排班表",
+        "成员表"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "member_name",
+          "type": "string",
+          "required": true,
+          "description": "成员名称，添加或重命名时使用"
+        },
+        {
+          "name": "member_id",
+          "type": "string",
+          "required": true,
+          "description": "成员唯一标识，重命名与停用时定位成员"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "active_members",
+          "type": "array",
+          "required": true,
+          "description": "按列表顺序排列的未停用成员，供排班候选与一键轮转使用"
+        },
+        {
+          "name": "all_members",
+          "type": "array",
+          "required": true,
+          "description": "含停用标记的全部成员，供总览标注“已停用”"
+        }
+      ],
+      "errors": [
+        "duplicate_member_name",
+        "member_not_found"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "week_start",
+          "type": "string",
+          "required": true,
+          "description": "本周起始日期，用于确定排班范围"
+        },
+        {
+          "name": "day_index",
+          "type": "integer",
+          "required": true,
+          "description": "本周内第几天，0 表示周一"
+        },
+        {
+          "name": "member_ids",
+          "type": "array",
+          "required": true,
+          "description": "该天指定的值日人成员标识列表，可为多人"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "assignments",
+          "type": "array",
+          "required": true,
+          "description": "本周排班条目列表，每条含日期、成员标识、完成状态与标记时间"
+        },
+        {
+          "name": "unassigned_days",
+          "type": "array",
+          "required": true,
+          "description": "本周未指定值日人的日期，界面显示“未安排”"
+        }
+      ],
+      "errors": [
+        "inactive_member_selected",
+        "invalid_day_index"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "assignment_id",
+          "type": "string",
+          "required": true,
+          "description": "要标记或取消的排班条目标识"
+        },
+        {
+          "name": "completed",
+          "type": "boolean",
+          "required": true,
+          "description": "true 标记完成并记录时间，false 取消并清除时间"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "assignment",
+          "type": "object",
+          "required": true,
+          "description": "更新后的排班条目，含完成状态与标记时间"
+        },
+        {
+          "name": "completed_count",
+          "type": "integer",
+          "required": true,
+          "description": "本周已完成条目数 x"
+        },
+        {
+          "name": "total_count",
+          "type": "integer",
+          "required": true,
+          "description": "本周全部排班条目数 y"
+        }
+      ],
+      "errors": [
+        "unassigned_day",
+        "assignment_not_found"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M1",
+        "M2",
+        "M3",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true,
+          "description": "固定存储键，成员表与排班表各一个"
+        },
+        {
+          "name": "payload",
+          "type": "object",
+          "required": true,
+          "description": "要整体写回的成员表或排班表数据"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "stored_data",
+          "type": "object",
+          "required": true,
+          "description": "读取到的数据，缺键时返回空数据"
+        },
+        {
+          "name": "save_success",
+          "type": "boolean",
+          "required": true,
+          "description": "本次写入是否成功"
+        }
+      ],
+      "errors": [
+        "storage_full",
+        "storage_unavailable"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "成员表",
+      "key": "固定本地存储键（成员）",
+      "fields": [
+        {
+          "name": "member_id",
+          "type": "string",
+          "description": "成员唯一标识"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "description": "成员名称"
+        },
+        {
+          "name": "active",
+          "type": "boolean",
+          "description": "是否在用，停用后为 false"
+        },
+        {
+          "name": "order",
+          "type": "integer",
+          "description": "在成员列表中的顺序，用于一键轮转"
+        }
+      ]
+    },
+    {
+      "name": "排班表",
+      "key": "固定本地存储键（排班）",
+      "fields": [
+        {
+          "name": "assignment_id",
+          "type": "string",
+          "description": "排班条目唯一标识"
+        },
+        {
+          "name": "week_start",
+          "type": "string",
+          "description": "所属周起始日期"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "description": "具体日期"
+        },
+        {
+          "name": "member_id",
+          "type": "string",
+          "description": "值日人标识"
+        },
+        {
+          "name": "completed",
+          "type": "boolean",
+          "description": "是否已完成"
+        },
+        {
+          "name": "completed_at",
+          "type": "string",
+          "description": "完成标记时间，取消后清除"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-01",
+      "text": "成员表与排班表分别以固定键整体读写，缺键视为空数据，满足 F-05 与 N-06 的结构化分离要求。",
+      "sources": [
+        "F-05",
+        "N-06"
+      ]
+    },
+    {
+      "id": "D-02",
+      "text": "x/y 口径统一为排班条目数，一天多人按条目分别计数，y 不随完成状态变化（F-04 验收）。",
+      "sources": [
+        "F-04"
+      ]
+    },
+    {
+      "id": "D-03",
+      "text": "停用成员不进入新排班候选，本周已排班次保留并标注“已停用”，不自动改派（F-01 验收）。",
+      "sources": [
+        "F-01"
+      ]
+    },
+    {
+      "id": "D-04",
+      "text": "本地存储写入失败时提示“本地存储已满，本次未保存”，不静默丢数据（F-05、N-02）。",
+      "sources": [
+        "F-05",
+        "N-02"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "一键轮转起点与方向未定：暂按成员列表顺序从周一循环填充本周未安排日期；若确认从当天开始，仅调整填充起点，接口 C2 不变。"
+    },
+    {
+      "code": "Q-02",
+      "text": "一天多人时 y 是否同时提示“人数”未定：当前仅展示条目数 x/y；若需人数提示，在总览增加展示字段，不影响 C3 计数口径。"
+    },
+    {
+      "code": "Q-03",
+      "text": "非当前周排班与批量完成两条待定的确认责任人与交付边界未闭环：本版按 out_of_scope 不实现，待确认后再评估。"
+    },
+    {
+      "code": "Q-04",
+      "text": "停用成员在历史周的显示逻辑无法在无历史周入口下验证：本版仅在本周排班中标注“已停用”，历史周验证待周切换功能立项后处理。"
+    },
+    {
+      "code": "Q-05",
+      "text": "“本周”起止定义未定：暂按周一至周日作为本周范围，用于排班与 x/y 计数；若改为自然周，仅调整 week_start 计算。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1；F-02→M2；F-03→M3；F-04→M5；F-05→M4；N-02/N-05/N-06→M4。所有 P0 功能均有模块覆盖。"
+}
