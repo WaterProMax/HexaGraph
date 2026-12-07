@@ -1,0 +1,561 @@
+{
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/hello-02096cad/runs/c7f02737-0700-5ed1-b018-3b5386bd1fdf/repo/accept-W4-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-02",
+        "W3-01",
+        "W3-02",
+        "W4-01"
+      ],
+      "reason": "SIM114 [*] Combine `if` branches using logical `or` operator\n   --> tests/test_greet.py:125:9\n    |\n123 |       offenders = []\n124 |       for node in tree.body:\n125 | /         if isinstance(node, ast.Assign):\n126 | |             value = node.value\n127 | |         elif isinstance(node, ast.AnnAssign) and node.value is not None:\n128 | |             value = node.value\n    | |______________________________^\n129 |           else:\n130 |               continue\n    |\nhelp: Combine `if` branches\n    |\n124 |     for node in tree.body:\n    -         if isinstance(node, ast.Assign):\n    -             value = node.value\n    -         elif isinstance(node, ast.AnnAssign) and node.value is not None:\n125 +         if isinstance(node, ast.Assign) or isinstance(node, ast.AnnAssign) and node.value is not None:\n126 |             value = node.value\n    |\n\nFound 1 error.\n[*] 1 fixable with `--fix`.\n"
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/hello-02096cad/runs/c7f02737-0700-5ed1-b018-3b5386bd1fdf/repo/accept-W4-02.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01",
+        "W3-01",
+        "W4-01",
+        "W4-02"
+      ],
+      "reason": "SIM114 [*] Combine `if` branches using logical `or` operator\n   --> tests/test_greet.py:125:9\n    |\n123 |       offenders = []\n124 |       for node in tree.body:\n125 | /         if isinstance(node, ast.Assign):\n126 | |             value = node.value\n127 | |         elif isinstance(node, ast.AnnAssign) and node.value is not None:\n128 | |             value = node.value\n    | |______________________________^\n129 |           else:\n130 |               continue\n    |\nhelp: Combine `if` branches\n    |\n124 |     for node in tree.body:\n    -         if isinstance(node, ast.Assign):\n    -             value = node.value\n    -         elif isinstance(node, ast.AnnAssign) and node.value is not None:\n125 +         if isinstance(node, ast.Assign) or isinstance(node, ast.AnnAssign) and node.value is not None:\n126 |             value = node.value\n    |\n\nFound 1 error.\n[*] 1 fixable with `--fix`.\n"
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/hello-02096cad/runs/c7f02737-0700-5ed1-b018-3b5386bd1fdf/repo/accept-W4-02.log",
+      "manual": false,
+      "tasks": [
+        "W2-01",
+        "W2-02",
+        "W3-01",
+        "W4-02"
+      ],
+      "reason": "ERROR: file or directory not found: tests/test_delivery.py\n\n\nno tests ran in 0.00s\n"
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/hello-02096cad/runs/c7f02737-0700-5ed1-b018-3b5386bd1fdf/repo/accept-W4-02.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W1-02",
+        "W2-01",
+        "W2-02",
+        "W3-01",
+        "W3-02",
+        "W4-01",
+        "W4-02"
+      ],
+      "reason": "ERROR: file or directory not found: tests/test_delivery.py\n\n\nno tests ran in 0.00s\n"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/hello-02096cad/runs/c7f02737-0700-5ed1-b018-3b5386bd1fdf/repo/accept-W4-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W1-02",
+        "W4-01"
+      ],
+      "reason": "ERROR: file or directory not found: tests/test_delivery.py\n\n\nno tests ran in 0.00s\n"
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/hello-02096cad/runs/c7f02737-0700-5ed1-b018-3b5386bd1fdf/repo/accept-W4-02.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W1-02",
+        "W2-01",
+        "W2-02",
+        "W3-01",
+        "W3-02",
+        "W4-01",
+        "W4-02"
+      ],
+      "reason": "ERROR: file or directory not found: tests/test_delivery.py\n\n\nno tests ran in 0.00s\n"
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "未验证",
+      "evidence_path": "",
+      "manual": false,
+      "tasks": [],
+      "reason": ""
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "未通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/hello-02096cad/runs/c7f02737-0700-5ed1-b018-3b5386bd1fdf/repo/accept-W4-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W1-02",
+        "W3-01",
+        "W3-02",
+        "W4-01"
+      ],
+      "reason": "ERROR: file or directory not found: tests/test_delivery.py\n\n\nno tests ran in 0.00s\n"
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/hello-02096cad/runs/c7f02737-0700-5ed1-b018-3b5386bd1fdf/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "priority": "P2",
+      "result": "未验证",
+      "evidence_path": "",
+      "manual": false,
+      "tasks": [],
+      "reason": ""
+    }
+  ],
+  "open_questions": [],
+  "leftovers": [],
+  "matrix": [
+    {
+      "from": "F-01",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-03",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-05",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-06",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "M1",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-05",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M1",
+      "to": "W1-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W1-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "W1-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W1-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W1-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M1",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M1",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    }
+  ],
+  "cost": {},
+  "manual_passes": []
+}
