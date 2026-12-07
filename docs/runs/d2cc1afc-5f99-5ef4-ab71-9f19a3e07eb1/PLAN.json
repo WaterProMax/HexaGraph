@@ -1,0 +1,2765 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "初始化 Python 项目骨架与目录结构",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "M4"
+      ],
+      "description": "创建项目根目录结构：src/ 包目录、tests/ 测试目录、src/__init__.py、src/storage.py 空占位文件、tests/__init__.py。不写任何业务逻辑，只保证后续任务有确定的落盘位置。完成定义：目录与空文件存在，src 可作为包导入。",
+      "inputs": [],
+      "write_set": [
+        "src/__init__.py",
+        "src/storage.py"
+      ],
+      "outputs": [
+        "src/__init__.py",
+        "src/storage.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_skeleton.py"
+          ],
+          "pass_criteria": "tests/test_skeleton.py 断言能 import src 与 src.storage 且无异常，pytest 退出码 0",
+          "from_criterion": "F-05 本地保存需有可维护的结构化存储模块（N-06）"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "编写测试骨架文件 test_skeleton.py",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-06"
+      ],
+      "description": "新建 tests/test_skeleton.py，仅包含导入检查用例：import src、import src.storage，并断言模块对象非空。作为 L1 的可执行验收载体，不涉及存储逻辑。",
+      "inputs": [
+        "src/__init__.py"
+      ],
+      "write_set": [
+        "tests/test_skeleton.py"
+      ],
+      "outputs": [
+        "tests/test_skeleton.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_skeleton.py"
+          ],
+          "pass_criteria": "用例收集成功且全部通过，退出码 0",
+          "from_criterion": "N-06 成员与排班分开结构化存储，需有可运行的测试基座"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "实现固定存储键常量与空数据构造",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "C4"
+      ],
+      "description": "在 src/storage.py 中定义成员表与排班表两个固定存储键常量（如 MEMBERS_KEY、ASSIGNMENTS_KEY），以及 empty_members()/empty_assignments() 返回空结构（成员表为空列表，排班表为空列表）。不实现读写。完成定义：常量值唯一且稳定，空数据函数返回可 JSON 序列化的空列表。",
+      "inputs": [],
+      "write_set": [
+        "src/storage.py"
+      ],
+      "outputs": [
+        "src/storage.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_storage_keys.py"
+          ],
+          "pass_criteria": "断言两个键常量非空且不相等，empty_members() 与 empty_assignments() 均返回空列表，测试通过",
+          "from_criterion": "C4 固定存储键，成员表与排班表各一个；D-01 缺键视为空数据"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "编写存储键与空数据单测",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "C4"
+      ],
+      "description": "新建 tests/test_storage_keys.py，覆盖：两个键常量存在且互不相同、空数据构造函数返回空列表、返回值可被 json.dumps 序列化。",
+      "inputs": [
+        "src/storage.py"
+      ],
+      "write_set": [
+        "tests/test_storage_keys.py"
+      ],
+      "outputs": [
+        "tests/test_storage_keys.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_storage_keys.py"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0",
+          "from_criterion": "C4 固定存储键；F-05 缺键视为空数据"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "实现可注入的存储后端抽象",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-02",
+        "C4"
+      ],
+      "description": "在 src/storage.py 中定义 StorageBackend 抽象（get(key)->str|None、set(key, value)->None，set 在容量不足时抛 StorageFullError）。同时提供 DictBackend 内存实现用于测试。不写业务读写函数。完成定义：DictBackend 可存取字符串，可模拟抛 StorageFullError。",
+      "inputs": [],
+      "write_set": [
+        "src/storage.py"
+      ],
+      "outputs": [
+        "src/storage.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_backend.py"
+          ],
+          "pass_criteria": "DictBackend 存取往返一致；模拟容量不足时抛出 StorageFullError，测试通过",
+          "from_criterion": "N-02 写入失败需可被捕获；C4 storage_full 错误"
+        }
+      ],
+      "depends_on": [
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "编写存储后端单测",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-02"
+      ],
+      "description": "新建 tests/test_backend.py，覆盖：DictBackend 缺键返回 None、写入后可读回、可配置为在 set 时抛 StorageFullError。",
+      "inputs": [
+        "src/storage.py"
+      ],
+      "write_set": [
+        "tests/test_backend.py"
+      ],
+      "outputs": [
+        "tests/test_backend.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_backend.py"
+          ],
+          "pass_criteria": "三类用例全部通过，退出码 0",
+          "from_criterion": "C4 缺键返回空数据；N-02 写入失败可捕获"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "实现成员表与排班表的整体读写函数",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "C4"
+      ],
+      "description": "在 src/storage.py 中实现 load_members(backend)/save_members(backend, members) 与 load_assignments(backend)/save_assignments(backend, assignments)：以固定键整体 JSON 读写，缺键或解析失败返回空数据；save 返回布尔 save_success，捕获 StorageFullError 时返回 False 且不抛异常。完成定义：四个函数可被调用并满足上述语义。",
+      "inputs": [],
+      "write_set": [
+        "src/storage.py"
+      ],
+      "outputs": [
+        "src/storage.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_storage_io.py"
+          ],
+          "pass_criteria": "缺键返回空列表；写入后读回一致；模拟容量不足时 save 返回 False 且原数据未被破坏，测试通过",
+          "from_criterion": "F-05 固定键整体读写、缺键视为空数据；C4 stored_data 与 save_success"
+        }
+      ],
+      "depends_on": [
+        "W1-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "编写整体读写单测",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "C4"
+      ],
+      "description": "新建 tests/test_storage_io.py，覆盖：成员表缺键返回空、排班表缺键返回空、写入后读回一致、两表互不覆盖、损坏 JSON 视为空数据、容量不足时 save 返回 False。",
+      "inputs": [
+        "src/storage.py"
+      ],
+      "write_set": [
+        "tests/test_storage_io.py"
+      ],
+      "outputs": [
+        "tests/test_storage_io.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_storage_io.py"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0",
+          "from_criterion": "F-05 关闭重开不丢失、缺键视为空数据；D-01 两表分键存储"
+        }
+      ],
+      "depends_on": [
+        "W1-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "实现写入失败提示文案与结果对象",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-02"
+      ],
+      "description": "在 src/storage.py 中定义 STORAGE_FULL_MESSAGE = \"本地存储已满，本次未保存\"，并提供 save_result 辅助：成功返回 {\"save_success\": True, \"message\": None}，失败返回 {\"save_success\": False, \"message\": STORAGE_FULL_MESSAGE}。供上层模块统一提示，不在本任务做界面渲染。",
+      "inputs": [],
+      "write_set": [
+        "src/storage.py"
+      ],
+      "outputs": [
+        "src/storage.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_storage_message.py"
+          ],
+          "pass_criteria": "文案常量精确等于“本地存储已满，本次未保存”；成功/失败结果对象字段符合约定，测试通过",
+          "from_criterion": "F-05 写入失败提示“本地存储已满，本次未保存”；D-04 不静默丢数据"
+        }
+      ],
+      "depends_on": [
+        "W1-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "编写写入失败提示单测",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-02"
+      ],
+      "description": "新建 tests/test_storage_message.py，覆盖：文案常量精确匹配、save_result 成功与失败两种分支的字段与文案。",
+      "inputs": [
+        "src/storage.py"
+      ],
+      "write_set": [
+        "tests/test_storage_message.py"
+      ],
+      "outputs": [
+        "tests/test_storage_message.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_storage_message.py"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0",
+          "from_criterion": "F-05 写入失败提示不静默丢数据；N-02 容量边界提示"
+        }
+      ],
+      "depends_on": [
+        "W1-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "创建成员管理模块文件骨架与数据结构定义",
+      "parent": "W2",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1",
+        "M1"
+      ],
+      "description": "新建 src/members.py，定义成员表的数据结构（member_id、name、active、order）与模块级常量，仅放骨架与类型说明，不实现任何业务逻辑。完成定义：文件可被导入，ruff 检查通过。",
+      "inputs": [],
+      "write_set": [
+        "src/members.py"
+      ],
+      "outputs": [
+        "src/members.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "ruff",
+            "check",
+            "src/members.py"
+          ],
+          "pass_criteria": "ruff 检查无错误输出，退出码 0",
+          "from_criterion": "F-01 成员管理模块可维护成员名单"
+        }
+      ],
+      "depends_on": [
+        "W1-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "实现添加成员并分配顺序号",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1",
+        "M1"
+      ],
+      "description": "在 src/members.py 实现 add_member(name)，生成唯一 member_id、active=True、order 取当前最大 order+1；重名返回 duplicate_member_name 错误。完成定义：调用后成员出现在 all_members 中且 order 递增。",
+      "inputs": [],
+      "write_set": [
+        "src/members.py"
+      ],
+      "outputs": [
+        "src/members.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_add.py"
+          ],
+          "pass_criteria": "添加 3 名成员后 all_members 长度为 3，order 依次为 1/2/3，重名返回 duplicate_member_name",
+          "from_criterion": "F-01 可添加成员，成员出现在成员列表与排班候选中"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "编写添加成员单元测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1"
+      ],
+      "description": "新建 tests/test_members_add.py，覆盖正常添加、连续添加顺序号、重名报错三种情况，使用纯内存成员表，不依赖本地存储。完成定义：测试文件可独立运行并通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_members_add.py"
+      ],
+      "outputs": [
+        "tests/test_members_add.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_add.py"
+          ],
+          "pass_criteria": "3 个用例全部通过，退出码 0",
+          "from_criterion": "F-01 可添加成员，成员出现在成员列表与排班候选中"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "实现重命名成员",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1",
+        "M1"
+      ],
+      "description": "在 src/members.py 实现 rename_member(member_id, new_name)，按 member_id 定位并更新 name，保持 order 与 active 不变；member_id 不存在返回 member_not_found。完成定义：重命名后 all_members 中该成员显示新名称。",
+      "inputs": [],
+      "write_set": [
+        "src/members.py"
+      ],
+      "outputs": [
+        "src/members.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_rename.py"
+          ],
+          "pass_criteria": "重命名后该成员 name 为新值且 order 不变，未知 member_id 返回 member_not_found",
+          "from_criterion": "F-01 可重命名成员，列表中显示新名称"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "编写重命名成员单元测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1"
+      ],
+      "description": "新建 tests/test_members_rename.py，覆盖重命名成功、order 不变、member_not_found 三种情况。完成定义：测试文件可独立运行并通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_members_rename.py"
+      ],
+      "outputs": [
+        "tests/test_members_rename.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_rename.py"
+          ],
+          "pass_criteria": "3 个用例全部通过，退出码 0",
+          "from_criterion": "F-01 可重命名成员，列表中显示新名称"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "实现停用成员",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1",
+        "M1"
+      ],
+      "description": "在 src/members.py 实现 deactivate_member(member_id)，将 active 置为 False，保留 name 与 order；member_id 不存在返回 member_not_found。完成定义：停用后该成员仍在 all_members 中但 active 为 False。",
+      "inputs": [],
+      "write_set": [
+        "src/members.py"
+      ],
+      "outputs": [
+        "src/members.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_deactivate.py"
+          ],
+          "pass_criteria": "停用后 all_members 含该成员且 active 为 False，未知 member_id 返回 member_not_found",
+          "from_criterion": "F-01 停用成员后，该人不再进入新排班候选"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "实现未停用成员列表与全部成员列表输出",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1",
+        "M1"
+      ],
+      "description": "在 src/members.py 实现 active_members()（按 order 升序返回 active=True 的成员，供排班候选与一键轮转使用）与 all_members()（含停用标记，供总览标注“已停用”）。完成定义：停用成员不出现在 active_members，但出现在 all_members。",
+      "inputs": [],
+      "write_set": [
+        "src/members.py"
+      ],
+      "outputs": [
+        "src/members.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_lists.py"
+          ],
+          "pass_criteria": "active_members 按 order 升序且不含停用成员，all_members 含停用成员并带 active 字段",
+          "from_criterion": "F-01 停用成员不再进入新排班候选；C1 输出 active_members 与 all_members"
+        }
+      ],
+      "depends_on": [
+        "W2-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "编写停用与成员列表单元测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1"
+      ],
+      "description": "新建 tests/test_members_deactivate.py 与 tests/test_members_lists.py 之外，本任务负责 tests/test_members_lists.py：覆盖 active_members 排除停用成员、顺序与 order 一致、all_members 保留停用成员。完成定义：测试文件可独立运行并通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_members_lists.py"
+      ],
+      "outputs": [
+        "tests/test_members_lists.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_lists.py"
+          ],
+          "pass_criteria": "用例全部通过，停用成员不出现在 active_members，all_members 保留其 active=False",
+          "from_criterion": "F-01 停用成员不再进入新排班候选"
+        }
+      ],
+      "depends_on": [
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "编写停用成员单元测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1"
+      ],
+      "description": "新建 tests/test_members_deactivate.py，覆盖停用成功、停用后 active 为 False、未知 member_id 报错三种情况。完成定义：测试文件可独立运行并通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_members_deactivate.py"
+      ],
+      "outputs": [
+        "tests/test_members_deactivate.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_deactivate.py"
+          ],
+          "pass_criteria": "3 个用例全部通过，退出码 0",
+          "from_criterion": "F-01 停用成员后，该人不再进入新排班候选"
+        }
+      ],
+      "depends_on": [
+        "W2-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "实现本周已排班次中停用成员标注“已停用”",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1",
+        "M1"
+      ],
+      "description": "在 src/members.py 实现 annotate_assignments(assignments)，对本周排班条目按 member_id 关联成员表，若成员已停用则在该条目上附加 inactive_label=True（标注“已停用”），保留原班次不改派。完成定义：停用成员的本周班次保留且被标注，未停用成员不标注。",
+      "inputs": [],
+      "write_set": [
+        "src/members.py"
+      ],
+      "outputs": [
+        "src/members.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_annotate.py"
+          ],
+          "pass_criteria": "停用成员的本周班次保留且 inactive_label 为 True，未停用成员条目 inactive_label 为 False，班次未被改派",
+          "from_criterion": "F-01 本周已排给停用成员的班次保留，并标注“已停用”，不自动改派"
+        }
+      ],
+      "depends_on": [
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-11",
+      "title": "编写停用成员标注单元测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1"
+      ],
+      "description": "新建 tests/test_members_annotate.py，覆盖停用成员班次被标注、未停用成员不标注、标注后班次成员未变三种情况。完成定义：测试文件可独立运行并通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_members_annotate.py"
+      ],
+      "outputs": [
+        "tests/test_members_annotate.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_members_annotate.py"
+          ],
+          "pass_criteria": "3 个用例全部通过，退出码 0",
+          "from_criterion": "F-01 本周已排给停用成员的班次保留，并标注“已停用”，不自动改派"
+        }
+      ],
+      "depends_on": [
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "初始化排班模块源码目录与周日期工具骨架",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2"
+      ],
+      "description": "创建 src/schedule/ 目录与 src/schedule/week.js，导出 weekStart(date) 与 weekDates(weekStart) 两个纯函数骨架（返回周一至周日 7 个 ISO 日期字符串，本周按周一至周日，见 Q-05 预案）。只做骨架与导出，不实现排班逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/schedule/week.js"
+      ],
+      "outputs": [
+        "src/schedule/week.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/schedule/week.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过，导出 weekStart 与 weekDates 两个函数",
+          "from_criterion": "F-02 本周范围需可确定（Q-05 暂按周一至周日）"
+        }
+      ],
+      "depends_on": [
+        "W1-10",
+        "W2-03",
+        "W2-05",
+        "W2-08",
+        "W2-09",
+        "W2-11"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "实现本周日期计算并补单测",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2"
+      ],
+      "description": "在 src/schedule/week.js 中实现 weekStart（任意日期归一到所在周周一）与 weekDates（返回 7 个连续日期）。新增 tests/week.test.js 覆盖：周三输入得到周一、周日输入得到本周周一、返回长度 7 且连续。",
+      "inputs": [],
+      "write_set": [
+        "src/schedule/week.js",
+        "tests/week.test.js"
+      ],
+      "outputs": [
+        "src/schedule/week.js",
+        "tests/week.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/week.test.js"
+          ],
+          "pass_criteria": "全部用例通过：weekStart 归一正确、weekDates 返回 7 个连续日期",
+          "from_criterion": "F-02 当前周逐日排班需先确定本周 7 天日期"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现排班条目数据结构与 assignment_id 生成",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2"
+      ],
+      "description": "新建 src/schedule/model.js，定义排班条目字段 assignment_id、week_start、date、member_id、completed、completed_at，并提供 makeAssignment(date, memberId) 与 assignmentId(date, memberId) 生成函数（确定性 id，便于幂等与去重）。不涉及存储读写。",
+      "inputs": [],
+      "write_set": [
+        "src/schedule/model.js"
+      ],
+      "outputs": [
+        "src/schedule/model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/schedule/model.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过，导出 makeAssignment 与 assignmentId",
+          "from_criterion": "C2 输出 assignments 每条含日期、成员标识、完成状态与标记时间"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "实现逐日指定值日人（单人/多人）与候选校验",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2"
+      ],
+      "description": "新建 src/schedule/assign.js，实现 setDayAssignments(assignments, weekStart, dayIndex, memberIds, activeMembers)：校验 dayIndex 在 0–6 否则抛 invalid_day_index；校验 memberIds 均属于 activeMembers，否则抛 inactive_member_selected；替换该天条目并返回新数组（不可变）。支持一天多人。",
+      "inputs": [],
+      "write_set": [
+        "src/schedule/assign.js"
+      ],
+      "outputs": [
+        "src/schedule/assign.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/schedule/assign.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过，导出 setDayAssignments 并对非法 dayIndex、停用成员分别抛出对应错误码",
+          "from_criterion": "F-02 可为当前周逐日指定一名或多名值日人；停用成员不出现在候选中"
+        }
+      ],
+      "depends_on": [
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "实现未安排日期计算与“未安排”展示数据",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2"
+      ],
+      "description": "在 src/schedule/assign.js 中新增 unassignedDays(assignments, weekStart)，返回本周无任何条目的日期数组；并新增 dayView(assignments, weekStart) 返回 7 天视图，未安排日期 label 为“未安排”。",
+      "inputs": [],
+      "write_set": [
+        "src/schedule/assign.js"
+      ],
+      "outputs": [
+        "src/schedule/assign.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/schedule/assign.js"
+          ],
+          "pass_criteria": "导出 unassignedDays 与 dayView；空排班时 unassignedDays 返回 7 个日期，dayView 每天 label 为“未安排”",
+          "from_criterion": "F-02 未指定日期显示“未安排”"
+        }
+      ],
+      "depends_on": [
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现一键轮转填充未安排日期",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2"
+      ],
+      "description": "新建 src/schedule/rotate.js，实现 rotateFill(assignments, weekStart, activeMembers)：按 activeMembers 列表顺序从周一循环，仅填充本周未安排日期，已安排日期不动；activeMembers 为空时返回原数据不报错。轮转起点按 Q-01 预案固定为周一。",
+      "inputs": [],
+      "write_set": [
+        "src/schedule/rotate.js"
+      ],
+      "outputs": [
+        "src/schedule/rotate.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/schedule/rotate.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过，导出 rotateFill；空排班 + 3 名成员时返回 7 天均已安排",
+          "from_criterion": "F-02 一键轮转按成员列表顺序循环填充本周未安排的日期"
+        }
+      ],
+      "depends_on": [
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "排班核心逻辑单测：指定、未安排、停用候选、非法输入",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2"
+      ],
+      "description": "新增 tests/assign.test.js，覆盖：单人指定后该天有条目；一天多人产生多条；未指定日期出现在 unassignedDays 且 label 为“未安排”；选择停用成员抛 inactive_member_selected；dayIndex 越界抛 invalid_day_index；setDayAssignments 不修改入参数组。",
+      "inputs": [],
+      "write_set": [
+        "tests/assign.test.js"
+      ],
+      "outputs": [
+        "tests/assign.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/assign.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖指定、多人、未安排、停用候选拒绝、越界拒绝、不可变",
+          "from_criterion": "F-02 验收：可为当前周逐日指定一名或多名值日人；未指定显示“未安排”；停用成员不出现在候选中"
+        }
+      ],
+      "depends_on": [
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "一键轮转顺序单测：3 名成员 7 天循环一致",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2"
+      ],
+      "description": "新增 tests/rotate.test.js，覆盖：空排班 + 3 名成员（A,B,C）一键轮转后 7 天均有值日人，周一至周日依次为 A,B,C,A,B,C,A；已有部分排班的日期不被覆盖；成员列表为空时无变化且不抛错。",
+      "inputs": [],
+      "write_set": [
+        "tests/rotate.test.js"
+      ],
+      "outputs": [
+        "tests/rotate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/rotate.test.js"
+          ],
+          "pass_criteria": "全部用例通过，7 天顺序与成员列表循环一致，已安排日期保持不变",
+          "from_criterion": "验收标准第 1 条：3 名成员一键轮转后本周 7 天均有值日人且顺序与成员列表循环一致"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "排班数据读写衔接与停用成员标注",
+      "parent": "W3",
+      "kind": "integration",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2",
+        "F-05"
+      ],
+      "description": "新建 src/schedule/service.js，封装 loadSchedule/saveSchedule（复用 W1 提供的本地存储接口，键为排班表固定键），并在 dayView 中为已排给停用成员的条目附加 inactive: true 与 label“已停用”。新增 tests/schedule-service.test.js 用内存版存储桩验证保存后可读回、停用成员条目被标注且不被自动改派。",
+      "inputs": [],
+      "write_set": [
+        "src/schedule/service.js",
+        "tests/schedule-service.test.js"
+      ],
+      "outputs": [
+        "src/schedule/service.js",
+        "tests/schedule-service.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/schedule-service.test.js"
+          ],
+          "pass_criteria": "全部用例通过：保存后读回一致；停用成员已排条目保留且标注“已停用”，未自动改派",
+          "from_criterion": "F-02 停用成员不出现在排班候选中；F-01 已排班次保留并标注“已停用”"
+        }
+      ],
+      "depends_on": [
+        "W3-06",
+        "W3-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "编写本周排班模块接口说明文档",
+      "parent": "W3",
+      "kind": "doc",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2",
+        "M2"
+      ],
+      "description": "新增 docs/schedule.md，记录 C2 接口的输入输出、错误码（inactive_member_selected、invalid_day_index）、一键轮转规则（按成员列表顺序、从周一循环、仅填未安排日期，Q-01 预案）以及“本周 = 周一至周日”的口径（Q-05 预案）。",
+      "inputs": [],
+      "write_set": [
+        "docs/schedule.md"
+      ],
+      "outputs": [
+        "docs/schedule.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "inactive_member_selected",
+            "docs/schedule.md"
+          ],
+          "pass_criteria": "文档存在且包含错误码、轮转规则与本周口径说明",
+          "from_criterion": "F-02 与 C2 的接口契约需可追溯"
+        }
+      ],
+      "depends_on": [
+        "W3-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "创建完成标记模块文件与数据契约骨架",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3",
+        "M3"
+      ],
+      "description": "创建 src/completion.py，定义排班条目（assignment）在完成标记模块内的字段契约注释与常量：assignment_id、week_start、date、member_id、completed、completed_at；定义错误码常量 unassigned_day、assignment_not_found。本任务只建骨架与常量，不实现任何标记逻辑。完成定义：文件存在、可被 import、常量值正确。",
+      "inputs": [],
+      "write_set": [
+        "src/completion.py"
+      ],
+      "outputs": [
+        "src/completion.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_completion_scaffold.py"
+          ],
+          "pass_criteria": "测试通过：import src.completion 成功，且 UNASSIGNED_DAY 与 ASSIGNMENT_NOT_FOUND 常量值分别为 'unassigned_day'、'assignment_not_found'",
+          "from_criterion": "C3 errors: unassigned_day, assignment_not_found"
+        }
+      ],
+      "depends_on": [
+        "W1-10",
+        "W3-02",
+        "W3-08",
+        "W3-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "实现条目定位与未排班判定",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3",
+        "M3"
+      ],
+      "description": "在 src/completion.py 中实现 find_assignment(assignments, assignment_id)：按 assignment_id 查找条目，找不到抛 AssignmentNotFound（携带 assignment_not_found 错误码）。实现 is_unassigned(assignments, date)：该日期在排班表中无任何条目时返回 True。只做定位与判定，不改状态。",
+      "inputs": [],
+      "write_set": [
+        "src/completion.py"
+      ],
+      "outputs": [
+        "src/completion.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_completion_lookup.py"
+          ],
+          "pass_criteria": "测试通过：命中条目返回同一对象；不存在的 id 抛 AssignmentNotFound 且错误码为 assignment_not_found；无条目的日期 is_unassigned 返回 True，有条目返回 False",
+          "from_criterion": "C3 errors: assignment_not_found；F-03 未排班日期不可标记"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "实现标记完成并写入标记时间",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3",
+        "M3"
+      ],
+      "description": "在 src/completion.py 中实现 mark_completed(assignments, assignment_id, now)：定位条目，将 completed 置 True，completed_at 写为 now 的 ISO 字符串（时间由调用方注入，便于测试）。返回更新后的条目。不得修改其它条目。",
+      "inputs": [],
+      "write_set": [
+        "src/completion.py"
+      ],
+      "outputs": [
+        "src/completion.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_completion_mark.py"
+          ],
+          "pass_criteria": "测试通过：目标条目 completed 为 True 且 completed_at 等于注入时间；同列表其它条目字段完全不变",
+          "from_criterion": "F-03 可对某天某人的值日记录标记“已完成”，并记录标记时间"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "实现取消标记并清除标记时间",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3",
+        "M3"
+      ],
+      "description": "在 src/completion.py 中实现 unmark_completed(assignments, assignment_id)：将目标条目 completed 置 False，completed_at 置 None（清除）。返回更新后的条目，其它条目不变。",
+      "inputs": [],
+      "write_set": [
+        "src/completion.py"
+      ],
+      "outputs": [
+        "src/completion.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_completion_unmark.py"
+          ],
+          "pass_criteria": "测试通过：取消后 completed 为 False、completed_at 为 None；其它条目字段不变",
+          "from_criterion": "F-03 可取消标记，取消后该条回到未完成且标记时间清除"
+        }
+      ],
+      "depends_on": [
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "实现未排班日期拒绝标记",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3",
+        "M3"
+      ],
+      "description": "在 src/completion.py 中实现 set_completion(assignments, assignment_id, completed, now) 统一入口：先定位条目；若条目不存在或对应日期无排班，抛 UnassignedDay（错误码 unassigned_day）拒绝操作且不修改任何数据；否则按 completed 分派到 mark_completed / unmark_completed。",
+      "inputs": [],
+      "write_set": [
+        "src/completion.py"
+      ],
+      "outputs": [
+        "src/completion.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_completion_reject.py"
+          ],
+          "pass_criteria": "测试通过：对未排班日期调用 set_completion 抛 UnassignedDay 且错误码为 unassigned_day，传入的 assignments 未被修改；completed=True/False 分别走标记与取消路径",
+          "from_criterion": "F-03 未排班日期不可标记完成，操作被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "实现一天多人仅变更目标条目",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3",
+        "M3"
+      ],
+      "description": "在 src/completion.py 中校验并保证：同一天存在多条不同 member_id 的条目时，set_completion 只变更 assignment_id 指向的那一条，其余同日期条目 completed 与 completed_at 保持不变。若现有实现已满足，则补充显式断言与注释说明该不变量。",
+      "inputs": [],
+      "write_set": [
+        "src/completion.py"
+      ],
+      "outputs": [
+        "src/completion.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_completion_multi.py"
+          ],
+          "pass_criteria": "测试通过：同日两条条目，标记其中一条后另一条 completed 仍为 False、completed_at 仍为 None",
+          "from_criterion": "F-03 一天多人时，标记其中一人仅该条目状态变化，其他值日人状态不变"
+        }
+      ],
+      "depends_on": [
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "实现 x/y 计数输出",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "F-04",
+        "C3",
+        "M3"
+      ],
+      "description": "在 src/completion.py 中实现 count_progress(assignments)：返回 (completed_count, total_count)，x 为 completed 为 True 的条目数，y 为全部条目数，一天多人按条目分别计数，y 不随完成状态变化。set_completion 返回值中包含 completed_count 与 total_count。",
+      "inputs": [],
+      "write_set": [
+        "src/completion.py"
+      ],
+      "outputs": [
+        "src/completion.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_completion_count.py"
+          ],
+          "pass_criteria": "测试通过：同日两条条目时 y 为 2；标记一条后 x 为 1、y 仍为 2；取消后 x 为 0、y 仍为 2",
+          "from_criterion": "F-04 x 为已完成条目数、y 为全部排班条目数，一天多人按条目分别计数；D-02"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "补完成标记边界用例测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3",
+        "M3"
+      ],
+      "description": "新增 tests/test_completion_edge.py，覆盖：不存在的 assignment_id 抛 AssignmentNotFound；重复标记已完成条目保持 completed 且刷新 completed_at；取消未完成条目不报错且 completed_at 仍为 None；空排班表 count_progress 返回 (0, 0)。",
+      "inputs": [
+        "src/completion.py"
+      ],
+      "write_set": [
+        "tests/test_completion_edge.py"
+      ],
+      "outputs": [
+        "tests/test_completion_edge.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_completion_edge.py"
+          ],
+          "pass_criteria": "全部用例通过，覆盖上述 4 个边界场景",
+          "from_criterion": "C3 errors: assignment_not_found；F-03 标记与取消行为"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "补完成标记与持久化衔接测试",
+      "parent": "W4",
+      "kind": "integration",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "F-05",
+        "C3",
+        "C4",
+        "M3",
+        "M4"
+      ],
+      "description": "新增 tests/test_completion_persist.py：用 M4 的本地存储读写接口（若尚未就绪则以内存假实现替代并标注 TODO），验证标记/取消后整体写回、重新读取后 completed 与 completed_at 与内存一致。只写测试文件，不改 M4 代码。",
+      "inputs": [
+        "src/completion.py"
+      ],
+      "write_set": [
+        "tests/test_completion_persist.py"
+      ],
+      "outputs": [
+        "tests/test_completion_persist.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_completion_persist.py"
+          ],
+          "pass_criteria": "测试通过：标记后重新读取数据，completed 为 True 且 completed_at 与写入值一致；取消后重新读取 completed 为 False、completed_at 为 None",
+          "from_criterion": "F-05 每次完成标记后立即整体写回；F-03 标记与取消"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "完成标记模块说明文档",
+      "parent": "W4",
+      "kind": "doc",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "C3",
+        "M3"
+      ],
+      "description": "编写 docs/completion.md：说明 set_completion 入参出参、错误码 unassigned_day / assignment_not_found 触发条件、x/y 计数口径（按条目、一天多人分别计数）、时间由调用方注入。文档需与代码一致。",
+      "inputs": [
+        "src/completion.py"
+      ],
+      "write_set": [
+        "docs/completion.md"
+      ],
+      "outputs": [
+        "docs/completion.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "unassigned_day",
+            "docs/completion.md"
+          ],
+          "pass_criteria": "命令返回 0，文档中存在 unassigned_day 与 assignment_not_found 以及 x/y 计数口径说明",
+          "from_criterion": "C3 errors 与 F-04 计数口径需可查"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "搭建总览模块目录与数据契约骨架",
+      "parent": "W5",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "M5"
+      ],
+      "description": "创建 src/overview/ 目录与 src/overview/overview.js 空骨架，导出 buildOverview(assignments, members) 与 countProgress(assignments) 两个函数占位（返回 null）。只做结构与导出，不实现逻辑。完成定义：文件存在且可被 node --check 通过。",
+      "inputs": [],
+      "write_set": [
+        "src/overview/overview.js"
+      ],
+      "outputs": [
+        "src/overview/overview.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/overview/overview.js"
+          ],
+          "pass_criteria": "命令退出码 0，无语法错误",
+          "from_criterion": "F-04 一屏显示本周每天的日期、值日人、完成状态"
+        }
+      ],
+      "depends_on": [
+        "W1-10",
+        "W3-02",
+        "W3-08",
+        "W3-10",
+        "W4-08",
+        "W4-09",
+        "W4-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "实现 x/y 计数函数 countProgress",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "C3"
+      ],
+      "description": "在 src/overview/count.js 实现 countProgress(assignments)，返回 {completed, total}：total 为本周全部排班条目数 y，completed 为 completed===true 的条目数 x；一天多人按条目分别计数，y 不随完成状态变化。空数组返回 {0,0}。",
+      "inputs": [],
+      "write_set": [
+        "src/overview/count.js"
+      ],
+      "outputs": [
+        "src/overview/count.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overview_count.test.js"
+          ],
+          "pass_criteria": "测试覆盖空数组、全未完成、部分完成、一天多人四种情况，断言 completed 与 total 数值正确",
+          "from_criterion": "F-04 显示“已完成 x/y”，x 为已完成条目数，y 为全部排班条目数"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "编写 countProgress 单元测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-04"
+      ],
+      "description": "新建 tests/overview_count.test.js，用 node --test 覆盖：空数据 {0,0}；3 条全未完成 {0,3}；其中 1 条完成 {1,3}；同一天两人仅一人完成时 x 加 1 且 y 计 2。",
+      "inputs": [
+        "src/overview/count.js"
+      ],
+      "write_set": [
+        "tests/overview_count.test.js"
+      ],
+      "outputs": [
+        "tests/overview_count.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overview_count.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0",
+          "from_criterion": "F-04 标记完成后 x 加 1，取消后 x 减 1，y 不变"
+        }
+      ],
+      "depends_on": [
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现本周七天日期与“未安排”占位构建",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "C2"
+      ],
+      "description": "在 src/overview/week.js 实现 buildWeekRows(weekStart, assignments, members)：按 weekStart（周一）生成 7 行，每行含 date、dayIndex、entries；无排班条目的日期 entries 为空并标记 unassigned=true，界面据此显示“未安排”。不处理完成状态展示。",
+      "inputs": [],
+      "write_set": [
+        "src/overview/week.js"
+      ],
+      "outputs": [
+        "src/overview/week.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overview_week.test.js"
+          ],
+          "pass_criteria": "7 行日期连续且从 weekStart 起；无排班日期 unassigned 为 true；有排班日期 entries 数量与输入一致",
+          "from_criterion": "F-04 一屏显示本周每天的日期、值日人、完成状态"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "编写本周行构建单元测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "C2"
+      ],
+      "description": "新建 tests/overview_week.test.js，覆盖：全空排班时 7 天均 unassigned；仅周一有 1 人时其余 6 天 unassigned；某天两人时该行 entries 长度为 2。",
+      "inputs": [
+        "src/overview/week.js"
+      ],
+      "write_set": [
+        "tests/overview_week.test.js"
+      ],
+      "outputs": [
+        "tests/overview_week.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overview_week.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0",
+          "from_criterion": "F-04 一屏显示本周每天的日期、值日人、完成状态"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "实现值日人名称与完成状态、标记时间渲染数据",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "C1",
+        "C3"
+      ],
+      "description": "在 src/overview/render.js 实现 decorateEntries(rows, members)：为每个条目补 memberName（按 member_id 查成员表）、completed、completedAt（未完成时为 null）、inactive（成员 active 为 false 时标注“已停用”）。只产出数据，不写 DOM。",
+      "inputs": [],
+      "write_set": [
+        "src/overview/render.js"
+      ],
+      "outputs": [
+        "src/overview/render.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overview_render.test.js"
+          ],
+          "pass_criteria": "每条目含 memberName、completed、completedAt、inactive 字段；停用成员条目 inactive 为 true；未完成条目 completedAt 为 null",
+          "from_criterion": "F-04 一屏显示本周每天的日期、值日人、完成状态"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "编写渲染数据单元测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "F-01",
+        "C3"
+      ],
+      "description": "新建 tests/overview_render.test.js，覆盖：正常成员名称回填；已完成条目带 completedAt；停用成员条目 inactive 为 true 且名称仍显示；成员表中查不到 member_id 时名称降级为占位而不抛错。",
+      "inputs": [
+        "src/overview/render.js"
+      ],
+      "write_set": [
+        "tests/overview_render.test.js"
+      ],
+      "outputs": [
+        "tests/overview_render.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overview_render.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0",
+          "from_criterion": "F-04 一屏显示本周每天的日期、值日人、完成状态"
+        }
+      ],
+      "depends_on": [
+        "W5-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "实现总览聚合入口 buildOverview",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "C2",
+        "C3"
+      ],
+      "description": "在 src/overview/overview.js 实现 buildOverview(weekStart, assignments, members)，组合 week.js 与 render.js 产出 {rows, progress:{completed,total}, progressText}，progressText 形如“已完成 2/5”。不重复实现计数逻辑，调用 count.js。",
+      "inputs": [],
+      "write_set": [
+        "src/overview/overview.js"
+      ],
+      "outputs": [
+        "src/overview/overview.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overview_build.test.js"
+          ],
+          "pass_criteria": "返回对象含 rows 长度 7、progress 数值正确、progressText 与 progress 一致",
+          "from_criterion": "F-04 显示“已完成 x/y”"
+        }
+      ],
+      "depends_on": [
+        "W5-02",
+        "W5-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "编写总览聚合与刷新一致性测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "F-05"
+      ],
+      "description": "新建 tests/overview_build.test.js，覆盖：标记一条完成后 progressText 由 0/3 变 1/3；取消后回到 0/3 且 y 不变；用同一份序列化数据重建两次 buildOverview 结果深相等，验证刷新前后一致。",
+      "inputs": [
+        "src/overview/overview.js"
+      ],
+      "write_set": [
+        "tests/overview_build.test.js"
+      ],
+      "outputs": [
+        "tests/overview_build.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overview_build.test.js"
+          ],
+          "pass_criteria": "全部用例通过，含两次重建结果深相等断言",
+          "from_criterion": "F-04 刷新页面后 x/y 与刷新前一致"
+        }
+      ],
+      "depends_on": [
+        "W5-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "总览模块说明文档",
+      "parent": "W5",
+      "kind": "doc",
+      "module": "M5",
+      "sources": [
+        "F-04"
+      ],
+      "description": "新建 docs/overview.md，说明总览模块文件划分、buildOverview 输入输出、x/y 按排班条目计数口径（一天多人分别计数）、“未安排”与“已停用”展示规则，以及本版不做周切换/历史周。",
+      "inputs": [],
+      "write_set": [
+        "docs/overview.md"
+      ],
+      "outputs": [
+        "docs/overview.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "已完成 x/y",
+            "docs/overview.md"
+          ],
+          "pass_criteria": "文档存在且包含 x/y 计数口径与“未安排”“已停用”说明",
+          "from_criterion": "F-04 显示“已完成 x/y”，一天多人按条目分别计数"
+        }
+      ],
+      "depends_on": [
+        "W5-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "搭建端到端测试基座与共享测试夹具",
+      "parent": "W6",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "F-05",
+        "M4",
+        "M5"
+      ],
+      "description": "新建 tests/e2e/fixtures.py，提供内存版本地存储假实现（可注入写入失败）、构造成员表/排班表的工厂函数、以及把本周固定为 2024-01-01（周一）的 week_start 常量。只做测试基础设施，不实现业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/fixtures.py"
+      ],
+      "outputs": [
+        "tests/e2e/fixtures.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_fixtures.py"
+          ],
+          "pass_criteria": "测试通过：假存储可读写固定键，缺键返回空数据，可切换为写入失败模式",
+          "from_criterion": "F-05 成员表与排班表分别以固定键写入本地存储，缺键视为空数据"
+        }
+      ],
+      "depends_on": [
+        "W1-10",
+        "W3-02",
+        "W3-08",
+        "W3-10",
+        "W4-08",
+        "W4-09",
+        "W4-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "编写测试夹具自检用例",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-05",
+        "M4"
+      ],
+      "description": "新建 tests/e2e/test_fixtures.py，验证 L1 的假存储：写入后读取一致、缺键为空、写入失败模式返回 save_success=False。",
+      "inputs": [
+        "tests/e2e/fixtures.py"
+      ],
+      "write_set": [
+        "tests/e2e/test_fixtures.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_fixtures.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_fixtures.py"
+          ],
+          "pass_criteria": "全部用例通过，覆盖读回一致、缺键为空、写入失败三种情况",
+          "from_criterion": "F-05 缺键视为空数据"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "端到端场景一：添加 3 名成员并一键轮转",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-01",
+        "F-02",
+        "M1",
+        "M2"
+      ],
+      "description": "新建 tests/e2e/test_rotation.py，串联成员管理与本周排班：添加 3 名成员后执行一键轮转，断言本周 7 天均有值日人，且人员顺序与成员列表顺序循环一致（周一=第1人，周二=第2人……）。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_rotation.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_rotation.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_rotation.py"
+          ],
+          "pass_criteria": "测试通过：7 天无未安排日期，值日人顺序为成员列表循环",
+          "from_criterion": "验收标准第 1 条：依次添加 3 名成员并执行一键轮转，则本周 7 天均有值日人，且人员顺序与成员列表顺序循环一致"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "端到端场景二：停用成员候选排除与已排班次标注",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-01",
+        "M1",
+        "M2",
+        "M5"
+      ],
+      "description": "新建 tests/e2e/test_inactive_member.py，先排班再停用某成员，断言该人不出现在排班候选中、其本周已排班次仍保留且总览标注“已停用”、未被自动改派。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_inactive_member.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_inactive_member.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_inactive_member.py"
+          ],
+          "pass_criteria": "测试通过：候选中无该成员，原班次保留并带“已停用”标注，值日人未被替换",
+          "from_criterion": "验收标准第 2 条：给定某成员已停用，候选列表不出现该人；本周已排给该人的班次保留并标注“已停用”"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "端到端场景三：标记完成与 x/y 计数增加",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-03",
+        "F-04",
+        "M3",
+        "M5"
+      ],
+      "description": "新建 tests/e2e/test_complete_mark.py，排班后对某条标记完成，断言该条 completed=True 且 completed_at 非空、总览显示“已完成”与时间、x 加 1 且 y 不变。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_complete_mark.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_complete_mark.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_complete_mark.py"
+          ],
+          "pass_criteria": "测试通过：目标条目完成状态与时间正确，x 增 1、y 不变",
+          "from_criterion": "验收标准第 3 条：标记某条为已完成，则总览该条显示“已完成”与标记时间，x 加 1"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "端到端场景四：取消完成标记并清除时间",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-03",
+        "F-04",
+        "M3",
+        "M5"
+      ],
+      "description": "新建 tests/e2e/test_uncomplete.py，先标记完成再取消，断言该条回到未完成、completed_at 被清除、x 减 1 且 y 不变。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_uncomplete.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_uncomplete.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_uncomplete.py"
+          ],
+          "pass_criteria": "测试通过：取消后 completed=False、completed_at 为空、x 减 1、y 不变",
+          "from_criterion": "验收标准第 4 条：取消标记后该条回到未完成、标记时间清除，x 减 1"
+        }
+      ],
+      "depends_on": [
+        "W6-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "端到端场景五：一天多人仅变更目标条目",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-03",
+        "F-04",
+        "M3",
+        "M5"
+      ],
+      "description": "新建 tests/e2e/test_multi_person_day.py，为同一天安排两人值日，标记其中一人完成，断言仅该条目变化、另一人状态不变，x 与 y 均按条目计数（y 含两条）。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_multi_person_day.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_multi_person_day.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_multi_person_day.py"
+          ],
+          "pass_criteria": "测试通过：仅目标条目完成，另一条目未变，x=1、y=2",
+          "from_criterion": "验收标准第 5 条：一天多人时标记其中一人完成，仅该条目状态变化，x 与 y 均按条目计数"
+        }
+      ],
+      "depends_on": [
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "端到端场景六：未排班日期拒绝标记",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-03",
+        "M3"
+      ],
+      "description": "新建 tests/e2e/test_unassigned_reject.py，构造存在未排班日期的本周数据，对未排班日期发起标记完成，断言被拒绝并返回 unassigned_day 错误，数据未被修改。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_unassigned_reject.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_unassigned_reject.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_unassigned_reject.py"
+          ],
+          "pass_criteria": "测试通过：未排班日期标记被拒绝，错误码为 unassigned_day，数据无变化",
+          "from_criterion": "验收标准第 6 条：给定本周存在未排班日期，当尝试标记完成，则操作被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W6-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "端到端场景七：关闭重开与刷新后数据一致",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-05",
+        "M4",
+        "M5"
+      ],
+      "description": "新建 tests/e2e/test_persistence_reload.py，录入成员、排班与完成状态后模拟关闭重开（丢弃内存态、仅从固定键重建）与刷新页面，断言成员列表、本周排班、完成状态及 x/y 与重开前完全一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_persistence_reload.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_persistence_reload.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_persistence_reload.py"
+          ],
+          "pass_criteria": "测试通过：重开与刷新后成员、排班、完成状态与 x/y 均与操作前一致",
+          "from_criterion": "验收标准第 7 条与第 10 条：关闭重开后数据全部保留；刷新后 x/y 与刷新前一致"
+        }
+      ],
+      "depends_on": [
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "端到端场景八：写入失败提示与换设备空数据",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-05",
+        "N-02",
+        "N-04",
+        "N-05",
+        "M4"
+      ],
+      "description": "新建 tests/e2e/test_storage_failure.py，用假存储注入写入失败，断言保存返回 save_success=False 并给出“本地存储已满，本次未保存”提示、不静默丢数据；再用全新空存储模拟另一台设备，断言界面为空或提示本地无数据。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/test_storage_failure.py"
+      ],
+      "outputs": [
+        "tests/e2e/test_storage_failure.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/e2e/test_storage_failure.py"
+          ],
+          "pass_criteria": "测试通过：写入失败返回 save_success=False 且提示文案为“本地存储已满，本次未保存”；空存储下读不到原数据",
+          "from_criterion": "验收标准第 8 条与第 9 条：写入失败提示“本地存储已满，本次未保存”；换设备打开看不到原设备数据"
+        }
+      ],
+      "depends_on": [
+        "W6-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "本地存储基座",
+      "module": "M4",
+      "summary": "实现固定键读写成员表与排班表、缺键视为空数据、每次变更后整体写回、写入失败提示“本地存储已满，本次未保存”，并搭建测试基座。",
+      "sources": [
+        "F-05",
+        "N-02",
+        "N-05",
+        "N-06",
+        "C4",
+        "M4"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "成员管理实现",
+      "module": "M1",
+      "summary": "实现添加、重命名、停用成员与成员顺序维护，提供未停用成员列表供排班候选使用，停用成员保留在本周已排班次中并标注“已停用”。",
+      "sources": [
+        "F-01",
+        "C1",
+        "M1"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "本周排班实现",
+      "module": "M2",
+      "summary": "实现本周逐日指定一名或多名值日人、未安排日期显示“未安排”、一键轮转按成员列表顺序循环填充未安排日期，停用成员不出现在候选中。",
+      "sources": [
+        "F-02",
+        "C2",
+        "M2"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "完成标记实现",
+      "module": "M3",
+      "summary": "实现标记已完成并记录时间、取消标记清除时间、未排班日期拒绝标记、一天多人仅变更目标条目，并输出 x/y 计数。",
+      "sources": [
+        "F-03",
+        "C3",
+        "M3"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "本周总览实现",
+      "module": "M5",
+      "summary": "实现一屏展示本周每天日期、值日人、完成状态与“已完成 x/y”（按排班条目计数），刷新后与刷新前一致。",
+      "sources": [
+        "F-04",
+        "C2",
+        "C3",
+        "M5"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "集成与端到端验收",
+      "module": "M5",
+      "summary": "串联成员、排班、完成标记、总览与本地保存，按验收标准跑端到端场景：一键轮转顺序、停用成员标注、标记与取消计数、未排班拒绝、关闭重开数据保留、写入失败提示、刷新一致。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "N-01",
+        "N-03",
+        "N-04",
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
