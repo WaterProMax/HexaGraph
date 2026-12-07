@@ -2,6 +2,82 @@
   "run_id": "7adcd12b-a722-5745-bb16-1326d3eb1260",
   "project_id": "76bddab6-cdd1-401f-96cb-559be6fd463e",
   "status": "waiting",
-  "stage": "6",
-  "tasks": []
+  "stage": "7",
+  "tasks": [
+    {
+      "code": "W1-01",
+      "state": "ready",
+      "revision": 2
+    },
+    {
+      "code": "W1-02",
+      "state": "ready",
+      "revision": 2
+    },
+    {
+      "code": "W1-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-01",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W2-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-01",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W3-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W4-01",
+      "state": "ready",
+      "revision": 2
+    },
+    {
+      "code": "W4-02",
+      "state": "ready",
+      "revision": 2
+    },
+    {
+      "code": "W4-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-01",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "W5-03",
+      "state": "pending",
+      "revision": 1
+    }
+  ]
 }
