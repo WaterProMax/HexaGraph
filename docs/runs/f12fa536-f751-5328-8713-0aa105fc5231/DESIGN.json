@@ -1,0 +1,224 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "页面骨架与元信息",
+      "responsibility": "提供单文件 HTML 的文档结构：DOCTYPE、html lang 属性、UTF-8 字符集声明与 <title>，作为 F-01、F-03、F-05、N-05 的载体。",
+      "sources": [
+        "F-01",
+        "F-03",
+        "F-05",
+        "N-05"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "Hello 文本内容",
+      "responsibility": "在 body 中输出唯一可见文本“Hello”，保证可被浏览器查找命中，且不引入其他可见元素，对应 F-01、F-04。",
+      "sources": [
+        "F-01",
+        "F-04"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "居中样式",
+      "responsibility": "以内联 <style> 集中定义视口居中样式（水平与垂直居中、无滚动条、无溢出），对应 F-02、N-06。",
+      "sources": [
+        "F-02",
+        "N-06"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D3"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "零外部依赖约束",
+      "responsibility": "确保交付物为单个 .html 文件、无任何 http/https 外链、外链 script/link、外部字体或统计脚本，对应 F-03、F-04、N-02、N-03、N-04。",
+      "sources": [
+        "F-03",
+        "F-04",
+        "N-02",
+        "N-03",
+        "N-04"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "html_document",
+          "type": "string",
+          "required": true,
+          "description": "含 DOCTYPE、lang 属性与 UTF-8 声明的 HTML 文档骨架"
+        },
+        {
+          "name": "lang_attr",
+          "type": "string",
+          "required": true,
+          "description": "html 元素的 lang 属性值"
+        },
+        {
+          "name": "charset_decl",
+          "type": "string",
+          "required": true,
+          "description": "meta charset=UTF-8 声明"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "body_slot",
+          "type": "string",
+          "required": true,
+          "description": "M1 提供的 body 内容挂载位置"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "visible_text",
+          "type": "string",
+          "required": true,
+          "description": "页面唯一可见文本，值为 Hello"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "style_slot",
+          "type": "string",
+          "required": true,
+          "description": "M1 提供的 head 内联样式位置"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "centering_css",
+          "type": "string",
+          "required": true,
+          "description": "集中定义的视口居中样式规则"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "文档元信息",
+      "fields": [
+        "lang_attr",
+        "charset_decl",
+        "title"
+      ],
+      "description": "lang 与 UTF-8 声明满足 N-05；title 为不可见文案，不计入 F-04 可见文本判定"
+    },
+    {
+      "code": "D2",
+      "name": "可见文本",
+      "fields": [
+        "visible_text"
+      ],
+      "description": "唯一可见文本 Hello，满足 F-01 与 F-04"
+    },
+    {
+      "code": "D3",
+      "name": "居中样式",
+      "fields": [
+        "centering_css"
+      ],
+      "description": "集中在一处的居中样式，满足 F-02 与 N-06"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "采用单文件 HTML + 内联 CSS，不使用任何框架、构建工具或外部资源，落实 F-03、O-04、O-05。"
+    },
+    {
+      "id": "DEC-02",
+      "text": "居中采用视口单位/弹性布局实现水平与垂直居中，样式集中在一处，落实 F-02、N-06。"
+    },
+    {
+      "id": "DEC-03",
+      "text": "页面仅保留 Hello 一个可见文本，不添加标题栏文字、按钮、图片、链接、页脚，落实 F-04、O-01、O-02、O-03。"
+    },
+    {
+      "id": "DEC-04",
+      "text": "不引入 Cookie、统计脚本或第三方请求，落实 N-04。"
+    },
+    {
+      "id": "DEC-05",
+      "text": "不编写自动化测试脚本与 CI，验收以人工跨浏览器打开为准，落实 O-06。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "若“页面正中”的偏差容差未最终确认，则按 F-02 验收中已给出的“偏差不超过 2% 视口宽/高”作为可判定口径实现与验收；若后续 SPEC 更新容差，仅调整 M3 的居中样式参数。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1、M2；F-02→M3；F-03→M1、M4；F-04→M2、M4；F-05→M1；N-02/N-03/N-04→M4；N-05→M1；N-06→M3。争议 Q-01 已在预案中记录。"
+}
