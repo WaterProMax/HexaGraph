@@ -1,0 +1,174 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "问候函数模块",
+      "responsibility": "实现 greet(name)，按模板字面拼接并打印 Hello, {name}! 加换行到标准输出；仅使用标准库，无全局状态，文件不超过约 20 行并带简短 docstring。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-04",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "测试模块",
+      "responsibility": "提供 tests/test_greet.py，以 from greet import greet 导入被测函数，捕获标准输出并断言等于 Hello, Alice!\\n；测试期仅依赖 pytest。",
+      "sources": [
+        "F-03",
+        "F-02",
+        "F-04",
+        "N-02"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D1"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "问候对象名称，按模板字面直接拼接，不做校验或规范化（O-02、O-05）"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "stdout",
+          "type": "string",
+          "required": true,
+          "description": "标准输出恰为 Hello, {name}! 加一个换行，无其他输出（F-01 验收）"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "问候输出文本",
+      "description": "由 greet 打印到标准输出的字符串，格式为 Hello, {name}! 加换行；测试模块捕获该输出并断言等于 Hello, Alice!\\n。",
+      "fields": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "Hello, {name}!\\n"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "按 Q-03 的默认假设，greet 以打印到标准输出实现，而非返回字符串；若用户后续确认需返回字符串，则 F-01 验收与 C1 输出需同步改写。",
+      "refs": [
+        "Q-03",
+        "F-01"
+      ]
+    },
+    {
+      "id": "DEC-02",
+      "text": "按 Q-05 与 O-05，空字符串按模板字面输出 Hello, !，不做专门校验或报错；仅空白输入不在本版承诺范围。",
+      "refs": [
+        "Q-05",
+        "O-05",
+        "F-01"
+      ]
+    },
+    {
+      "id": "DEC-03",
+      "text": "按 Q-04 与 N-02，测试环境假定已安装 pytest，本版不负责安装或环境搭建。",
+      "refs": [
+        "Q-04",
+        "N-02"
+      ]
+    },
+    {
+      "id": "DEC-04",
+      "text": "按 O-01 与 Q-07，不提供 __main__ 入口、argparse 或 python -m 调用方式，仅承诺导入调用。",
+      "refs": [
+        "O-01",
+        "Q-07"
+      ]
+    },
+    {
+      "id": "DEC-05",
+      "text": "按 O-03 与 O-04，不提供打包配置、CI、lint、README、Web/前端/数据库文件；交付仅 src/greet.py 与 tests/test_greet.py 两个实现/测试文件。",
+      "refs": [
+        "O-03",
+        "O-04",
+        "F-04"
+      ]
+    },
+    {
+      "id": "DEC-06",
+      "text": "按 N-01，代码兼容 Python 3.8+，不使用 3.9+ 专属语法。",
+      "refs": [
+        "N-01"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "导入路径待定：src/ 布局下 from greet import greet 需 src 在 sys.path 中。预案：若 Leader 确认前，降级为需设置 PYTHONPATH=src 后运行 pytest，不承诺根目录直接 pytest 即通过。",
+      "refs": [
+        "F-02",
+        "F-03"
+      ]
+    },
+    {
+      "code": "Q-02",
+      "text": "文件清单待定：若为满足导入增加 conftest.py 或 pytest.ini，将与仅两个文件的要求冲突。预案：若用户不允许增加配置，则在测试文件内自行处理 sys.path；若允许，则增加最小测试配置并同步更新 F-04 验收口径。",
+      "refs": [
+        "F-04",
+        "F-03"
+      ]
+    },
+    {
+      "code": "Q-06",
+      "text": "src 目录导入方式待定（是否加 __init__.py、测试是否用 sys.path 注入或 conftest.py）。预案：未解决时以 conftest.py 注入路径作为降级办法，并受 Q-02 文件清单约束。",
+      "refs": [
+        "F-02",
+        "F-03",
+        "F-04"
+      ]
+    }
+  ],
+  "appendix": "模块来源映射：F-01/F-02/F-04 与 N-01~N-06 由 M1 覆盖；F-03 由 M2 覆盖。O-01~O-05 为范围外，不设模块。待定争议 Q-01、Q-02、Q-06 已记入预案；Q-03、Q-04、Q-05、Q-07 已在决策中按默认假设处理。"
+}
