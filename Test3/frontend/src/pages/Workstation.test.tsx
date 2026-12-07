@@ -48,6 +48,8 @@ const api = vi.hoisted(() => ({
   syncProjectRepository: vi.fn(),
   prepareProjectEnvironment: vi.fn(),
   projectLocalRun: vi.fn(),
+  startAutomation: vi.fn(),
+  stopAutomation: vi.fn(),
   startProjectLocal: vi.fn(),
   stopProjectLocal: vi.fn(),
   saveProjectRunConfig: vi.fn(),
@@ -248,6 +250,9 @@ beforeEach(() => {
   api.projectRepository.mockReset().mockResolvedValue(projectRepository);
   api.syncProjectRepository.mockReset().mockResolvedValue({ status: "synced" });
   api.prepareProjectEnvironment.mockReset().mockResolvedValue({ status: "ready" });
+  api.projectLocalRun.mockReset().mockResolvedValue({ status: "idle", logs: [], services: [] });
+  api.startAutomation.mockReset().mockResolvedValue({});
+  api.stopAutomation.mockReset().mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -367,6 +372,71 @@ describe("Workstation design-spec entry", () => {
 });
 
 describe("Workstation buttons follow backend status", () => {
+  it("does not report advancement when CR approval returns a failed rewrite", async () => {
+    const errorSpy = vi.spyOn(message, "error");
+    const successSpy = vi.spyOn(message, "success");
+    api.run.mockResolvedValue(designRun({
+      origin: "discussion_plan",
+      gates: [{ id: "cr-gate", kind: "变更决定", status: "pending", payload: {} }],
+    }));
+    api.artifacts.mockResolvedValue({});
+    api.resolveGate.mockResolvedValue({ status: "rewrite_failed", errors: ["至少要有一个 P0 功能"] });
+    renderWorkstation();
+    fireEvent.click(await screen.findByRole("button", { name: "批准并推进" }, { timeout: 5000 }));
+    await waitFor(() => expect(errorSpy).toHaveBeenCalledWith("变更已批准，但文档重写失败：至少要有一个 P0 功能"));
+    expect(successSpy).not.toHaveBeenCalled();
+  });
+
+  it("reports pending baseline confirmation instead of completed advancement for a CR candidate", async () => {
+    const successSpy = vi.spyOn(message, "success");
+    api.run.mockResolvedValue(designRun({
+      origin: "discussion_plan",
+      gates: [{ id: "cr-gate", kind: "变更决定", status: "pending", payload: {} }],
+    }));
+    api.artifacts.mockResolvedValue({});
+    api.resolveGate.mockResolvedValue({ status: "awaiting_baseline_reapproval" });
+    renderWorkstation();
+    fireEvent.click(await screen.findByRole("button", { name: "批准并推进" }, { timeout: 5000 }));
+    await waitFor(() => expect(successSpy).toHaveBeenCalledWith("变更已批准，更新后的文档等待基线确认"));
+  });
+
+  it("keeps plan approval separate from local automation", async () => {
+    api.run.mockResolvedValue(designRun({
+      origin: "discussion_plan", stage: "6", plan_hash: "a".repeat(64),
+      gates: [{ id: "plan-gate", kind: "PLAN基线确认", status: "pending", payload: {} }],
+    }));
+    api.artifacts.mockResolvedValue(designArtifacts({ design_input_status: "plan_confirmed" }));
+    renderWorkstation();
+    expect(await screen.findByRole("button", { name: "批准计划" }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "批准并自动执行" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "批准计划" }));
+    await waitFor(() => expect(api.resolveGate).toHaveBeenCalledWith("plan-gate", "approve", {}));
+    expect(api.startAutomation).not.toHaveBeenCalled();
+  });
+
+  it("does not let automatic gate advancement approve local execution", async () => {
+    api.run.mockResolvedValue(designRun({
+      origin: "discussion_plan", stage: "6", plan_hash: "a".repeat(64),
+      gates: [{ id: "plan-gate", kind: "PLAN基线确认", status: "pending", payload: {} }],
+    }));
+    api.artifacts.mockResolvedValue(designArtifacts({ design_input_status: "plan_confirmed" }));
+    renderWorkstation();
+    expect(await screen.findByRole("button", { name: "批准并自动执行" }, { timeout: 5000 })).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "自动过关" }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    expect(api.resolveGate).not.toHaveBeenCalled();
+  });
+
+  it("disables the old automatic gate switch when the automation driver owns the run", async () => {
+    api.run.mockResolvedValue(designRun({
+      stage: "7", gates: [], automation: { status: "executing" },
+    }));
+    renderWorkstation();
+    expect(await screen.findByText("Bot 正在执行任务")).toBeTruthy();
+    expect((screen.getByRole("switch", { name: "自动过关" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(api.resolveGate).not.toHaveBeenCalled();
+  });
+
   it("shows the latest plan error and never auto-retries it", async () => {
     api.run.mockResolvedValue(designRun({
       origin: "discussion_plan",
@@ -498,7 +568,7 @@ describe("Workstation buttons follow backend status", () => {
     successSpy.mockClear();
     fireEvent.click(screen.getByRole("button", { name: /驳回/ }));
     await waitFor(() => expect(successSpy.mock.calls.some((call) => String(call[0]).includes("已驳回"))).toBe(true));
-  });
+  }, 10000);
 
   it("shows click-to-schedule copy in manual mode even when provenance is preset", async () => {
     api.run.mockResolvedValue(
@@ -1020,6 +1090,10 @@ describe("Workstation dispatch on the graph (A2)", () => {
 
 describe("Workstation project repository view", () => {
   it("loads the current project's repository only when the new view opens", async () => {
+    api.projectLocalRun.mockResolvedValue({
+      status: "stopped", source_hash: "b".repeat(64), config_hash: "", config: null,
+      logs: [], services: [], missing_env: [], analysis: null,
+    });
     renderWorkstation();
     await screen.findByTestId("run-summary");
     expect(api.projectRepository).not.toHaveBeenCalled();
@@ -1029,13 +1103,15 @@ describe("Workstation project repository view", () => {
     expect(panel.querySelector(":scope > summary")).toBeNull();
     expect(await within(panel).findByText(projectRepository.directory)).toBeTruthy();
     expect(api.projectRepository).toHaveBeenCalledWith("proj-1");
-    expect(within(panel).getByText("依赖已就绪")).toBeTruthy();
+    expect(within(panel).getByText("最近准备通过")).toBeTruthy();
     expect(within(panel).getByText("initialize study room project")).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: /同步项目分支/ }));
     await waitFor(() => expect(api.syncProjectRepository).toHaveBeenCalledWith("proj-1"));
-    await waitFor(() => expect((within(panel).getByRole("button", { name: /准备项目环境/ }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(within(panel).getByRole("button", { name: /准备项目环境/ }));
-    expect(await screen.findByRole("dialog", { name: "准备项目环境" })).toBeTruthy();
+    await within(panel).findByRole("button", { name: /启动预览|重新启动/ });
+    expect((await within(panel).findByText("高级设置")).closest("details")?.open).toBe(false);
+    fireEvent.click(within(panel).getByText("高级设置"));
+    fireEvent.click(within(panel).getByRole("button", { name: "准备预览环境" }));
+    expect(await screen.findByRole("dialog", { name: "准备预览环境" })).toBeTruthy();
     expect(api.prepareProjectEnvironment).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
   });

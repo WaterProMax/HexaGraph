@@ -33,6 +33,7 @@ import { PermissionRequests } from "./project/PermissionRequests";
 import { RunMonitorPanel } from "./project/RunMonitorPanel";
 import { ProjectMemoryPanel } from "./project/ProjectMemoryPanel";
 import { ProjectRepositoryPanel } from "./project/ProjectRepositoryPanel";
+import { ProjectAutomationPanel } from "./project/ProjectAutomationPanel";
 import { DiscussionReviewPanel } from "./project/DiscussionReviewPanel";
 import { DefectList } from "./project/DefectList";
 import { AgentEvaluationPanel } from "./project/AgentEvaluationPanel";
@@ -356,12 +357,8 @@ export default function Workstation() {
         for (let step = 0; step < 8; step++) {
           const r = await api.run(currentRunId);
           const pendingGate = [...(r.gates || [])].reverse().find((g: any) => g.status === "pending");
-          if (!pendingGate || pendingGate.kind === "文档检查失败") break;
+          if (!pendingGate || pendingGate.kind === "文档检查失败" || pendingGate.kind === "PLAN基线确认") break;
           await api.resolveGate(pendingGate.id, "approve", { reason: "Workstation 一键推进基线确认" });
-          if (pendingGate.kind === "PLAN基线确认") {
-            await api.schedule(currentRunId);
-            break;
-          }
         }
       }
       return currentRunId;
@@ -429,12 +426,19 @@ export default function Workstation() {
       }
       return api.resolveGate(pendingGate.id, decision, payload);
     },
-    onSuccess: (_data, vars) => {
-      message.success(
-        vars.decision === "approve"
-          ? pendingGate?.kind === "文档检查失败" ? "重试已完成，请查看最新关卡" : "已批准并推进"
-          : "已驳回",
-      );
+    onSuccess: (data, vars) => {
+      if (data?.status === "rewrite_failed") {
+        const errors = Array.isArray(data.errors) ? data.errors.join("；") : "";
+        message.error(`变更已批准，但文档重写失败${errors ? `：${errors}` : "，请查看运行状态并重试"}`);
+      } else if (data?.status === "awaiting_baseline_reapproval") {
+        message.success("变更已批准，更新后的文档等待基线确认");
+      } else {
+        message.success(
+          vars.decision === "approve"
+            ? pendingGate?.kind === "文档检查失败" ? "重试已完成，请查看最新关卡" : "已批准并推进"
+            : "已驳回",
+        );
+      }
       setGateReason("");
       setSupplementText("");
       refreshAll();
@@ -503,11 +507,12 @@ export default function Workstation() {
     statusQueryFailed: runQueryFailed,
   });
 
-  const autoAdvanceActive = autoAdvance && !legacyRetired;
+  const autoAdvanceActive = autoAdvance && !legacyRetired && !run?.automation;
   useEffect(() => {
     if (!activeRunId || !run) return;
     if (
       pendingGate?.kind === "文档检查失败" ||
+      (pendingGate?.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id) ||
       !autoAdvanceAllowed({
         autoAdvance: autoAdvanceActive,
         hasPendingGate: Boolean(pendingGate),
@@ -827,7 +832,7 @@ export default function Workstation() {
                 <div className="ws-run-actions" data-testid="run-actions">
                   <Tooltip title="自动批准当前挂起关卡以快速推进">
                     <span className="pill auto-advance">
-                      <Switch size="small" aria-label="自动过关" checked={autoAdvanceActive} disabled={legacyRetired} onChange={setAutoAdvance} />
+                      <Switch size="small" aria-label="自动过关" checked={autoAdvanceActive} disabled={legacyRetired || Boolean(run?.automation)} onChange={setAutoAdvance} />
                       自动过关
                     </span>
                   </Tooltip>
@@ -956,7 +961,7 @@ export default function Workstation() {
                       loading={startRunMut.isPending}
                       onClick={() => startRunMut.mutate({ autoToExec: true })}
                     >
-                      一键推进到执行
+                      生成待审批计划
                     </Button>
                   </Tooltip>
                   <Button
@@ -1043,7 +1048,7 @@ export default function Workstation() {
                 <Button
                   type="primary"
                   size="small"
-                  aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : "批准并推进"}
+                  aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : pendingGate.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id ? "批准计划" : "批准并推进"}
                   loading={resolveGateMut.isPending && resolveGateMut.variables?.decision === "approve"}
                   disabled={
                     gatesLocked ||
@@ -1051,7 +1056,7 @@ export default function Workstation() {
                   }
                   onClick={() => resolveGateMut.mutate({ decision: "approve" })}
                 >
-                  {pendingGate.kind === "文档检查失败" ? "确认重试" : "批准并推进"}
+                  {pendingGate.kind === "文档检查失败" ? "确认重试" : pendingGate.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id ? "批准计划" : "批准并推进"}
                 </Button>
                 <Button
                   size="small"
@@ -1068,13 +1073,15 @@ export default function Workstation() {
             </section>
           )}
 
+          {!legacyRetired && <ProjectAutomationPanel run={run} onChange={refreshAll} />}
+
           {pendingGate && legacyRetired && (
             <div className="notice" data-testid="retired-gate-notice">
               <span>历史关卡「{pendingGate.kind}」保留为只读；已下线模式不支持继续裁决。</span>
             </div>
           )}
 
-          {hasReadyTasks && !pendingGate && !legacyRetired && (
+          {hasReadyTasks && !pendingGate && !legacyRetired && !run?.automation && (
             <div className="notice" data-testid="schedule-notice">
               <span>{scheduleNoticeText(scheduleMode)}</span>
               <Button

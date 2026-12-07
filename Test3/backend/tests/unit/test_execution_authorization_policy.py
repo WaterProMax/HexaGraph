@@ -137,6 +137,32 @@ def test_accept_uses_the_same_policy(tmp_path: Path) -> None:
     assert decide_execution(simulated, sim_run, "accept").allowed is True
 
 
+def test_legacy_lease_allows_execution_only_in_driver_context(tmp_path: Path) -> None:
+    import time
+
+    from app.execution.baseline import hash_artifact
+    from app.workflow.automation import _DRIVER
+
+    bench = _bench(tmp_path / "lease", _RealProvider())
+    run = _run(bench)
+    bench.automation.leases[run.id] = {
+        "deadline": time.monotonic() + 60,
+        "project_id": run.project_id,
+        "plan_hash": hash_artifact(run.artifacts.get("plan") or {}),
+        "baselines": dict(run.approved_baseline_hashes),
+        "task_codes": set(run.tasks),
+        "cards": {},
+    }
+    assert decide_execution(bench, run, "schedule").allowed is False
+    token = _DRIVER.set(run.id)
+    try:
+        allowed = decide_execution(bench, run, "schedule")
+    finally:
+        _DRIVER.reset(token)
+    assert allowed.allowed is True
+    assert decide_execution(bench, run, "schedule").allowed is False
+
+
 def test_cross_project_is_rejected_before_mode(tmp_path: Path) -> None:
     from app.discussion.models import DiscussionBudget, DiscussionSession
 

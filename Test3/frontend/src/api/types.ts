@@ -43,6 +43,11 @@ export type ProjectRepository = {
   branch_url: string;
   sync: { status: "pending" | "syncing" | "synced" | "failed"; sha?: string; verified_at?: string; error?: string };
   environment: { status: string; python?: string; languages?: string[] };
+  development_environment?: {
+    status: "not_configured" | "preparing" | "verified" | "incomplete";
+    languages: string[]; automation_active: boolean;
+    run_id?: string; workspace?: string; verified_at?: string | null;
+  };
   branches: { name: string; sha: string }[];
   commits: { sha: string; parents: string[]; authored_at: string; author: string; subject: string; refs: string }[];
 };

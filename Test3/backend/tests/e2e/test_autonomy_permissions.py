@@ -13,6 +13,7 @@ from app.schemas.common import AcceptanceCheck, Budget
 from app.schemas.docs import TaskCard, TaskGraph
 from app.services.runtime import Workbench
 from app.settings import load_models, load_roles
+from app.tools.command_policy import classify
 
 
 def _card(**kwargs) -> TaskCard:
@@ -168,6 +169,38 @@ async def test_tier_c_is_denied_in_both_modes(tmp_path: Path, monkeypatch, mode:
     assert bench.permissions.pending(run.id) == []
     assert not any(item and item[0] == "node" for item in calls)
     assert any("denied" in str(call["messages"]) for call in provider.calls)
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_automation_lease_allows_b_without_changing_project_mode(tmp_path: Path, monkeypatch) -> None:
+    bench, _provider = _bench(tmp_path, _install_then_done())
+    run = _ready_run(bench, _card())
+    monkeypatch.setattr(bench.automation, "authorized", lambda current, expected=run: current is expected)
+    ask = bench._command_permission(run, "T-01")
+    verdict = classify(["npm", "install"], workspace=tmp_path)
+    assert await ask(["npm", "install"], verdict) is True
+    assert bench.permissions.pending(run.id) == []
+    assert bench.project_autonomy(run.project_id) == "confirm"
+    assert any(
+        event["kind"] == "permission.decided"
+        and event["payload"].get("source") == "automation_lease"
+        and event["payload"].get("decision") == "allow"
+        and event["payload"].get("mode") == "confirm"
+        for event in run.events
+    )
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_automation_lease_still_denies_tier_c(tmp_path: Path, monkeypatch) -> None:
+    bench, _provider = _bench(tmp_path, _install_then_done())
+    run = _ready_run(bench, _card())
+    monkeypatch.setattr(bench.automation, "authorized", lambda current, expected=run: current is expected)
+    ask = bench._command_permission(run, "T-01")
+    verdict = classify(["node", "-e", "1"], workspace=tmp_path)
+    assert await ask(["node", "-e", "1"], verdict) is False
+    assert bench.permissions.pending(run.id) == []
     await bench.close()
 
 

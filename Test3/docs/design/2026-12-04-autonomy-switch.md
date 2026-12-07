@@ -34,7 +34,11 @@ C 层两档都不能放开。没有设置、请求或环境变量可以关掉它
 
 ## 和执行授权的关系
 
-这次只改命令审批，不改执行能力。`ExecutionPolicy`、`execution_safety_ready`、`ExecutionGrant` 都没动。`granted_v1` 那条路径（`_execute_granted_task`、`authorize_granted_command`）没有接这只开关。
+命令审批与「这次运行能不能在本机真执行」分开。`ExecutionPolicy`、`execution_safety_ready`、`ExecutionGrant` 都没动。`granted_v1` 那条路径（`_execute_granted_task`、`authorize_granted_command`）没有接这只开关。
+
+「批准计划」只过 PLAN 关卡，不调度、不装依赖。「批准并自动执行」另外开一份进程内、绑定当前 PLAN 的 lease；lease 只在自动执行后台上下文有效，HTTP 旁路借不到。
+
+lease 存活期间，B 层按 `allow` 走（审计 `source=automation_lease`），**不改**项目 `confirm` / `full`。C 层仍然拒绝。停、超时、重启会撤 lease，项目开关回到原样。环境安装仍走固定适配器，不把 `pip` 放进 A/B。
 
 ## 已知限制
 

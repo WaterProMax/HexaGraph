@@ -11,6 +11,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
+from app.api.guards import require_local_request
 from app.api.routes_local_run import LocalRunStart, local_run_prepare
 from app.docs.checks import plan_schedule as compute_plan_schedule
 from app.errors import (
@@ -38,6 +39,7 @@ from app.services.runtime import (
 )
 from app.settings import load_limits
 from app.workflow.evidence import evidence_for_run
+from app.workspace.local_run import LocalRunError
 from app.workspace.storage import browse_storage
 
 router = APIRouter()
@@ -74,6 +76,13 @@ class ConfirmBody(BaseModel):
 
 class ScheduleRequest(BaseModel):
     task_codes: list[str] | None = None
+
+
+class AutomationStart(BaseModel):
+    gate_id: str
+    plan_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expected_revision: int
+    confirm_local_execution: bool = False
 
 
 class AssignmentBody(BaseModel):
@@ -256,6 +265,34 @@ async def list_runs(request: Request) -> list[dict[str, Any]]:
 async def get_run(run_id: str, request: Request) -> dict[str, Any]:
     run = _run(request, run_id)
     return {**_run_view(run), "workflow": wb(request).workflow_projection(run)}
+
+
+@router.post("/runs/{run_id}/automation/start")
+async def start_automation(run_id: str, body: AutomationStart, request: Request) -> dict[str, Any]:
+    from app.workflow.automation import AutomationError
+
+    require_local_request(request)
+    if not body.confirm_local_execution:
+        raise HTTPException(403, "需要明确授权模型调用、依赖安装、Bot 执行、自动验收及本机启动；仅适用于可信项目")
+    bench = wb(request)
+    run = _run(request, run_id)
+    try:
+        state = await bench.automation.start(
+            run, gate_id=body.gate_id, plan_hash=body.plan_hash, expected_revision=body.expected_revision,
+        )
+        return {"run_id": run.id, "automation": state}
+    except DeepSeekRetired as exc:
+        raise _retired(exc) from exc
+    except (AutomationError, LocalRunError, RevisionConflict, ValidationFailed) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/runs/{run_id}/automation/stop")
+async def stop_automation(run_id: str, request: Request) -> dict[str, Any]:
+    require_local_request(request)
+    bench = wb(request)
+    run = _run(request, run_id)
+    return {"run_id": run.id, "automation": await bench.automation.stop(run)}
 
 
 @router.get("/runs/{run_id}/monitor")
@@ -549,7 +586,11 @@ async def terminate_run(run_id: str, body: ConfirmBody, request: Request) -> dic
     if not body.confirm:
         raise HTTPException(400, "终止运行需二次确认")
     try:
-        return _run_view(wb(request).set_run_control(_run(request, run_id), "terminate", confirm=True))
+        bench = wb(request)
+        run = bench.set_run_control(_run(request, run_id), "terminate", confirm=True)
+        if run.artifacts.get("automation"):
+            await bench.automation.stop(run)
+        return _run_view(run)
     except ValidationFailed as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -852,6 +893,8 @@ def _run(request: Request, run_id: str):
 
 
 def _run_view(run) -> dict[str, Any]:
+    from app.execution.baseline import hash_artifact
+
     provenance = run.artifacts.get("provenance") or {}
     retired = provenance.get("mode") == "deepseek"
     return {
@@ -866,6 +909,8 @@ def _run_view(run) -> dict[str, Any]:
         "event_count": len(run.events),
         "origin": "design_spec" if run.artifacts.get("design_input") else "idea",
         "provenance": provenance,
+        "plan_hash": hash_artifact(run.artifacts["plan"]) if run.artifacts.get("plan") else "",
+        "automation": run.artifacts.get("automation"),
         # Read-only compatibility for snapshots captured by the retired DeepSeek
         # entry. ``provenance.mode`` is returned unchanged; this flag only marks it.
         "read_only": retired,

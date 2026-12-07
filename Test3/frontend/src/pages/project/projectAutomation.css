@@ -1,0 +1,28 @@
+.project-automation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.project-automation > [role="status"] {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-automation > [role="status"] > strong {
+  display: block;
+}
+
+.project-automation a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 12px 0 0;
+}
+
+.project-automation button {
+  flex-shrink: 0;
+}

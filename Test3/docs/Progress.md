@@ -1,5 +1,10 @@
 # Test3 阶段记录
 
+## 2026-12-07 合入批准后自动执行
+
+- 合入 `codex/external-project-storage` 的 `dbf241a`：一次确认后本机自动执行，开发/预览环境分开。
+- 权限开关保留。lease 内存活时放行 B、拒绝 C，不把项目打成 `full`。「批准计划」和「批准并自动执行」分开。
+
 ## 2026-12-04 合并后修复与项目权限开关
 
 - 分支 `fix/post-merge-autonomy`（基于已推送的 `feat/test3-agent-team-v1` `8b98a97`），未 push。

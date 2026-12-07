@@ -11,6 +11,11 @@
 :is(.ws, .ws-page) .local-run-analysis small { color: var(--glass-muted, #405c71); font-size: 11px; }
 :is(.ws, .ws-page) .local-run-languages { display: flex; gap: 6px; flex-wrap: wrap; }
 :is(.ws, .ws-page) .local-run-languages span { background: #e3eee9; color: #305c4b; border-radius: 4px; padding: 2px 8px; font-size: 11px; }
+:is(.ws, .ws-page) .local-run-advanced { margin-bottom: 16px; }
+:is(.ws, .ws-page) .local-run-advanced > summary { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+:is(.ws, .ws-page) .local-run-advanced > summary .anticon { font-size: 10px; }
+:is(.ws, .ws-page) .local-run-advanced[open] > summary .anticon { transform: rotate(90deg); }
+:is(.ws, .ws-page) .local-run-advanced-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 0; }
 :is(.ws, .ws-page) .local-run-empty { padding-block: 16px; }
 :is(.ws, .ws-page) .local-run-services { list-style: none; margin: 0 0 16px; padding: 0; }
 :is(.ws, .ws-page) .local-run-services li { display: grid; grid-template-columns: minmax(100px, 1fr) 100px minmax(150px, 1fr); align-items: center; gap: 12px; min-height: 56px; padding: 10px 12px; border-bottom: 1px solid #c9dce4; background: rgba(255,255,255,.4); }

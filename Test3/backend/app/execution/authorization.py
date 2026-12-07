@@ -8,7 +8,8 @@ tool checks stay in their existing implementations (``_granted_scope`` etc.).
 Policy (enforced by tests):
 
 * spec approval is not execution authorization; PLAN must be approved too;
-* a real provider with a ``legacy`` run is denied (no silent legacy execution);
+* a ``legacy`` run is denied unless the host injected a test executor or the
+  explicit, local-only automation driver holds a current plan-bound lease;
 * ``granted_v1`` real execution also needs the server-owned safety gate;
 * scripted/replay runs are a *simulated* exception with honest evidence labels.
 """
@@ -136,7 +137,10 @@ def decide_execution(
             )
         return ExecutionDecision(allowed=True, **base)
     if profile == PROFILE_LEGACY:
-        if simulated or local_execution_test_authorized(bench):
+        automation = getattr(bench, "automation", None)
+        if simulated or local_execution_test_authorized(bench) or (
+            automation is not None and automation.authorized(run)
+        ):
             return ExecutionDecision(allowed=True, **base)
         return ExecutionDecision(
             allowed=False,

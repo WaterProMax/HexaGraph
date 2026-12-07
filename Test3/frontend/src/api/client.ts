@@ -223,6 +223,10 @@ export const api = {
   control: (taskId: string, action: string, expected_revision: number, reason: string, payload: object = {}) =>
     req(`/tasks/${taskId}/${action}`, { method: "POST", body: JSON.stringify({ expected_revision, reason, payload }) }),
   schedule: (id: string) => req(`/runs/${id}/schedule`, { method: "POST" }),
+  startAutomation: (id: string, body: {
+    gate_id: string; plan_hash: string; expected_revision: number; confirm_local_execution: boolean;
+  }) => req(`/runs/${id}/automation/start`, { method: "POST", body: JSON.stringify(body) }),
+  stopAutomation: (id: string) => req(`/runs/${id}/automation/stop`, { method: "POST" }),
   accept: (id: string) => req(`/runs/${id}/accept`, { method: "POST" }),
   pauseRun: (id: string) => req(`/runs/${id}/pause`, { method: "POST" }),
   resumeRun: (id: string) => req(`/runs/${id}/resume`, { method: "POST" }),

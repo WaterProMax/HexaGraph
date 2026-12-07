@@ -504,6 +504,123 @@ async def test_invalid_design_is_readable_and_retries_same_run(app) -> None:
 
 
 @pytest.mark.asyncio
+async def test_package_planning_repairs_self_dependency_without_extra_generation(app, monkeypatch) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend(_design_queue())
+    client, project_id, leader = await _project_with_leader(app)
+    session_id = await _seed_session(bench, project_id, leader, approved=True)
+    response = await client.post(
+        f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader},
+    )
+    run_id = response.json()["run_id"]
+    await planning.wait_discussion_design(bench, run_id)
+    run = bench.runs[run_id]
+    design_gate = run.gates[-1]
+    baseline_spec = copy.deepcopy(run.artifacts["spec"])
+    baseline_design = copy.deepcopy(run.artifacts["design"])
+    # Exercise the per-package production branch while keeping all model calls offline.
+    monkeypatch.setattr(planning, "_is_scripted", lambda _bench: False)
+    bench.limits["plan"]["min_tasks_per_package"] = 1
+    batches = []
+    for index, task in enumerate(TASKS):
+        card = copy.deepcopy(task)
+        card["code"] = "L3" if index == 1 else "L1"
+        card["depends_on"] = ["L3", "L3"] if index == 1 else []
+        batches.append({"tasks": [card], "depends_on_packages": []})
+    provider.queue.extend([{"work_packages": copy.deepcopy(PACKAGES)}, *batches])
+    before = len(provider.calls)
+
+    approved = await client.post(
+        f"/api/gates/{design_gate['id']}/resolve", json={"decision": "approve", "payload": {}},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["gate"]["kind"] == "PLAN基线确认"
+    assert len(provider.calls) == before + 4
+    assert run.artifacts["spec"] == baseline_spec
+    assert run.artifacts["design"] == baseline_design
+    assert [task["code"] for task in run.artifacts["plan"]["tasks"]] == ["W1-01", "W2-01", "W3-01"]
+    assert all(task["code"] not in task["depends_on"] for task in run.artifacts["plan"]["tasks"])
+    detail = (await client.get(f"/api/runs/{run_id}")).json()
+    assert detail["workflow"]["stage"] == "plan_pending"
+    assert detail["workflow"]["design_approved"] is True
+    assert not detail["workflow"]["plan_approved"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("repair_succeeds", [True, False])
+async def test_package_acceptance_errors_reach_automatic_retry(app, monkeypatch, repair_succeeds) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend(_design_queue())
+    client, project_id, leader = await _project_with_leader(app)
+    session_id = await _seed_session(bench, project_id, leader, approved=True)
+    response = await client.post(
+        f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader},
+    )
+    run_id = response.json()["run_id"]
+    await planning.wait_discussion_design(bench, run_id)
+    run = bench.runs[run_id]
+    baseline_spec = copy.deepcopy(run.artifacts["spec"])
+    baseline_design = copy.deepcopy(run.artifacts["design"])
+    monkeypatch.setattr(planning, "_is_scripted", lambda _bench: False)
+    bench.limits["plan"]["min_tasks_per_package"] = 1
+    batches = {}
+    for package, task in zip(PACKAGES, TASKS):
+        card = copy.deepcopy(task)
+        card["code"] = "L1"
+        card["depends_on"] = []
+        card["acceptance"][0]["cmd"] = ["node", "--test", "tests/record.test.js"]
+        batches[package["code"]] = {"tasks": [card], "depends_on_packages": []}
+    bad = copy.deepcopy(batches["W1"])
+    bad["tasks"][0]["acceptance"][0]["cmd"] = [
+        "node", "-e", "const m=require('./src/record.js');if(!m.STORAGE_KEY)process.exit(1)",
+    ]
+    calls = []
+
+    async def package_call(_bench, _session_id, _bot, messages, **_kwargs):
+        material = json.loads(messages[-1]["content"])
+        calls.append(material)
+        if "package" not in material:
+            data = {"work_packages": copy.deepcopy(PACKAGES)}
+        else:
+            code = material["package"]["code"]
+            if code == "W1" and (not material["validation_feedback"] or not repair_succeeds):
+                data = copy.deepcopy(bad)
+            else:
+                data = copy.deepcopy(batches[code])
+        return LLMResult(text=json.dumps(data), parsed=data, finish_reason="stop")
+
+    monkeypatch.setattr(planning, "_call", package_call)
+    approved = await client.post(
+        f"/api/gates/{run.gates[-1]['id']}/resolve", json={"decision": "approve", "payload": {}},
+    )
+    assert approved.status_code == 200, approved.text
+    package_calls = [call for call in calls if "package" in call]
+    w1_calls = [call for call in package_calls if call["package"]["code"] == "W1"]
+    assert len(w1_calls) == 2
+    assert w1_calls[0]["validation_feedback"] == []
+    assert any("L1 验收命令不可执行" in error for error in w1_calls[1]["validation_feedback"])
+    assert len(package_calls) == 4
+    assert run.artifacts["spec"] == baseline_spec
+    assert run.artifacts["design"] == baseline_design
+    assert not run.tasks
+    assert "PLAN" not in run.approved_baseline_hashes
+    if repair_succeeds:
+        assert approved.json()["gate"]["kind"] == "PLAN基线确认"
+        assert run.artifacts["plan"]["tasks"][0]["acceptance"][0]["cmd"] == [
+            "node", "--test", "tests/record.test.js",
+        ]
+        assert not any(gate["kind"] == "文档检查失败" for gate in run.gates)
+    else:
+        gate = approved.json()["gate"]
+        assert gate["kind"] == "文档检查失败"
+        assert gate["payload"]["retry"] == "plan"
+        assert "工作包 W1" in gate["payload"]["errors"][0]
+        assert not run.artifacts.get("plan")
+
+
+@pytest.mark.asyncio
 async def test_design_approval_then_plan_reaches_plan_pending(app) -> None:
     bench = app.state.workbench
     provider = bench.gateway.provider
@@ -854,6 +971,71 @@ async def test_design_review_cr_sets_progress_blocked_until_resolved(app) -> Non
     assert retry.json()["started"] is False
     assert run.artifacts["design_progress"]["status"] == "blocked"
     assert gate["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_approved_design_cr_rewrite_failure_is_visible_and_retryable(app, monkeypatch) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend([
+        {"spec": copy.deepcopy(SPEC)}, copy.deepcopy(DESIGN), _demand_review(), copy.deepcopy(REVIEW_QUALITY),
+        *_eval_scores(),
+    ])
+    client, project_id, leader = await _project_with_leader(app)
+    session_id = await _seed_session(bench, project_id, leader, approved=True)
+    response = await client.post(
+        f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader},
+    )
+    run_id = response.json()["run_id"]
+    await planning.wait_discussion_design(bench, run_id)
+    run = bench.runs[run_id]
+    gate = run.gates[-1]
+    hashes_before = dict(run.approved_baseline_hashes)
+    spec_before = copy.deepcopy(run.artifacts["spec"])
+
+    async def fail_rewrite(*args, **kwargs):
+        return None, ["至少要有一个 P0 功能"]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(bench, "_write_checked", fail_rewrite)
+        approved = await client.post(
+            f"/api/gates/{gate['id']}/resolve", json={"decision": "approve", "payload": {}},
+        )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "rewrite_failed"
+    assert gate["status"] == "approved"
+    assert run.status == "stopped"
+    assert run.artifacts["spec"] == spec_before
+    assert run.approved_baseline_hashes == hashes_before
+    assert not any(item["status"] == "pending" for item in run.gates)
+    detail = (await client.get(f"/api/runs/{run_id}")).json()
+    progress = detail["workflow"]["design_progress"]
+    assert progress["status"] == "failed"
+    assert progress["error_category"] == "design_review_cr_rewrite_failed"
+    assert progress["errors"] == ["至少要有一个 P0 功能"]
+    assert detail["workflow"]["design_approved"] is False
+    saved = json.loads((bench.run_directory(run) / "snapshot.json").read_text(encoding="utf-8"))
+    assert saved["crs"][-1]["status"] == "rewrite_failed"
+    assert saved["crs"][-1]["errors"] == ["至少要有一个 P0 功能"]
+    assert saved["artifacts"]["design_progress"] == progress
+
+    reused = await client.post(
+        f"/api/discussion-sessions/{session_id}/design", headers={"X-Bot-Id": leader},
+    )
+    assert reused.status_code == 200
+    assert reused.json()["started"] is False
+    assert run.artifacts["design_attempt"] == 1
+    provider.queue.extend([copy.deepcopy(DESIGN), copy.deepcopy(REVIEW_ARCH), copy.deepcopy(REVIEW_QUALITY)])
+    retry = await client.post(
+        f"/api/discussion-sessions/{session_id}/design",
+        headers={"X-Bot-Id": leader}, json={"retry": True},
+    )
+    assert retry.status_code == 202, retry.text
+    await planning.wait_discussion_design(bench, run_id)
+    assert run.artifacts["design_attempt"] == 2
+    assert run.artifacts["design_progress"]["status"] == "awaiting_confirmation"
+    assert run.gates[-1]["kind"] == "DESIGN基线确认"
+    assert run.gates[-1]["status"] == "pending"
 
 
 @pytest.mark.asyncio

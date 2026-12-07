@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+test.use({ actionTimeout: 15000 });
+
 test("discussion and development repository views fit desktop and mobile", async ({ page }) => {
   test.setTimeout(240000);
   const errors: string[] = [];
@@ -21,6 +23,10 @@ test("discussion and development repository views fit desktop and mobile", async
     git_branch: "project/communityactivity-12345678",
     branch_url: "https://github.com/WaterProMax/HexaGraph/tree/project/communityactivity-12345678",
     sync: { status: "synced", sha: "1".repeat(40), verified_at: "2026-12-03T08:31:00Z", error: "" },
+    development_environment: {
+      status: "verified", languages: ["TypeScript", "Python"], automation_active: false,
+      run_id: "workspace-run", verified_at: "2026-12-06T07:55:28Z",
+    },
     environment: { status: "ready", python: "D:\\HexaGraph\\Test3\\frontend\\projects\\communityactivity-12345678\\.venv\\Scripts\\python.exe" },
     branches: [],
     commits: Array.from({ length: 8 }, (_, index) => ({
@@ -76,16 +82,18 @@ test("discussion and development repository views fit desktop and mobile", async
     const panel = page.getByLabel("项目文件与 Git");
     await expect(panel).toBeVisible({ timeout: 30000 });
     await panel.locator(":scope > summary").click();
-    await expect(panel.getByRole("region", { name: "项目本地运行" }).getByText("未启动", { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(panel.getByRole("region", { name: "应用预览" }).getByText("未启动", { exact: true })).toBeVisible({ timeout: 15000 });
     slowRead = false;
     await expect(panel.getByText(repository.directory, { exact: true })).toBeVisible();
     await expect(panel.getByRole("link", { name: /GitHub 分支/ })).toHaveAttribute("href", repository.branch_url);
     await panel.getByRole("button", { name: /同步项目分支/ }).click();
     await expect(panel.getByRole("button", { name: /同步项目分支/ })).toBeEnabled();
-    await panel.getByRole("button", { name: /准备项目环境/ }).click();
+    await expect(panel.getByRole("button", { name: "准备预览环境", exact: true })).toHaveCount(0);
+    await panel.getByText("高级设置", { exact: true }).click();
+    await panel.getByRole("button", { name: "准备预览环境", exact: true }).click();
     await page.getByRole("button", { name: "确认并准备" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(panel.getByRole("button", { name: /准备项目环境/ })).toBeEnabled();
+    await expect(panel.getByRole("button", { name: "准备预览环境", exact: true })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const overflow = await panel.evaluate((element) =>
       [...element.querySelectorAll("button, dd, li")].some((item) => item.scrollWidth > item.clientWidth + 2),
@@ -102,7 +110,8 @@ test("discussion and development repository views fit desktop and mobile", async
     const records = page.getByRole("region", { name: "项目文件与 Git" });
     await expect(records.getByText(repository.directory, { exact: true })).toBeVisible();
     await expect(records.getByText(repository.sync.sha, { exact: true })).toBeVisible();
-    await expect(records.getByText("依赖已就绪")).toBeVisible();
+    await expect(records.getByText("最近准备通过")).toBeVisible();
+    await expect(records.getByText("最近验证通过")).toBeVisible();
     await expect(records.getByRole("heading", { name: "提交记录" })).toBeVisible();
     await expect(records.getByRole("list", { name: "Git 提交历史" }).getByRole("listitem")).toHaveCount(8);
     await expect(records.getByText("最新", { exact: true })).toHaveCount(1);
@@ -110,10 +119,11 @@ test("discussion and development repository views fit desktop and mobile", async
     await expect(records.locator(":scope > summary")).toHaveCount(0);
     await records.getByRole("button", { name: /同步项目分支/ }).click();
     await expect(records.getByRole("button", { name: /同步项目分支/ })).toBeEnabled();
-    await records.getByRole("button", { name: /准备项目环境/ }).click();
+    await records.getByText("高级设置", { exact: true }).click();
+    await records.getByRole("button", { name: "准备预览环境", exact: true }).click();
     await page.getByRole("button", { name: "确认并准备" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(records.getByRole("button", { name: /准备项目环境/ })).toBeEnabled();
+    await expect(records.getByRole("button", { name: "准备预览环境", exact: true })).toBeEnabled();
     await page.reload();
     await expect(page.getByTestId("repository-tab")).toBeVisible({ timeout: 30000 });
     await expect(records.getByText(repository.directory, { exact: true })).toBeVisible();
@@ -128,12 +138,12 @@ test("discussion and development repository views fit desktop and mobile", async
           rect.right <= other.left || other.right <= rect.left || rect.bottom <= other.top || other.bottom <= rect.top));
     })).toBe(true);
     await page.screenshot({ path: `../.tmp-shots/repository-ui-${width}.png`, fullPage: true });
-    const runner = records.getByRole("region", { name: "项目本地运行" });
+    const runner = records.getByRole("region", { name: "应用预览" });
     const before = posts.length;
-    await runner.getByRole("button", { name: /一键启动|重新启动/ }).click();
+    await runner.getByRole("button", { name: /启动预览|重新启动/ }).click();
     await page.getByRole("button", { name: "取消", exact: true }).click();
     expect(posts).toHaveLength(before);
-    await runner.getByRole("button", { name: /一键启动|重新启动/ }).click();
+    await runner.getByRole("button", { name: /启动预览|重新启动/ }).click();
     await page.getByRole("button", { name: "确认并启动" }).click();
     await expect(runner.getByRole("link", { name: /打开应用/ })).toHaveAttribute("href", "http://127.0.0.1:4321", { timeout: 15000 });
     await expect(runner.getByLabel("运行日志内容")).toContainText("健康检查通过");
@@ -142,7 +152,7 @@ test("discussion and development repository views fit desktop and mobile", async
     await runner.getByRole("button", { name: "停止", exact: true }).click();
     await expect(runner.getByRole("link")).toHaveCount(0);
     failNextStart = true;
-    await runner.getByRole("button", { name: "一键启动", exact: true }).click();
+    await runner.getByRole("button", { name: "重新启动", exact: true }).click();
     await page.getByRole("button", { name: "确认并启动" }).click();
     await expect(runner.getByRole("alert")).toHaveText("本机缺少 Go 工具链");
     await expect(runner.getByRole("link")).toHaveCount(0);
@@ -158,12 +168,21 @@ test("discussion and development repository views fit desktop and mobile", async
     await page.reload();
     const records = page.getByRole("region", { name: "项目文件与 Git" });
     await expect(records.getByText("同步失败", { exact: true })).toBeVisible({ timeout: 30000 });
-    await expect(records.getByText("依赖待准备")).toBeVisible();
+    await expect(records.getByText("尚未准备预览")).toBeVisible();
+    await expect(records.getByText("最近验证通过")).toBeVisible();
+    await expect(records.getByText("依赖待准备")).toHaveCount(0);
     await expect(records.getByRole("alert")).toHaveText(repository.sync.error);
     await expect(records.getByRole("link", { name: /GitHub 分支/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: `../.tmp-shots/repository-ui-pending-${width}.png`, fullPage: true });
   }
+  repository.development_environment.automation_active = true;
+  await page.reload();
+  const preview = page.getByRole("region", { name: "应用预览" });
+  await expect(preview.getByRole("button", { name: /启动预览|重新启动/ })).toBeDisabled();
+  await preview.getByText("高级设置", { exact: true }).click();
+  await expect(preview.getByRole("button", { name: "准备预览环境", exact: true })).toBeDisabled();
+  await expect(preview.getByRole("button", { name: "编辑运行配置", exact: true })).toBeDisabled();
   expect(posts).toContain("/api/projects/workspace-project/repository/sync");
   expect(posts).toContain("/api/projects/workspace-project/local-run/prepare");
   expect(posts).toContain("/api/projects/workspace-project/local-run/start");
