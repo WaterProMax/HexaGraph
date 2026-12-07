@@ -1,0 +1,798 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "实现数据存储层 store.py（初始化/读取/新增/按id查询/状态更新/原子写）",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-04",
+        "F-05",
+        "N-02",
+        "N-08",
+        "C1"
+      ],
+      "description": "新建 store.py，仅用 Python 标准库实现 C1 接口：ensure_data_file() 在 data/ 下自动创建 items.json 空列表；load_items() 读取全量（文件缺失或损坏时返回空列表并重建）；save_items() 采用先写临时文件再 os.replace 的整体重写；add_item(item) 生成唯一 id（uuid4 hex）与 created_at（发布时间，ISO 格式），补齐 status=open 后写入并返回记录；get_item(item_id) 不存在返回 None；mark_found(item_id) 将 status 置为 found 并持久化，不存在返回 False。所有函数接受可选 data_path 参数以便测试隔离。同时新建 tests/test_store.py 覆盖：空目录初始化、新增字段一致与 id 唯一、按 id 查询命中与未命中、mark_found 持久化、重写后文件为合法 JSON 数组。",
+      "inputs": [],
+      "write_set": [
+        "store.py",
+        "tests/test_store.py"
+      ],
+      "outputs": [
+        "store.py",
+        "tests/test_store.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_store.py"
+          ],
+          "pass_criteria": "全部用例通过，覆盖初始化、新增、查询、状态更新与原子重写",
+          "from_criterion": "F-01 给定合法表单提交后 data/items.json 新增一条记录且 id 唯一；F-05 标记已找回后 JSON 中状态一致可见；N-02 首次运行自动创建文件并采用临时文件替换写入"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "实现校验与检索服务 services.py 及单元测试",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "F-06",
+        "F-08",
+        "N-03",
+        "C2"
+      ],
+      "description": "新建 services.py 实现 C2：validate_form(form) 校验必填项（title/location/event_time/description/contact/type 非空）、event_time 严格匹配 YYYY-MM-DD HH:MM 且为真实日期时间、type 仅限 lost/found，返回 (valid, errors)；search_items(items, keyword) 对标题/描述/地点做不区分大小写的子串匹配，空关键词返回全部，空格分隔多关键词须全部命中（AND），结果按 created_at 倒序。新建 tests/test_services.py 覆盖：合法表单通过、缺必填项报错、2024/13/40 与 2024-13-40 10:00 非法、type 非 lost/found 报错、大小写不敏感命中、多关键词 AND、空关键词全量、无命中返回空列表、搜索结果仍按 created_at 倒序。",
+      "inputs": [],
+      "write_set": [
+        "services.py",
+        "tests/test_services.py"
+      ],
+      "outputs": [
+        "services.py",
+        "tests/test_services.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_services.py"
+          ],
+          "pass_criteria": "全部用例通过，覆盖 F-06 校验三类错误与 F-03/F-08 搜索、AND、空关键词与倒序",
+          "from_criterion": "F-06 非法表单被拒绝并给出错误提示；F-03 关键词命中标题/描述/地点、大小写不敏感、多关键词同时命中、空关键词返回全部；F-08 搜索结果按发布时间倒序"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "补充 pytest 测试套件：发布/搜索/标记已找回三条主路径端到端覆盖",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "F-01",
+        "F-03",
+        "F-05",
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "description": "新建 tests/test_main_paths.py，仅使用 pytest 与标准库，通过临时 data_path 隔离数据，覆盖三条主路径的端到端串联：1) 发布路径——校验通过后 add_item 写入文件，字段与输入一致、id 唯一、status 为 open；2) 搜索路径——构造多条记录后 search_items 命中标题/描述/地点、大小写不敏感、多关键词 AND、无命中为空、结果按 created_at 倒序；3) 标记已找回路径——mark_found 后 get_item 与 load_items 中状态均为 found，重新 load_items（模拟重启）仍为 found；并断言运行路径模块仅导入标准库（不导入 pytest/flask 等）。测试文件同时包含对 C3 渲染层的 HTTP 级断言（使用 http.server 在测试内启动服务并请求首页、详情、404、搜索、标记已找回），若 W3 尚未产出则跳过对应 HTTP 用例以保证本任务可独立通过。",
+      "inputs": [
+        "store.py",
+        "services.py"
+      ],
+      "write_set": [
+        "tests/test_main_paths.py"
+      ],
+      "outputs": [
+        "tests/test_main_paths.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_main_paths.py"
+          ],
+          "pass_criteria": "全部用例通过，且文件内存在分别对应 F-01、F-03、F-05 的用例，无第三方运行时依赖",
+          "from_criterion": "F-09 运行 pytest 全部用例通过且存在分别对应 F-01、F-03、F-05 的用例；F-05 重启后仍为已找回"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "实现表单校验与关键词检索/倒序排序的增量增强模块 search_extra.py 及单元测试",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "F-06",
+        "F-08",
+        "N-03",
+        "C2"
+      ],
+      "description": "在 W1-02 已产出的 services.py 基础上，新增独立模块 search_extra.py，提供增量能力：1) validate_item_form(form) 对必填项（title/location/event_time/description/contact/type）缺失、event_time 不符合 YYYY-MM-DD HH:MM 且为真实日期时间（如 2024/13/40 非法）、type 非 lost/found 返回字段级错误列表；2) search_items(items, keyword) 对 title/description/location 做大小写不敏感子串匹配，空格分隔多关键词 AND，空关键词返回全部；3) sort_by_created_at(items) 按 created_at 倒序。不修改 services.py 与 store.py，避免与 W1 已规划文件重复。测试写入 tests/test_search_extra.py，覆盖校验三类错误、大小写命中、多关键词 AND、空关键词全量、无命中空结果、倒序与搜索组合。",
+      "inputs": [],
+      "write_set": [
+        "search_extra.py",
+        "tests/test_search_extra.py"
+      ],
+      "outputs": [
+        "search_extra.py",
+        "tests/test_search_extra.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_search_extra.py"
+          ],
+          "pass_criteria": "全部用例通过，覆盖必填缺失、非法时间、非法类型、大小写不敏感、多关键词 AND、空关键词全量、无命中空结果与 created_at 倒序",
+          "from_criterion": "F-03/F-06/F-08 验收：非法表单拒绝、关键词命中与空态、搜索结果按发布时间倒序"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "补充 F-09 主路径端到端 pytest 用例（发布/搜索/标记已找回）",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "F-01",
+        "F-03",
+        "F-05",
+        "C1",
+        "C2"
+      ],
+      "description": "在 W1-03 已产出 tests/test_main_paths.py 之外，新增独立测试文件 tests/test_main_paths_extra.py，直接调用 store.py 与 search_extra.py 验证三条主路径：发布后 JSON 新增且 id 唯一、搜索命中且倒序、标记已找回后列表/详情/JSON 三处状态一致并重新读取仍为 found。不重复实现任何源码文件，仅新增测试。若 store.py 尚未提供状态更新接口，则通过其公开 API 调用，不修改源码。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_main_paths_extra.py"
+      ],
+      "outputs": [
+        "tests/test_main_paths_extra.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_main_paths_extra.py"
+          ],
+          "pass_criteria": "全部用例通过，分别存在对应 F-01 发布、F-03 搜索、F-05 标记已找回的用例，且无第三方依赖",
+          "from_criterion": "F-09 验收：pytest 全部通过且存在分别对应 F-01、F-03、F-05 的用例"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "集成验证校验与检索服务对 HTTP 路由的输入契约",
+      "parent": "W2",
+      "kind": "integration",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "F-06",
+        "F-08",
+        "C2",
+        "C3"
+      ],
+      "description": "新增 tests/test_service_contract.py，验证 search_extra 的 validate_item_form/search_items/sort_by_created_at 输出结构与 C2 契约一致（valid、errors、results 字段存在且类型正确），并验证与 store.py 全量读取结果组合后能产出按 created_at 倒序的搜索结果，确保 M3 路由可直接消费。不修改任何源码文件。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_service_contract.py"
+      ],
+      "outputs": [
+        "tests/test_service_contract.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_service_contract.py"
+          ],
+          "pass_criteria": "全部用例通过，C2 输出字段与类型符合契约，组合 store 数据后搜索结果按 created_at 倒序",
+          "from_criterion": "C2 接口契约与 F-08 搜索倒序组合行为"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "实现 HTTP 路由与页面渲染 app.py（列表/搜索/详情/发布/标记已找回，统一转义，列表不输出联系方式）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-04",
+        "F-05",
+        "F-07",
+        "N-01",
+        "N-04",
+        "N-05",
+        "N-07",
+        "C3"
+      ],
+      "description": "基于 http.server 实现 Handler：GET / 渲染首页列表（按 created_at 倒序，展示标题/类型/地点/事件时间/状态，绝不渲染 contact）；GET /search?q= 复用 services 搜索；GET /items/{id} 渲染详情（含 contact 与状态），不存在返回 404 页面而非 500；POST /items 接收表单，调用 services 校验，失败回显字段级错误且不写入，成功写入并提示发布成功；POST /items/{id}/found 更新状态为 found 并重定向回详情。所有用户输入经 html.escape 转义，表单控件带 label，页面有语义化标题，CSS 通过 /static/style.css 本地引用。复用 W1/W2 已产出的 store.py 与 services.py，不重复实现。完成定义：python -m pytest -q tests/test_app.py 全绿。",
+      "inputs": [],
+      "write_set": [
+        "app.py",
+        "tests/test_app.py"
+      ],
+      "outputs": [
+        "app.py",
+        "tests/test_app.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_app.py"
+          ],
+          "pass_criteria": "全部用例通过，覆盖首页空态 200、倒序、列表不含联系方式、详情 200/404、发布成功写入、非法表单不写入、标记已找回状态持久化",
+          "from_criterion": "F-02 给定空数据目录访问首页返回 200 且显示暂无记录；F-04 不存在 id 返回 404 而非 500；F-05 标记已找回后列表/详情/JSON 三处一致"
+        }
+      ],
+      "depends_on": [
+        "W1-03",
+        "W2-02",
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "补充 F-09 主路径端到端 pytest 用例（发布/搜索/标记已找回）",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "F-01",
+        "F-03",
+        "F-05",
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "description": "在 tests/test_main_paths_w3.py 中通过 app.py 暴露的请求处理入口（或直接调用 Handler 逻辑）覆盖三条主路径：发布合法表单后 data/items.json 新增记录且字段一致、id 唯一、页面提示成功；关键词搜索命中标题/描述/地点、大小写不敏感、多关键词 AND、空关键词返回全部、无命中空态、结果按 created_at 倒序；标记已找回后列表/详情/JSON 一致且重启（重新读取文件）后仍为 found。测试使用 tmp 目录隔离数据文件，仅依赖 pytest 与标准库。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_main_paths_w3.py"
+      ],
+      "outputs": [
+        "tests/test_main_paths_w3.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_main_paths_w3.py"
+          ],
+          "pass_criteria": "全部用例通过，且文件中存在分别对应 F-01、F-03、F-05 的测试函数",
+          "from_criterion": "F-09 运行 pytest 全部用例通过且存在分别对应 F-01、F-03、F-05 的用例，全程无第三方依赖"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "补充路由边界与安全隐私测试（XSS 转义、非法表单、404、无外部 CDN）",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-05",
+        "N-07",
+        "C3"
+      ],
+      "description": "在 tests/test_routes_edge.py 中覆盖：含 <script> 等特殊字符的标题/描述/联系方式在列表与详情 HTML 中被转义；缺失必填项、非法时间 2024/13/40、类型非 lost/found 时记录数不变且页面出现对应错误提示；未知路径与不存在 id 返回 404；页面仅引用本地 /static/style.css，HTML 中不出现 http:// 或 https:// 外部资源引用；表单控件带 label。复用 L1 产出的 app.py，不修改其源码。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_routes_edge.py"
+      ],
+      "outputs": [
+        "tests/test_routes_edge.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_routes_edge.py"
+          ],
+          "pass_criteria": "全部用例通过，覆盖转义、三类校验失败、404 与无外部资源引用",
+          "from_criterion": "F-06 非法表单记录数不变且显示错误提示；F-07 无外部 CDN 请求；N-05 输出转义且列表页不展示联系方式"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "创建本地静态样式文件 static/style.css 并接入页面",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-06",
+        "C4"
+      ],
+      "description": "新增 static/style.css，提供列表、详情、表单页的基础布局与可读样式（容器宽度、表格/卡片、表单控件、空态与错误提示样式），全部为本地 CSS，不引用任何外部 CDN 或字体。同时新增 tests/test_style.py，断言：static/style.css 文件存在且非空；CSS 中不含 http:// 或 https:// 或 @import 外部地址；app.py 渲染的列表/详情/表单页 HTML 通过本地路径 /static/style.css 引用样式（不引用外链）。本任务不修改 app.py 的路由逻辑，仅新增样式文件与样式断言测试。",
+      "inputs": [],
+      "write_set": [
+        "static/style.css",
+        "tests/test_style.py"
+      ],
+      "outputs": [
+        "static/style.css",
+        "tests/test_style.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_style.py"
+          ],
+          "pass_criteria": "全部用例通过：样式文件存在且非空、无外部 CDN/@import 引用、页面 HTML 通过本地 /static/style.css 引用样式",
+          "from_criterion": "F-07 给定断网环境，当打开列表、详情、表单页，则样式正常加载且无外部 CDN 请求"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "补充 F-09 主路径端到端 pytest 用例（发布/搜索/标记已找回）",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "F-01",
+        "F-03",
+        "F-05",
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "description": "新增 tests/test_acceptance_main_paths.py，直接复用已实现的 store.py、services.py、app.py 接口，覆盖三条主路径：F-01 发布合法表单后 data/items.json 新增记录且字段一致、id 唯一；F-03 关键词搜索命中标题/描述/地点、大小写不敏感、多关键词 AND、空关键词返回全部、无命中空态；F-05 标记已找回后状态在列表、详情、JSON 三处一致且重新加载后仍为 found。测试使用临时数据目录隔离，不写入真实 data/items.json，不引入第三方依赖（仅 pytest 与标准库）。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_acceptance_main_paths.py"
+      ],
+      "outputs": [
+        "tests/test_acceptance_main_paths.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_acceptance_main_paths.py"
+          ],
+          "pass_criteria": "全部用例通过，且文件中存在分别对应 F-01、F-03、F-05 的用例，运行过程无第三方依赖导入",
+          "from_criterion": "F-09 给定仓库根目录，当运行 pytest，则全部用例通过，且存在分别对应 F-01、F-03、F-05 的用例，全程无第三方依赖"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "集成验证静态样式与页面渲染的断网可用性",
+      "parent": "W4",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-06",
+        "C3",
+        "C4"
+      ],
+      "description": "新增 tests/test_static_integration.py，通过 app.py 的请求处理入口（或渲染函数）获取列表页、详情页、表单页 HTML，断言三页均引用本地 /static/style.css、HTML 中不含 http:// 或 https:// 的外部资源引用（含 link/script/img 标签），并断言 /static/style.css 请求返回 200 且 Content-Type 为 text/css。测试使用临时数据目录，不修改 app.py 与 static/style.css。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_static_integration.py"
+      ],
+      "outputs": [
+        "tests/test_static_integration.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_static_integration.py"
+          ],
+          "pass_criteria": "全部用例通过：三页均引用本地样式、无外部资源引用、/static/style.css 返回 200 且为 text/css",
+          "from_criterion": "F-07 给定断网环境，当打开列表、详情、表单页，则样式正常加载且无外部 CDN 请求"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "编写 pytest 主路径验收测试：发布、搜索、标记已找回",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "F-01",
+        "F-03",
+        "F-05"
+      ],
+      "description": "在 tests/test_main_paths_w5.py 中编写覆盖三条主路径的 pytest 用例：1) 发布：调用 store 新增条目后 data/items.json 新增记录、字段一致、id 唯一；2) 搜索：services 对标题/描述/地点做大小写不敏感子串匹配、空关键词返回全部、多关键词 AND、无命中返回空列表；3) 标记已找回：更新状态后再次读取（模拟重启）仍为 found。复用 W1/W2 已产出的 store.py 与 services.py，不重复实现业务代码。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_main_paths_w5.py"
+      ],
+      "outputs": [
+        "tests/test_main_paths_w5.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_main_paths_w5.py"
+          ],
+          "pass_criteria": "全部用例通过，且文件中分别存在对应 F-01、F-03、F-05 的测试函数",
+          "from_criterion": "F-09：pytest 覆盖发布、搜索、标记已找回三条主路径"
+        }
+      ],
+      "depends_on": [
+        "W1-03",
+        "W2-02",
+        "W2-03",
+        "W3-02",
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "编写 pytest 边界与校验测试：非法表单、404、列表不泄露联系方式",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "F-04",
+        "F-02",
+        "N-05"
+      ],
+      "description": "在 tests/test_edge_cases_w5.py 中补充边界用例：缺失必填项、时间非法（如 2024/13/40）、类型非 lost/found 时校验失败且记录数不变；不存在的 id 查询返回 None 而非异常；列表渲染结果中不含 contact 文本、详情含 contact；用户输入中的 HTML 特殊字符被转义。仅新增测试文件，不改动已有源码。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_edge_cases_w5.py"
+      ],
+      "outputs": [
+        "tests/test_edge_cases_w5.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_edge_cases_w5.py"
+          ],
+          "pass_criteria": "全部用例通过，覆盖非法表单拒绝、404/None 处理、列表不含联系方式与 XSS 转义",
+          "from_criterion": "F-06：非法表单拒绝提交并回显错误；F-04：不存在 id 返回 404 而非 500；N-05：列表不展示联系方式、输入转义"
+        }
+      ],
+      "depends_on": [
+        "W1-03",
+        "W2-02",
+        "W2-03",
+        "W3-02",
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "运行完整 pytest 套件并核对无第三方运行时依赖",
+      "parent": "W5",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "N-01"
+      ],
+      "description": "在 tests/test_no_third_party_w5.py 中用标准库 ast 扫描 store.py、services.py、app.py 的顶层 import，断言仅使用标准库模块（http.server、json、html、urllib.parse、os、tempfile、uuid、datetime 等），不出现 flask/django/requests 等第三方包；随后在仓库根目录运行完整 pytest 套件确认全部通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_no_third_party_w5.py"
+      ],
+      "outputs": [
+        "tests/test_no_third_party_w5.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_no_third_party_w5.py"
+          ],
+          "pass_criteria": "依赖扫描用例通过，源码仅导入标准库",
+          "from_criterion": "N-01：运行时仅用 Python 标准库，pytest 仅测试期使用"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q"
+          ],
+          "pass_criteria": "仓库根目录下全部用例通过",
+          "from_criterion": "F-09：给定仓库根目录运行 pytest 全部用例通过"
+        }
+      ],
+      "depends_on": [
+        "W5-01",
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "数据存储层实现",
+      "module": "M1",
+      "summary": "实现 data/items.json 的初始化、读取、整体重写与临时文件替换，提供新增、按 id 查询、状态更新、全量读取接口（C1）。",
+      "sources": [
+        "F-01",
+        "F-04",
+        "F-05",
+        "N-02",
+        "N-08",
+        "C1"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "校验与检索服务实现",
+      "module": "M2",
+      "summary": "实现表单必填/时间格式/类型校验与关键词搜索（大小写不敏感、多关键词 AND）及按 created_at 倒序排序（C2）。",
+      "sources": [
+        "F-03",
+        "F-06",
+        "F-08",
+        "N-03",
+        "C2"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "HTTP 路由与页面渲染",
+      "module": "M3",
+      "summary": "基于 http.server 实现首页列表、搜索、详情、发布提交与标记已找回路由，渲染 HTML 并统一转义，列表页不输出联系方式（C3）。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-04",
+        "F-05",
+        "F-07",
+        "N-01",
+        "N-04",
+        "N-05",
+        "N-07",
+        "C3"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "本地静态样式",
+      "module": "M4",
+      "summary": "提供本地 CSS 样式文件，保证列表、详情、表单页断网可用且无外部 CDN 请求（C4）。",
+      "sources": [
+        "F-07",
+        "N-06",
+        "C4"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "pytest 测试套件",
+      "module": "M5",
+      "summary": "用 pytest 覆盖发布、搜索、标记已找回三条主路径及校验、404 等边界，仅测试期依赖。",
+      "sources": [
+        "F-09",
+        "C1",
+        "C2",
+        "C3"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
