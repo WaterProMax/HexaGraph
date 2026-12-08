@@ -11,8 +11,8 @@
     },
     {
       "code": "W2-01",
-      "state": "needs_human",
-      "revision": 12
+      "state": "running",
+      "revision": 14
     }
   ]
 }
