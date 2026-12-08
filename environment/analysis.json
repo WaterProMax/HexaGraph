@@ -1,0 +1,12 @@
+{
+  "source": "model",
+  "languages": [],
+  "summary": "项目中仅包含静态 HTML 文件（index.html）和测试文件，无后端服务或动态内容。根据 evidence 分析，该项目为纯静态网页项目，不包含任何后端实现或需要运行时环境的代码。因此，无需配置开发环境或运行时服务。",
+  "blockers": [
+    "当前项目为纯静态网页项目，无 HTTP/Web 预览入口，不包含任何后端服务或动态内容。"
+  ],
+  "fingerprint": "ef5f5bf34425c725184acffcf9dc2d6d0ae0403c7c07239d5a4ff82368a8741f",
+  "config_digest": null,
+  "analyzed_at": "2026-12-08T07:34:41.019907+00:00",
+  "model_slot": "coder"
+}
