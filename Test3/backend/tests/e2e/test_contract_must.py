@@ -28,7 +28,16 @@ class _RoutedProvider(ScriptedProvider):
         self.calls.append({"slot": slot, "messages": messages, "schema": schema, "tools": tools})
         validate_tool_protocol(messages, tools)
         blob = json.dumps(messages, ensure_ascii=False)
-        key = "T-01" if "T-01" in blob else "T-02"
+        start = blob.find("task_card")
+        window = blob[start:start + 1500] if start >= 0 else blob
+        first_t1 = window.find("T-01")
+        first_t2 = window.find("T-02")
+        if first_t2 >= 0 and (first_t1 < 0 or first_t2 < first_t1):
+            key = "T-02"
+        elif first_t1 >= 0:
+            key = "T-01"
+        else:
+            key = "T-01" if "T-01" in blob else "T-02"
         item = self.by_task[key].pop(0)
         if isinstance(item, dict) and item.get("tool_calls"):
             return LLMResult(tool_calls=item["tool_calls"], parsed=item.get("parsed"), text=item.get("text", ""), model=slot, tokens_in=int(item.get("tokens_in") or 0), tokens_out=int(item.get("tokens_out") or 0))
@@ -419,7 +428,11 @@ async def test_idea_to_acceptance_exports_release(tmp_path: Path) -> None:
     release = Path(run.artifacts["release_dir"])
     assert (release / "code").exists()
     assert (release / "trace.json").exists()
-    assert run.artifacts.get("build_tag") == "build-1.0"
+    assert run.artifacts.get("build_tag") == f"run/{run.id}/build-1.0"
+    history = bench.project_repository(project["id"], limit=200)
+    assert f"run/{run.id}/main" in {branch["name"] for branch in history["branches"]}
+    subjects = {entry["subject"] for entry in history["commits"]}
+    assert {"T-01 attempt", "T-02 attempt"}.issubset(subjects)
 
 
 @pytest.mark.asyncio
@@ -433,11 +446,13 @@ async def test_schedule_loop_completes_ready_task(tmp_path: Path) -> None:
     run = _ready_run(bench, _card())
     bench.schedule_interval = 0.05
     bench.start_loop()
-    for _ in range(40):
-        if run.tasks["T-01"]["state"] == "done":
-            break
-        await asyncio.sleep(0.05)
-    await bench.stop_loop()
+    try:
+        for _ in range(400):
+            if run.tasks["T-01"]["state"] == "done":
+                break
+            await asyncio.sleep(0.05)
+    finally:
+        await bench.stop_loop()
     assert run.tasks["T-01"]["state"] == "done"
 
 

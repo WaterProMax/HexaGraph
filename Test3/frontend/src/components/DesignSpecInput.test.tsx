@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DesignSpecInput from "./DesignSpecInput";
 
 const api = vi.hoisted(() => ({
+  projectStorage: vi.fn().mockResolvedValue({ default_root: "D:\\Projects", roots: [], directories: [] }),
   createProject: vi.fn(),
   createDesignRun: vi.fn(),
   artifacts: vi.fn(),
@@ -19,6 +20,9 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  api.projectStorage.mockReset().mockResolvedValue({
+    default_root: "D:\\Projects", path: "D:\\", roots: ["D:\\"], directories: [],
+  });
   api.createProject.mockReset().mockResolvedValue({ id: "proj-1" });
   api.createDesignRun.mockReset();
   api.artifacts.mockReset().mockResolvedValue({ design_input_status: "importing", design_input_step: "spec" });
@@ -304,7 +308,7 @@ describe("DesignSpecInput restore and resubmit", () => {
     api.createDesignRun.mockResolvedValue({ run_id: "run-1", status: "importing", project_id: "proj-1" });
     render(<DesignSpecInput projectName="p" onProjectName={() => undefined} onCreated={() => undefined} />);
     fillAndSubmit();
-    await waitFor(() => expect(api.createProject).toHaveBeenCalledWith("p"));
+    await waitFor(() => expect(api.createProject).toHaveBeenCalledWith("p", "", expect.any(String)));
     await waitFor(() => expect(api.createDesignRun).toHaveBeenCalled());
   });
 });
@@ -425,12 +429,5 @@ describe("DesignSpecInput compact source panel", () => {
     expect(rawDetails().open).toBe(true);
     expect(document.activeElement).toBe(textarea);
     expect(textarea.value).toBe("正在输入的内容");
-  });
-
-  it("keeps the DeepSeek entry free of a banner while still exposing the run boundaries", () => {
-    render(<DesignSpecInput {...props} provider="deepseek" />);
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByLabelText("目标语言")).toBeTruthy();
-    expect(screen.getByTestId("design-demo-hint").textContent).toMatch(/确认 DESIGN/);
   });
 });

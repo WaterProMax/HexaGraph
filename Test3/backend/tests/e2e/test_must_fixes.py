@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from app.agents.runtime import RoleRegistry
-from app.errors import ValidationFailed
+from app.errors import GrantRejected, ValidationFailed
+from app.execution.simulation import ExecutionPolicy
 from app.fixtures.study_room import EXPECTED_STATUS, IDEA, QUESTIONS, scripted_m1_queue
 from app.fixtures.study_room import issues as study_issues
 from app.llm.gateway import Gateway
@@ -41,7 +42,12 @@ def _card(**kwargs) -> TaskCard:
 
 def _bench(tmp_path: Path, queue: list | None = None) -> tuple[Workbench, ScriptedProvider]:
     provider = ScriptedProvider(queue or [])
-    bench = Workbench(Gateway(load_models(), provider), RoleRegistry(load_roles()), tmp_path)
+    bench = Workbench(
+        Gateway(load_models(), provider),
+        RoleRegistry(load_roles()),
+        tmp_path,
+        execution_policy=ExecutionPolicy(local_execution_authorized=True),
+    )
     return bench, provider
 
 
@@ -75,13 +81,114 @@ def _ready_run(bench: Workbench, card: TaskCard):
 @pytest.mark.asyncio
 async def test_denied_acceptance_cannot_be_done(tmp_path: Path) -> None:
     card = _card(acceptance=[AcceptanceCheck(cmd=["python", "-c", "print(1)"], pass_criteria="ok", from_criterion="F1")])
-    bench, provider = _bench(tmp_path, [{"done": True, "summary": "I finished", "files": ["tests/test_feature.py"]}])
+    bench, _provider = _bench(
+        tmp_path,
+        [
+            _passing_write("tests/test_feature.py", "VALUE = 1\n"),
+            {"done": True, "summary": "wrote a file", "files": ["tests/test_feature.py"]},
+        ],
+    )
     run = _ready_run(bench, card)
     result = await bench.execute_task(run, card.code)
-    assert run.tasks[card.code]["state"] != "done"
-    assert result.get("state") != "done"
+    assert run.tasks[card.code]["state"] == "needs_human"
+    assert result.get("state") == "needs_human"
     assert result["kind"] == "任务描述问题"
-    assert result.get("gate", {}).get("kind") == "重排提案"
+    assert card.code not in run.skip_continue
+    assert run.tasks[card.code]["state"] != "done"
+    assert not any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
+
+
+@pytest.mark.asyncio
+async def test_failed_foundation_is_skipped_and_releases_dependents(tmp_path: Path) -> None:
+    card = _card()
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, card)
+    child = _card(code="T-02", depends_on=[card.code], write_set=["tests/test_child.py"])
+    run.artifacts["plan"] = TaskGraph(tasks=[card, child]).model_dump()
+    bench._materialize_tasks(run)
+    task = run.tasks[card.code]
+    bench._set_state(run, task, "scheduled")
+    await bench._finish_failure(
+        run, task, card, "任务描述问题", "验收命令为空", {"exit_code": 1, "acceptance_invalid": True}
+    )
+    assert task["state"] == "needs_human"
+    assert card.code not in run.skip_continue
+    assert run.tasks["T-02"]["state"] == "blocked"
+    assert run.tasks["T-02"]["blocked_by"] == [card.code]
+    assert not any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_no_output_demands_files_then_needs_human(tmp_path: Path) -> None:
+    bench, _provider = _bench(
+        tmp_path,
+        [
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+        ],
+    )
+    run = _ready_run(bench, _card())
+    result = await bench.execute_task(run, "T-01")
+    task = run.tasks["T-01"]
+    assert task["state"] == "needs_human", (result, task.get("last_error"))
+    assert result.get("state") == "needs_human"
+    assert "T-01" not in run.skip_continue
+    assert "没有真实文件产出" in str(task.get("last_error") or "")
+    assert not any(event["kind"] in {"human_skip", "task.degraded_skip"} for event in run.events)
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_no_output_retry_can_succeed(tmp_path: Path) -> None:
+    ok_write = {
+        "tool_calls": [
+            {
+                "name": "write_file",
+                "arguments": {"path": "tests/test_feature.py", "content": "def test_feature():\n    assert True\n"},
+            }
+        ]
+    }
+    bench, _provider = _bench(
+        tmp_path,
+        [
+            {"done": True, "summary": "完成但没写任何文件", "files": []},
+            ok_write,
+            {"done": True, "summary": "写好了", "files": ["tests/test_feature.py"]},
+            {"verdict": "pass", "issues": []},
+        ],
+    )
+    run = _ready_run(bench, _card())
+    result = await bench.execute_task(run, "T-01")
+    assert run.tasks["T-01"]["state"] == "done", result
+    assert "T-01" not in run.skip_continue
+    await bench.close()
+
+
+@pytest.mark.parametrize("child_state", ["pending", "ready"])
+async def test_unverified_done_foundation_cannot_release_dependents(tmp_path: Path, child_state: str) -> None:
+    card = _card()
+    bench, provider = _bench(tmp_path)
+    run = _ready_run(bench, card)
+    child = _card(code="T-02", depends_on=[card.code], write_set=["tests/test_child.py"])
+    run.artifacts["plan"] = TaskGraph(tasks=[card, child]).model_dump()
+    bench._materialize_tasks(run)
+    foundation = run.tasks[card.code]
+    bench._set_state(run, foundation, "scheduled")
+    bench._set_state(run, foundation, "code_finished")
+    bench._set_state(run, foundation, "accepted")
+    foundation["needs_reconciliation"] = True
+    run.tasks["T-02"]["state"] = child_state
+    try:
+        assert await bench.schedule_once(run) == []
+        assert run.tasks["T-02"]["state"] == "blocked"
+        assert run.tasks["T-02"]["blocked_by"] == [card.code]
+        with pytest.raises(GrantRejected, match="predecessors need manual reconciliation"):
+            await bench.execute_task(run, "T-02")
+        assert not provider.calls
+    finally:
+        await bench.close()
 
 
 @pytest.mark.asyncio
@@ -164,8 +271,126 @@ async def test_accept_runs_tests_and_requires_reason(tmp_path: Path) -> None:
         await bench.resolve_gate(run, result["gate"]["id"], "approve", {})
     done = await bench.resolve_gate(run, result["gate"]["id"], "approve", {"reason": "人工确认剩余项"})
     assert done["status"] == "done"
-    assert run.artifacts.get("build_tag") == "build-1.0"
+    assert run.artifacts.get("build_tag") == f"run/{run.id}/build-1.0"
     assert (Path(run.artifacts["release_dir"]) / "acceptance.json").exists()
+
+
+@pytest.mark.asyncio
+async def test_accept_lists_gaps_caused_by_skipped_tasks(tmp_path: Path) -> None:
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, _card())
+    run.tasks["T-01"]["state"] = "skipped"
+    run.tasks["T-01"]["skip_reason"] = "Agent 没有产出可验证的内容，已跳过"
+    run.skip_continue.add("T-01")
+    result = await bench.accept(run)
+    assert result["gate"]["payload"]["skipped_gaps"] == [
+        {
+            "feature": "F1",
+            "title": "t",
+            "tasks": ["T-01"],
+            "reason": "Agent 没有产出可验证的内容，已跳过",
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_accept_functional_item_ignores_lint_and_skipped_auxiliary_when_done_tests_pass(tmp_path: Path) -> None:
+    from app.workspace.gitops import init_repo_sync
+
+    bench, _ = _bench(tmp_path)
+    done_impl = _card(
+        code="W1-01",
+        acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "-q", "tests/test_greet.py"], pass_criteria="ok", from_criterion="F1")],
+    )
+    done_lint = _card(
+        code="W2-01",
+        kind="test",
+        write_set=["src/greet.py"],
+        outputs=["src/greet.py"],
+        acceptance=[AcceptanceCheck(cmd=["python", "-m", "ruff", "check", "src/greet.py", "tests/test_greet.py"], pass_criteria="lint", from_criterion="F1")],
+    )
+    skipped_aux = _card(
+        code="W1-02",
+        kind="test",
+        write_set=["tests/test_delivery.py"],
+        outputs=["tests/test_delivery.py"],
+        acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "-q", "tests/test_delivery.py"], pass_criteria="ok", from_criterion="F1")],
+    )
+    run = _ready_run(bench, done_impl)
+    run.artifacts["plan"] = TaskGraph(tasks=[done_impl, done_lint, skipped_aux]).model_dump()
+    bench._materialize_tasks(run)
+    run.tasks["W1-01"]["state"] = "done"
+    run.tasks["W2-01"]["state"] = "done"
+    run.tasks["W1-02"]["state"] = "skipped"
+    run.tasks["W1-02"]["skip_reason"] = "max tool steps"
+    run.skip_continue.add("W1-02")
+
+    repo = bench.data_dir / "runs" / run.id / "repo"
+    # Intentionally include unused import so `ruff check` would fail if treated as P0 functional failure,
+    # and omit tests/test_delivery.py (the skipped auxiliary test file).
+    init_repo_sync(repo, {
+        "src/greet.py": "import os\n\ndef greet(name='World'):\n    return f'Hello, {name}!'\n",
+        "tests/test_greet.py": "from src.greet import greet\n\ndef test_greet():\n    assert greet() == 'Hello, World!'\n",
+    })
+
+    result = await bench.accept(run)
+    assert result["gate"]["payload"]["pass"] is True
+    assert run.artifacts["acceptance"]["features"][0]["result"] == "通过"
+
+
+@pytest.mark.asyncio
+async def test_execute_task_honors_orchestrator_max_tool_steps_above_card_default(tmp_path: Path, monkeypatch) -> None:
+    import app.services.runtime as runtime_mod
+
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, _card(code="T-01"))
+    run.limits["orchestrator"]["max_tool_steps"] = 60
+    captured: list[int] = []
+
+    async def fake_tool_agent(*args, **kwargs):
+        captured.append(int(kwargs.get("max_steps") or 0))
+        return {"done": False, "summary": "stop"}
+
+    monkeypatch.setattr(runtime_mod, "run_tool_agent", fake_tool_agent)
+    await bench.execute_task(run, "T-01")
+    assert captured and all(steps == 60 for steps in captured)
+
+
+@pytest.mark.asyncio
+async def test_readonly_verification_task_with_empty_write_set_succeeds_when_tests_pass(tmp_path: Path, monkeypatch) -> None:
+    import app.services.runtime as runtime_mod
+    from app.workspace.gitops import init_repo_sync
+
+    bench, _ = _bench(tmp_path)
+    verify_card = _card(
+        code="W2-01",
+        kind="test",
+        role="tester",
+        write_set=[],
+        outputs=[],
+        acceptance=[
+            AcceptanceCheck(
+                cmd=["python", "-m", "pytest", "-q", "tests/test_greet.py"],
+                pass_criteria="all pass",
+                from_criterion="F1",
+            )
+        ],
+    )
+    run = _ready_run(bench, verify_card)
+    repo = bench.data_dir / "runs" / run.id / "repo"
+    init_repo_sync(repo, {
+        "src/greet.py": "def greet(name):\n    print(f'Hello, {name}!')\n",
+        "tests/test_greet.py": "from src.greet import greet\n\ndef test_greet(capsys):\n    greet('World')\n    assert capsys.readouterr().out == 'Hello, World!\\n'\n",
+    })
+
+    async def fake_tool_agent(*args, **kwargs):
+        return {"done": True, "summary": "pytest passed"}
+
+    monkeypatch.setattr(runtime_mod, "run_tool_agent", fake_tool_agent)
+    res = await bench.execute_task(run, "W2-01")
+    assert res["state"] == "done"
+    assert run.tasks["W2-01"]["state"] == "done"
+    assert run.tasks["W2-01"]["last_error"] == ""
 
 
 def _spec_payload(f1_title: str = "按楼层查看剩余座位") -> dict:
@@ -348,6 +573,176 @@ async def test_review_reopen_then_pass(tmp_path: Path) -> None:
     assert r4.get("gate", {}).get("kind") == "评审确认", r4
     r5 = await bench.resolve_gate(run, r4["gate"]["id"], "approve", {})
     assert r5["gate"]["kind"] == "SPEC基线确认"
+
+
+def _passing_write(path: str = "tests/test_feature.py", content: str = "def test_feature():\n    assert True\n") -> dict:
+    return {"tool_calls": [{"name": "write_file", "arguments": {"path": path, "content": content}}]}
+
+
+def _reviewer_prompts(provider: ScriptedProvider) -> list[str]:
+    prompts: list[str] = []
+    for call in provider.calls:
+        messages = call.get("messages") or []
+        blob = "\n".join(str(message.get("content") or "") for message in messages if isinstance(message, dict))
+        if "【评审轮次】" in blob or '<资料 name="diff">' in blob:
+            prompts.append(blob)
+    return prompts
+
+
+@pytest.mark.asyncio
+async def test_blocking_review_does_not_merge_when_rounds_are_exhausted(tmp_path: Path) -> None:
+    blocking = {"verdict": "fail", "issues": [{"text": "弱断言", "blocking": True, "severity": "major", "kind": "缺陷"}]}
+    bench, _provider = _bench(
+        tmp_path,
+        [
+            _passing_write(),
+            {"done": True, "summary": "第一轮写完并通过测试", "files": ["tests/test_feature.py"]},
+            blocking,
+            {"done": True, "summary": "第二轮不改文件", "files": []},
+            blocking,
+        ],
+    )
+    card = _card()
+    run = _ready_run(bench, card)
+    run.limits["orchestrator"]["max_review_rounds"] = 2
+    run.limits["orchestrator"]["max_optimize_rounds"] = 0
+    result = await bench.execute_task(run, card.code)
+    task = run.tasks[card.code]
+    assert task["state"] == "needs_human", result
+    assert result.get("state") == "needs_human"
+    assert card.code not in run.skip_continue
+    assert task["review_rounds"] == 2
+    kinds = [event["kind"] for event in run.events]
+    assert "task.review_revision_requested" in kinds
+    assert "task.review_blocked" in kinds
+    assert "task.review_cap_proceed" not in kinds
+    assert not (bench.run_directory(run) / "repo" / "tests" / "test_feature.py").exists()
+    assert not any(item.get("kind") == "merge" for item in task["evidence"])
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_fail_verdict_without_blocking_flag_does_not_merge(tmp_path: Path) -> None:
+    bench, _provider = _bench(
+        tmp_path,
+        [
+            _passing_write(),
+            {"done": True, "summary": "写好了", "files": ["tests/test_feature.py"]},
+            {"verdict": "fail", "issues": [{"text": "缺少标题"}]},
+        ],
+    )
+    card = _card()
+    run = _ready_run(bench, card)
+    run.limits["orchestrator"]["max_review_rounds"] = 1
+    run.limits["orchestrator"]["max_optimize_rounds"] = 0
+    result = await bench.execute_task(run, card.code)
+    task = run.tasks[card.code]
+    assert task["state"] == "needs_human", result
+    assert card.code not in run.skip_continue
+    assert not (bench.run_directory(run) / "repo" / "tests" / "test_feature.py").exists()
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_non_blocking_review_suggestions_merge_on_first_round(tmp_path: Path) -> None:
+    bench, _provider = _bench(
+        tmp_path,
+        [
+            _passing_write(),
+            {"done": True, "summary": "写好了", "files": ["tests/test_feature.py"]},
+            {
+                "verdict": "fail",
+                "issues": [
+                    {"text": "可以补充注释", "blocking": False, "severity": "minor", "kind": "建议"},
+                    {"text": "命名可以更直白", "blocking": False, "severity": "minor", "kind": "建议"},
+                ],
+            },
+        ],
+    )
+    card = _card()
+    run = _ready_run(bench, card)
+    run.limits["orchestrator"]["max_review_rounds"] = 2
+    result = await bench.execute_task(run, card.code)
+    task = run.tasks[card.code]
+    assert task["state"] == "done", result
+    assert task["review_rounds"] == 0
+    assert task["review_warnings"]
+    assert all(item.get("blocking") is False and item.get("kind") == "建议" for item in task["review_warnings"])
+    kinds = [event["kind"] for event in run.events]
+    assert "task.review_revision_requested" not in kinds
+    assert "task.review_cap_proceed" not in kinds
+    assert "assert True" in (bench.run_directory(run) / "repo" / "tests" / "test_feature.py").read_text(encoding="utf-8")
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_review_output_error_does_not_block_passing_tests(tmp_path: Path) -> None:
+    bench, _provider = _bench(
+        tmp_path,
+        [
+            _passing_write(),
+            {"done": True, "summary": "写好了", "files": ["tests/test_feature.py"]},
+            "这不是合法的评审 JSON <<<",
+            "仍然不是 JSON ###",
+        ],
+    )
+    card = _card()
+    run = _ready_run(bench, card)
+    result = await bench.execute_task(run, card.code)
+    task = run.tasks[card.code]
+    assert task["state"] == "done", result
+    assert task["review_warnings"]
+    assert any("评审输出异常" in str(item.get("text") or "") for item in task["review_warnings"])
+    proceed = [event for event in run.events if event["kind"] == "task.review_cap_proceed"]
+    assert proceed
+    assert proceed[-1]["payload"].get("reason") == "reviewer_output_error"
+    assert "assert True" in (bench.run_directory(run) / "repo" / "tests" / "test_feature.py").read_text(encoding="utf-8")
+    await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_review_diff_includes_full_branch_changes_and_interfaces(tmp_path: Path) -> None:
+    file_a = "tests/test_feature.py"
+    file_b = "src/feature.py"
+    bench, provider = _bench(
+        tmp_path,
+        [
+            _passing_write(file_a, "def test_feature():\n    assert True\n"),
+            {"done": True, "summary": "先写测试", "files": [file_a]},
+            {"verdict": "fail", "issues": [{"text": "还缺实现文件", "blocking": True, "severity": "major", "kind": "缺陷"}]},
+            _passing_write(file_b, "def feature():\n    return 1\n"),
+            {"done": True, "summary": "补上实现", "files": [file_b]},
+            {"verdict": "pass", "issues": []},
+        ],
+    )
+    card = _card(write_set=[file_a, file_b], outputs=[file_a, file_b])
+    run = _ready_run(bench, card)
+    run.artifacts["design"] = {
+        "interfaces": [
+            {
+                "code": "C1",
+                "name": "feature",
+                "provider": "M1",
+                "consumers": ["M1"],
+                "inputs": [{"name": "n", "type": "int"}],
+                "outputs": [{"name": "n", "type": "int"}],
+                "errors": [],
+            }
+        ]
+    }
+    run.limits["orchestrator"]["max_review_rounds"] = 2
+    result = await bench.execute_task(run, card.code)
+    assert run.tasks[card.code]["state"] == "done", result
+    prompts = _reviewer_prompts(provider)
+    assert len(prompts) >= 2
+    later = prompts[-1]
+    assert "C1" in later
+    assert "【评审轮次】" in later
+    assert "第 2/2 轮" in later
+    assert file_a in later
+    assert file_b in later
+    assert "【变更统计】" in later
+    await bench.close()
 
 
 def test_control_actions_require_reason_by_state() -> None:

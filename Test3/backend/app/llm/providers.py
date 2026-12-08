@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -61,6 +62,11 @@ class ScriptedProvider:
     def push(self, item: Any) -> None:
         self.queue.append(item)
 
+    def next_item(self, slot: str, messages: list[dict[str, Any]], **kwargs: Any) -> Any:
+        if not self.queue:
+            raise RuntimeError(f"scripted queue empty for slot={slot}")
+        return self.queue.pop(0)
+
     async def complete(
         self,
         slot: str,
@@ -72,9 +78,7 @@ class ScriptedProvider:
     ) -> LLMResult:
         self.calls.append({"slot": slot, "messages": messages, "schema": schema, "tools": tools})
         validate_tool_protocol(messages, tools)
-        if not self.queue:
-            raise RuntimeError(f"scripted queue empty for slot={slot}")
-        item = self.queue.pop(0)
+        item = self.next_item(slot, messages, **kwargs)
         if isinstance(item, Exception):
             raise item
         if isinstance(item, LLMResult):
@@ -107,131 +111,6 @@ class ScriptedProvider:
         if self.queue and isinstance(self.queue[0], list):
             return self.queue.pop(0)
         return [[float((sum(ord(c) for c in t) + i) % 13) for i in range(8)] for t in texts]
-
-
-class DeepSeekProvider:
-    """DeepSeek official OpenAI-compatible API, isolated per real-model run."""
-
-    def __init__(self, *, base_url: str | None = None) -> None:
-        settings = get_settings()
-        self.api_key = settings.deepseek_api_key.strip()
-        self.base_url = (base_url if base_url is not None else settings.deepseek_base_url).strip().rstrip("/")
-        self.timeout_s = max(1.0, float(settings.deepseek_timeout_s))
-        self.max_tokens = max(1024, int(settings.deepseek_max_tokens))
-        self.trust_env = bool(settings.test3_http_trust_env)
-
-    async def complete(self, slot: str, messages: list[dict[str, Any]], **kwargs: Any) -> LLMResult:
-        if not self.api_key:
-            raise AgentOutputError(
-                "未配置 DeepSeek API Key，请在 Test3/.env 填写 DEEPSEEK_API_KEY",
-                category="auth",
-            )
-        if not self.base_url:
-            raise AgentOutputError("未配置 DEEPSEEK_BASE_URL", category="connection")
-        model = str(kwargs.get("model") or get_settings().deepseek_model)
-        validate_tool_protocol(messages, kwargs.get("tools"))
-        body: dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-            "max_tokens": int(kwargs.get("max_tokens") or self.max_tokens),
-        }
-        for key in ("temperature", "max_tokens", "tools", "tool_choice"):
-            if key in kwargs and kwargs[key] is not None:
-                body[key] = kwargs[key]
-        if not kwargs.get("tools"):
-            body["response_format"] = {"type": "json_object"}
-        if kwargs.get("extra_body"):
-            body.update(kwargs["extra_body"])
-        started = time.perf_counter()
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout_s, trust_env=self.trust_env) as client:
-                resp = await client.post(
-                    f"{self.base_url}/chat/completions",
-                    headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
-                    json=body,
-                )
-                if resp.status_code >= 400:
-                    self._raise_http_error(resp)
-                data = resp.json()
-        except AgentOutputError:
-            raise
-        except httpx.TimeoutException as exc:
-            raise AgentOutputError("DeepSeek 请求超时，请稍后重试", category="timeout") from exc
-        except httpx.HTTPError as exc:
-            raise AgentOutputError("无法连接 DeepSeek，请检查网络与 Base URL", category="connection") from exc
-        except (ValueError, KeyError, TypeError) as exc:
-            raise AgentOutputError("DeepSeek 返回了无法读取的响应", category="invalid_structure") from exc
-
-        try:
-            first = data["choices"][0]
-            choice = first["message"]
-            finish_reason = str(first.get("finish_reason") or "")
-            text = choice.get("content") or ""
-            calls: list[dict[str, Any]] = []
-            for index, item in enumerate(choice.get("tool_calls") or []):
-                raw_args = item["function"].get("arguments") or "{}"
-                try:
-                    arguments = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
-                except json.JSONDecodeError:
-                    arguments = {}
-                calls.append(
-                    {
-                        "id": str(item.get("id") or f"call_{index}"),
-                        "type": item.get("type") or "function",
-                        "name": item["function"]["name"],
-                        "arguments": arguments,
-                    }
-                )
-            try:
-                parsed = json.loads(text) if text else None
-            except json.JSONDecodeError:
-                parsed = None
-            usage = data.get("usage") or {}
-            return LLMResult(
-                text=text,
-                parsed=parsed,
-                tool_calls=calls,
-                tokens_in=int(usage.get("prompt_tokens") or 0),
-                tokens_out=int(usage.get("completion_tokens") or 0),
-                latency_ms=int((time.perf_counter() - started) * 1000),
-                model=str(data.get("model") or model),
-                finish_reason=finish_reason,
-                raw=data,
-            )
-        except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise AgentOutputError("DeepSeek 响应缺少有效的 message 或 usage", category="invalid_structure") from exc
-
-    def _raise_http_error(self, resp: httpx.Response) -> None:
-        category = {
-            400: "invalid_structure",
-            401: "auth",
-            403: "auth",
-            402: "rate_limit",
-            404: "invalid_structure",
-            408: "timeout",
-            429: "rate_limit",
-        }.get(resp.status_code, "connection" if resp.status_code >= 500 else "invalid_structure")
-        try:
-            payload = resp.json()
-            detail = str((payload.get("error") or {}).get("message") or "")
-        except (ValueError, AttributeError):
-            detail = ""
-        if self.api_key:
-            detail = detail.replace(self.api_key, "[REDACTED]")
-        messages = {
-            "auth": "DeepSeek 认证失败，请检查 DEEPSEEK_API_KEY",
-            "rate_limit": "DeepSeek 余额不足或请求受限，请检查账户与限流状态",
-            "timeout": "DeepSeek 请求超时，请稍后重试",
-            "connection": "DeepSeek 服务暂时不可用，请稍后重试",
-            "invalid_structure": "DeepSeek 请求未被接受，请检查模型名、Base URL 与请求参数",
-        }
-        suffix = f"（{detail[:240]}）" if detail else ""
-        error = AgentOutputError(messages[category] + suffix, category=category)
-        setattr(error, "status_code", resp.status_code)
-        raise error
-
-    async def embed(self, texts: list[str]) -> list[list[float]]:
-        raise AgentOutputError("DeepSeek 真实运行未启用 embedding 阶段", category="invalid_structure")
 
 
 class ReplayProvider:
@@ -275,6 +154,29 @@ class DashScopeProvider:
     def __init__(self, models: ModelsFile) -> None:
         self.models = models
         self._client = None
+        self._bot_clients: dict[tuple[str, str], Any] = {}
+
+    def _bot_client(self, base_url: str, api_key: str) -> Any:
+        """Client for a bot's own provider key; cached per (base_url, key)."""
+        cache_key = (base_url, hashlib.sha256(api_key.encode("utf-8")).hexdigest())
+        client = self._bot_clients.get(cache_key)
+        if client is None:
+            from openai import AsyncOpenAI
+
+            client = AsyncOpenAI(
+                base_url=base_url,
+                api_key=api_key,
+                # SDK 重试关闭：一次卡住的调用会让 SDK 静默重复提交生成请求
+                # （多扣费且让单次调用看起来拖到几十分钟）。重试与备用模型
+                # 由 Gateway 按 Design.md 15.7 确定性处理。
+                max_retries=0,
+                http_client=httpx.AsyncClient(
+                    timeout=httpx.Timeout(600.0, connect=10.0),
+                    trust_env=bool(get_settings().test3_http_trust_env),
+                ),
+            )
+            self._bot_clients[cache_key] = client
+        return client
 
     def _client_obj(self) -> Any:
         if self._client is None:
@@ -285,13 +187,17 @@ class DashScopeProvider:
             # 【修改点】没有密钥时显式报错，不要带 "missing" 去发请求
             if not key:
                 raise AgentOutputError("模型配置或凭据不可用", category="auth")
-            # 与 DeepSeekProvider 一致：默认不继承 shell 里的 http(s)_proxy / all_proxy，
-            # 避免 socks5h:// 未装 socksio 时在建连接前就失败。
+            # Default to a direct connection: do not inherit shell http(s)_proxy / all_proxy,
+            # so a socks5h:// proxy without socksio cannot fail before the request is built.
+            # 读超时 180s 配合流式请求：字节持续到达时不会被误杀，
+            # 服务端卡死（连接挂起、无任何字节）会在 3 分钟内失败，
+            # 让 Gateway 有机会在 10 分钟看门狗内重试并切换备用模型。
             self._client = AsyncOpenAI(
                 base_url=self.models.base_url,
                 api_key=key,
+                max_retries=0,
                 http_client=httpx.AsyncClient(
-                    timeout=httpx.Timeout(600.0, connect=10.0),
+                    timeout=httpx.Timeout(180.0, connect=10.0),
                     trust_env=bool(settings.test3_http_trust_env),
                 ),
             )
@@ -308,10 +214,34 @@ class DashScopeProvider:
     ) -> LLMResult:
         cfg = self.models.slots[slot]
         started = time.perf_counter()
-        extra: dict[str, Any] = {"extra_body": cfg.extra_body} if cfg.extra_body else {}
-        if cfg.json_mode:
-            extra["response_format"] = {"type": "json_object"}
-        
+        # A bot's own endpoint (base_url + its API key) replaces the workbench client.
+        endpoint = kwargs.get("endpoint")
+        own_endpoint = isinstance(endpoint, dict) and endpoint.get("api_key") and endpoint.get("base_url")
+        foreign = bool(own_endpoint) and endpoint["base_url"] != self.models.base_url
+        # extra_body is tuned for the configured provider; do not leak it to others.
+        extra: dict[str, Any] = {"extra_body": cfg.extra_body} if cfg.extra_body and not foreign else {}
+        # Callers that want free text (bot chat) pass json_mode=False.
+        # 有 tools 时关闭 json_object：工具协议优先于 JSON 模式。强制
+        # response_format=json_object 会诱导模型把工具名和参数写进正文，
+        # 而不是发原生 tool_calls，所以即使 cfg.json_mode 或调用方
+        # json_mode 为 True，带工具的请求也不得设置 response_format。
+        if not tools:
+            if kwargs.get("use_json_schema") and schema:
+                # 服务端结构强制：调用方给出 JSON Schema 且显式开启时，
+                # 用 response_format json_schema 让模型输出直接符合契约，
+                # 替代只在提示词里贴 schema（qwen 系经常忽略提示词约束，
+                # 把数组写成逗号拼接字符串）。strict=False 兼容带默认值的字段。
+                extra["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": kwargs.get("schema_name") or "output",
+                        "schema": schema,
+                        "strict": False,
+                    },
+                }
+            elif kwargs.get("json_mode", cfg.json_mode):
+                extra["response_format"] = {"type": "json_object"}
+
         if tools:
             if cfg.tool_calls:
                 extra["tools"] = tools
@@ -320,13 +250,30 @@ class DashScopeProvider:
                 raise ValueError(f"Model {cfg.model} for slot {slot} does not support tool_calls (cfg.tool_calls is false).")
 
         try:
-            completion = await self._client_obj().chat.completions.create(
-                model=kwargs.get("model") or cfg.model,
-                messages=messages,
-                temperature=kwargs.get("temperature", cfg.temperature),
-                max_tokens=cfg.max_tokens,
-                **extra,
+            client = (
+                self._bot_client(endpoint["base_url"], endpoint["api_key"]) if own_endpoint else self._client_obj()
             )
+            if own_endpoint:
+                # Bot 自带的第三方端点能力未知，保守走非流式请求。
+                completion = await client.chat.completions.create(
+                    model=kwargs.get("model") or cfg.model,
+                    messages=messages,
+                    temperature=kwargs.get("temperature", cfg.temperature),
+                    max_tokens=cfg.max_tokens,
+                    **extra,
+                )
+            else:
+                # 工作台端点走流式请求：百炼兼容接口在生成期间持续下发字节，
+                # 180s 读超时只对"服务端卡死"生效，不会误杀长生成。
+                async with client.chat.completions.stream(
+                    model=kwargs.get("model") or cfg.model,
+                    messages=messages,
+                    temperature=kwargs.get("temperature", cfg.temperature),
+                    max_tokens=cfg.max_tokens,
+                    stream_options={"include_usage": True},
+                    **extra,
+                ) as stream:
+                    completion = await stream.get_final_completion()
         except AgentOutputError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -347,6 +294,7 @@ class DashScopeProvider:
             tokens_out=getattr(usage, "completion_tokens", 0) or 0,
             latency_ms=int((time.perf_counter() - started) * 1000),
             model=completion.model,
+            finish_reason=getattr(choice, "finish_reason", "") or "",
         )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:

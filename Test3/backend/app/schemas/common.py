@@ -139,12 +139,21 @@ class Estimate(BaseModel):
 class CodeIssue(BaseModel):
     text: str
     blocking: bool = False
-    kind: Literal["缺陷", "任务描述问题", "越权"] = "缺陷"
+    severity: Literal["critical", "major", "minor"] = "major"
+    kind: Literal["缺陷", "任务描述问题", "越权", "建议"] = "缺陷"
 
 
 class CodeReview(BaseModel):
     verdict: Literal["pass", "fail"]
     issues: list[CodeIssue] = Field(default_factory=list)
+
+
+class TaskReplanDecision(BaseModel):
+    action: Literal["expand_write_set", "rewrite_task", "split_task", "defer"]
+    reason: str = ""
+    add_write_paths: list[str] = Field(default_factory=list)
+    updated_card: dict[str, Any] | None = None
+    subtasks: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class CoderDone(BaseModel):
@@ -193,3 +202,11 @@ class ImpactNarrative(BaseModel):
 
 class FeedbackBatch(BaseModel):
     items: list[dict[str, Any]] = Field(default_factory=list)
+
+class ConductorDecision(BaseModel):
+    """What the discussion conductor decides to do with a user supplement."""
+
+    action: Literal["append", "revise_remaining", "rerun_round"]
+    instruction: str = Field(min_length=1, max_length=600)
+    reason: str = Field(default="", max_length=600)
+

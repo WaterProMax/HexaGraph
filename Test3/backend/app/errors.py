@@ -43,13 +43,34 @@ class IllegalTransition(Test3Error):
 class AgentOutputError(Test3Error):
     code = "AGENT_OUTPUT_ERROR"
 
-    def __init__(self, message: str, *, code: str | None = None, category: str | None = None) -> None:
+    def __init__(self, message: str, *, code: str | None = None, category: str | None = None, validation_details: str = "") -> None:
         super().__init__(message, code=code)
         self.category = category
+        self.validation_details = validation_details
 
 
 class ConfigError(Test3Error):
     code = "CONFIG_ERROR"
+
+
+DEEPSEEK_RETIRED_MESSAGE = (
+    "DeepSeek 专用入口已下线，未发起请求；该历史运行仅支持只读查看，不支持继续调用。"
+)
+
+
+class DeepSeekRetired(Test3Error):
+    """Raised when a retired DeepSeek-only path would otherwise call a model.
+
+    The message is user-facing and deliberately mentions that no request was sent.
+    Historical snapshots keep ``provenance.mode == "deepseek"``; callers must not
+    rewrite them into another provider/mode.
+    """
+
+    code = "DEEPSEEK_RETIRED"
+
+    def __init__(self, message: str = DEEPSEEK_RETIRED_MESSAGE) -> None:
+        super().__init__(message)
+        self.category = "deepseek_retired"
 
 
 class RevisionConflict(Test3Error):
@@ -74,6 +95,46 @@ class ReplayMissing(Test3Error):
 
 class ValidationFailed(Test3Error):
     code = "VALIDATION_FAILED"
+
+
+class GrantRejected(Test3Error):
+    """Grant scope/baseline rejection mapped to contracts C.5.4 HTTP codes."""
+
+    code = "GRANT_REJECTED"
+
+    def __init__(self, category: str, detail: str, *, status_code: int) -> None:
+        super().__init__(detail)
+        self.category = category
+        self.status_code = status_code
+
+
+class GitHubWriteDenied(Test3Error):
+    code = "GITHUB_WRITE_DENIED"
+
+
+class IsolationUnavailable(Test3Error):
+    """No preflighted isolation backend: granted execution must block."""
+
+    code = "ISOLATION_UNAVAILABLE"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        backend: str = "",
+        reason: str = "",
+        details: dict | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.backend = backend
+        self.reason = reason or message
+        self.details = dict(details or {})
+
+
+class EvidenceWriteFailed(Test3Error):
+    """Evidence could not be written safely; callers must not report success."""
+
+    code = "EVIDENCE_WRITE_FAILED"
 
 
 class ImportInProgress(Test3Error):

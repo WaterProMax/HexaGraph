@@ -9,10 +9,10 @@ import pytest
 
 from app.llm.providers import ScriptedProvider, validate_tool_protocol
 from app.llm.types import LLMResult
+from app.schemas.common import AcceptanceCheck
 from app.schemas.docs import TaskGraph
 from app.services.runtime import Workbench
 from tests.e2e.test_must_fixes import _bench, _card
-from app.schemas.common import AcceptanceCheck
 
 
 class _ByTaskProvider(ScriptedProvider):
@@ -198,7 +198,7 @@ async def test_duplicate_schedule_requests_dispatch_once(tmp_path: Path) -> None
     started = [code for batch in results for code in batch]
     assert started.count("A") == 1
     assert run.tasks["A"]["state"] == "done"
-    assert sum(1 for call in provider.calls if call["slot"] == "coder") == 2
+    assert sum(1 for call in provider.calls if call["slot"] == "design_author") == 3
 
 
 @pytest.mark.asyncio

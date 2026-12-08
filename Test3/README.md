@@ -54,6 +54,18 @@ cd Test3 && make dev-backend   # http://127.0.0.1:8765
 cd Test3 && make dev-frontend  # http://127.0.0.1:5173/workstation ，/api 代理到后端
 ```
 
+Windows 上没装 make 时，直接双击 `Test3/dev.bat`（自动开两个窗口启动后端与前端）。注意：后端故意不用 `--reload`——Windows 上 uvicorn 热重载杀不掉旧 worker，改代码后关窗口重启即可。
+
+讨论流程 e2e（隔离脚本后端 + 真实浏览器，一条命令，自动起停 8766/5174 服务）：
+
+```bash
+cd Test3/frontend && npm run test:e2e:discussion
+```
+
+首次运行前需 `npx playwright install chromium`（一次即可）。
+
+真实模型：`.env` 里 `TEST3_LLM_PROVIDER=dashscope` + `DASHSCOPE_API_KEY`（当前 models.yaml 指向 DeepSeek 的 OpenAI 兼容端点，key 用 DeepSeek 的）；`TEST3_LLM_PROVIDER=scripted` + `TEST3_SCRIPTED_FIXTURE=study-room` 时返回预置自习室输出，与输入想法无关。
+
 默认 `scripted` + `study-room`：在前端 Workstation（`/workstation`）或 API 创建项目并提交自习室想法后，会按 Design.md 金标准走完想法 → 讨论 → 方案 → 评审 → SPEC → 设计规格（DESIGN）→ 任务分解（PLAN）→ 编排器执行（T-01/T-02）→ 验收导出。此路径会启动 5 秒自动调度。设计规格离线主演示请用 `examples/design-specs/self-study-room.md` 和 `backend/tests/e2e/design_spec_http_server.py`（手动调度，见 `docs/Demo.md`）；不要把 `club-signup.md` 说成生成了座位任务。Workstation 左侧支持输入需求并查看分阶段任务进度，右侧通过 React Flow Twin Graph 可视化全流程及任务依赖图，并支持任务级控制（pause/resume/retry/skip/force-pass/takeover/submit-takeover）。
 
 示例想法：
@@ -62,43 +74,134 @@ cd Test3 && make dev-frontend  # http://127.0.0.1:5173/workstation ，/api 代�
 做一个帮同学在期末周找到有空位自习室的小程序。
 ```
 
-## 静态课堂演示（可无限重播）
+## 已下线的独立入口
 
-完整静态案例「自习室座位查询」覆盖四类角色讨论、两处分歧、人工确认、五项任务依赖与并行、模拟执行和验收。它只使用前端预置数据，不创建真实运行、不读取密钥、不调用模型，也不消耗 scripted 队列。
+以下两个独立入口已下线，相关页面、专用模型链与测试已移除；旧 URL 会显示明确的“已下线”说明，不会创建运行、恢复运行或调用模型。
 
-```bash
-npm --prefix Test3/frontend run dev -- --host 127.0.0.1 --port 5173
+- `/workstation/static-classroom`：独立静态课堂演示。
+- `/deepseek`、`/deepseek/:id`：DeepSeek 专用真实运行。
+
+历史运行的 `provenance.mode === "deepseek"` 快照仍可只读查看（列表、详情、artifacts、事件、任务），但新建、重试、恢复、调度和继续生成 PLAN 会返回受控 4xx，不会回退到百炼或 scripted。通用 OpenAI 兼容模型在 Bot 的模型配置里按供应商选择；离线测试继续使用 `scripted` / `replay`。静态课堂的历史说明保留在 [静态课堂演示文档](docs/StaticClassroomDemo.md)。
+
+## 项目目录与 Git 历史
+
+创建项目时可输入或浏览选择本机保存位置，系统在选中目录下生成 `<缩写>-<8位ID>/`，
+不再默认存入 HexaGraph 源码仓库。默认使用 `~/HexaGraphProjects`，也可用
+`TEST3_PROJECTS_DIR` 覆盖默认值。用户可以自由选择本地父目录，不检查该目录是否属于
+Git 仓库；仅校验绝对路径、文件夹及访问权限，并保留防止覆盖已有项目的检查。
+保存位置是运行后端的本机文件系统。
+创建时可填写 2–16 位英文缩写；留空时英文名称取
+单词首字母（单个英文单词取前三位），中文名称取拼音首字母。ID 后缀避免同名、
+同缩写项目冲突，创建后路径稳定。
+
+```text
+D:/Projects/ca-12345678/
+  .git/                         独立 Git 历史
+  .hexagraph/project.json       项目身份、缩写和分支
+  .venv/                        需要 Python 时创建（不上传）
+  environment/                  依赖声明、版本信息和 setup.py
+  src/、tests/、README.md        初始源码、测试与说明
+  .env.example                  环境变量样例，不含真实密钥
+  docs/runs/<run_id>/            需求、方案、规格、设计、计划、验收文档
+  audit/<run_id>.json            运行与任务状态摘要
+  runs/<run_id>/                快照、事件、工作区、证据及 release（不上传原始记录）
 ```
 
-访问 http://127.0.0.1:5173/workstation/static-classroom ，或从左侧导航进入「静态课堂演示」。中文操作说明、五分钟讲解脚本和实际测试边界见 [静态课堂演示文档](docs/StaticClassroomDemo.md)。
+真实执行使用项目仓库的 worktree，运行代码为 `runs/<run_id>/repo/`，
+集成分支为 `run/<run_id>/main`，任务分支为 `run/<run_id>/task/<task_code>`，
+构建标签为 `run/<run_id>/build-<version>`。不同运行不会覆盖同名任务分支或标签。
+模拟执行不会创建运行 worktree，也不会伪造任务提交。
 
-## DeepSeek 真实运行
+## 批准后自动执行
 
-这是左侧导航中独立于原“工作台”的 **DeepSeek 真实运行** 页面。它按**单次运行**绑定 DeepSeek，不修改 `TEST3_LLM_PROVIDER`，也不会把旧脚本运行或百炼运行切换到新供应商。两种模式的运行列表和详情路径分开展示。
+任务计划（PLAN）确认处仍可只点“批准计划”，这不会调度或安装依赖。
+“批准并自动执行”才是可信项目的本机自动执行入口。确认一次后，
+后端依次检查开发工具和环境、按项目角色分派 Bot、使用各 Bot 冻结的模型配置编码、
+执行验收命令、独立评审、回归与 Git 集成，再生成集成验收报告。只有验收实际通过时才
+自动确认验收、导出交付结果，并准备应用运行依赖、启动应用、检查健康地址。
+不需要再手动点击调度、生成验收或到“项目与 Git”里准备环境。
 
-1. 编辑本机 `Test3/.env`（该文件已被 `.gitignore` 忽略）：
+依赖准备发生在实际执行命令的 task/integration worktree 中，依赖清单改变后重新准备；
+支持项目内 Python requirements/pyproject 与 npm 依赖，不安装系统工具链。
+同一个环境规划 Agent 先读取真实源码、依赖清单及批准任务，提交语言/目录/依赖方案后才允许安装；
+前后端可以分别选择 Node 和 Python，静态页面无需安装包。Python 测试工具单独标为验收环境，
+不作为应用语言。新增源码语言或修改依赖后重新识别；开发安装器尚不支持的技术栈明确阻塞，
+不会回退 Python。应用预览适配器的支持范围与开发安装器不同，不代表其他语言的自动开发流程已打通。
+无锁文件时 npm 安装不擅自创建锁文件，已有锁文件时使用 npm ci。
+代码缺陷沿用原有修复次数与预算限制；缺少密钥/工具链、验收失败、计划改变或出现需要
+人工决定的事项时停在明确的受阻状态，不跳过检查或伪报成功。当前自动会话总时限一小时。
 
-   ```dotenv
-   DEEPSEEK_API_KEY=填写你的密钥
-   DEEPSEEK_BASE_URL=https://api.deepseek.com
-   DEEPSEEK_MODEL=deepseek-flash
-   DEEPSEEK_TIMEOUT_S=120
-   DEEPSEEK_STAGE_TIMEOUT_S=600
-   DEEPSEEK_MAX_TOKENS=16384
-   ```
+此入口明确授权真实模型用量、项目依赖脚本与本机代码执行，**不是安全沙箱**，只适用于
+可信项目。授权绑定运行、项目、批准的基线和任务卡，仅在自动执行后台上下文中生效，
+不开放全局 legacy 执行、不修改 granted_v1 的隔离检查或服务器安全总闸。
+自动执行不会把项目权限开关改成「完全权限」；会话内存活时 B 层命令不再弹卡，C 层仍然拒绝。
+刷新页面可查看进度；停止或工作台重启会撤销内存授权，不自动重放未知状态的任务。
+执行中的任务被停止后需要核实结果才能再次执行。
 
-   默认模型名与 Base URL 依据 [DeepSeek 官方文档](https://api-docs.deepseek.com/zh-cn/)；如需更换模型，以官方当前文档为准。
+环境规划和环境配置使用同一个 `environment_planner`，没有新增 Agent。批准自动执行后，
+它可检查当前工作区、通过固定适配器安装项目依赖并验证真实环境；安装失败时，可修复当前
+任务已批准写集内的现有依赖清单，不可修改脚本、入口或集成目录的清单。修复仍须经过任务
+验收、代码评审和 Git 集成。每次配置最多 12 轮模型交互、3 次安装、3 次清单修复、10 分钟，
+沿用运行预算与本次授权。不能只凭模型声明成功放行，也不授予任意终端、管理员或全局安装权限。
 
-2. 正常执行 `make dev`，点击左侧导航 **DeepSeek 真实运行**（`/deepseek`）。
-3. 粘贴或读取设计规格，并填写目标语言、框架、存储与部署边界。未填写的技术项会明确标为“未指定”，模型不得自行编造。
-4. 系统真实调用 DeepSeek 整理 SPEC / DESIGN，停在 **DESIGN 基线确认**；确认后真实生成 TaskGraph，再停在 **PLAN 基线确认**。只有确认 PLAN 后才物化任务。
-5. 点击调度执行后，复用现有受限执行器：工作区写集、命令白名单、超时、真实命令结果、代码审查、集成回归、Git 合并和人工控制均保留。
+“项目与 Git”的“应用预览”保留单独启动、停止和重新启动应用的入口，不代表任务已经开发完成。
+手动“准备预览环境”和运行配置位于默认收起的“高级设置”，正常自动流程无需重复操作。
+开发环境展示最近一次自动会话在集成工作区的真实验证记录；预览环境展示项目目录的准备记录，
+两者分开，不以“尚未准备预览”推断开发环境未配置。自动执行期间禁用手动预览控制。
+自动流程完成后的健康地址会显示在运行工作台和应用预览中。
 
-**边界：**真实 API 会产生费用；不会自动回退到预置答案、scripted 或百炼。密钥缺失、认证失败、超时、JSON/结构错误、缺字段、依赖环、写集冲突等会显示为失败或待人工处理。任务失败不会被包装成演示成功。PLAN 阶段有总超时，可终止运行；服务重启不会自动续跑被中断的模型阶段。
+## 项目 Git 与应用预览
+
+每个项目独立记录保存位置，重启或更改默认目录不会搬动已经创建的项目。此前保存在
+`frontend/projects` 的项目继续使用原路径，不自动移动运行中的 worktree、依赖环境或
+用户未提交文件。更早的数据目录式项目仍采用原有的备份复制迁移，复制的 Git 仓库独立于旧
+worktree 链接。旧历史汇入 `legacy/<run_id>/<sha>/...` 不可变引用。原执行证据中的路径
+不篡改；路径绑定的旧证据不会因此自动成为新工作区的有效执行授权。
+
+项目分支为 `project/<缩写>-<8位ID>`，默认自动推送到 `WaterProMax/HexaGraph`，
+不提交或推送 HexaGraph 应用源码、不改远端 `main`、不 force-push。初次创建后同步
+初始分支，后续同步文档和审计记录；通过评审及回归的代码才汇入项目分支。Git 使用
+本机凭据管理器，认证、网络或合并失败会显示失败状态并保留本地内容，不会伪报已上传。
+历史中包含私有环境、密钥文件或原始 runs 文件时阻止推送。
+
+项目页的“项目文件与 Git”显示目录、分支、同步状态、已核验 SHA 和提交历史，并提供
+同步重试、开发/预览环境记录和应用预览操作。点击“启动预览”或“重新启动”并确认后，
+复用仍有效的运行方案；方案缺失、源码更新或显式重新分析时，通过已配置的 `coder`
+模型判断实际语言、依赖和入口，校验方案，准备对应依赖并启动 HTTP 服务。
+模板中的 Python 测试文件不代表应用语言，不再为所有新项目提前创建 Python 环境。
+高级设置中的“准备预览环境”使用相同流程，但不启动服务；支持选择重新分析或手动编辑运行配置。
+开发工作区和项目目录的依赖分别准备，启动预览仍会检查、安装项目目录所需依赖。
+
+运行方案在 `environment/run.json`，语言判断和阻塞原因在 `environment/analysis.json`，
+进入项目 Git 记录，可沿项目分支同步；不自动提交其它用户改动。
+界面显示分析/准备/启动进度、服务健康地址和脱敏日志，可以停止、失败重试。
+只有健康检查通过才显示可打开的地址，打开项目本身不会调用模型或执行代码。
+
+固定适配器覆盖 npm、Python Web、静态网页、Go、Rust/Cargo、.NET、Spring Boot/Maven、
+PHP；不是任意技术栈/CLI 的自动运行器。Node 使用项目 `node_modules`，Python 按需使用
+项目 `.venv`，其它受支持依赖缓存也留在项目内。系统级 Node/JDK/Go 等工具链须预装，
+数据库、账号和密钥需自行提供。未知栈、缺少入口或配置时会明确阻塞，不默认改成 Python。
+模型只能返回受约束的方案，不能直接执行任意 shell；安装依赖仍可能执行项目脚本，
+因此只能启动可信项目，这不是安全沙箱，也不是公网一键部署。
+
+`.env` 不发送给模型，也不上传；日志与敏感字段脱敏，原始运行状态保存在
+`.hexagraph/local-runtime.json`（忽略）。虚拟环境、`node_modules` 和缓存不上传 GitHub；
+环境声明与重建脚本上传。基础 Python 测试工具仍可用 `python environment/setup.py`
+单独重建。接口与运行配置字段见 `docs/API.md`。
+
+通过 `GET /api/projects/<project_id>/repository?limit=50` 查看分支和提交记录，
+返回完整 SHA、父提交、作者、时间、提交说明和引用；`limit` 范围为 1–200。
+也可以在项目目录运行：
+
+```bash
+git log --all --graph --decorate --oneline
+git show <sha>
+git branch --all
+```
 
 ## 测试
 
-前端视觉维护请先读 [Ice Glass UI 设计规范](docs/design/UI-Design-System.md)；本轮修改与验证记录见 [UI 改版记录](docs/design/UI-Redesign-Log.md)。
+前端视觉 token 以 `frontend/src/workstation-glass.css` 为准，并由 Vitest 锁定。设计背景见 [Ice Glass UI 设计规范](docs/design/UI-Design-System.md) 与 [UI 改版记录](docs/design/UI-Redesign-Log.md)。
 
 ```bash
 cd Test3
@@ -110,12 +213,21 @@ cd frontend && npm test   # vitest：控制按钮可用状态
 
 本轮实测见 `docs/Progress.md` 与 `docs/Acceptance.md`。
 
+自动主流程的离线端到端用例为
+`backend/tests/e2e/test_project_automation.py`：模型使用固定回复，依赖安装、工作区、
+测试、Git 集成和 HTTP 服务均真实执行，不使用宿主测试授权策略。
+浏览器验证需先在 backend 目录使用该项目 Python 环境运行
+`python -m tests.e2e.automation_http_server --data-dir <独立临时目录> --port 8771`，
+再在 frontend 目录设置 `TEST3_AUTOMATION_E2E=1`、
+`TEST3_E2E_API_TARGET=http://127.0.0.1:8771`，运行
+`npx playwright test e2e/project-automation.pw.ts`。默认浏览器回归跳过此专用服务用例。
+
 ## 常见问题
 
 - **空密钥却选了 dashscope**：进程会打百炼并失败。默认 provider 是 `scripted`，避免误调用。
 - **导入反馈 400**：设置 `FEEDBACK_HASH_KEY`。
 - **任务页没有图数据**：需要先走到 PLAN 关卡并物化任务；M1 脚本只到 SPEC。
-- **密钥进仓库**：`.gitignore` 忽略 `.env`；日志会替换 `DASHSCOPE_API_KEY` 与 `DEEPSEEK_API_KEY` 明文，运行快照只保存供应商、模型标识和非敏感 Base URL。
-- **DeepSeek 整理瞬间失败、界面只显示“设计规格整理失败”**：先看 `Test3/data/runs/<run_id>/import-error.txt`。常见原因是 shell 导出了 `all_proxy=socks5h://127.0.0.1:7891`，而 httpx 没装 `socksio`，会在建连接前抛 `ImportError`。默认 `TEST3_HTTP_TRUST_ENV=0` 直连可绕开；确需代理时安装 `httpx[socks]` 并设 `TEST3_HTTP_TRUST_ENV=1`。
+- **密钥进仓库**：`.gitignore` 忽略 `.env`；日志会替换 `DASHSCOPE_API_KEY` 明文，运行快照只保存供应商、模型标识和非敏感 Base URL。
+- **设计规格整理瞬间失败、界面只显示“设计规格整理失败”**：先看 `Test3/data/runs/<run_id>/import-error.txt`。常见原因是 shell 导出了 `all_proxy=socks5h://127.0.0.1:7891`，而 httpx 没装 `socksio`，会在建连接前抛 `ImportError`。默认 `TEST3_HTTP_TRUST_ENV=0` 直连可绕开；确需代理时安装 `httpx[socks]` 并设 `TEST3_HTTP_TRUST_ENV=1`。
 
 偏差与未完成项见 `docs/Handoff.md`。

@@ -13,6 +13,7 @@ from app.schemas.docs import (
     ReviewOpinion,
     ReviewSheet,
     SpecDoc,
+    TaskCard,
     TaskGraph,
 )
 
@@ -120,8 +121,19 @@ def check_spec(doc: SpecDoc, issues: list[Issue], sheets: list[ReviewSheet] | No
     if not any(item.priority == "P0" for item in doc.features):
         errors.append("至少要有一个 P0 功能")
     for item in doc.features:
-        if not item.priority or not item.impact or not item.scenario or not item.acceptance or not item.sources:
-            errors.append(f"{item.code} 字段不齐全")
+        missing = [
+            name
+            for name, value in (
+                ("priority", item.priority),
+                ("impact", item.impact),
+                ("scenario", item.scenario),
+                ("acceptance", item.acceptance),
+                ("sources", item.sources),
+            )
+            if not value
+        ]
+        if missing:
+            errors.append(f"{item.code} 字段不齐全（缺: {'、'.join(missing)}）")
         if item.scenario and item.scenario not in scenario_ids:
             errors.append(f"{item.code} 对应场景不存在")
     adopted = [i for i in issues if i.status == "采纳"]
@@ -206,6 +218,357 @@ def check_design(doc: DesignDoc, spec: SpecDoc, issues: list[Issue], *, max_modu
     return errors
 
 
+def check_work_packages(graph: TaskGraph, spec: SpecDoc, design: DesignDoc) -> list[str]:
+    packages = graph.work_packages
+    if not packages:
+        return []
+    errors: list[str] = []
+    if not 1 <= len(packages) <= 10:
+        errors.append(f"工作包数量 {len(packages)} 需在 1-10 之间")
+    seen: set[str] = set()
+    modules = {module.code for module in design.modules}
+    known = {item.code for item in spec.features + spec.nonfunc} | modules | {
+        item.code for item in design.interfaces
+    } | {str(item.get("code")) for item in design.decisions if item.get("code")}
+    for package in packages:
+        if package.code in seen:
+            errors.append(f"工作包编号重复: {package.code}")
+        seen.add(package.code)
+        if not package.title.strip():
+            errors.append(f"{package.code} 缺少标题")
+        if package.module not in modules:
+            errors.append(f"{package.code} 的所属模块无效: {package.module}")
+        if not package.sources:
+            errors.append(f"{package.code} 缺少来源")
+        for source in package.sources:
+            if source not in known:
+                errors.append(f"{package.code} 来源不存在: {source}")
+    if graph.tasks:
+        counts = {package.code: 0 for package in packages}
+        for task in graph.tasks:
+            if task.parent in counts:
+                counts[task.parent] += 1
+        for code, count in counts.items():
+            if count < 1:
+                errors.append(f"{code} 至少需要 1 个叶子任务，当前 {count} 个")
+    return errors
+
+
+def _acceptance_cmd_error(cmd: list[str]) -> str | None:
+    """验收命令必须可被执行器直接运行：argv 数组、无 shell 元字符、白名单前缀。
+
+    与执行期共用 profile 与 command_allowed，避免生成后才被白名单拒绝。
+    """
+    import tempfile
+    from pathlib import Path
+
+    from app.settings import load_profile
+    from app.tools.command_policy import classify
+    from app.tools.sandbox import command_allowed, split_simple_command
+
+    if not cmd:
+        return "命令为空"
+    normalized = split_simple_command(cmd)
+    if not normalized:
+        return "命令为空"
+    bin_name = Path(normalized[0]).name.lower()
+    if bin_name.endswith(".exe"):
+        bin_name = bin_name[:-4]
+    if bin_name == "grep":
+        return (
+            "任务验收命令禁止使用 grep；请将检查逻辑写入测试文件并纳入写集和输出，"
+            "改用 python -m pytest -q tests/test_xxx.py 或 node --test tests/xxx.test.js 执行"
+        )
+    profile = load_profile()
+    if not command_allowed(normalized, profile["whitelist_prefixes"], profile.get("forbidden_prefixes")):
+        detail = f"命令不在执行白名单或含 shell 元字符: {str(normalized[:2])[:120]}"
+        return (
+            detail + "；所有参数都禁止 ; & | ` $ < >。将复杂检查写入测试文件并纳入写集和输出，"
+            "使用 node --test tests/xxx.test.js 或 python -m pytest 执行，不要内联代码或拼接 shell 命令"
+        )
+    # 计划阶段没有项目工作区，不查 package.json；只拒绝 C，并禁止验收里的 B 层命令。
+    verdict = classify(
+        normalized,
+        workspace=Path(tempfile.gettempdir()) / "hexagraph-plan-cmd",
+        check_scripts=False,
+    )
+    if verdict.tier == "C":
+        return (
+            f"{verdict.reason}（{str(normalized[:2])[:80]}）；"
+            "请改用 python -m pytest -q tests/test_xxx.py、node --test tests/xxx.test.js 或 npm test，"
+            "不要使用 grep、python -c、node -e 或 shell 拼接"
+        )
+    if verdict.tier == "B":
+        return "验收命令不应包含安装或联网操作"
+    return None
+
+
+def check_task_acceptance(task: TaskCard) -> list[str]:
+    """Share command validation between package retries and final graph checks."""
+    errors: list[str] = []
+    if not task.acceptance or any(not item.cmd for item in task.acceptance):
+        errors.append(f"{task.code} 验收命令为空")
+    for item in task.acceptance:
+        if item.cmd:
+            bad = _acceptance_cmd_error(item.cmd)
+            if bad:
+                errors.append(f"{task.code} 验收命令不可执行: {bad}")
+    return errors
+
+
+_INITIAL_WORKSPACE_FILES = frozenset({
+    "README.md",
+    ".gitignore",
+    "src/__init__.py",
+    "tests/__init__.py",
+    "tests/test_smoke.py",
+})
+_FILE_EXTENSIONS = (
+    ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx",
+    ".html", ".htm", ".css", ".json", ".toml", ".txt", ".md", ".yaml", ".yml", ".sql",
+)
+_PYTEST_VALUE_FLAGS = {
+    "-k", "-m", "-p", "-n", "-o", "-W", "--tb", "--maxfail",
+    "--override-ini", "--deselect", "--cov", "--cov-report", "--durations",
+    "-c", "--rootdir", "--basetemp", "--junitxml", "--log-file",
+}
+_RUFF_VALUE_FLAGS = {
+    "--output-format", "--select", "--ignore", "--extend-select", "--extend-ignore",
+    "--target-version", "--exclude", "--extend-exclude", "--line-length",
+    "--per-file-ignores", "--config", "--cache-dir", "--stdin-filename",
+}
+_NODE_VALUE_FLAGS = {
+    "--test-reporter", "--test-name-pattern", "--test-skip-pattern",
+    "--test-coverage-include", "--test-coverage-exclude", "--test-timeout",
+    "--test-reporter-destination", "--watch-path",
+}
+
+
+def _normalize_rel_path(raw: str) -> str:
+    value = raw.strip().replace("\\", "/")
+    while value.startswith("./"):
+        value = value[2:]
+    return value.rstrip("/")
+
+
+def _looks_like_file_path(arg: str) -> bool:
+    if not arg or arg.startswith("-"):
+        return False
+    cleaned = _normalize_rel_path(arg.split("::", 1)[0])
+    if not cleaned or cleaned in {".", ".."}:
+        return False
+    lower = cleaned.lower()
+    return lower.endswith(_FILE_EXTENSIONS)
+
+
+def _looks_like_test_file(rel: str) -> bool:
+    lower = rel.lower()
+    name = lower.rsplit("/", 1)[-1]
+    return (
+        lower.startswith("tests/")
+        or lower.startswith("test/")
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or ".test." in name
+        or ".spec." in name
+    )
+
+
+def _referenced_acceptance_files(cmd: list[str]) -> list[str]:
+    """Extract concrete workspace file paths referenced by an acceptance argv."""
+    from pathlib import Path
+    from app.tools.sandbox import split_simple_command
+
+    argv = split_simple_command(cmd)
+    if not argv:
+        return []
+    bin_name = Path(argv[0]).name.lower()
+    if bin_name.endswith(".exe"):
+        bin_name = bin_name[:-4]
+
+    rest: list[str] = []
+    value_flags: set[str] = set()
+    if bin_name in {"python", "python3"}:
+        if len(argv) >= 3 and argv[1] == "-m" and argv[2] == "pytest":
+            rest = argv[3:]
+            value_flags = _PYTEST_VALUE_FLAGS
+        elif len(argv) >= 4 and argv[1] == "-m" and argv[2] == "ruff" and argv[3] == "check":
+            rest = argv[4:]
+            value_flags = _RUFF_VALUE_FLAGS
+        else:
+            return []
+    elif bin_name == "pytest":
+        rest = argv[1:]
+        value_flags = _PYTEST_VALUE_FLAGS
+    elif bin_name == "ruff" and len(argv) >= 2 and argv[1] == "check":
+        rest = argv[2:]
+        value_flags = _RUFF_VALUE_FLAGS
+    elif bin_name == "node":
+        if "--check" in argv[1:]:
+            idx = argv.index("--check")
+            rest = [argv[idx + 1]] if idx + 1 < len(argv) else []
+        elif "--test" in argv[1:]:
+            rest = [arg for arg in argv[1:] if arg != "--test"]
+            value_flags = _NODE_VALUE_FLAGS
+        else:
+            return []
+    elif bin_name == "test":
+        rest = argv[2:] if len(argv) == 3 else []
+    elif bin_name == "grep":
+        # Skip flags; if no -e flag was given, the first positional is the pattern.
+        has_e = False
+        positionals: list[str] = []
+        idx = 1
+        while idx < len(argv):
+            arg = argv[idx]
+            if arg == "--":
+                positionals.extend(argv[idx + 1 :])
+                break
+            if arg.startswith("-"):
+                if "e" in arg[1:]:
+                    has_e = True
+                    idx += 2
+                    continue
+                idx += 1
+                continue
+            positionals.append(arg)
+            idx += 1
+        rest = positionals if has_e else positionals[1:]
+    else:
+        return []
+
+    files: list[str] = []
+    idx = 0
+    while idx < len(rest):
+        arg = rest[idx]
+        if arg == "--":
+            for tail in rest[idx + 1 :]:
+                if _looks_like_file_path(tail):
+                    files.append(_normalize_rel_path(tail.split("::", 1)[0]))
+            break
+        if arg.startswith("-"):
+            flag, sep, _val = arg.partition("=")
+            if not sep and flag in value_flags:
+                idx += 2
+                continue
+            idx += 1
+            continue
+        if _looks_like_file_path(arg):
+            files.append(_normalize_rel_path(arg.split("::", 1)[0]))
+        idx += 1
+    return files
+
+
+def _path_covered(target: str, available: set[str]) -> bool:
+    if target in available:
+        return True
+    for item in available:
+        norm = _normalize_rel_path(item)
+        if not norm:
+            continue
+        if norm == "." or target == norm or target.startswith(norm + "/"):
+            return True
+    return False
+
+
+def check_acceptance_file_reachability(
+    tasks: list[TaskCard],
+    *,
+    intra_package: bool = False,
+    prior_files: Iterable[str] = (),
+) -> list[str]:
+    """Ensure acceptance commands never reference files that don't exist yet.
+
+    Prevents the circular-dependency deadlock where an implementation task's
+    acceptance runs a test file created by a downstream task (or never created).
+    """
+    if not tasks:
+        return []
+    by_code = {task.code: task for task in tasks}
+    produced_by: dict[str, list[str]] = defaultdict(list)
+    own_files: dict[str, set[str]] = {}
+    for task in tasks:
+        files = {_normalize_rel_path(p) for p in [*task.write_set, *task.outputs] if p and p.strip()}
+        own_files[task.code] = files
+        for rel in files:
+            produced_by[rel].append(task.code)
+
+    ancestors_cache: dict[str, set[str]] = {}
+
+    def ancestors(code: str) -> set[str]:
+        if code in ancestors_cache:
+            return ancestors_cache[code]
+        seen: set[str] = set()
+        stack = list(by_code[code].depends_on)
+        while stack:
+            dep = stack.pop()
+            if dep in seen or dep not in by_code or dep == code:
+                continue
+            seen.add(dep)
+            stack.extend(by_code[dep].depends_on)
+        ancestors_cache[code] = seen
+        return seen
+
+    base_available = set(_INITIAL_WORKSPACE_FILES) | {
+        _normalize_rel_path(p) for p in prior_files if p and p.strip()
+    }
+    errors: list[str] = []
+    for task in tasks:
+        available = set(base_available) | own_files[task.code]
+        for anc in ancestors(task.code):
+            available.update(own_files[anc])
+        for item in task.acceptance:
+            for ref in _referenced_acceptance_files(item.cmd):
+                if _path_covered(ref, available):
+                    continue
+                creators = [c for c in produced_by.get(ref, []) if c != task.code]
+                if creators:
+                    errors.append(
+                        f"{task.code} 验收命令引用了尚未执行的任务 {'/'.join(creators)} 才产出的文件 {ref}；"
+                        f"请将 {ref} 纳入 {task.code} 的 write_set 与 outputs 同任务实现，或将该任务加入 depends_on"
+                    )
+                elif not intra_package or _looks_like_test_file(ref):
+                    errors.append(
+                        f"{task.code} 验收命令引用了未被本任务或前置任务产出的文件 {ref}；"
+                        f"请将 {ref} 纳入 {task.code} 的 write_set 与 outputs，或在依赖的前置任务中创建"
+                    )
+    return errors
+
+
+def _has_functional_test_acceptance(task: TaskCard) -> bool:
+    """True when the task's acceptance actually runs tests, not lint or grep."""
+    from pathlib import Path
+
+    from app.tools.sandbox import split_simple_command
+
+    for item in task.acceptance:
+        argv = split_simple_command(item.cmd or [])
+        if not argv:
+            continue
+        bin_name = Path(argv[0]).name.lower()
+        if bin_name.endswith(".exe"):
+            bin_name = bin_name[:-4]
+        if bin_name == "pytest":
+            return True
+        if bin_name in {"python", "python3"} and len(argv) >= 3 and argv[1] == "-m" and argv[2] == "pytest":
+            return True
+        if bin_name == "node" and "--test" in argv[1:]:
+            return True
+        if bin_name == "npm" and len(argv) >= 2 and argv[1] in {"test", "run"}:
+            return True
+    return False
+
+
+def _closed_loop_covers_test(task: TaskCard) -> bool:
+    """An impl/integration task that writes tests and runs them also covers kind=test."""
+    if task.kind not in {"impl", "integration"}:
+        return False
+    files = {_normalize_rel_path(path) for path in [*task.write_set, *task.outputs] if path and path.strip()}
+    if not any(_looks_like_test_file(path) for path in files):
+        return False
+    return _has_functional_test_acceptance(task)
+
+
 def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacity: int) -> list[str]:
     errors: list[str] = []
     if not graph.tasks:
@@ -217,8 +580,7 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
         else:
             tasks[task.code] = task
     for task in graph.tasks:
-        if not task.acceptance or any(not item.cmd for item in task.acceptance):
-            errors.append(f"{task.code} 验收命令为空")
+        errors.extend(check_task_acceptance(task))
         if task.code in task.depends_on:
             errors.append(f"{task.code} 存在自依赖")
         if task.points > 8:
@@ -230,7 +592,7 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
                 errors.append(f"{task.code} 悬空依赖 {dep}")
         known = {i.code for i in spec.features + spec.nonfunc} | {m.code for m in design.modules} | {
             c.code for c in design.interfaces
-        }
+        } | {str(d.get("code")) for d in design.decisions if d.get("code")}
         for src in task.sources:
             if src not in known:
                 errors.append(f"{task.code} 来源不存在: {src}")
@@ -241,21 +603,38 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
                 produced = any(ref in other.outputs for other in graph.tasks if other.code in task.depends_on)
                 if not produced and ref not in {c.code for c in design.interfaces}:
                     errors.append(f"{task.code} 输入引用不存在: {ref}")
+    errors.extend(check_work_packages(graph, spec, design))
+    if graph.work_packages:
+        package_codes = {package.code for package in graph.work_packages}
+        for task in graph.tasks:
+            if not task.parent:
+                errors.append(f"{task.code} 缺少所属工作包")
+            elif task.parent not in package_codes:
+                errors.append(f"{task.code} 的工作包不存在: {task.parent}")
+    elif any(task.parent for task in graph.tasks):
+        errors.append("任务引用了工作包，但计划未声明 work_packages")
     if _task_cycle(graph):
         errors.append("任务图有环: " + " -> ".join(_task_cycle(graph) or []))
     for item in spec.features:
         if item.priority not in {"P0", "P1"}:
             continue
         impl = [t for t in graph.tasks if item.code in t.sources and t.kind in {"impl", "integration"}]
-        test = [t for t in graph.tasks if item.code in t.sources and t.kind == "test"]
+        test = [
+            t
+            for t in graph.tasks
+            if item.code in t.sources and (t.kind == "test" or _closed_loop_covers_test(t))
+        ]
         if not impl:
             errors.append(f"{item.code} 缺少实现任务")
         if not test:
-            errors.append(f"{item.code} 缺少测试任务")
+            errors.append(
+                f"{item.code} 缺少测试任务（补 kind=test，或在 impl 的 write_set/outputs 写入测试文件并用 pytest / node --test 验收）"
+            )
     total = sum(t.points for t in graph.tasks)
     if total > capacity:
         errors.append(f"总点数 {total} 超过容量 {capacity}")
     errors.extend(_write_set_overlap_errors(graph))
+    errors.extend(check_acceptance_file_reachability(graph.tasks, intra_package=False))
     return errors
 
 
@@ -286,6 +665,82 @@ def critical_path(graph: TaskGraph) -> list[str]:
         current = max(downs, key=lambda c: remaining[c])
         path.append(current)
     return path
+
+
+def plan_schedule(graph: TaskGraph) -> dict[str, object]:
+    """Forward/backward CPM on the current plan, measured in task points.
+
+    ``on_critical_path`` is membership in ``critical_path(graph)``, not a
+    local ``slack == 0`` inference (equal-length branches can all have zero
+    slack while only one path is returned).
+    """
+
+    empty: dict[str, object] = {"span": 0, "unit": "points", "critical_path": [], "tasks": []}
+    if not graph.tasks:
+        return empty
+
+    tasks = {task.code: task for task in graph.tasks}
+    es: dict[str, int] = {}
+    ef: dict[str, int] = {}
+
+    def earliest(code: str) -> tuple[int, int]:
+        if code in es:
+            return es[code], ef[code]
+        start = 0
+        for pred in tasks[code].depends_on:
+            if pred not in tasks:
+                continue
+            start = max(start, earliest(pred)[1])
+        es[code] = start
+        ef[code] = start + tasks[code].points
+        return es[code], ef[code]
+
+    for code in tasks:
+        earliest(code)
+    span = max(ef.values(), default=0)
+
+    successors: dict[str, list[str]] = defaultdict(list)
+    for task in graph.tasks:
+        for pred in task.depends_on:
+            if pred in tasks:
+                successors[pred].append(task.code)
+
+    ls: dict[str, int] = {}
+    lf: dict[str, int] = {}
+
+    def latest(code: str) -> tuple[int, int]:
+        if code in lf:
+            return ls[code], lf[code]
+        downs = [succ for succ in successors[code] if succ in tasks]
+        finish = span if not downs else min(latest(succ)[0] for succ in downs)
+        lf[code] = finish
+        ls[code] = finish - tasks[code].points
+        return ls[code], lf[code]
+
+    for code in tasks:
+        latest(code)
+
+    path = critical_path(graph)
+    on_path = set(path)
+    rows: list[dict[str, object]] = []
+    for task in graph.tasks:
+        slack = ls[task.code] - es[task.code]
+        rows.append(
+            {
+                "code": task.code,
+                "title": task.title,
+                "points": task.points,
+                "depends_on": list(task.depends_on),
+                "role": task.role,
+                "es": es[task.code],
+                "ef": ef[task.code],
+                "ls": ls[task.code],
+                "lf": lf[task.code],
+                "slack": slack,
+                "on_critical_path": task.code in on_path,
+            }
+        )
+    return {"span": span, "unit": "points", "critical_path": path, "tasks": rows}
 
 
 def _write_set_overlap_errors(graph: TaskGraph) -> list[str]:
