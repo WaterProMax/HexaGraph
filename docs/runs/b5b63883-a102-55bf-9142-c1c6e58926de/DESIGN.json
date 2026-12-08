@@ -1,0 +1,120 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "静态页面",
+      "responsibility": "交付唯一的 index.html：标签页标题为「Hello」，正文可见「桌面复测通过」；不含脚本、网络请求、外部资源与指向其他页面的链接。",
+      "sources": [
+        "F-01",
+        "F-03",
+        "N-03",
+        "N-04",
+        "N-06"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "内容校验测试",
+      "responsibility": "用 pytest 以 UTF-8 读取 index.html 原始内容，分别断言文件存在、标题文字 Hello 与正文文字「桌面复测通过」，失败信息指明缺失关键字。",
+      "sources": [
+        "F-02",
+        "F-04",
+        "F-05",
+        "F-06",
+        "N-01",
+        "N-02",
+        "N-05"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "运行说明",
+      "responsibility": "提供最短运行说明，使验收方在干净环境按命令执行 pytest 即可收集并运行上述用例。",
+      "sources": [
+        "F-07",
+        "N-04"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "index_html_content",
+          "type": "string",
+          "required": true,
+          "description": "index.html 的原始文本内容，UTF-8 编码，供测试断言标题与正文关键字"
+        }
+      ],
+      "errors": [
+        "file_not_found"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "index.html",
+      "description": "项目根目录下唯一的页面文件；标签页标题为「Hello」，正文包含「桌面复测通过」；无脚本、无网络请求、无外部资源、无其他页面链接。"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "按 SPEC 技术形态交付浏览器端静态页 index.html 与 pytest 文件内容校验，不引入后端、数据库或服务端逻辑（对应 O-01、O-02、O-03）。"
+    },
+    {
+      "id": "DEC-02",
+      "text": "测试仅做文件内容级校验，不使用 Playwright/Selenium 等浏览器自动化（对应 O-04）。"
+    },
+    {
+      "id": "DEC-03",
+      "text": "测试以相对项目根目录的路径定位 index.html，读写均使用 UTF-8，保证不受当前工作目录与编码影响（对应 N-01、N-02）。"
+    },
+    {
+      "id": "DEC-04",
+      "text": "标题与正文各设独立用例，断言失败信息直接包含缺失的关键字，便于定位（对应 F-04、F-05、N-05）。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "「Hello」放置口径未定：预案为测试同时断言 <title> 中含 Hello 与正文含「桌面复测通过」；若后续明确仅以 <title> 为验收点，则删除正文 Hello 相关断言，保留正文关键字断言。"
+    },
+    {
+      "code": "Q-02",
+      "text": "「无其他 .html 文件」扫描范围未定：预案为默认只扫描项目根目录；若后续要求全仓库扫描，则扩展扫描范围并同步更新运行说明。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01/F-03/N-03/N-04/N-06 → M1；F-02/F-04/F-05/F-06/N-01/N-02/N-05 → M2；F-07 → M3。所有 P0/P1 功能均已被模块覆盖。"
+}

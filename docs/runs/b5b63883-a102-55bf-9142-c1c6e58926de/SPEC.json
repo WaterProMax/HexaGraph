@@ -1,0 +1,309 @@
+{
+  "users": [
+    {
+      "id": "U1",
+      "profile": "需要确认静态页面内容正确、并希望校验可重复执行的开发者",
+      "assumption": "已安装 Python 与 pytest，能在项目根目录执行命令"
+    },
+    {
+      "id": "U2",
+      "profile": "验收方（评审或交付验收人员）",
+      "assumption": "按运行说明在干净环境执行 pytest 即可判定结果"
+    }
+  ],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "查看页面内容",
+      "text": "开发者用浏览器打开 index.html，确认标签页标题为「Hello」、正文可见「桌面复测通过」。"
+    },
+    {
+      "code": "S2",
+      "title": "执行自动化校验",
+      "text": "开发者在项目根目录执行 pytest，测试读取 index.html 原始内容并断言关键字存在，全部通过、退出码为 0。"
+    },
+    {
+      "code": "S3",
+      "title": "文案被改坏时发现",
+      "text": "有人把标题 Hello 或正文「桌面复测通过」改掉，重跑 pytest 时对应用例失败并指出缺失关键字。"
+    },
+    {
+      "code": "S4",
+      "title": "文件缺失时明确失败",
+      "text": "index.html 被删除后执行 pytest，用例失败而非收集中断报错。"
+    },
+    {
+      "code": "S5",
+      "title": "按说明在干净环境复跑",
+      "text": "验收方按项目内最短运行说明在干净环境执行命令，pytest 能收集并运行上述用例。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "title": "单页静态文件",
+      "story": "作为开发者，我希望交付唯一的 index.html，以便直接打开确认页面内容。",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "用户可直接打开页面确认标题与正文文案正确。",
+      "acceptance": [
+        "给定交付目录，当检查文件列表时，则存在且仅存在一个页面文件 index.html，无其他 .html 文件。",
+        "给定 index.html 用浏览器打开，则标签页标题为「Hello」，页面正文包含「桌面复测通过」。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-01（方案 GuoTingting 与方案 Water 一致）"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "title": "pytest 读取校验",
+      "story": "作为开发者，我希望用 pytest 读取 index.html 原始内容做断言，以便校验可重复执行。",
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "页面文案正确性可被自动化、可重复地验证。",
+      "acceptance": [
+        "给定项目根目录，当执行 pytest 时，则测试收集成功、全部用例通过、退出码为 0，且至少各有一条断言分别覆盖 Hello 与「桌面复测通过」。",
+        "给定测试代码，当把 index.html 中的「桌面复测通过」改为其他文字后重跑 pytest，则测试失败；改回后重新通过。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-02"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "title": "无依赖页面",
+      "story": "作为验收方，我希望页面不依赖后端、数据库或其他页面，以便双击即可打开。",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "页面可离线独立打开，不引入外部依赖风险。",
+      "acceptance": [
+        "给定 index.html 内容，当检索时，则不含后端接口地址、数据库连接串或指向其他页面的链接。",
+        "给定 index.html 内容，当检索时，则不含网络请求调用。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-03"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "title": "标题文字校验",
+      "story": "作为开发者，我希望有专门用例断言标题文字 Hello，以便标题被改坏时能定位。",
+      "scenario": "S3",
+      "priority": "P0",
+      "impact": "标题文案被改动时能第一时间被发现并定位。",
+      "acceptance": [
+        "给定把 index.html 中的 Hello 改为其他文字，当执行 pytest 时，则至少一条用例失败并指出标题文字缺失。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-04（方案 Water 的 F-02）"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-05",
+      "kind": "功能",
+      "title": "正文文字校验",
+      "story": "作为开发者，我希望有专门用例断言正文「桌面复测通过」，以便正文被改坏时能定位。",
+      "scenario": "S3",
+      "priority": "P0",
+      "impact": "正文文案被删除或改写时能被测试发现。",
+      "acceptance": [
+        "给定把 index.html 中的「桌面复测通过」删除或改写，当执行 pytest 时，则对应用例失败并指出该关键字缺失。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-05（方案 Water 的 F-03）"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-06",
+      "kind": "功能",
+      "title": "文件存在性校验",
+      "story": "作为开发者，我希望有用例断言 index.html 存在，以便文件缺失时明确失败。",
+      "scenario": "S4",
+      "priority": "P0",
+      "impact": "文件缺失时给出明确失败信息，而非难以理解的收集中断。",
+      "acceptance": [
+        "给定删除 index.html，当执行 pytest 时，则用例失败而不是报错中断收集。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-06（方案 Water 的 F-04，仅文件存在性部分）"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-07",
+      "kind": "功能",
+      "title": "运行说明",
+      "story": "作为验收方，我希望有最短运行说明，以便在干净环境复跑测试。",
+      "scenario": "S5",
+      "priority": "P1",
+      "impact": "验收方无需额外沟通即可自行复跑校验。",
+      "acceptance": [
+        "给定项目内运行说明，当按其中命令在干净环境执行时，则 pytest 能收集并运行上述用例。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-07（方案 Water 的 F-05）"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [
+    {
+      "code": "O-01",
+      "text": "不做后端服务、接口、数据库及任何服务端逻辑或服务端渲染。"
+    },
+    {
+      "code": "O-02",
+      "text": "不做除 index.html 之外的其他页面、路由或跳转。"
+    },
+    {
+      "code": "O-03",
+      "text": "不做样式框架、样式设计、响应式布局、交互脚本、构建工具、打包流程、部署脚本、CI 流水线与托管配置。"
+    },
+    {
+      "code": "O-04",
+      "text": "不做浏览器端自动化（Playwright/Selenium）验证，仅做文件内容级校验。"
+    },
+    {
+      "code": "O-05",
+      "text": "不做多语言与无障碍专项改造。"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "title": "运行环境",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "测试在项目根目录可稳定执行，不受当前工作目录影响。",
+      "acceptance": [
+        "给定项目根目录，当执行 pytest 时，则测试通过相对路径定位 index.html，不依赖当前工作目录之外的绝对路径；运行前需已安装 Python 与 pytest。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-运行环境"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "title": "编码",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "中文文案断言不因编码问题失败。",
+      "acceptance": [
+        "给定 index.html 与测试文件，当读写时，则均以 UTF-8 进行，中文文案断言不因编码失败。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-编码"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "title": "兼容性",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P1",
+      "impact": "页面在主流桌面浏览器可直接打开。",
+      "acceptance": [
+        "给定 index.html，当用主流桌面浏览器打开时，则页面正常显示；本版不承诺移动端适配与旧版浏览器兼容。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-兼容性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "title": "依赖",
+      "story": null,
+      "scenario": "S5",
+      "priority": "P0",
+      "impact": "除 pytest 外无额外依赖，页面双击即可打开。",
+      "acceptance": [
+        "给定项目，当检查依赖时，则除 pytest 外不引入其他第三方库；页面不引入外部 CDN 资源与网络资源，双击即可打开。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-依赖"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "title": "可维护性",
+      "story": null,
+      "scenario": "S3",
+      "priority": "P1",
+      "impact": "测试失败信息可直接定位缺失关键字，维护成本低。",
+      "acceptance": [
+        "给定测试代码，当断言失败时，则失败信息指明是哪个关键字缺失；测试仅使用标准库读文件与 pytest 断言，不依赖浏览器驱动或外部服务。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-可维护性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "title": "隐私与权限",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P1",
+      "impact": "页面不收集数据、不外发请求，无隐私风险。",
+      "acceptance": [
+        "给定 index.html 内容，当检查时，则不含脚本、不收集用户数据、不发起外发请求。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-隐私与权限"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [
+    {
+      "code": "Q-01",
+      "text": "「Hello」的放置口径存在分歧：仅断言字符串存在无法区分 <title> 与正文标题，建议明确以 <title> 为验收点。"
+    },
+    {
+      "code": "Q-02",
+      "text": "「项目内无其他 .html 文件」的扫描范围未定，主张默认只扫根目录，否则在已有无关 HTML 的仓库中会误报。"
+    }
+  ],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
