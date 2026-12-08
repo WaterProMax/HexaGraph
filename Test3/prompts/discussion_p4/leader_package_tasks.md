@@ -22,7 +22,7 @@
 
 ## 字段
 
-- `title` 写动作；`description` 写做什么、边界和完成定义。
+- `title` 写动作；`description` 写做什么、边界和完成定义。用户原始需求没有写明的文件大小、字节数或 KB/MB 上限，不要写进 description、pass_criteria 或测试要求。不要要求页面、源码或测试文件「不超过 1KB / 2KB」。
 - `module` 必须是 design 中已有模块；`kind` 用 scaffold/stub/impl/test/integration/spike/doc；`role` 用 coder 或 tester；`priority` 用 P0/P1/P2。
 - 每个任务的每条 `acceptance` 都必须完整包含 cmd（非空）、pass_criteria、from_criterion；后半段任务也不能省略字段。
 - acceptance 的 cmd 必须是可直接执行的命令参数数组（argv 形式，如 `["python", "-m", "pytest", "-q", "tests/test_greet.py"]` 或 `["node", "--test", "tests/record.test.js"]`），不得写 shell 字符串、管道、重定向或 `cd X && Y`。

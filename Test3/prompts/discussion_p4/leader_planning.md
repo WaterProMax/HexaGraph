@@ -8,7 +8,7 @@
 - users 每条含 id、profile、assumption；scenarios 用 `S1、S2…` 编号，每条含 code、title、text。
 - features 用 `F-01、F-02…` 编号：kind 为「功能」；**scenario 字段必须填 scenarios 里已声明的编号（如 "S1"），不能填描述文字**；priority 用 P0/P1；**impact 必填，写该功能对用户或项目的影响（一句话）**；acceptance 逐条写验收标准原文；sources 非空（可写「已批准的需求规格」）；至少要有一个 P0 功能。以上字段（priority、impact、scenario、acceptance、sources）每个功能都必须非空。
 - 功能的 title 不得出现在 out_of_scope 的任何文字里；out_of_scope 写本版不做的范围。
-- nonfunc 用 `N-01…` 编号，同样带 priority、impact、acceptance、sources（均非空）。
+- nonfunc 用 `N-01…` 编号，同样带 priority、impact、acceptance、sources（均非空）。用户原始需求没有写明的文件大小、字节数或 KB/MB 上限不是需求：不要收进 nonfunc，也不要写进功能验收。讨论里自行加上的「不超过 1KB / 2KB」直接丢掉。
 - open_questions 写还没定的问题（每条含 code、text）；review_followup 可为空数组。
 
 ## design 的硬性结构要求

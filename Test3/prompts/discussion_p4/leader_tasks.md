@@ -21,7 +21,7 @@
 
 ## 任务卡字段
 
-- `title` 简明描述动作；`description` 写清做什么、边界在哪。
+- `title` 简明描述动作；`description` 写清做什么、边界在哪。用户原始需求没有写明的文件大小、字节数或 KB/MB 上限，不要写进 description、pass_criteria 或测试要求。不要要求页面、源码或测试文件「不超过 1KB / 2KB」。
 - `module` 必须是 design 中已有模块；`sources` 只能引用 F/N/M/C/D 中已存在的编号且非空。
 - `write_set` ≤ 8 个工作区相对路径；`outputs` 写会产出的文件。
 - `acceptance` 每条含 cmd（非空）、pass_criteria、from_criterion（尽量引用功能或模块编号）。
