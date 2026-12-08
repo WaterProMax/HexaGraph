@@ -61,13 +61,13 @@
     },
     {
       "code": "W4-03",
-      "state": "verifying",
-      "revision": 6
+      "state": "done",
+      "revision": 7
     },
     {
       "code": "W5-01",
-      "state": "pending",
-      "revision": 2
+      "state": "verifying",
+      "revision": 6
     },
     {
       "code": "W5-02",
