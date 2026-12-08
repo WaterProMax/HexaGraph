@@ -1,0 +1,329 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "创建静态页面 index.html",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-05",
+        "N-06",
+        "M1",
+        "C1",
+        "F-04",
+        "F-05",
+        "F-06",
+        "N-02",
+        "N-03",
+        "N-04",
+        "M2",
+        "M3",
+        "C2",
+        "C3"
+      ],
+      "description": "在项目根目录创建唯一的 index.html：<title> 文本为 Hello；正文使用语义化标题元素（如 h1）文本为 Hello；正文另含完整连续的「桌面测试通过」。页面为纯静态 HTML，不引用任何外部 CDN、脚本或样式资源，不含个人信息、密钥或外部请求，离线打开即可看到目标文字。完成定义：根目录存在 index.html，内容满足上述三点。",
+      "inputs": [],
+      "write_set": [
+        "index.html",
+        "tests/test_index.py"
+      ],
+      "outputs": [
+        "index.html",
+        "tests/test_index.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_index.py"
+          ],
+          "pass_criteria": "tests/test_index.py 全部用例通过，退出码为 0",
+          "from_criterion": "F-01/F-02/F-03/F-04：index.html 存在且 title 为 Hello、含可见标题 Hello、正文含「桌面测试通过」"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "编写 pytest 内容校验测试（title/标题/正文文案）",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-02",
+        "N-03",
+        "N-04",
+        "M2",
+        "C1",
+        "C2"
+      ],
+      "description": "在 tests/test_index.py 中编写 pytest 用例：基于测试文件所在目录（pathlib.Path(__file__).resolve().parent.parent）定位根目录 index.html，读取实际文本内容；以明确字面量断言 <title> 文本为 Hello、存在语义化标题元素文本为 Hello、正文包含完整连续的「桌面测试通过」。断言失败信息需指出缺失的文本（例如 assert \"Hello\" in content, \"缺少文本: Hello\"）。不启动服务、不访问网络、不硬编码通过，仅依赖 pytest 与 Python 标准库。注意：W1-01 已在 write_set 中登记 tests/test_index.py，本任务负责将该测试文件落地为完整可运行版本，覆盖 F-04 与 F-05 的断言逻辑。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_index.py"
+      ],
+      "outputs": [
+        "tests/test_index.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_index.py"
+          ],
+          "pass_criteria": "退出码为 0，全部用例通过，且不出现因找不到 index.html 而报错",
+          "from_criterion": "F-04：在项目根目录执行 pytest 时退出码为 0、全部用例通过，且不出现因找不到 index.html 而报错"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_index.py"
+          ],
+          "pass_criteria": "测试文件读取 index.html 实际内容做包含断言，未启动服务、未访问网络、未硬编码通过；断言失败信息包含缺失文本字面量",
+          "from_criterion": "F-04/F-05：测试读取实际内容做包含断言，失败信息指出缺失文本"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "编写单页边界检查测试（F-06）",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "M3",
+        "C3"
+      ],
+      "description": "在 tests/test_boundary.py 中实现 DEC-07 收敛口径的可执行边界检查：以测试文件所在目录的父目录为项目根目录，断言根目录 .html 文件数量为 1；断言根目录不存在 .db/.sqlite/.sqlite3 数据库文件；断言根目录不存在测试文件与 pytest 配置（conftest.py、pytest.ini、tox.ini、setup.cfg、pyproject.toml）之外的后端实现文件（.py 服务端脚本）。失败信息需指出违规文件名。仅依赖 pytest 与 Python 标准库。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_boundary.py"
+      ],
+      "outputs": [
+        "tests/test_boundary.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_boundary.py"
+          ],
+          "pass_criteria": "退出码为 0；用例断言根目录 .html 数量为 1、无数据库文件、无测试文件与 pytest 配置之外的后端实现文件",
+          "from_criterion": "F-06：根目录 .html 文件数量为 1，且不存在 .db/.sqlite/.sqlite3 数据库文件与测试文件、pytest 配置之外的后端实现文件"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q"
+          ],
+          "pass_criteria": "在项目根目录执行 pytest 全部用例通过，退出码为 0",
+          "from_criterion": "F-04/F-06：本地 pytest 可运行且全部通过"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "实现单页边界检查测试（F-06）",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "M3",
+        "C3"
+      ],
+      "description": "在 tests/test_boundary.py 中实现可执行的单页边界检查：基于测试文件所在目录定位项目根目录，断言根目录 .html 文件数量为 1；断言根目录不存在 .db/.sqlite/.sqlite3 数据库文件；断言根目录不存在测试文件与 pytest 配置（conftest.py、pytest.ini、pyproject.toml、setup.cfg、tox.ini）之外的后端实现文件（如 .py 服务端脚本）。仅依赖 pytest 与 Python 标准库（pathlib），不启动服务、不访问网络、不写外部状态；失败信息需指出违规文件路径。若根目录除 index.html 外出现其他 .html 或数据库/后端文件，测试必须失败。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_boundary.py"
+      ],
+      "outputs": [
+        "tests/test_boundary.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_boundary.py"
+          ],
+          "pass_criteria": "全部用例通过，退出码为 0；测试在项目根目录直接运行即可定位根目录并完成 .html 数量、数据库文件、后端实现文件三类断言。",
+          "from_criterion": "F-06：给定项目根目录，当列出文件时，则根目录 .html 文件数量为 1，且不存在 .db/.sqlite/.sqlite3 数据库文件与测试文件、pytest 配置之外的后端实现文件。"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "补齐边界检查失败可感知与全量回归验证",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "F-04",
+        "F-05",
+        "M2",
+        "M3",
+        "C2",
+        "C3"
+      ],
+      "description": "在 tests/test_boundary.py 中补充失败可感知用例：使用临时目录构造违规场景（多个 .html、存在 .db/.sqlite/.sqlite3、存在后端 .py 实现文件），断言检查函数/逻辑对这些场景给出明确失败信息并指出违规文件名，保证边界检查不是形式通过；同时保证该文件与既有 tests/test_index.py 一起在根目录执行 pytest 时全部通过。仅依赖 pytest 与 Python 标准库（tempfile、pathlib），不写仓库内外部状态。",
+      "inputs": [
+        "tests/test_boundary.py"
+      ],
+      "write_set": [
+        "tests/test_boundary.py"
+      ],
+      "outputs": [
+        "tests/test_boundary.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_boundary.py"
+          ],
+          "pass_criteria": "边界检查的违规场景用例全部通过，失败信息明确包含违规文件名；正常场景用例通过，退出码为 0。",
+          "from_criterion": "F-05：给定被篡改的 index.html 或违反单页边界的目录，当重跑 pytest 时，则至少一个用例失败，且失败信息指出缺失的文本或违规文件。"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q"
+          ],
+          "pass_criteria": "在项目根目录执行全量 pytest 全部用例通过，退出码为 0，不出现因找不到 index.html 而报错。",
+          "from_criterion": "F-04：给定已安装 pytest 的环境，当在项目根目录执行 pytest 时，则退出码为 0、全部用例通过。"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "静态页面 index.html 实现",
+      "module": "M1",
+      "summary": "在项目根目录创建唯一的 index.html：<title> 为 Hello，含语义化标题元素文本 Hello，正文含完整连续的「桌面测试通过」；不引用外部 CDN、脚本或样式资源，不含个人信息、密钥或外部请求。交付面：index.html。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-05",
+        "N-06",
+        "M1",
+        "C1"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "pytest 内容校验与失败可感知",
+      "module": "M2",
+      "summary": "编写测试文件，基于测试文件所在目录定位 index.html，读取实际内容并以明确字面量断言 title 为 Hello、存在可见标题 Hello、正文含「桌面测试通过」；不启动服务、不访问网络、不硬编码通过，失败信息指出缺失文本。交付面：测试文件。",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-02",
+        "N-03",
+        "N-04",
+        "M2",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "单页边界检查",
+      "module": "M3",
+      "summary": "实现可执行边界检查：根目录 .html 文件数量为 1，不存在 .db/.sqlite/.sqlite3 数据库文件，不存在测试文件与 pytest 配置之外的后端实现文件；按 DEC-07 收敛口径实现，Q-01 拍板后按新口径调整。交付面：边界检查测试。",
+      "sources": [
+        "F-06",
+        "M3",
+        "C3"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
