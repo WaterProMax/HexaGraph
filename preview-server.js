@@ -126,7 +126,7 @@ function renderBoard(user, flash) {
         <div>
           <strong>${escapeHtml(floor.floor_name)}</strong>
           <div>${escapeHtml(floor.status_label)}</div>
-          <div class="muted">${escapeHtml(floor.time_text || '暂无数据')}</div>
+          ${floor.time_text ? `<div class="muted">${escapeHtml(floor.time_text)}</div>` : ''}
           ${floor.stale_text ? `<div class="warn">${escapeHtml(floor.stale_text)}</div>` : ''}
         </div>
       </div>`).join('');
