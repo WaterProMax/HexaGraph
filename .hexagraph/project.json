@@ -1,5 +1,8 @@
 {
   "id": "f1425496-1bd7-461e-bf5a-9ec46df2986f",
   "name": "桌面复测页",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "hi3",
+  "slug": "hi3-f1425496",
+  "git_branch": "project/hi3-f1425496"
 }
