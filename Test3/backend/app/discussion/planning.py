@@ -12,10 +12,23 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.discussion.driver import _call, _extract_json, _load_bot_context, _system_for
 from app.discussion.models import DiscussionSession
-from app.docs.checks import check_design, check_spec, check_task_acceptance, check_task_graph, check_work_packages
+from app.docs.checks import (
+    _INITIAL_WORKSPACE_FILES,
+    _closed_loop_covers_test,
+    _normalize_rel_path,
+    _path_covered,
+    _referenced_acceptance_files,
+    check_acceptance_file_reachability,
+    check_design,
+    check_spec,
+    check_task_acceptance,
+    check_task_graph,
+    check_work_packages,
+)
 from app.errors import AgentOutputError, ValidationFailed
 from app.llm.providers import ScriptedProvider
 from app.schemas.docs import DesignDoc, SpecDoc, TaskCard, TaskGraph, WorkPackage
+from app.tools.sandbox import split_simple_command
 
 logger = logging.getLogger(__name__)
 DESIGN_ATTEMPT_TIMEOUT_SECONDS = 600.0
@@ -63,6 +76,50 @@ def _is_scripted(bench) -> bool:
     return isinstance(getattr(getattr(bench, "gateway", None), "provider", None), ScriptedProvider)
 
 
+def _close_acceptance_file_deadlocks(tasks: list[TaskCard]) -> None:
+    """If an earlier task's acceptance runs a file a later task creates, fold that file into the earlier task.
+
+    The model often splits impl/test as L1 then L2, then makes L1's pytest call L2's
+    test file. Package retries keep failing on that shape; closing the loop here
+    keeps a usable plan without another human click.
+    """
+    index = {task.code: i for i, task in enumerate(tasks)}
+    produced_by: dict[str, list[str]] = {}
+    for task in tasks:
+        for path in [*task.write_set, *task.outputs]:
+            rel = _normalize_rel_path(path)
+            if rel:
+                produced_by.setdefault(rel, []).append(task.code)
+    for task in tasks:
+        own = {_normalize_rel_path(path) for path in [*task.write_set, *task.outputs] if path and path.strip()}
+        needed: list[str] = []
+        for item in task.acceptance:
+            needed.extend(_referenced_acceptance_files(item.cmd or []))
+        for raw in needed:
+            ref = _normalize_rel_path(raw)
+            if not ref or _path_covered(ref, own | set(_INITIAL_WORKSPACE_FILES)):
+                continue
+            later_creators = [
+                code
+                for code in produced_by.get(ref, [])
+                if code != task.code and index.get(code, -1) > index.get(task.code, -1)
+            ]
+            if not later_creators:
+                continue
+            if ref not in task.write_set:
+                task.write_set = [*task.write_set, ref]
+            if ref not in task.outputs:
+                task.outputs = [*task.outputs, ref]
+            own.add(ref)
+            for creator_code in later_creators:
+                creator = next(item for item in tasks if item.code == creator_code)
+                creator.write_set = [path for path in creator.write_set if _normalize_rel_path(path) != ref]
+                creator.outputs = [path for path in creator.outputs if _normalize_rel_path(path) != ref]
+                if task.code not in creator.depends_on and creator_code not in task.depends_on:
+                    creator.depends_on = [*creator.depends_on, task.code]
+            produced_by[ref] = [task.code]
+
+
 def _prepare_package_tasks(
     package: WorkPackage,
     batch: PackageTaskBatch,
@@ -70,6 +127,8 @@ def _prepare_package_tasks(
     spec: SpecDoc,
     design: DesignDoc,
     allowed_packages: set[str],
+    *,
+    prior_tasks: list[TaskCard] | None = None,
 ) -> tuple[list[str], list[TaskCard]]:
     tasks = [task.model_copy(deep=True) for task in batch.tasks]
     errors: list[str] = []
@@ -80,6 +139,13 @@ def _prepare_package_tasks(
         errors.append("本地任务编号重复")
     modules = {module.code for module in design.modules}
     local = set(codes)
+    prior_list = list(prior_tasks or [])
+    prior_files = {
+        _normalize_rel_path(path)
+        for prev in prior_list
+        for path in [*prev.write_set, *prev.outputs]
+        if path and path.strip()
+    }
     for task in tasks:
         errors.extend(check_task_acceptance(task))
         if task.module not in modules or not task.sources:
@@ -94,9 +160,26 @@ def _prepare_package_tasks(
         for dep in task.depends_on:
             if dep not in local:
                 errors.append(f"{task.code} 依赖了本包不存在的任务 {dep}")
+        if task.kind == "impl" and task.write_set and prior_list:
+            task_writes = {_normalize_rel_path(p) for p in task.write_set if p and p.strip()}
+            task_sources = set(task.sources)
+            for prev in prior_list:
+                if prev.kind != "impl" or not prev.write_set:
+                    continue
+                prev_writes = {_normalize_rel_path(p) for p in prev.write_set if p and p.strip()}
+                prev_sources = set(prev.sources)
+                if task_writes and task_writes <= prev_writes and (not task_sources or task_sources <= prev_sources):
+                    errors.append(
+                        f"{task.code} 与已完成规划的实现任务 {prev.code} 重复写入相同文件（{', '.join(sorted(task_writes))}）"
+                        "且未覆盖新功能；请勿重复实现已有文件，改为增量修改新增文件或编写独立测试/集成验证任务"
+                    )
+                    break
     for dep in batch.depends_on_packages:
         if dep not in allowed_packages:
             errors.append(f"{package.code} 引用了不存在或自身的工作包 {dep}")
+    _close_acceptance_file_deadlocks(tasks)
+    if not errors:
+        errors.extend(check_acceptance_file_reachability(tasks, intra_package=True, prior_files=prior_files))
     if errors:
         return errors, tasks
     try:
@@ -166,6 +249,124 @@ def _serialize_write_conflicts(tasks: list[TaskCard], package_order: list[str]) 
             later.depends_on = sorted(set(later.depends_on) | {earlier.code})
 
 
+def _link_acceptance_file_dependencies(tasks: list[TaskCard], package_order: list[str]) -> None:
+    """Wire dependencies when a later task's acceptance references a file produced earlier."""
+    rank = {code: index for index, code in enumerate(package_order)}
+    ordered = sorted(tasks, key=lambda task: (rank.get(task.parent, len(rank)), task.code))
+    by_code = {task.code: task for task in ordered}
+    own_files = {
+        task.code: {_normalize_rel_path(p) for p in [*task.write_set, *task.outputs] if p and p.strip()}
+        for task in ordered
+    }
+
+    def ancestors(start: str) -> set[str]:
+        seen: set[str] = set()
+        stack = list(by_code[start].depends_on)
+        while stack:
+            code = stack.pop()
+            if code in seen or code not in by_code or code == start:
+                continue
+            seen.add(code)
+            stack.extend(by_code[code].depends_on)
+        return seen
+
+    for index, later in enumerate(ordered):
+        available = set(_INITIAL_WORKSPACE_FILES) | own_files[later.code]
+        anc = ancestors(later.code)
+        for code in anc:
+            available.update(own_files[code])
+        for check in later.acceptance:
+            for ref in _referenced_acceptance_files(check.cmd):
+                if _path_covered(ref, available):
+                    continue
+                producer = next(
+                    (
+                        earlier
+                        for earlier in reversed(ordered[:index])
+                        if _path_covered(ref, own_files[earlier.code])
+                        and later.code not in ancestors(earlier.code)
+                    ),
+                    None,
+                )
+                if producer is not None:
+                    later.depends_on = sorted(set(later.depends_on) | {producer.code})
+                    available.update(own_files[producer.code])
+
+
+def _normalized_acceptance_cmds(task: TaskCard) -> set[tuple[str, ...]]:
+    cmds: set[tuple[str, ...]] = set()
+    for check in task.acceptance:
+        parts = split_simple_command(check.cmd or [])
+        if parts:
+            cmds.add(tuple(parts))
+    return cmds
+
+
+def _prune_redundant_empty_tasks(
+    tasks: list[TaskCard],
+    packages: list[WorkPackage],
+) -> tuple[list[TaskCard], list[WorkPackage]]:
+    """Drop empty-write-set test tasks whose commands are already run by a covering ancestor."""
+    remaining = list(tasks)
+    while len(remaining) > 1:
+        by_code = {task.code: task for task in remaining}
+
+        def ancestors(start: str) -> set[str]:
+            seen: set[str] = set()
+            stack = list(by_code[start].depends_on)
+            while stack:
+                code = stack.pop()
+                if code in seen or code not in by_code or code == start:
+                    continue
+                seen.add(code)
+                stack.extend(by_code[code].depends_on)
+            return seen
+
+        pruned_code = ""
+        for task in remaining:
+            if task.kind not in {"test", "integration"}:
+                continue
+            if task.write_set or task.outputs:
+                continue
+            anc_codes = ancestors(task.code)
+            if not anc_codes:
+                continue
+            anc_tasks = [by_code[code] for code in anc_codes]
+            task_cmds = _normalized_acceptance_cmds(task)
+            anc_cmds = set().union(*(_normalized_acceptance_cmds(item) for item in anc_tasks))
+            if task_cmds and not (task_cmds <= anc_cmds):
+                continue
+            test_covers = [
+                item for item in anc_tasks if item.kind == "test" or _closed_loop_covers_test(item)
+            ]
+            if not test_covers:
+                continue
+            cover = max(
+                test_covers,
+                key=lambda item: (len(task_cmds & _normalized_acceptance_cmds(item)), item.code in task.depends_on),
+            )
+            for src in task.sources:
+                if src not in cover.sources:
+                    cover.sources.append(src)
+            for other in remaining:
+                if task.code in other.depends_on:
+                    replaced: list[str] = []
+                    for dep in other.depends_on:
+                        if dep == task.code:
+                            replaced.extend(task.depends_on)
+                        else:
+                            replaced.append(dep)
+                    other.depends_on = list(dict.fromkeys(dep for dep in replaced if dep != other.code))
+            pruned_code = task.code
+            break
+        if not pruned_code:
+            break
+        remaining = [task for task in remaining if task.code != pruned_code]
+    active_parents = {task.parent for task in remaining if task.parent}
+    active_packages = [pkg for pkg in packages if pkg.code in active_parents] or list(packages)
+    return remaining, active_packages
+
+
 def _expand_package_dependencies(package_deps: dict[str, list[str]], tasks: list[TaskCard]) -> None:
     children: dict[str, list[TaskCard]] = {}
     for task in tasks:
@@ -185,6 +386,23 @@ def _expand_package_dependencies(package_deps: dict[str, list[str]], tasks: list
 
 def run_id_for(session_id: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"hexagraph:discussion:{session_id}"))
+
+
+def _target_tasks_for_package(bench, spec: SpecDoc, *, package_count: int = 1) -> int:
+    plan_limits = bench.limits.get("plan") or {}
+    configured_min = int(plan_limits.get("min_tasks_per_package") or 1)
+    configured_max = int(plan_limits.get("max_tasks_per_package") or max(configured_min, 5))
+    feature_count = len([f for f in spec.features if f.priority in {"P0", "P1"}])
+    if feature_count <= 4:
+        # Small projects: one closed-loop task (source + tests) is enough.
+        target = max(configured_min, 1)
+    elif package_count <= 1:
+        target = max(configured_min, 2)
+    elif feature_count <= 8:
+        target = max(configured_min, 2)
+    else:
+        target = max(configured_min, min(3, configured_max))
+    return min(target, configured_max)
 
 
 async def generate(bench, record: DiscussionSession, *, spec=None, design=None, rewrite=None, work_packages=None):
@@ -257,7 +475,7 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
 
     scripted = _is_scripted(bench)
     if packages and not scripted:
-        target = int((bench.limits.get("plan") or {}).get("min_tasks_per_package") or 10)
+        target = _target_tasks_for_package(bench, spec, package_count=len(packages))
         package_instructions = _system_for(bot, memory, files, "leader_package_tasks.md")
         package_codes = {current.code for current in packages}
         module_deps = {module.code: set(module.depends_on) for module in design.modules}
@@ -265,9 +483,25 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
         for current in packages:
             packages_by_module.setdefault(current.module, set()).add(current.code)
 
-        async def generate_package(current: WorkPackage):
-            errors = []
-            for attempt in range(2):
+        async def generate_package(
+            current: WorkPackage,
+            prior: list[TaskCard],
+            graph_feedback: list[str] | None = None,
+        ):
+            errors = list(graph_feedback or [])
+            prior_summary = [
+                {
+                    "code": item.code,
+                    "parent": item.parent,
+                    "kind": item.kind,
+                    "title": item.title,
+                    "sources": list(item.sources),
+                    "write_set": list(item.write_set),
+                    "outputs": list(item.outputs),
+                }
+                for item in prior
+            ]
+            for attempt in range(3):
                 logger.info("plan package %s attempt %s", current.code, attempt + 1)
                 material = {
                     "approved_specification": package.body_md,
@@ -275,6 +509,7 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
                     "design": design.model_dump(),
                     "package": current.model_dump(),
                     "work_packages": [item.model_dump() for item in packages],
+                    "prior_tasks": prior_summary,
                     "target_count": target,
                     "capacity_points": capacity,
                     "schema": PackageTaskBatch.model_json_schema(),
@@ -307,7 +542,13 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
                     errors = _schema_errors(exc)
                     continue
                 errors, prepared = _prepare_package_tasks(
-                    current, batch, target, spec, design, package_codes - {current.code}
+                    current,
+                    batch,
+                    target,
+                    spec,
+                    design,
+                    package_codes - {current.code},
+                    prior_tasks=prior,
                 )
                 if not errors:
                     logger.info("plan package %s done with %s tasks", current.code, len(prepared))
@@ -316,35 +557,49 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
                 f"工作包 {current.code} 未通过校验：" + "、".join(errors[:5])
             )
 
-        results = await asyncio.gather(*(generate_package(current) for current in packages))
-        all_tasks: list[TaskCard] = []
-        package_deps: dict[str, list[str]] = {}
-        package_by_code = {current.code: current for current in packages}
-        for code, prepared, _declared in results:
-            all_tasks.extend(prepared)
-            # Package order follows the approved module graph only.  Free-form
-            # declared package edges caused cross-package cycles in practice.
-            deps: set[str] = set()
-            current = package_by_code[code]
-            for dep_module in module_deps.get(current.module, set()):
-                deps.update(packages_by_module.get(dep_module, set()))
-            deps.discard(code)
-            package_deps[code] = sorted(dep for dep in deps if dep in package_codes)
-        _expand_package_dependencies(package_deps, all_tasks)
-        _serialize_write_conflicts(all_tasks, [item.code for item in packages])
-        graph = TaskGraph(tasks=all_tasks, work_packages=packages, capacity=capacity)
-        modules = {module.code for module in design.modules}
-        errors = [
-            f"{task.code} 的所属模块无效或缺少来源"
-            for task in graph.tasks
-            if task.module not in modules or not task.sources
-        ]
-        errors += check_task_graph(graph, spec, design, capacity)
-        if errors:
-            raise ValidationFailed("Leader 的任务计划未通过校验：" + "、".join(errors[:5]))
+        graph_feedback: list[str] = []
+        assembled: TaskGraph | None = None
+        last_errors: list[str] = []
+        for _graph_try in range(2):
+            all_tasks: list[TaskCard] = []
+            package_deps: dict[str, list[str]] = {}
+            seen_by_module: dict[str, list[str]] = {}
+            for current in packages:
+                code, prepared, _declared = await generate_package(current, all_tasks, graph_feedback)
+                all_tasks.extend(prepared)
+                # Package order follows the approved module graph and earlier
+                # packages on the same module. Free-form declared package edges
+                # caused cross-package cycles in practice.
+                deps: set[str] = set()
+                for dep_module in module_deps.get(current.module, set()):
+                    deps.update(packages_by_module.get(dep_module, set()))
+                deps.update(seen_by_module.get(current.module, []))
+                deps.discard(code)
+                package_deps[code] = sorted(dep for dep in deps if dep in package_codes)
+                seen_by_module.setdefault(current.module, []).append(code)
+            package_order = [item.code for item in packages]
+            _expand_package_dependencies(package_deps, all_tasks)
+            _serialize_write_conflicts(all_tasks, package_order)
+            _link_acceptance_file_dependencies(all_tasks, package_order)
+            all_tasks, active_packages = _prune_redundant_empty_tasks(all_tasks, packages)
+            graph = TaskGraph(tasks=all_tasks, work_packages=active_packages, capacity=capacity)
+            modules = {module.code for module in design.modules}
+            errors = [
+                f"{task.code} 的所属模块无效或缺少来源"
+                for task in graph.tasks
+                if task.module not in modules or not task.sources
+            ]
+            errors += check_task_graph(graph, spec, design, capacity)
+            if not errors:
+                assembled = graph
+                break
+            last_errors = errors
+            graph_feedback = errors
+        else:
+            raise ValidationFailed("Leader 的任务计划未通过校验：" + "、".join(last_errors[:5]))
         if initial:
-            return LeaderPlan(spec=spec, design=design, plan=graph)
-        return graph
+            return LeaderPlan(spec=spec, design=design, plan=assembled)
+        return assembled
 
     task_material = {
         "approved_specification": package.body_md,

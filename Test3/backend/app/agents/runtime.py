@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import time
@@ -14,6 +15,7 @@ from app.agents.design_output import (
     normalize_spec_output,
     normalize_task_output,
 )
+from app.agents.stuck import StuckDetector
 from app.bots.snapshot import BotPinError, get_frozen_pin
 from app.errors import AgentOutputError
 from app.llm.bot_secrets import BotSecretStore
@@ -218,10 +220,7 @@ async def call_agent(
         truncated = (getattr(result, "finish_reason", "") or "") == "length"
         payload = result.parsed
         if payload is None:
-            try:
-                payload = json.loads(result.text)
-            except json.JSONDecodeError:
-                payload = None
+            payload = parse_model_json(result.text)
         if schema_cls and payload is not None:
             if schema_cls is doc_schemas.DesignDoc:
                 payload = normalize_design_output(payload)
@@ -241,6 +240,8 @@ async def call_agent(
                 payload = normalize_task_output(payload)
             elif schema_cls is common_schemas.CodeReview and isinstance(payload, dict):
                 payload = normalize_review_output(payload)
+            elif schema_cls is project_run_schemas.EnvironmentPlan and isinstance(payload, dict):
+                payload = _normalize_environment_plan(payload)
             try:
                 return schema_cls.model_validate(payload)
             except ValidationError as exc:
@@ -254,6 +255,11 @@ async def call_agent(
                         '。inputs/outputs 必须是字段对象数组，例如 [{"name":"amount_cents","type":"integer"}]；'
                         'errors 必须是字符串数组，例如 ["invalid_amount"]；无字段时使用 []。'
                         '只修正格式，不删除字段或 SPEC 功能。'
+                    )
+                elif schema_cls is project_run_schemas.EnvironmentPlan:
+                    repair_hint = (
+                        '。纯命令行/函数库无 HTTP/Web 服务时必须返回 "config": null 且 blockers 非空；'
+                        '若返回 services，所有字符串字段（如 script、health_path）不得为 null，非 node 服务请省略 script。'
                     )
                 messages = messages + [
                     {"role": "assistant", "content": result.text},
@@ -283,6 +289,53 @@ async def call_agent(
 #: 工具循环与外层服务共用的失败文案：模型没有给出可执行的工具调用，
 #: 也没有给出合法完成声明。禁止用 "max tool steps" 兜底这种非步数耗尽的失败。
 NO_TOOL_CALL_SUMMARY = "模型未以工具调用格式返回"
+
+_OPTIONAL_SERVICE_FIELDS = ("script", "entry", "cwd", "port", "required_env", "startup_timeout", "packages")
+
+
+def _normalize_environment_plan(payload: dict[str, Any]) -> dict[str, Any]:
+    """Normalize harmless model nulls for EnvironmentPlan without masking forbidden fields."""
+    from app.workspace.local_run import ServiceConfig
+
+    out = dict(payload)
+    allowed_fields = set(ServiceConfig.model_fields)
+    config = out.get("config")
+    raw_blockers = out.get("blockers")
+    blockers = [str(item) for item in raw_blockers if str(item).strip()] if isinstance(raw_blockers, list) else raw_blockers
+    if isinstance(config, dict) and isinstance(config.get("services"), list):
+        services = config["services"]
+        if not services:
+            out["config"] = None
+            if isinstance(blockers, list) and not blockers:
+                out["blockers"] = ["当前项目无 HTTP/Web 预览入口，代码已交付至项目仓库"]
+            return out
+        if all(
+            isinstance(svc, dict)
+            and set(svc) <= allowed_fields
+            and "health_path" in svc
+            and svc.get("health_path") in {None, ""}
+            for svc in services
+        ):
+            out["config"] = None
+            if isinstance(blockers, list) and not blockers:
+                out["blockers"] = ["当前项目无 HTTP/Web 预览入口，代码已交付至项目仓库"]
+            return out
+        normalized_services: list[Any] = []
+        for svc in services:
+            if isinstance(svc, dict):
+                normalized_services.append(
+                    {
+                        key: value
+                        for key, value in svc.items()
+                        if not (key in _OPTIONAL_SERVICE_FIELDS and value is None)
+                    }
+                )
+            else:
+                normalized_services.append(svc)
+        out["config"] = {**config, "services": normalized_services}
+    if out.get("config") is None and isinstance(blockers, list) and not blockers:
+        out["blockers"] = ["当前项目无 HTTP/Web 预览入口，代码已交付至项目仓库"]
+    return out
 
 
 def parse_model_json(text: str | None) -> Any:
@@ -620,10 +673,19 @@ async def run_tool_agent(
     run_id: str | None = None,
     project_id: str | None = None,
     before_step: Callable[[], Awaitable[None]] | None = None,
+    repo_map: str = "",
+    messages_state: list[dict[str, Any]] | None = None,
+    pull_messages: Callable[[], Awaitable[list[str]]] | None = None,
+    require_output_check: Callable[[], Any] | None = None,
+    accept_payload: Callable[[Any], bool] | None = None,
 ) -> Any:
     role = registry.get(name)
-    messages: list[dict[str, Any]] = render_prompt(role, inputs)
-    if context_block:
+    resume = messages_state is not None and len(messages_state) > 0
+    if resume:
+        messages = messages_state
+    else:
+        messages = render_prompt(role, inputs)
+    if not resume and context_block:
         # Task context is data attached next to the user material, never a new
         # system instruction and never part of the tool policy.
         messages[-1] = {
@@ -644,11 +706,43 @@ async def run_tool_agent(
         memory = _render_memory_slot(await build_memory_slot(
             bot_id, project_id=project_id, run_id=run_id, db_path=db_path,
         ))
-        if memory:
+        if memory and not resume:
             messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + memory}
-    for _ in range(max_steps):
+    if not resume and repo_map:
+        messages[-1] = {
+            **messages[-1],
+            "content": messages[-1]["content"] + "\n\n" + '<资料 name="repo_map">\n' + repo_map + "\n</资料>",
+        }
+    if messages_state is not None and messages is not messages_state:
+        messages_state.extend(messages)
+        messages = messages_state
+    empty_retries = 0
+    output_corrections = 0
+    inbox_holds = 0
+    stuck_detector = StuckDetector()
+
+    async def _defer_done_for_inbox() -> bool:
+        """A message that arrived during this model call must be seen before done."""
+        nonlocal inbox_holds
+        if pull_messages is None or inbox_holds >= 2:
+            return False
+        incoming = await pull_messages()
+        body = "\n".join(str(item) for item in (incoming or []) if str(item).strip())
+        if not body:
+            return False
+        inbox_holds += 1
+        messages.append({"role": "user", "content": '<资料 name="team_inbox">\n' + body + "\n</资料>"})
+        return True
+    # 环境规划在 max_steps 内可以重复只读检查；编码循环才使用卡死熔断。
+    arm_stuck = name != "environment_planner"
+    for step_idx in range(max_steps):
         if before_step:
             await before_step()
+        if pull_messages is not None:
+            incoming = await pull_messages()
+            body = "\n".join(str(item) for item in (incoming or []) if str(item).strip())
+            if body:
+                messages.append({"role": "user", "content": '<资料 name="team_inbox">\n' + body + "\n</资料>"})
         llm_started = time.perf_counter()
         # 双保险：带工具时显式关闭 JSON 模式，让模型走原生 tool_calls，
         # 而不是把工具写进正文（DashScopeProvider 侧同样保证有 tools 不设 json_object）。
@@ -707,7 +801,19 @@ async def run_tool_agent(
         if not calls:
             payload = result.parsed if result.parsed is not None else parse_model_json(getattr(result, "text", None))
             payload = unwrap_completion(payload)
+            if accept_payload is not None and isinstance(payload, dict) and accept_payload(payload):
+                return payload
             if is_completion_payload(payload):
+                if await _defer_done_for_inbox():
+                    continue
+                if require_output_check is not None:
+                    hint = require_output_check()
+                    if inspect.isawaitable(hint):
+                        hint = await hint
+                    if hint and output_corrections < 2:
+                        output_corrections += 1
+                        messages.append({"role": "user", "content": str(hint)})
+                        continue
                 return payload
             if (
                 isinstance(payload, dict) and payload.get("done") is False
@@ -719,6 +825,16 @@ async def run_tool_agent(
             # 或再包一层 {"CoderDone": {...}}：从正文里直接提取合法完成声明。
             extracted = extract_completion_payload(result.text)
             if extracted is not None:
+                if await _defer_done_for_inbox():
+                    continue
+                if require_output_check is not None:
+                    hint = require_output_check()
+                    if inspect.isawaitable(hint):
+                        hint = await hint
+                    if hint and output_corrections < 2:
+                        output_corrections += 1
+                        messages.append({"role": "user", "content": str(hint)})
+                        continue
                 return extracted
             # 正文里的工具意图必须还原并执行，不能当最终结果提前返回。
             calls = recover_text_tool_calls(payload, specs)
@@ -726,9 +842,25 @@ async def run_tool_agent(
                 # JSON 还原失败后再扫一遍 Qwen/Hermes 标签正文（T1 真实形态）。
                 calls = recover_markup_tool_calls(getattr(result, "text", None), specs)
             if not calls:
+                # 兼容模型偶发空正文回复（如 DashScope 偶发 text="" 且无 tool_calls）：
+                # 给最多 2 次纠偏提醒重试；对于非空无效 JSON 依然立即失败，不空烧 token。
+                raw_text = str(getattr(result, "text", "") or "").strip()
+                if not raw_text and empty_retries < 2 and step_idx + 1 < max_steps:
+                    empty_retries += 1
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "你上一步返回了空内容，既没有发起工具调用，也没有给出完成 JSON。"
+                                "请立即发起原生工具调用（write_file / read_file / list_dir / run_command）继续执行任务；"
+                                '若已全部完成并通过验收，请仅输出 {"done": true, "summary": "...", "files": [...]}。'
+                            ),
+                        }
+                    )
+                    continue
                 # 既不是完成声明、也还原不出任何合法工具：立即明确失败，
                 # 不把同一段无效 JSON 反复送模型空烧 token。
-                return {"done": False, "summary": NO_TOOL_CALL_SUMMARY}
+                return {"done": False, "summary": NO_TOOL_CALL_SUMMARY, "raw_text": raw_text}
         # 原生与还原出的调用走同一套执行/观察/tool 消息路径（含 tool_call_id）。
         messages.append(_assistant_message_for_calls(calls, str(getattr(result, "text", "") or "")))
         for index, call in enumerate(calls):
@@ -763,6 +895,29 @@ async def run_tool_agent(
                     "error": str(output.get("error") or "") if denied else "",
                 },
             )
+            if getattr(toolset, "review_finished", False):
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": str(call.get("id") or f"call_{index}"),
+                        "content": json.dumps(output, ensure_ascii=False) if not isinstance(output, str) else output,
+                    }
+                )
+                return getattr(toolset, "review_result", output)
+            if arm_stuck:
+                signal = stuck_detector.observe_tool(
+                    str(call.get("name") or ""),
+                    arguments if isinstance(arguments, dict) else {},
+                    output,
+                )
+                if signal is not None:
+                    return {
+                        "done": False,
+                        "stuck": True,
+                        "stuck_kind": signal.kind,
+                        "denied_paths": list(signal.denied_paths),
+                        "summary": signal.summary,
+                    }
             messages.append(
                 {
                     "role": "tool",

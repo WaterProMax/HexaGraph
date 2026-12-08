@@ -28,7 +28,16 @@ class _RoutedProvider(ScriptedProvider):
         self.calls.append({"slot": slot, "messages": messages, "schema": schema, "tools": tools})
         validate_tool_protocol(messages, tools)
         blob = json.dumps(messages, ensure_ascii=False)
-        key = "T-01" if "T-01" in blob else "T-02"
+        start = blob.find("task_card")
+        window = blob[start:start + 1500] if start >= 0 else blob
+        first_t1 = window.find("T-01")
+        first_t2 = window.find("T-02")
+        if first_t2 >= 0 and (first_t1 < 0 or first_t2 < first_t1):
+            key = "T-02"
+        elif first_t1 >= 0:
+            key = "T-01"
+        else:
+            key = "T-01" if "T-01" in blob else "T-02"
         item = self.by_task[key].pop(0)
         if isinstance(item, dict) and item.get("tool_calls"):
             return LLMResult(tool_calls=item["tool_calls"], parsed=item.get("parsed"), text=item.get("text", ""), model=slot, tokens_in=int(item.get("tokens_in") or 0), tokens_out=int(item.get("tokens_out") or 0))

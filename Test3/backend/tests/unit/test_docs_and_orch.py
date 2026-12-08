@@ -344,3 +344,77 @@ def test_hierarchical_work_packages() -> None:
         work_packages=packages,
     )
     assert any("工作包不存在" in e for e in check_task_graph(unknown, spec, design, 160))
+
+
+def test_acceptance_file_reachability_blocks_downstream_and_missing_tests() -> None:
+    spec = SpecDoc(
+        features=[SpecItem(code="F1", kind="功能", title="t", scenario="S1", priority="P0", impact="x", acceptance=["a"], sources=["初步做法"])],
+        scenarios=[{"code": "S1"}],
+    )
+    design = DesignDoc(modules=[Module(code="M1", name="m", responsibility="r", sources=["F1"])])
+
+    # Downstream test deadlock: W1-01 acceptance runs tests/test_skeleton.py created by W1-02
+    deadlock = TaskGraph(tasks=[
+        TaskCard(
+            code="W1-01", title="init", kind="impl", module="M1", sources=["F1"], description="d",
+            write_set=["src/storage.py"], outputs=["src/storage.py"],
+            acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "-q", "tests/test_skeleton.py"], pass_criteria="ok", from_criterion="F1")],
+            depends_on=[], points=1, priority="P0", role="coder", budget=Budget(),
+        ),
+        TaskCard(
+            code="W1-02", title="test", kind="test", module="M1", sources=["F1"], description="d",
+            write_set=["tests/test_skeleton.py"], outputs=["tests/test_skeleton.py"],
+            acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "-q", "tests/test_skeleton.py"], pass_criteria="ok", from_criterion="F1")],
+            depends_on=["W1-01"], points=1, priority="P0", role="tester", budget=Budget(),
+        ),
+    ])
+    errors = check_task_graph(deadlock, spec, design, 40)
+    assert any("W1-01" in e and "W1-02" in e and "tests/test_skeleton.py" in e for e in errors)
+
+    # Missing test file never produced by any task
+    missing = TaskGraph(tasks=[
+        TaskCard(
+            code="W1-01", title="impl", kind="impl", module="M1", sources=["F1"], description="d",
+            write_set=["src/a.py"], outputs=["src/a.py"],
+            acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "-q", "tests/test_ghost.py"], pass_criteria="ok", from_criterion="F1")],
+            depends_on=[], points=1, priority="P0", role="coder", budget=Budget(),
+        ),
+        TaskCard(
+            code="W1-02", title="test", kind="test", module="M1", sources=["F1"], description="d",
+            write_set=["tests/test_real.py"], outputs=["tests/test_real.py"],
+            acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "-q", "tests/test_real.py"], pass_criteria="ok", from_criterion="F1")],
+            depends_on=["W1-01"], points=1, priority="P0", role="tester", budget=Budget(),
+        ),
+    ])
+    missing_errors = check_task_graph(missing, spec, design, 40)
+    assert any("W1-01" in e and "tests/test_ghost.py" in e for e in missing_errors)
+
+    # Closed-loop task (code + test in same write_set/outputs) passes cleanly
+    closed_loop = TaskGraph(tasks=[
+        TaskCard(
+            code="W1-01", title="impl+unit", kind="impl", module="M1", sources=["F1"], description="d",
+            write_set=["src/storage.py", "tests/test_storage.py"],
+            outputs=["src/storage.py", "tests/test_storage.py"],
+            acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "-q", "tests/test_storage.py"], pass_criteria="ok", from_criterion="F1")],
+            depends_on=[], points=1, priority="P0", role="coder", budget=Budget(),
+        ),
+        TaskCard(
+            code="W1-02", title="integration", kind="test", module="M1", sources=["F1"], description="d",
+            write_set=["tests/test_e2e.py"], outputs=["tests/test_e2e.py"],
+            acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "-q", "tests/test_storage.py", "tests/test_e2e.py"], pass_criteria="ok", from_criterion="F1")],
+            depends_on=["W1-01"], points=1, priority="P0", role="tester", budget=Budget(),
+        ),
+    ])
+    assert check_task_graph(closed_loop, spec, design, 40) == []
+
+    # A single closed-loop impl (source + tests in the same write_set) covers kind=test.
+    solo = TaskGraph(tasks=[
+        TaskCard(
+            code="W1-01", title="impl+unit", kind="impl", module="M1", sources=["F1"], description="d",
+            write_set=["src/greet.py", "tests/test_greet.py"],
+            outputs=["src/greet.py", "tests/test_greet.py"],
+            acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "-q", "tests/test_greet.py"], pass_criteria="ok", from_criterion="F1")],
+            depends_on=[], points=1, priority="P0", role="coder", budget=Budget(),
+        ),
+    ])
+    assert check_task_graph(solo, spec, design, 40) == []

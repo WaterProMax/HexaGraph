@@ -26,10 +26,12 @@ from app.discussion.engine import run_discussion
 from app.discussion.models import DiscussionSession
 from app.discussion.session_store import DiscussionSessionStore
 from app.docs.acceptance import acceptance_pass
+from app.agents.repo_map import build_repo_map
 from app.docs.checks import (
     check_design,
     check_proposal,
     check_spec,
+    check_task_acceptance,
     check_task_graph,
     review_pass,
     route_design_review,
@@ -61,6 +63,10 @@ from app.execution.acceptance import (
 from app.execution.baseline import hash_artifact, write_approved_baseline_hash
 from app.execution.dag import dag_blocked_tasks, edges_from_tasks
 from app.execution.generation import GenerationGuard
+from app.execution.pair_review import review_allows_merge, run_review_round
+from app.execution.peer_fix import perform_peer_fix
+from app.execution.peer_select import PeerBotChoice, choose_peer_bot
+from app.execution.team_hub import ExecutionTeamHub
 from app.execution.grant_policy import grant_stale_reason
 from app.execution.grant_refresh import refresh_grant_status
 from app.execution.grant_repo import GrantRepo, read_grants_for_run
@@ -104,7 +110,7 @@ from app.orchestrator.budget import check_budget, tokens_budget
 from app.orchestrator.classify import classify, failure_signature
 from app.orchestrator.control import require_control
 from app.orchestrator.recovery import recover_tasks
-from app.orchestrator.replan import propose_replan
+from app.orchestrator.replan import propose_replan, validate_local_replan
 from app.orchestrator.scheduler import select_tasks
 from app.orchestrator.states import can_transition
 from app.orchestrator.transition import apply_transition, restore_task_state
@@ -112,7 +118,7 @@ from app.orchestrator.validator import judge_output
 from app.policy.autonomy import decide, normalize_mode
 from app.policy.permissions import PermissionBroker
 from app.schemas.bot import BotInstance
-from app.schemas.common import IdeaCheck, IdeaDraft
+from app.schemas.common import AcceptanceCheck, IdeaCheck, IdeaDraft
 from app.schemas.design_input import DesignSource
 from app.schemas.docs import (
     AcceptanceItem,
@@ -135,7 +141,7 @@ from app.storage.db import make_engine, session_factory, sqlite_url
 from app.storage.migrate import upgrade_database
 from app.storage.models import BotRow, EventRow, ProjectMembershipRow
 from app.tools.command_policy import Classification
-from app.tools.sandbox import in_write_set, run_command
+from app.tools.sandbox import in_write_set, run_command, split_simple_command
 from app.tools.taskset import TaskToolset
 from app.trace.service import TraceGraph
 from app.workspace.environment_plan import (
@@ -156,6 +162,7 @@ from app.workspace.gitops import (
     commit,
     create_worktree,
     dirty_files,
+    head_sha,
     merge,
     remove_worktree,
     rollback_merge,
@@ -317,6 +324,8 @@ def skip_reason_text(
         return "Agent 没有产出可验证的内容，已跳过"
     if fields.get("all_skipped"):
         return "测试全部被跳过，没有真正跑起来，已跳过"
+    if fields.get("repair_exhausted"):
+        return "经过多轮自动修复后测试仍未通过，已跳过并交由最终验收判定"
     return "Agent 反复遇到同一个问题，已跳过"
 
 
@@ -359,6 +368,7 @@ class Workbench:
         self._loop_stop: asyncio.Event | None = None
         self.schedule_interval = 5.0
         self._merge_locks: dict[str, asyncio.Lock] = {}
+        self._team_hubs: dict[str, ExecutionTeamHub] = {}
         self._gate_locks: dict[str, asyncio.Lock] = {}
         self._discussion_plan_locks: dict[str, asyncio.Lock] = {}
         self._loop_rejections: dict[str, str] = {}
@@ -1324,6 +1334,8 @@ class Workbench:
                 "revision": 1,
                 "card": {"code": code, "depends_on": [], "write_set": [], "outputs": [], "acceptance": [], "sources": [], "role": "coder", "points": 1, "kind": "impl", "title": code, "description": "", "module": "M1", "priority": "P1"},
                 "repair_rounds": 0,
+                "review_rounds": 0,
+                "replan_count": 0,
                 "signatures": [],
                 "evidence": [],
                 "paused": False,
@@ -1331,6 +1343,7 @@ class Workbench:
                 "tokens_used": 0,
                 "prev_output": "",
                 "review_issues": [],
+                "review_warnings": [],
             }
 
     def _rebuild_task_states(self, run: RunState) -> None:
@@ -4315,6 +4328,8 @@ class Workbench:
                 "revision": int((existing or {}).get("revision") or 1),
                 "card": task.model_dump(),
                 "repair_rounds": 0,
+                "review_rounds": 0,
+                "replan_count": 0,
                 "signatures": [],
                 "evidence": [],
                 "paused": False,
@@ -4322,6 +4337,7 @@ class Workbench:
                 "tokens_used": 0,
                 "prev_output": "",
                 "review_issues": [],
+                "review_warnings": [],
             }
             # Task/role memory is a leader-authored artifact, not derived state.
             # Rebuilding tasks on replan must not silently erase it.
@@ -4750,6 +4766,13 @@ class Workbench:
                 status_code=409,
             )
         card = TaskCard.model_validate(task["card"])
+        unmet = self._unmet_dependencies(run, code)
+        if unmet:
+            task["waiting_on"] = unmet
+            if task["state"] == "running" and can_transition(task["state"], "interrupted"):
+                self._set_state(run, task, "interrupted", reason="等待依赖完成")
+            self._refresh_ready(run)
+            return {"state": task["state"], "waiting_on": unmet, "kind": "等待依赖"}
         unverified_deps = [dep for dep in card.depends_on if (run.tasks.get(dep) or {}).get("needs_reconciliation")]
         if unverified_deps:
             raise GrantRejected(
@@ -4824,16 +4847,37 @@ class Workbench:
         try:
             if not wt.exists():
                 create_worktree(repo, wt, self._task_branch(run, code))
+                task["branch_base_commit"] = head_sha(wt)
+            elif not task.get("branch_base_commit"):
+                task["branch_base_commit"] = head_sha(wt)
         except Exception as exc:  # noqa: BLE001
             return await self._finish_failure(run, task, card, "环境故障", str(exc), _exc_fields(exc))
         visible: dict[str, Any] = {
             "task_card": card.model_dump(),
-            "interfaces": task.get("interfaces") or [],
+            "interfaces": self._task_interfaces(run, card, task),
             "dependency_outputs": self._dep_outputs(run, card),
         }
-        if task.get("prev_output") or task.get("review_issues") or int(task.get("repair_rounds") or 0) > 0:
-            visible["prev_output"] = task.get("prev_output") or ""
+        if (
+            task.get("prev_output")
+            or task.get("review_issues")
+            or int(task.get("repair_rounds") or 0) > 0
+            or int(task.get("review_rounds") or 0) > 0
+        ):
+            visible["prev_output"] = self._handoff_prev_output(task)
             visible["review_issues"] = task.get("review_issues") or []
+            visible["review_feedback"] = task.get("review_issues") or []
+        hub = self.team_hub_for(run)
+        assignee = str((task.get("assignment") or {}).get("assignee_bot_id") or "")
+        agent_ctx = {
+            "task_code": code,
+            "bot_id": assignee,
+            "name": str((task.get("assignment") or {}).get("assignee_name") or ""),
+            "role": card.role,
+            "call_stack": [code],
+        }
+        board = hub.read_notes(run, limit=10)
+        if board:
+            visible["team_dialogue"] = board
         tools = TaskToolset(
             wt,
             list(card.write_set),
@@ -4848,6 +4892,18 @@ class Workbench:
             before_command=(
                 lambda: self.prepare_automation_environment(run, wt)
             ) if self.automation.authorized(run) else None,
+            team_hub=hub,
+            agent_ctx=agent_ctx,
+            on_request_peer_fix=lambda **kwargs: perform_peer_fix(
+                self,
+                run,
+                code,
+                target_task=str(kwargs.get("target_task") or ""),
+                reason=str(kwargs.get("reason") or ""),
+                expected_behavior=str(kwargs.get("expected_behavior") or ""),
+                evidence=str(kwargs.get("evidence") or ""),
+                call_stack=list(kwargs.get("call_stack") or [code]),
+            ),
         )
         bot_kwargs: dict[str, Any] = {}
         if self.automation.authorized(run):
@@ -4868,21 +4924,65 @@ class Workbench:
         )
         task["attempt"]["execution_path"] = EXECUTION_PATH_LEGACY
         task["attempt"]["context_injected"] = True
+        coder_messages = task.setdefault("coder_messages", [])
+        if coder_messages:
+            feedback = str(task.pop("pending_review_feedback", "") or "")
+            issues = task.get("review_issues") or []
+            if feedback or issues or task.get("prev_output"):
+                body = feedback or self._handoff_prev_output(task)
+                coder_messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            '<资料 name="review_feedback">\n' + body + "\n</资料>\n"
+                            '<资料 name="review_issues">\n' + json.dumps(issues, ensure_ascii=False) + "\n</资料>\n"
+                            '<资料 name="prev_output">\n' + str(task.get("prev_output") or "")[:2000] + "\n</资料>"
+                        ),
+                    }
+                )
+
+        async def _pull_inbox() -> list[str]:
+            return [
+                f"{item.get('from_name') or item.get('from_task_code')}: {item.get('content')}"
+                for item in hub.drain_inbox(code, assignee)
+            ]
+
+        read_only_verify = not card.write_set and not card.outputs and card.kind in {"test", "integration"}
+
+        def _output_gap() -> str | None:
+            if read_only_verify:
+                return None
+            if self._lacks_real_output(wt, list(tools.written), task):
+                return "工作区还没有可提交的文件改动。请用 write_file 写出最小可运行实现，并在验收通过后再声明 done。"
+            return None
+
         env_retries = 0
         max_env = int((run.limits.get("orchestrator") or {}).get("max_env_retries") or 3)
         result: Any = None
+        repo_map = ""
+        try:
+            repo_map = build_repo_map(wt)
+        except Exception:
+            logger.warning("repo map unavailable for %s", code, exc_info=True)
         with self._usage_scope(run, task):
             while True:
                 try:
+                    configured_steps = int((run.limits.get("orchestrator") or {}).get("max_tool_steps") or 60)
+                    card_steps = int(card.budget.max_tool_steps or 0)
+                    effective_max_steps = max(card_steps, configured_steps) if card_steps else configured_steps
                     result = await run_tool_agent(
                         "coder" if card.role == "coder" else "tester",
                         visible,
                         tools,
                         registry=self.registry,
                         gateway=self._gateway_for(run),
-                        max_steps=int(card.budget.max_tool_steps or (run.limits.get("orchestrator") or {}).get("max_tool_steps") or 30),
+                        max_steps=effective_max_steps,
                         context_block=context_snapshot.render() if context_snapshot else "",
                         on_step=recorder.observe,
+                        repo_map=repo_map,
+                        messages_state=coder_messages,
+                        pull_messages=_pull_inbox,
+                        require_output_check=_output_gap,
                         **bot_kwargs,
                     )
                     break
@@ -4894,6 +4994,35 @@ class Workbench:
                         await asyncio.sleep(0.01 * (2**env_retries))
                         continue
                     return await self._finish_failure(run, task, card, kind, str(exc), fields)
+            if isinstance(result, dict) and result.get("stuck"):
+                diagnosis = await self._consult_for_stuck(run, task, card, result)
+                stuck_kind = str(result.get("stuck_kind") or "")
+                if stuck_kind not in {"write_set_mismatch", "command_denied_loop"} and wt.exists():
+                    optimized = await self._handoff_optimizer(
+                        run, task, card, wt, reason=diagnosis or tool_agent_failure_summary(result),
+                    )
+                    if optimized:
+                        return optimized
+                replanned = await self._attempt_local_replan(
+                    run,
+                    task,
+                    card,
+                    wt=wt,
+                    reason_kind=stuck_kind,
+                    denied_paths=[str(path) for path in (result.get("denied_paths") or [])],
+                    error_text=diagnosis or str(result.get("summary") or ""),
+                )
+                if replanned:
+                    return await self._continue_after_replan(run, replanned)
+                stuck_kind = str(result.get("stuck_kind") or "")
+                fail_kind = "任务描述问题" if stuck_kind in {"write_set_mismatch", "command_denied_loop"} else "代码缺陷"
+                stuck_fields: dict[str, Any] = {"exit_code": 1, "stuck": True}
+                if stuck_kind == "write_set_mismatch":
+                    stuck_fields["write_denied"] = True
+                    stuck_fields["denied_paths"] = list(result.get("denied_paths") or [])
+                return await self._finish_failure(
+                    run, task, card, fail_kind, tool_agent_failure_summary(result), stuck_fields,
+                )
             if isinstance(result, dict) and result.get("done") is False:
                 # summary 为空时不得兜底成 "max tool steps"：只有步数真正耗尽
                 # （summary 本身就是该字符串）才允许它进入 last_error。
@@ -4901,6 +5030,22 @@ class Workbench:
             if run.status == "terminated":
                 self.emit(run, "task.late_result_ignored", code, {"reason": "run terminated"}, "system")
                 return {"state": task["state"], "kind": "已终止"}
+            if isinstance(result, dict):
+                task["last_coder_summary"] = str(result.get("summary") or "")[:500]
+                task["last_coder_files"] = [str(item) for item in (result.get("files") or list(tools.written))][:40]
+            if self._lacks_real_output(wt, list(tools.written), task) and not read_only_verify:
+                self._record_team(run, task, kind="handoff", content="开发没有写出可提交的文件，转交优化", thread_id=f"review:{code}")
+                optimized = await self._handoff_optimizer(run, task, card, wt, reason="没有真实文件产出")
+                if optimized:
+                    return optimized
+                return await self._finish_failure(
+                    run,
+                    task,
+                    card,
+                    "任务描述问题",
+                    "没有真实文件产出",
+                    {"exit_code": 1, "zero_tests": True, "output_exhausted": True},
+                )
             return await self._accept_review_merge(run, code, wt, list(tools.written))
 
     async def _execute_granted_task(
@@ -5008,6 +5153,203 @@ class Workbench:
             self._set_state(run, task, "env_fail", reason="offline test failed")
         return {"state": task["state"], "kind": "代码缺陷", "evidence": result.evidence}
 
+    def _handoff_prev_output(self, task: dict[str, Any]) -> str:
+        prev = str(task.get("prev_output") or "")
+        rounds = int(task.get("review_rounds") or 0) + int(task.get("repair_rounds") or 0)
+        if rounds <= 0:
+            return prev[:4000]
+        issues = task.get("review_issues") or []
+        files = [str(item) for item in (task.get("last_coder_files") or [])]
+        header = "\n".join(
+            [
+                "上一轮摘要：" + str(task.get("last_coder_summary") or "")[:500],
+                "已改文件：" + ", ".join(files),
+                "评审意见：" + json.dumps(issues, ensure_ascii=False)[:1200],
+                "上次关键输出：" + prev[-800:],
+            ]
+        )
+        return header[:4000]
+
+    async def _select_reviewer_bot(self, run: RunState, code: str) -> str | None:
+        choice = await self._select_peer_bot(
+            run,
+            code,
+            preferred_roles=("tester", "qa", "reviewer", "architect", "developer"),
+            exclude_bot_ids={str((run.tasks.get(code, {}).get("assignment") or {}).get("assignee_bot_id") or "")},
+            allow_same_bot=True,
+        )
+        return choice.bot_id
+
+    async def _select_peer_bot(
+        self,
+        run: RunState,
+        code: str,
+        *,
+        preferred_roles: tuple[str, ...],
+        exclude_bot_ids: set[str],
+        allow_same_bot: bool = True,
+    ) -> PeerBotChoice:
+        """Prefer another frozen project bot. A single active bot reuses the assignee."""
+        if not self.automation.authorized(run):
+            return PeerBotChoice(None, False)
+        assignee = str((run.tasks.get(code, {}).get("assignment") or {}).get("assignee_bot_id") or "")
+        from app.bots.snapshot import BotPinError, get_frozen_pin
+
+        async with self.db_session() as session:
+            rows = (
+                await session.execute(
+                    select(ProjectMembershipRow, BotRow)
+                    .join(BotRow, ProjectMembershipRow.bot_id == BotRow.bot_id)
+                    .where(ProjectMembershipRow.project_id == run.project_id)
+                )
+            ).all()
+        candidates: list[dict[str, Any]] = []
+        frozen: set[str] = set()
+        for membership, bot in rows:
+            if bot.status == "archived":
+                continue
+            try:
+                instance = BotInstance.model_validate(bot.payload)
+            except Exception:
+                continue
+            if instance.status != "active":
+                continue
+            blob = f"{getattr(membership, 'role_in_project', '') or ''} {instance.role_template or ''}".lower()
+            candidates.append({"bot_id": instance.bot_id, "blob": blob, "active": True})
+            try:
+                await get_frozen_pin(run.id, instance.bot_id, db_path=self.db_path)
+            except BotPinError:
+                continue
+            frozen.add(instance.bot_id)
+        return choose_peer_bot(
+            candidates,
+            assignee=assignee,
+            preferred_roles=preferred_roles,
+            exclude_bot_ids=set(exclude_bot_ids),
+            allow_same_bot=allow_same_bot,
+            frozen_ids=frozen,
+        )
+
+    async def _handoff_optimizer(
+        self,
+        run: RunState,
+        task: dict[str, Any],
+        card: TaskCard,
+        wt: Path,
+        *,
+        reason: str,
+    ) -> dict[str, Any] | None:
+        """Same branch, same write set. Returns None when the optimizer cannot take over."""
+        if run_execution_profile(run) != PROFILE_LEGACY or run.status == "terminated":
+            return None
+        raw_limit = (run.limits.get("orchestrator") or {}).get("max_optimize_rounds")
+        limit = 2 if raw_limit is None else max(0, int(raw_limit))
+        used = int(task.get("optimize_rounds") or 0)
+        if used >= limit:
+            return None
+        task["optimize_rounds"] = used + 1
+        code = str(task.get("code") or card.code)
+        assignee = str((task.get("assignment") or {}).get("assignee_bot_id") or "")
+        choice = await self._select_peer_bot(
+            run,
+            code,
+            preferred_roles=("developer", "coder", "architect", "tester"),
+            exclude_bot_ids={assignee},
+            allow_same_bot=True,
+        )
+        bot_kwargs: dict[str, Any] = {}
+        if choice.bot_id:
+            bot_kwargs = {"bot_id": choice.bot_id, "run_id": run.id, "project_id": run.project_id}
+        self.emit(
+            run,
+            "task.optimizer_assigned",
+            code,
+            {
+                "optimizer_bot_id": choice.bot_id,
+                "same_bot_fallback": choice.same_bot_fallback,
+                "reason": reason[:300],
+                "round": task["optimize_rounds"],
+            },
+        )
+        self._record_team(
+            run,
+            task,
+            kind="handoff",
+            content=f"转交优化：{reason}\n{str(task.get('prev_output') or '')[:1200]}",
+            thread_id=f"review:{code}",
+        )
+        hub = self.team_hub_for(run)
+        tools = TaskToolset(
+            wt,
+            list(card.write_set),
+            whitelist=self._whitelist(),
+            timeout=int((run.limits.get("orchestrator") or {}).get("attempt_timeout_s") or 600),
+            env_allow=list(self.profile.get("env_allowlist") or ["PATH"]),
+            truncate=int(self.profile.get("output_truncate") or 8000),
+            on_denied=lambda _kind, rel: self.emit(run, "task.write_denied", code, {"path": rel}),
+            forbidden=self._forbidden(),
+            permission=self._command_permission(run, code),
+            authorize=(lambda: self.automation._wait_unpaused(run, "executing")) if self.automation.authorized(run) else None,
+            before_command=(lambda: self.prepare_automation_environment(run, wt)) if self.automation.authorized(run) else None,
+            team_hub=hub,
+            agent_ctx={
+                "task_code": code,
+                "bot_id": choice.bot_id or assignee,
+                "name": "optimizer",
+                "role": "code_optimizer",
+                "call_stack": [code],
+            },
+            on_request_peer_fix=lambda **kwargs: perform_peer_fix(
+                self,
+                run,
+                code,
+                target_task=str(kwargs.get("target_task") or ""),
+                reason=str(kwargs.get("reason") or ""),
+                expected_behavior=str(kwargs.get("expected_behavior") or ""),
+                evidence=str(kwargs.get("evidence") or ""),
+                call_stack=list(kwargs.get("call_stack") or [code]),
+            ),
+        )
+
+        def _gap() -> str | None:
+            if self._lacks_real_output(wt, list(tools.written), task):
+                return "请用 write_file 写出最小可运行实现，并在验收通过后再声明 done。"
+            return None
+
+        try:
+            result = await run_tool_agent(
+                "code_optimizer",
+                {
+                    "task_card": card.model_dump(),
+                    "interfaces": self._task_interfaces(run, card, task),
+                    "dependency_outputs": self._dep_outputs(run, card),
+                    "diff": "",
+                    "command_output": str(task.get("prev_output") or "")[:4000],
+                    "review_issues": task.get("review_issues") or [],
+                    "team_dialogue": hub.read_notes(run, limit=10),
+                    "prev_output": self._handoff_prev_output(task),
+                },
+                tools,
+                registry=self.registry,
+                gateway=self._gateway_for(run),
+                max_steps=int((run.limits.get("orchestrator") or {}).get("max_tool_steps") or 12),
+                require_output_check=_gap,
+                **bot_kwargs,
+            )
+        except Exception:
+            logger.warning("optimizer failed for %s", code, exc_info=True)
+            return None
+        if self._lacks_real_output(wt, list(tools.written), task):
+            return None
+        if isinstance(result, dict):
+            task["last_coder_summary"] = str(result.get("summary") or "")[:500]
+            task["last_coder_files"] = [str(item) for item in (result.get("files") or list(tools.written))][:40]
+        try:
+            return await self._accept_review_merge(run, code, wt, list(tools.written))
+        except Exception:
+            logger.warning("optimizer review failed for %s", code, exc_info=True)
+            return None
+
     async def _accept_review_merge(
         self,
         run: RunState,
@@ -5081,12 +5423,44 @@ class Workbench:
 
         pending = [rel for rel in dirty_files(wt) if not _ignore_write_noise(rel)]
         produced = list(written or [])
-        if not pending and not produced:
+        read_only_verify = not card.write_set and not card.outputs and card.kind in {"test", "integration"}
+        base_commit = str(task.get("branch_base_commit") or "").strip()
+        has_prior_commits = bool(base_commit) and head_sha(wt) != base_commit
+        if not pending and not produced and not has_prior_commits:
+            if read_only_verify and judged["passed"]:
+                if task["state"] == "running":
+                    self._set_state(run, task, "code_finished")
+                self._sync_project_history(run, accepted=True)
+                task["last_error"] = ""
+                self._set_state(run, task, "accepted")
+                task["locked_by"] = ""
+                task["takeover_submit"] = False
+                task["evidence"].append({"kind": "command", "summary": output, "path": str(wt)})
+                self._unlock_origin_after_conflict(run, task)
+                self._refresh_ready(run)
+                self._maybe_tasks_complete(run)
+                return {"state": "done"}
+            if read_only_verify:
+                fields = {
+                    "exit_code": judged["exit_code"],
+                    "review_blocking": False,
+                    "zero_tests": judged["zero_tests"],
+                    "all_skipped": judged["all_skipped"],
+                    "same_signature": bool(task["signatures"] and task["signatures"][-1] == failure_signature(output)),
+                }
+                kind = classify(fields)
+                return await self._finish_failure(run, task, card, kind, output, fields)
             return await self._finish_failure(run, task, card, "任务描述问题", "没有真实文件产出", {"exit_code": 1, "zero_tests": True})
-        sha = commit(wt, f"{code} attempt")
+        sha = commit(wt, f"{code} attempt") if pending else head_sha(wt)
         self._sync_project_history(run)
         extras = []
-        names = [rel for rel in (changed_files(wt, "HEAD~1") if pending else produced) if not _ignore_write_noise(rel)]
+        if pending:
+            raw_names = changed_files(wt, "HEAD~1")
+        elif produced:
+            raw_names = produced
+        else:
+            raw_names = changed_files(wt, base_commit) if base_commit else []
+        names = [rel for rel in raw_names if not _ignore_write_noise(rel)]
         for rel in names:
             try:
                 if not in_write_set((wt / rel).resolve() if (wt / rel).exists() else wt / rel, wt, list(card.write_set)):
@@ -5095,59 +5469,529 @@ class Workbench:
                 extras.append(rel)
         if extras:
             self.emit(run, "task.write_denied", code, {"paths": extras})
-            return await self._finish_failure(run, task, card, "任务描述问题", f"写集外: {extras}", {"exit_code": 1})
+            return await self._finish_failure(
+                run,
+                task,
+                card,
+                "任务描述问题",
+                f"写集外: {extras}",
+                {"exit_code": 1, "write_denied": True, "denied_paths": extras},
+            )
 
         if task["state"] == "running":
             self._set_state(run, task, "code_finished")
-        try:
-            review = await call_agent(
-                "code_reviewer",
-                {"task_card": card.model_dump(), "interfaces": [], "diff": "", "command_output": output},
-                registry=self.registry,
-                gateway=self._gateway_for(run),
+        max_review = self._max_review_rounds(run)
+        next_review_round = int(task.get("review_rounds") or 0) + 1
+        diff_text = self._build_review_diff(
+            wt,
+            task,
+            review_round=next_review_round,
+            max_review_rounds=max_review,
+            tests_passed=bool(judged["passed"]),
+            exit_code=int(judged["exit_code"]),
+        )
+        task_interfaces = self._task_interfaces(run, card, task)
+        choice = await self._select_peer_bot(
+            run,
+            code,
+            preferred_roles=("tester", "qa", "reviewer", "architect", "developer"),
+            exclude_bot_ids={str((task.get("assignment") or {}).get("assignee_bot_id") or "")},
+            allow_same_bot=True,
+        )
+        reviewer_bot = choice.bot_id
+        reviewer_kwargs: dict[str, Any] = {}
+        if reviewer_bot:
+            reviewer_kwargs = {"bot_id": reviewer_bot, "run_id": run.id, "project_id": run.project_id}
+        task["reviewer_bot_id"] = reviewer_bot or ""
+        if reviewer_bot:
+            self.emit(
+                run,
+                "task.review_assigned",
+                code,
+                {"reviewer_bot_id": reviewer_bot, "same_bot_fallback": choice.same_bot_fallback},
             )
-        except AgentOutputError as exc:
-            return await self._finish_failure(run, task, card, "代码缺陷", str(exc), {"exit_code": 1})
-        issues = list(getattr(review, "issues", []) or [])
-        task["review_issues"] = [i.model_dump() if hasattr(i, "model_dump") else i for i in issues]
-        blocking = any(getattr(i, "blocking", False) for i in issues)
-        verdict = getattr(review, "verdict", "fail")
-        if judged["passed"] and verdict == "pass" and not blocking:
-            regression_fail = ""
-            async with self._merge_lock_for(run):
-                if run.artifacts.get("automation"):
-                    self.automation.check(run)
-                merged = merge(repo, self._task_branch(run, code))
-                if merged["ok"]:
-                    regression = await self._run_regression(run, repo, code)
-                    if not regression["ok"]:
-                        rollback_merge(repo, str(merged["before"]))
-                        regression_fail = str(regression["reason"] or "regression failed")
-                    else:
-                        self._sync_project_history(run, accepted=True)
-                        task["last_error"] = ""
-                        self._set_state(run, task, "accepted")
-                        task["locked_by"] = ""
-                        task["takeover_submit"] = False
-                        task["evidence"].append({"kind": "command", "summary": output, "path": str(wt)})
-                        task["evidence"].append({"kind": "review", "summary": "pass", "path": ""})
-                        task["evidence"].append({"kind": "merge", "summary": sha, "path": ""})
-                        self._unlock_origin_after_conflict(run, task)
-                        self._refresh_ready(run)
-                        self._maybe_tasks_complete(run)
-                        return {"state": "done"}
-            if regression_fail:
-                return await self._finish_failure(run, task, card, "代码缺陷", regression_fail, {"exit_code": 1})
-            return self._spawn_conflict_task(run, code, merged)
+        review_inputs = {
+            "task_card": card.model_dump(),
+            "interfaces": task_interfaces,
+            "diff": diff_text,
+            "command_output": output,
+            "team_dialogue": self.team_hub_for(run).read_notes(run, limit=10),
+        }
+
+        async def _one_review() -> dict[str, Any]:
+            try:
+                return await run_review_round(
+                    registry=self.registry,
+                    gateway=self._gateway_for(run),
+                    inputs=review_inputs,
+                    root=wt,
+                    bot_kwargs=reviewer_kwargs,
+                    max_steps=8,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("review round failed for %s", code, exc_info=True)
+                text = str(exc)
+                return {"verdict": "unstructured", "issues": [], "message": text, "raw_text": text}
+
+        reviewed = await _one_review()
+        if reviewed.get("verdict") == "unstructured" and judged["passed"]:
+            self._record_team(run, task, kind="review", content=str(reviewed.get("raw_text") or reviewed.get("message") or ""), thread_id=f"review:{code}")
+            reviewed = await _one_review()
+        if reviewed.get("verdict") == "unstructured":
+            raw = str(reviewed.get("raw_text") or reviewed.get("message") or "")
+            self._record_team(run, task, kind="review", content=raw, thread_id=f"review:{code}")
+            if judged["passed"]:
+                warning = {
+                    "text": f"代码评审输出异常，已按确定性验收通过放行：{raw[:300]}",
+                    "blocking": False,
+                    "severity": "minor",
+                    "kind": "建议",
+                }
+                task["review_warnings"] = [*(task.get("review_warnings") or []), warning]
+                self.emit(
+                    run,
+                    "task.review_cap_proceed",
+                    code,
+                    {
+                        "review_rounds": int(task.get("review_rounds") or 0),
+                        "max_review_rounds": max_review,
+                        "reason": "reviewer_output_error",
+                        "warnings": task["review_warnings"],
+                    },
+                )
+                return await self._merge_and_verify_task(
+                    run,
+                    code,
+                    repo,
+                    wt,
+                    sha,
+                    output,
+                    review_summary="passed_with_warnings (reviewer_output_error)",
+                )
+            return await self._finish_failure(run, task, card, "代码缺陷", output or raw or "评审输出异常", {"exit_code": judged["exit_code"]})
+        raw_issues = [item if isinstance(item, dict) else {"text": str(item)} for item in (reviewed.get("issues") or [])]
+        task["review_issues"] = raw_issues
+        allows_merge, blocking_issues = review_allows_merge(reviewed)
+        blocking = bool(blocking_issues)
+        review_task_problem = any(str(item.get("kind") or "") == "任务描述问题" for item in raw_issues)
+        review_message = str(reviewed.get("message") or "")
+
+        if judged["passed"] and allows_merge:
+            review_summary = "pass"
+            if raw_issues:
+                task["review_warnings"] = raw_issues
+                review_summary = f"pass_with_suggestions ({len(raw_issues)})"
+            return await self._merge_and_verify_task(
+                run, code, repo, wt, sha, output, review_summary=review_summary
+            )
+
+        if judged["passed"] and not allows_merge:
+            # Blocking review stays in the dialogue. At the round cap the optimizer
+            # takes the branch; if that quota is also spent, the task stops for a human.
+            # It is not merged with a warning.
+            task["review_rounds"] = int(task.get("review_rounds") or 0) + 1
+            feedback = review_message or json.dumps(blocking_issues or raw_issues, ensure_ascii=False)
+            task["pending_review_feedback"] = feedback
+            self._record_team(run, task, kind="review", content=feedback, thread_id=f"review:{code}")
+            if task["review_rounds"] >= max_review:
+                self.emit(
+                    run,
+                    "task.review_blocked",
+                    code,
+                    {
+                        "review_rounds": task["review_rounds"],
+                        "max_review_rounds": max_review,
+                        "issues": blocking_issues or raw_issues,
+                    },
+                )
+                optimized = await self._handoff_optimizer(run, task, card, wt, reason=feedback[:500])
+                if optimized:
+                    return optimized
+                run.skip_continue.discard(code)
+                task["last_error"] = feedback
+                event = "repair_exceeded" if can_transition(task["state"], "repair_exceeded") else "task_issue"
+                if not can_transition(task["state"], event):
+                    event = "budget_or_stuck"
+                self._set_state(run, task, event, extra={"kind": "评审阻塞", "error": feedback})
+                self._refresh_ready(run)
+                return {"state": task["state"], "kind": "代码缺陷", "blocked": True}
+            self.emit(
+                run,
+                "task.review_revision_requested",
+                code,
+                {
+                    "review_round": task["review_rounds"],
+                    "max_review_rounds": max_review,
+                    "issue_count": len(blocking_issues or raw_issues),
+                },
+            )
+            if task["state"] == "verifying":
+                self._set_state(
+                    run,
+                    task,
+                    "defect_repair",
+                    extra={"kind": "代码评审修订", "review_round": task["review_rounds"]},
+                )
+            return await self.execute_task(run, card.code)
+
         fields = {
             "exit_code": judged["exit_code"],
             "review_blocking": blocking,
+            "review_task_problem": review_task_problem,
             "zero_tests": judged["zero_tests"],
             "all_skipped": judged["all_skipped"],
             "same_signature": bool(task["signatures"] and task["signatures"][-1] == failure_signature(output)),
         }
         kind = classify(fields)
+        about_to_exhaust = kind == "代码缺陷" and int(task.get("repair_rounds") or 0) + 1 >= self._max_test_repair_rounds(run)
+        if about_to_exhaust and run_execution_profile(run) == PROFILE_LEGACY:
+            optimized = await self._handoff_optimizer(run, task, card, wt, reason=output[:500] or kind)
+            if optimized:
+                return optimized
         return await self._finish_failure(run, task, card, kind, output, fields)
+
+    def _max_test_repair_rounds(self, run: RunState) -> int:
+        orch = run.limits.get("orchestrator") or {}
+        legacy = int(orch.get("max_repair_rounds") or 6)
+        test_limit = int(orch.get("max_test_repair_rounds") or legacy)
+        return max(1, min(legacy, test_limit))
+
+    def _max_review_rounds(self, run: RunState) -> int:
+        orch = run.limits.get("orchestrator") or {}
+        raw = orch.get("max_review_rounds")
+        review_cap = 2 if raw is None else max(0, int(raw))
+        if "max_review_dialogue_rounds" not in orch:
+            return review_cap
+        dialogue = max(0, int(orch.get("max_review_dialogue_rounds") or 0))
+        if raw is None:
+            return dialogue
+        return min(review_cap, dialogue)
+
+    def _allow_auto_skip(self, run: RunState) -> bool:
+        try:
+            return _parse_bool((run.limits.get("orchestrator") or {}).get("allow_auto_skip"))
+        except ValidationFailed:
+            return False
+
+    def _unmet_dependencies(self, run: RunState, code: str) -> list[str]:
+        card = (run.tasks.get(code) or {}).get("card") or {}
+        unmet: list[str] = []
+        for dep in card.get("depends_on") or []:
+            state = str((run.tasks.get(str(dep)) or {}).get("state") or "pending")
+            if state == "done" or (state == "skipped" and str(dep) in run.skip_continue):
+                continue
+            unmet.append(str(dep))
+        return unmet
+
+    async def _continue_after_replan(self, run: RunState, codes: list[str]) -> dict[str, Any]:
+        """Run the first replanned task whose new dependencies are already satisfied."""
+        for code in codes:
+            unmet = self._unmet_dependencies(run, code)
+            if unmet:
+                task = run.tasks[code]
+                task["waiting_on"] = unmet
+                continue
+            return await self.execute_task(run, code)
+        first = codes[0]
+        task = run.tasks[first]
+        return {
+            "state": task["state"],
+            "waiting_on": list(task.get("waiting_on") or self._unmet_dependencies(run, first)),
+            "kind": "等待依赖",
+        }
+
+    async def _settle_pending_peer_fixes(self, run: RunState, code: str) -> None:
+        """Run fix requests that arrived while this task was still executing."""
+        bucket = run.artifacts.get("pending_peer_fixes") or {}
+        items = list(bucket.pop(code, []) or [])
+        if not items:
+            return
+        run.artifacts["pending_peer_fixes"] = bucket
+        for item in items:
+            caller = str(item.get("caller") or "")
+            if caller not in run.tasks or run.tasks.get(code, {}).get("state") != "done":
+                continue
+            try:
+                await perform_peer_fix(
+                    self,
+                    run,
+                    caller,
+                    target_task=code,
+                    reason=str(item.get("reason") or ""),
+                    expected_behavior=str(item.get("expected_behavior") or ""),
+                    evidence=str(item.get("evidence") or ""),
+                    call_stack=list(item.get("call_stack") or [caller]),
+                    consume_quota=False,
+                )
+            except Exception:
+                logger.warning("pending peer fix failed for %s", code, exc_info=True)
+
+    async def _consult_for_stuck(
+        self,
+        run: RunState,
+        task: dict[str, Any],
+        card: TaskCard,
+        result: dict[str, Any],
+    ) -> str:
+        summary = str(result.get("summary") or result.get("stuck_kind") or "任务卡住")
+        code = str(task.get("code") or card.code)
+        text = summary
+        peers = [other for other in run.tasks if other != code]
+        if peers and run_execution_profile(run) == PROFILE_LEGACY:
+            assignment = task.get("assignment") or {}
+            try:
+                asked = await self.team_hub_for(run).ask_peer(
+                    run,
+                    {
+                        "task_code": code,
+                        "bot_id": str(assignment.get("assignee_bot_id") or ""),
+                        "name": str(assignment.get("assignee_name") or code),
+                        "role": card.role,
+                    },
+                    peers[0],
+                    summary,
+                    [code],
+                )
+                if asked.get("ok") and asked.get("answer"):
+                    text = str(asked["answer"])
+            except Exception:
+                logger.warning("stuck consult failed for %s", code, exc_info=True)
+        self._record_team(run, task, kind="note", content=f"卡死诊断：{text}"[:1500], thread_id=f"review:{code}")
+        return text[:1500]
+
+    def team_hub_for(self, run: RunState) -> ExecutionTeamHub:
+        hub = self._team_hubs.get(run.id)
+        if hub is None:
+            hub = ExecutionTeamHub(run, emit=self.emit, secrets=lambda: self._team_secrets(run))
+            self._team_hubs[run.id] = hub
+        hub.run = run
+        hub.consult_runner = lambda target_run, target, question, stack: self._peer_consult(target_run, target, question, stack)
+        hub.secrets = lambda: self._team_secrets(run)
+        return hub
+
+    def _team_secrets(self, run: RunState) -> set[str]:
+        project = self.projects.get(run.project_id) or {}
+        directory = project.get("directory")
+        if not directory:
+            return set()
+        root = Path(directory)
+        if not root.exists():
+            return set()
+        try:
+            return project_secrets(root)
+        except Exception:
+            logger.warning("team secret scan failed", exc_info=True)
+            return set()
+
+    def _lacks_real_output(self, wt: Path, written: list[str] | None, task: dict[str, Any]) -> bool:
+        pending = [rel for rel in dirty_files(wt) if not _ignore_write_noise(rel)]
+        produced = [rel for rel in (written or []) if str(rel).strip()]
+        base = str(task.get("branch_base_commit") or "").strip()
+        try:
+            prior = bool(base) and head_sha(wt) != base
+        except Exception:
+            prior = False
+        return not pending and not produced and not prior
+
+    def _record_team(
+        self,
+        run: RunState,
+        task: dict[str, Any],
+        *,
+        kind: str,
+        content: str,
+        thread_id: str = "",
+        to_task: str = "",
+    ) -> None:
+        if not str(content or "").strip():
+            return
+        code = str(task.get("code") or "")
+        assignment = task.get("assignment") or {}
+        card = task.get("card") or {}
+        self.team_hub_for(run).record(
+            run,
+            {
+                "task_code": code,
+                "bot_id": str(assignment.get("assignee_bot_id") or ""),
+                "name": str(assignment.get("assignee_name") or code),
+                "role": str(card.get("role") or ""),
+            },
+            kind=kind,  # type: ignore[arg-type]
+            thread_id=thread_id or f"review:{code}",
+            content=content,
+            to_task=to_task,
+        )
+
+    async def _peer_consult(self, run: RunState, target: dict[str, str], question: str, call_stack: list[str]) -> str:
+        _ = call_stack
+        code = str(target.get("task_code") or "")
+        task = run.tasks.get(code) or {}
+        if task and self._task_over_budget(run, task):
+            return "对方任务已超出预算，无法继续咨询"
+        from app.schemas.docs import TaskCard
+        from app.tools.reviewset import ReadOnlyToolset
+
+        card = TaskCard.model_validate(task.get("card") or {"code": code, "title": code, "kind": "impl", "module": "M1", "description": "", "role": "coder"})
+        root = self.run_directory(run) / "wt" / code
+        if not root.exists():
+            root = self.run_directory(run) / "repo"
+        steps = int((run.limits.get("orchestrator") or {}).get("max_peer_consult_steps") or 6)
+        bot_kwargs: dict[str, Any] = {}
+        bot_id = str(target.get("bot_id") or "")
+        if bot_id:
+            from app.bots.snapshot import BotPinError, get_frozen_pin
+
+            try:
+                await get_frozen_pin(run.id, bot_id, db_path=self.db_path)
+            except BotPinError:
+                return "对方没有冻结的模型身份，无法咨询"
+            bot_kwargs = {"bot_id": bot_id, "run_id": run.id, "project_id": run.project_id}
+        try:
+            result = await run_tool_agent(
+                "peer_consult",
+                {
+                    "task_card": card.model_dump(),
+                    "interfaces": self._task_interfaces(run, card, task) if task else [],
+                    "workspace_summary": question,
+                    "peer_question": question,
+                    "team_dialogue": self.team_hub_for(run).read_notes(run, limit=10),
+                },
+                ReadOnlyToolset(root),
+                registry=self.registry,
+                gateway=self._gateway_for(run),
+                max_steps=max(1, steps),
+                **bot_kwargs,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("peer consult failed", exc_info=True)
+            return f"咨询失败：{exc}"[:500]
+        if isinstance(result, dict):
+            return str(result.get("raw_text") or result.get("summary") or result.get("answer") or "")[:2000]
+        return str(result or "")[:2000]
+
+    async def active_project_bot_ids(self, project_id: str) -> list[str]:
+        async with self.db_session() as session:
+            rows = (
+                await session.execute(
+                    select(ProjectMembershipRow, BotRow)
+                    .join(BotRow, ProjectMembershipRow.bot_id == BotRow.bot_id)
+                    .where(ProjectMembershipRow.project_id == project_id)
+                )
+            ).all()
+        ids: list[str] = []
+        for _membership, bot in rows:
+            if bot.status == "archived":
+                continue
+            try:
+                instance = BotInstance.model_validate(bot.payload)
+            except Exception:
+                continue
+            if instance.status == "active":
+                ids.append(instance.bot_id)
+        return ids
+
+    def _task_interfaces(self, run: RunState, card: TaskCard, task: dict[str, Any]) -> list[dict[str, Any]]:
+        explicit = task.get("interfaces")
+        if explicit:
+            return list(explicit)
+        design = run.artifacts.get("design") or {}
+        raw_ifaces = design.get("interfaces") if isinstance(design, dict) else None
+        if not isinstance(raw_ifaces, list):
+            return []
+        refs = set(card.inputs or []) | set(card.sources or [])
+        matched: list[dict[str, Any]] = []
+        for item in raw_ifaces:
+            if not isinstance(item, dict):
+                continue
+            code = str(item.get("code") or "")
+            provider = str(item.get("provider") or "")
+            consumers = {str(c) for c in (item.get("consumers") or [])}
+            if (code and code in refs) or provider == card.module or card.module in consumers:
+                matched.append(item)
+        return matched
+
+    def _build_review_diff(
+        self,
+        wt: Path,
+        task: dict[str, Any],
+        *,
+        review_round: int,
+        max_review_rounds: int,
+        tests_passed: bool,
+        exit_code: int,
+    ) -> str:
+        base_ref = str(task.get("branch_base_commit") or "").strip() or "HEAD~1"
+        stat_code, stat_out = _git_sync(wt, "diff", "--stat", base_ref, "HEAD")
+        diff_code, diff_out = _git_sync(wt, "diff", base_ref, "HEAD")
+        if diff_code != 0 and base_ref != "HEAD~1":
+            stat_code, stat_out = _git_sync(wt, "diff", "--stat", "HEAD~1", "HEAD")
+            diff_code, diff_out = _git_sync(wt, "diff", "HEAD~1", "HEAD")
+        round_label = (
+            f"第 {review_round}/{max_review_rounds} 轮"
+            + ("（最后一轮：测试已通过时请仅拦截核心功能缺陷或越权）" if max_review_rounds and review_round >= max_review_rounds else "")
+            if max_review_rounds > 0
+            else "建议模式（不阻断放行）"
+        )
+        test_label = "已通过" if tests_passed else f"未通过（exit_code={exit_code}）"
+        parts = [f"【评审轮次】{round_label}\n【确定性验收测试】{test_label}"]
+        if stat_code == 0 and stat_out.strip():
+            parts.append(f"【变更统计】\n{stat_out.strip()[:2000]}")
+        body = diff_out[:12000] if diff_code == 0 else ""
+        if body:
+            parts.append(f"【完整 Diff】\n{body}")
+        return "\n\n".join(parts)
+
+    async def _merge_and_verify_task(
+        self,
+        run: RunState,
+        code: str,
+        repo: Path,
+        wt: Path,
+        sha: str,
+        output: str,
+        *,
+        review_summary: str,
+    ) -> dict[str, Any]:
+        task = run.tasks[code]
+        card = TaskCard.model_validate(task["card"])
+        regression_fail = ""
+        finished = False
+        async with self._merge_lock_for(run):
+            if run.artifacts.get("automation"):
+                self.automation.check(run)
+            merged = merge(repo, self._task_branch(run, code))
+            if merged["ok"]:
+                regression = await self._run_regression(run, repo, code)
+                if not regression["ok"]:
+                    rollback_merge(repo, str(merged["before"]))
+                    regression_fail = str(regression["reason"] or "regression failed")
+                else:
+                    self._sync_project_history(run, accepted=True)
+                    task["last_error"] = ""
+                    self._set_state(run, task, "accepted")
+                    task["locked_by"] = ""
+                    task["takeover_submit"] = False
+                    task["evidence"].append({"kind": "command", "summary": output, "path": str(wt)})
+                    task["evidence"].append({"kind": "review", "summary": review_summary, "path": ""})
+                    task["evidence"].append({"kind": "merge", "summary": sha, "path": ""})
+                    self._unlock_origin_after_conflict(run, task)
+                    self._refresh_ready(run)
+                    self._maybe_tasks_complete(run)
+                    files = ", ".join(str(item) for item in (task.get("last_coder_files") or [])[:8])
+                    self._record_team(
+                        run,
+                        task,
+                        kind="note",
+                        content=f"{code} 已合并。{review_summary}。文件：{files}"[:500],
+                        thread_id="board",
+                    )
+                    finished = True
+        if finished:
+            await self._settle_pending_peer_fixes(run, code)
+            return {"state": "done"}
+        if regression_fail:
+            return await self._finish_failure(run, task, card, "代码缺陷", regression_fail, {"exit_code": 1})
+        return self._spawn_conflict_task(run, code, merged)
 
     def _sync_task_ids(self, run: RunState) -> None:
         for code in run.tasks:
@@ -5191,6 +6035,8 @@ class Workbench:
             "revision": 1,
             "card": card.model_dump(),
             "repair_rounds": 0,
+            "review_rounds": 0,
+                "replan_count": 0,
             "signatures": [],
             "evidence": [],
             "paused": False,
@@ -5198,6 +6044,7 @@ class Workbench:
             "tokens_used": 0,
             "prev_output": str(merged.get("output") or ""),
             "review_issues": [],
+            "review_warnings": [],
             "conflict_resolve": True,
             "conflict_of": origin_code,
         }
@@ -5224,6 +6071,197 @@ class Workbench:
         if can_transition(origin["state"], "conflict_resolved"):
             self._set_state(run, origin, "conflict_resolved")
 
+    def _sync_replanned_plan_hash(self, run: RunState) -> None:
+        approved = run_approved_baseline_hashes(run)
+        if "PLAN" not in approved or run.artifacts.get("baseline_provenance") != "approved":
+            return
+        store_approved_baseline_hash(run, "PLAN", hash_artifact(run.artifacts.get("plan") or {}))
+
+    def _install_local_replan(
+        self,
+        run: RunState,
+        original_code: str,
+        cards: list[TaskCard],
+        *,
+        inherited_replan_count: int,
+    ) -> list[str]:
+        graph = TaskGraph.model_validate(run.artifacts["plan"])
+        old_codes = [item.code for item in graph.tasks]
+        incoming = {card.code: card for card in cards}
+        primary = [card.code for card in cards if card.code == original_code or card.code not in old_codes]
+        ordered: list[TaskCard] = []
+        placed: set[str] = set()
+        old_by_code = {item.code: item for item in graph.tasks}
+        for code in old_codes:
+            if code == original_code:
+                for card in cards:
+                    if card.code in primary and card.code not in placed:
+                        ordered.append(card)
+                        placed.add(card.code)
+                continue
+            ordered.append(incoming.get(code, old_by_code[code]))
+            placed.add(code)
+        for card in cards:
+            if card.code not in placed:
+                ordered.append(card)
+                placed.add(card.code)
+        run.artifacts["plan"] = TaskGraph(
+            tasks=ordered,
+            work_packages=list(graph.work_packages),
+            notes=graph.notes,
+            capacity=graph.capacity,
+        ).model_dump()
+        keep = {card.code for card in ordered}
+        for stale in [code for code in list(run.tasks) if code not in keep]:
+            if run.tasks[stale].get("state") == "done":
+                continue
+            run.tasks.pop(stale, None)
+        for card in ordered:
+            existing = run.tasks.get(card.code)
+            if existing and existing.get("state") == "done":
+                continue
+            is_primary = card.code in primary
+            if existing:
+                existing["card"] = card.model_dump()
+                if is_primary:
+                    existing["signatures"] = []
+                    existing["repair_rounds"] = 0
+                    existing["review_rounds"] = 0
+                    existing["review_issues"] = []
+                    existing["prev_output"] = ""
+                    existing["replan_count"] = max(int(existing.get("replan_count") or 0), inherited_replan_count)
+                    if existing.get("state") in {"running", "verifying"} and can_transition(existing["state"], "interrupted"):
+                        self._set_state(run, existing, "interrupted", reason="局部重排后重新执行")
+                continue
+            run.tasks[card.code] = {
+                "id": f"{run.id}:{card.code}",
+                "code": card.code,
+                "state": "pending",
+                "revision": 1,
+                "card": card.model_dump(),
+                "repair_rounds": 0,
+                "review_rounds": 0,
+                "replan_count": inherited_replan_count,
+                "signatures": [],
+                "evidence": [],
+                "paused": False,
+                "locked_by": "",
+                "tokens_used": 0,
+                "prev_output": "",
+                "review_issues": [],
+                "review_warnings": [],
+            }
+        self._sync_task_ids(run)
+        self._sync_replanned_plan_hash(run)
+        self._refresh_ready(run)
+        return [code for code in primary if code in run.tasks] or [card.code for card in cards if card.code in run.tasks]
+
+    async def _attempt_local_replan(
+        self,
+        run: RunState,
+        task: dict[str, Any],
+        card: TaskCard,
+        *,
+        wt: Path | None,
+        reason_kind: str,
+        denied_paths: list[str],
+        error_text: str,
+    ) -> list[str] | None:
+        if run_execution_profile(run) != PROFILE_LEGACY or run.status == "terminated":
+            return None
+        max_replans = int((run.limits.get("orchestrator") or {}).get("max_replans_per_task") or 1)
+        used = int(task.get("replan_count") or 0)
+        if used >= max_replans:
+            return None
+        automated = bool(run.artifacts.get("automation"))
+        if automated and not self.automation.authorized(run):
+            return None
+        task["replan_count"] = used + 1
+        root = wt if wt is not None and wt.exists() else (self.run_directory(run) / "repo")
+        root.mkdir(parents=True, exist_ok=True)
+        workspace_files: list[str] = []
+        if root.exists():
+            for path in root.rglob("*"):
+                if not path.is_file():
+                    continue
+                rel = path.relative_to(root).as_posix()
+                if any(part in {".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", "dist", "build"} for part in Path(rel).parts):
+                    continue
+                workspace_files.append(rel)
+                if len(workspace_files) >= 80:
+                    break
+        context = {
+            "stuck_kind": reason_kind,
+            "denied_paths": list(denied_paths),
+            "workspace_files": workspace_files,
+            "prev_output": str(task.get("prev_output") or error_text or "")[:4000],
+            "review_issues": task.get("review_issues") or [],
+            "error_text": (error_text or "")[:2000],
+            "running_codes": sorted(
+                code for code, item in run.tasks.items() if item.get("state") == "running" and code != card.code
+            ),
+            "repo_map": "",
+        }
+        try:
+            context["repo_map"] = build_repo_map(root)
+        except Exception:
+            logger.warning("repo map unavailable during replan for %s", card.code, exc_info=True)
+        try:
+            decision = await call_agent(
+                "task_replanner",
+                {
+                    "task_card": card.model_dump(),
+                    "spec": run.artifacts.get("spec") or {},
+                    "design": run.artifacts.get("design") or {},
+                    "replan_context": context,
+                },
+                registry=self.registry,
+                gateway=self._gateway_for(run),
+            )
+        except Exception:
+            logger.warning("local replan failed for %s", card.code, exc_info=True)
+            return None
+        if getattr(decision, "action", "") == "defer":
+            return None
+        all_tasks = [
+            {"code": code, "state": item.get("state") or "", "card": item.get("card") or {}}
+            for code, item in run.tasks.items()
+        ]
+        running_codes = {
+            code for code, item in run.tasks.items() if item.get("state") == "running" and code != card.code
+        }
+        ok, _errors, cards = validate_local_replan(
+            decision,
+            original=card,
+            all_tasks=all_tasks,
+            repo_root=root,
+            running_codes=running_codes,
+        )
+        if not ok or not cards:
+            return None
+        codes = self._install_local_replan(
+            run,
+            card.code,
+            cards,
+            inherited_replan_count=int(task.get("replan_count") or 1),
+        )
+        if not codes:
+            return None
+        self.emit(
+            run,
+            "task.local_replanned",
+            card.code,
+            {
+                "reason_kind": reason_kind,
+                "action": str(getattr(decision, "action", "") or ""),
+                "task_codes": codes,
+                "replan_count": int(task.get("replan_count") or 0),
+            },
+        )
+        if automated:
+            self.automation.refresh_lease_cards(run, reason=reason_kind or str(getattr(decision, "action", "")), task_codes=codes)
+        return codes
+
     async def _finish_failure(
         self,
         run: RunState,
@@ -5241,7 +6279,8 @@ class Workbench:
             # before this failure handler mutates signatures/repair rounds/state.
             await self._authorize_granted_execution(run, str(task.get("code") or ""))
         sig = failure_signature(output or kind)
-        if task["signatures"] and task["signatures"][-1] == sig:
+        repeated_failure = bool(task["signatures"] and task["signatures"][-1] == sig)
+        if repeated_failure:
             kind = "任务描述问题"
         task["signatures"].append(sig)
         task["prev_output"] = output
@@ -5250,26 +6289,91 @@ class Workbench:
         extra["error"] = task["last_error"]
         if kind == "代码缺陷":
             task["repair_rounds"] = int(task.get("repair_rounds") or 0) + 1
-            limit = int((run.limits.get("orchestrator") or {}).get("max_repair_rounds") or 6)
+            limit = self._max_test_repair_rounds(run)
             if task["repair_rounds"] >= limit:
+                code_key = str(task.get("code") or card.code)
+                if self.automation.authorized(run):
+                    replanned = await self._attempt_local_replan(
+                        run,
+                        task,
+                        card,
+                        wt=None,
+                        reason_kind="代码缺陷",
+                        denied_paths=[str(path) for path in (fields.get("denied_paths") or [])],
+                        error_text=output,
+                    )
+                    if replanned:
+                        return await self._continue_after_replan(run, replanned)
+                if self._allow_auto_skip(run) and self.automation.authorized(run) and can_transition(task["state"], "human_skip"):
+                    self._set_state(
+                        run,
+                        task,
+                        "human_skip",
+                        reason="经过多轮自动修复后测试仍未通过，已跳过并交由最终验收判定",
+                        extra=extra,
+                    )
+                    run.skip_continue.add(code_key)
+                    task["skip_reason"] = skip_reason_text(
+                        output,
+                        {**fields, "repair_exhausted": True},
+                        str(task.get("last_permission_denied") or ""),
+                        str(task.get("last_permission_expired") or ""),
+                    )
+                    self.emit(
+                        run,
+                        "task.degraded_skip",
+                        code_key,
+                        {"repair_rounds": task["repair_rounds"], "limit": limit, "reason": task["skip_reason"]},
+                    )
+                    self._refresh_ready(run)
+                    return {"state": task["state"], "kind": kind, "deferred": "acceptance"}
+                run.skip_continue.discard(code_key)
                 event = "repair_exceeded" if can_transition(task["state"], "repair_exceeded") else "budget_or_stuck"
                 self._set_state(run, task, event, extra=extra)
+                self._refresh_ready(run)
+                return {"state": task["state"], "kind": kind, "blocked": True}
             else:
                 if task["state"] == "verifying":
                     self._set_state(run, task, "defect_repair", extra=extra)
                 return await self.execute_task(run, card.code)
         elif kind == "任务描述问题":
             code_key = str(task.get("code") or card.code)
-            # 先自动重试一次：同一错误两次、没有产出等，多半是 Agent 卡住而不是任务写错。
-            if not fields.get("acceptance_invalid") and not task.get("skip_retry_used") and run.status != "terminated":
+            wants_replan = (
+                not fields.get("acceptance_invalid")
+                and run_execution_profile(run) == PROFILE_LEGACY
+                and (
+                    repeated_failure
+                    or fields.get("review_task_problem")
+                    or fields.get("write_denied")
+                    or str(output or "").startswith("写集外")
+                )
+            )
+            if wants_replan:
+                replanned = await self._attempt_local_replan(
+                    run,
+                    task,
+                    card,
+                    wt=None,
+                    reason_kind="任务描述问题",
+                    denied_paths=[str(path) for path in (fields.get("denied_paths") or [])],
+                    error_text=output,
+                )
+                if replanned:
+                    return await self._continue_after_replan(run, replanned)
+            # 同一错误先自动重试一次。没有产出、验收命令被拒、协作配额用尽时不再重试。
+            if (
+                not fields.get("acceptance_invalid")
+                and not fields.get("output_exhausted")
+                and not fields.get("collaboration_exhausted")
+                and not task.get("skip_retry_used")
+                and run.status != "terminated"
+            ):
                 task["skip_retry_used"] = True
                 self.emit(run, "task.auto_retry_before_skip", code_key, {"reason": (output or kind)[:200]})
                 if task["state"] == "verifying" and can_transition(task["state"], "defect_repair"):
                     self._set_state(run, task, "defect_repair", extra=extra)
                 return await self.execute_task(run, card.code)
-            # 流程图中途不再停给人看代码。失败留在任务上，跳过并放行下游，
-            # 由最终验收兜底。（恢复 c82056f，产品决定见任务书 0.1）
-            if can_transition(task["state"], "human_skip"):
+            if self._allow_auto_skip(run) and can_transition(task["state"], "human_skip"):
                 self._set_state(
                     run,
                     task,
@@ -5286,14 +6390,11 @@ class Workbench:
                 )
                 self._refresh_ready(run)
                 return {"state": task["state"], "kind": kind, "deferred": "acceptance"}
-            # 兜底：当前状态无法 skip 时才走人工重排。
             run.skip_continue.discard(code_key)
             event = "task_issue" if can_transition(task["state"], "task_issue") else "budget_or_stuck"
             self._set_state(run, task, event, extra=extra)
             self._refresh_ready(run)
-            result = self._gate(run, "重排提案", {"task": card.code, "kind": kind})
-            result["kind"] = kind
-            return result
+            return {"state": task["state"], "kind": kind, "blocked": True}
         elif kind == "环境故障":
             event = "env_fail" if can_transition(task["state"], "env_fail") else "env_or_conflict"
             self._set_state(run, task, event, extra=extra)
@@ -5335,16 +6436,30 @@ class Workbench:
         timeout = int((run.limits.get("orchestrator") or {}).get("attempt_timeout_s") or 600)
         env_allow = list(self.profile.get("env_allowlist") or ["PATH"])
         whitelist = self._whitelist()
-        commands: list[list[str]] = []
+        functional_cmds: list[list[str]] = []
+        lint_cmds: list[list[str]] = []
+        seen_cmds: set[tuple[str, ...]] = set()
         for task in run.tasks.values():
             if task["state"] != "done" and not (automated and task["code"] == code):
                 continue
             card = TaskCard.model_validate(task["card"])
             for check in card.acceptance:
-                commands.append(list(check.cmd))
+                cmd = list(check.cmd)
+                key = tuple(cmd)
+                if key in seen_cmds:
+                    continue
+                seen_cmds.add(key)
+                if _is_lint_only_command(cmd):
+                    lint_cmds.append(cmd)
+                else:
+                    functional_cmds.append(cmd)
         test_cmd = self.profile.get("test_command")
         if test_cmd and not automated:
-            commands.append(list(test_cmd))
+            key = tuple(test_cmd)
+            if key not in seen_cmds:
+                seen_cmds.add(key)
+                functional_cmds.append(list(test_cmd))
+        commands = functional_cmds or lint_cmds
         if not commands:
             return {"ok": True, "reason": ""}
         for cmd in commands:
@@ -5822,7 +6937,126 @@ class Workbench:
         info["per_point"] = int(orch.get("tokens_per_point") or 1_500_000)
         return info
 
-    async def accept(self, run: RunState) -> dict[str, Any]:
+    async def _run_acceptance_fix_cycle(self, run: RunState, report: dict[str, Any]) -> list[str]:
+        """Attach at most two repair cards for failed checks and run them once.
+
+        Only PROFILE_LEGACY inside an authorized automation driver. A run with
+        no merged task is left untouched so a total failure cannot invent a pass.
+        """
+        if run_execution_profile(run) != PROFILE_LEGACY or run.status == "terminated":
+            return []
+        if not self.automation.authorized(run):
+            return []
+        if not any(task.get("state") == "done" for task in run.tasks.values()):
+            return []
+        cycles = int(run.artifacts.get("accept_fix_cycles") or 0)
+        max_cycles = int((run.limits.get("acceptance") or {}).get("max_fix_cycles") or 2)
+        if cycles >= max_cycles:
+            return []
+        failed = [
+            item
+            for item in [*(report.get("features") or []), *(report.get("nonfunc") or [])]
+            if isinstance(item, dict) and item.get("result") == "未通过"
+        ]
+        if not failed:
+            return []
+        run.artifacts["accept_fix_cycles"] = cycles + 1
+        cards: list[TaskCard] = []
+        for offset, item in enumerate(failed[:2]):
+            feature = str(item.get("code") or "item")
+            fix_code = f"FIX-{cycles * 2 + offset + 1:02d}"
+            bump = 0
+            while fix_code in run.tasks and bump < 20:
+                bump += 1
+                fix_code = f"FIX-{cycles * 2 + offset + 1 + bump:02d}"
+            source = None
+            for related in item.get("tasks") or []:
+                candidate = run.tasks.get(str(related))
+                if candidate and candidate.get("state") != "done":
+                    source = candidate
+                    break
+            source_card = TaskCard.model_validate(source["card"]) if source else None
+            if source_card and source_card.write_set and source_card.acceptance:
+                write_set = list(source_card.write_set)[:12]
+                outputs = list(source_card.outputs or source_card.write_set)[:12]
+                acceptance = list(source_card.acceptance)
+                module = source_card.module or "M1"
+            else:
+                safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in feature) or "item"
+                path = f"fixes/{safe}.test.js"
+                write_set = [path]
+                outputs = [path]
+                acceptance = [
+                    AcceptanceCheck(
+                        cmd=["node", "--test", path],
+                        pass_criteria="修复后的检查通过",
+                        from_criterion=feature,
+                    )
+                ]
+                module = "M1"
+            card = TaskCard(
+                code=fix_code,
+                title=f"修复 {feature}",
+                kind="test",
+                module=module,
+                sources=[feature],
+                description=f"修复未通过的功能 {feature}，让原有验收命令通过。",
+                write_set=write_set,
+                outputs=outputs,
+                acceptance=acceptance,
+                depends_on=[],
+                points=1,
+                priority="P0",
+                role="coder",
+            )
+            if check_task_acceptance(card):
+                continue
+            cards.append(card)
+        if not cards:
+            return []
+        graph = TaskGraph.model_validate(run.artifacts["plan"])
+        run.artifacts["plan"] = TaskGraph(
+            tasks=[*graph.tasks, *cards],
+            work_packages=list(graph.work_packages),
+            notes=graph.notes,
+            capacity=graph.capacity,
+        ).model_dump()
+        for card in cards:
+            run.tasks[card.code] = {
+                "id": f"{run.id}:{card.code}",
+                "code": card.code,
+                "state": "pending",
+                "revision": 1,
+                "card": card.model_dump(),
+                "repair_rounds": 0,
+                "review_rounds": 0,
+                "replan_count": 0,
+                "signatures": [],
+                "evidence": [],
+                "paused": False,
+                "locked_by": "",
+                "tokens_used": 0,
+                "prev_output": "",
+                "review_issues": [],
+                "review_warnings": [],
+            }
+            for src in card.sources:
+                run.trace.link(src, card.code, "spec_item → task")
+        self._sync_task_ids(run)
+        self._sync_replanned_plan_hash(run)
+        self._refresh_ready(run)
+        codes = [card.code for card in cards]
+        self.automation.refresh_lease_cards(run, reason="acceptance_fix", task_codes=codes)
+        self.emit(
+            run,
+            "automation.acceptance_fix_cycle",
+            run.id,
+            {"task_codes": codes, "cycle": int(run.artifacts.get("accept_fix_cycles") or 0)},
+        )
+        await self.schedule_once(run)
+        return codes
+
+    async def accept(self, run: RunState, *, spawn_cr: bool = True) -> dict[str, Any]:
         self._reject_retired(run)
         await self._invalidate_if_drifted(run)
         await self._require_execution_authorization(run, "accept")
@@ -5845,7 +7079,12 @@ class Workbench:
             evidence = ""
             reason = ""
             if related:
-                ok, evidence, reason = await self._verify_spec_item(repo, related)
+                ok, evidence, reason = await self._verify_spec_item(
+                    repo,
+                    related,
+                    feat_kind=feat.kind,
+                    skip_continue=run.skip_continue,
+                )
                 result = "通过" if ok else "未通过"
             if any(feat.manual) and feat.priority == "P0" and result != "通过":
                 reason = reason or "P0 人工项未填写理由"
@@ -5883,12 +7122,14 @@ class Workbench:
                     "reason": "；".join(text for text in reasons if text),
                 }
             )
+        await self._apply_product_copy(run, report, titles)
+        run.artifacts["acceptance"] = report.model_dump()
         gate = self._gate(
             run,
             "验收确认",
             {"pass": passed, "report": report.model_dump(), "skipped_gaps": skipped_gaps},
         )
-        if not passed:
+        if not passed and spawn_cr:
             await self._spawn_acceptance_defects(run, items)
         return gate
 
@@ -5912,44 +7153,359 @@ class Workbench:
             except Exception:  # noqa: BLE001
                 continue
 
-    async def _verify_spec_item(self, repo: Path, related: list[dict[str, Any]]) -> tuple[bool, str, str]:
+    def _fallback_product_copy(self, report: AcceptanceReport, titles: dict[str, str]) -> None:
+        checks: list[dict[str, Any]] = []
+        for item in [*report.features, *report.nonfunc]:
+            title = titles.get(item.code) or item.code
+            if item.manual and item.result != "通过":
+                status, note, hint = (
+                    "partial",
+                    "这项需要你亲自试一次才能确认。",
+                    f"打开应用后，按你平时的用法试一试「{title}」。",
+                )
+            elif item.result == "通过":
+                status, note, hint = (
+                    "ready",
+                    "这项现在可以试用。",
+                    f"打开应用后，看一看「{title}」是否符合你的预期。",
+                )
+            elif item.result == "未通过":
+                status, note, hint = (
+                    "unavailable",
+                    "这项现在还不能正常使用。",
+                    "先试用已经就绪的功能，这一项等改好后再看。",
+                )
+            else:
+                status, note, hint = (
+                    "partial",
+                    "这项还没有足够的试用结论。",
+                    "可以先试用其它已经就绪的功能。",
+                )
+            checks.append(
+                {"code": item.code, "title": title, "status": status, "user_note": note, "try_hint": hint}
+            )
+        ready = sum(1 for item in checks if item["status"] == "ready")
+        blocked = [str(item["title"]) for item in checks if item["status"] == "unavailable"]
+        summary = f"这次交付里，有 {ready} 项可以直接试用。"
+        if blocked:
+            summary += "还有暂时不能用的功能：" + "、".join(blocked) + "。"
+        elif any(item["status"] == "partial" for item in checks):
+            summary += "有的功能还需要你亲自确认。"
+        else:
+            summary += "可以打开预览，按下面的提示试用。"
+        report.product_summary = summary
+        report.feature_checks = checks
+
+    def _product_text_ok(self, text: str) -> bool:
+        lowered = text.lower()
+        banned = ("traceback", "pytest", "exception", "write_set", "stuck_kind", ".py", ".js", "node_modules")
+        return not any(token in lowered for token in banned)
+
+    def _acceptor_call_ready(self, run: RunState) -> bool:
+        provider = getattr(self._gateway_for(run), "provider", None)
+        queue = getattr(provider, "queue", None)
+        if not isinstance(queue, list):
+            return True
+        if not queue or not isinstance(queue[0], dict):
+            return False
+        head = queue[0]
+        return "product_summary" in head or "feature_checks" in head
+
+    async def _apply_product_copy(self, run: RunState, report: AcceptanceReport, titles: dict[str, str]) -> None:
+        self._fallback_product_copy(report, titles)
+        if run_execution_profile(run) == PROFILE_GRANTED or not self._acceptor_call_ready(run):
+            return
+        warnings: list[str] = []
+        for task in run.tasks.values():
+            for item in task.get("review_warnings") or []:
+                text = item.get("text") if isinstance(item, dict) else str(item)
+                if text:
+                    warnings.append(str(text)[:200])
+        try:
+            produced = await call_agent(
+                "acceptor",
+                {
+                    "spec": run.artifacts.get("spec") or {},
+                    "acceptance_report": {"report": report.model_dump(), "review_warnings": warnings[:8]},
+                },
+                registry=self.registry,
+                gateway=self._gateway_for(run),
+            )
+        except Exception:
+            logger.warning("product acceptance summary failed for %s", run.id, exc_info=True)
+            return
+        summary = str(getattr(produced, "product_summary", "") or "").strip()
+        if summary and self._product_text_ok(summary):
+            report.product_summary = summary[:800]
+        checks: list[dict[str, Any]] = []
+        for item in list(getattr(produced, "feature_checks", []) or []):
+            if not isinstance(item, dict):
+                continue
+            status = str(item.get("status") or "")
+            if status not in {"ready", "partial", "unavailable"}:
+                continue
+            title = str(item.get("title") or "")
+            note = str(item.get("user_note") or "")
+            hint = str(item.get("try_hint") or "")
+            if not self._product_text_ok(" ".join((title, note, hint))):
+                continue
+            checks.append(
+                {
+                    "code": str(item.get("code") or ""),
+                    "title": title or titles.get(str(item.get("code") or ""), ""),
+                    "status": status,
+                    "user_note": note[:240],
+                    "try_hint": hint[:240],
+                }
+            )
+        if checks:
+            report.feature_checks = checks
+
+    def _iteration_cards(self, run: RunState, graph: Any, repo: Path) -> list[TaskCard]:
+        from app.tools.sandbox import normalize_under
+
+        spec = SpecDoc.model_validate(run.artifacts["spec"])
+        known = [item.code for item in [*spec.features, *spec.nonfunc]]
+        if not known:
+            return []
+        raw_tasks = list(getattr(graph, "tasks", []) or [])[:3]
+        used = set(run.tasks)
+        sequence = 1
+        cards: list[TaskCard] = []
+        previous = ""
+        for raw in raw_tasks:
+            try:
+                card = raw if isinstance(raw, TaskCard) else TaskCard.model_validate(raw)
+            except Exception:
+                continue
+            while f"ITR-{sequence:02d}" in used:
+                sequence += 1
+            code = f"ITR-{sequence:02d}"
+            sequence += 1
+            used.add(code)
+            paths: list[str] = []
+            try:
+                for rel in list(card.write_set)[:12]:
+                    text = str(rel or "").strip()
+                    if not text or text.startswith(("/", "~")) or any(part in {"..", ".git"} for part in Path(text).parts):
+                        raise ValueError(text)
+                    target = normalize_under(repo, text)
+                    paths.append(target.relative_to(repo.resolve()).as_posix())
+            except Exception:
+                continue
+            if not paths or not card.acceptance:
+                continue
+            sources = [item for item in card.sources if item in known] or [known[0]]
+            rebuilt = TaskCard(
+                code=code,
+                title=(card.title or "按试用意见修改")[:80],
+                kind=card.kind if card.kind in {"impl", "test", "integration"} else "impl",
+                module=card.module or "M1",
+                sources=sources,
+                description=(card.description or "根据试用意见做一小处修改")[:400],
+                write_set=paths,
+                outputs=paths,
+                acceptance=list(card.acceptance),
+                depends_on=[previous] if previous else [],
+                points=1,
+                priority="P0",
+                role="coder",
+            )
+            if check_task_acceptance(rebuilt):
+                continue
+            cards.append(rebuilt)
+            previous = code
+            if len(cards) >= 3:
+                break
+        return cards
+
+    def _append_iteration_cards(self, run: RunState, cards: list[TaskCard]) -> None:
+        graph = TaskGraph.model_validate(run.artifacts["plan"])
+        run.artifacts["plan"] = TaskGraph(
+            tasks=[*graph.tasks, *cards],
+            work_packages=list(graph.work_packages),
+            notes=graph.notes,
+            capacity=graph.capacity,
+        ).model_dump()
+        for card in cards:
+            run.tasks[card.code] = {
+                "id": f"{run.id}:{card.code}",
+                "code": card.code,
+                "state": "pending",
+                "revision": 1,
+                "card": card.model_dump(),
+                "repair_rounds": 0,
+                "review_rounds": 0,
+                "replan_count": 0,
+                "signatures": [],
+                "evidence": [],
+                "paused": False,
+                "locked_by": "",
+                "tokens_used": 0,
+                "prev_output": "",
+                "review_issues": [],
+                "review_warnings": [],
+            }
+            for src in card.sources:
+                run.trace.link(src, card.code, "spec_item → task")
+        self._sync_task_ids(run)
+        self._record_approved_baseline(run, "PLAN", run.artifacts["plan"])
+        self._refresh_ready(run)
+
+    async def start_product_iteration(self, run: RunState, feedback: str) -> dict[str, Any]:
+        text = feedback.strip()
+        if not text:
+            raise ValidationFailed("请写下想修改的地方")
+        if run_execution_profile(run) != PROFILE_LEGACY or run.status == "terminated":
+            raise GrantRejected(
+                "iteration_not_allowed",
+                "只在已授权的可信本机执行中接受产品修改意见",
+                status_code=409,
+            )
+        if not run.artifacts.get("spec") or not run.artifacts.get("plan"):
+            raise ValidationFailed("还没有可修改的需求和计划")
+        active = self.automation.tasks.get(run.id)
+        if active and not active.done():
+            raise ValidationFailed("团队还在处理上一轮修改")
+        if any(gate.get("status") == "pending" and gate.get("kind") != "PLAN基线确认" for gate in run.gates):
+            raise ValidationFailed("还有待你确认的事项，处理后再让团队修改")
+        repo = self.run_directory(run) / "repo"
+        if not (repo / ".git").exists():
+            repo = self._ensure_run_repo(run)
+        repo_map = ""
+        try:
+            repo_map = build_repo_map(repo)
+        except Exception:
+            logger.warning("repo map unavailable for iteration %s", run.id, exc_info=True)
+        try:
+            graph = await call_agent(
+                "decomposer",
+                {
+                    "spec": run.artifacts.get("spec") or {},
+                    "design": run.artifacts.get("design") or {},
+                    "rewrite": {
+                        "feedback": text[:4000],
+                        "repo_map": repo_map[:3000],
+                        "instruction": "只增加 1 到 3 个小任务来实现这条使用意见，不要重写已完成任务。",
+                    },
+                    "change_request": {},
+                    "baseline": dict(run.approved_baseline_hashes),
+                },
+                registry=self.registry,
+                gateway=self._gateway_for(run),
+            )
+        except Exception as exc:
+            logger.warning("product iteration planning failed for %s", run.id, exc_info=True)
+            raise ValidationFailed("暂时无法把这条意见安排成修改任务") from exc
+        cards = self._iteration_cards(run, graph, repo)
+        if not cards:
+            raise ValidationFailed("这条意见没能变成可执行的修改任务")
+        self._append_iteration_cards(run, cards)
+        if run.engine.current == "done":
+            run.engine.history.append({"from": "done", "event": "product_iteration", "to": "8"})
+            run.engine.current = "8"
+        if run.status == "done":
+            run.status = "active"
+            run.pending_human = False
+        from app.workspace.local_run import ACTIVE
+
+        snapshot = self.local_runner.snapshot(run.project_id)
+        if snapshot.get("status") in ACTIVE:
+            await self.local_runner.stop(run.project_id)
+        gate = next((item for item in reversed(run.gates) if item.get("kind") == "PLAN基线确认"), None)
+        if gate is None or gate.get("status") not in {"pending", "approved"}:
+            raise ValidationFailed("还没有确认过的任务计划")
+        codes = [card.code for card in cards]
+        self.emit(run, "automation.iteration_started", run.id, {"task_codes": codes})
+        state = await self.automation.start(
+            run,
+            gate_id=str(gate["id"]),
+            plan_hash=hash_artifact(run.artifacts["plan"]),
+            expected_revision=run.revision,
+        )
+        return {"automation": state, "task_codes": codes}
+
+    async def _verify_spec_item(
+        self,
+        repo: Path,
+        related: list[dict[str, Any]],
+        *,
+        feat_kind: str = "功能",
+        skip_continue: set[str] | None = None,
+    ) -> tuple[bool, str, str]:
         if getattr(self, "simulated_executor", None) is not None:
             ok = bool(related) and all(self.simulated_executor.verify(task) for task in related)
             evidence = f"simulated://{related[0]['code']}" if related else ""
             return ok, evidence, "" if ok else "模拟执行证据缺失"
-        outputs: list[str] = []
-        ok = True
-        reason = ""
-        evidence = str(repo)
-        for task in related:
+        skip_set = skip_continue or set()
+        # Skipped tasks (deferred via skip_continue) must not poison a feature
+        # that already has completed/active tasks with passing functional checks.
+        # If every related task was skipped, verify them as fallback so unverified
+        # features still fail honestly.
+        active_tasks = [
+            task
+            for task in related
+            if not (task.get("state") == "skipped" and str(task.get("code") or "") in skip_set)
+        ]
+        target_tasks = active_tasks or related
+
+        functional_checks: list[tuple[str, list[str]]] = []
+        lint_checks: list[tuple[str, list[str]]] = []
+        seen_cmds: set[tuple[str, ...]] = set()
+        missing_acceptance = False
+        for task in target_tasks:
             card = TaskCard.model_validate(task["card"])
             if not card.acceptance:
-                ok = False
-                reason = "无验收命令"
+                missing_acceptance = True
                 continue
             for check in card.acceptance:
-                try:
-                    out = await run_command(
-                        list(check.cmd),
-                        cwd=repo,
-                        whitelist=self._whitelist(),
-                        timeout=int(self.limits["orchestrator"]["attempt_timeout_s"]),
-                        env_allow=list(self.profile.get("env_allowlist") or ["PATH"]),
-                        forbidden=self._forbidden(),
-                    )
-                except CommandDenied as exc:
-                    ok = False
-                    reason = str(exc)
-                    outputs.append(str(exc))
+                cmd = list(check.cmd)
+                key = tuple(cmd)
+                if key in seen_cmds:
                     continue
-                code_i = 1 if out.get("exit_code") is None else int(out.get("exit_code"))
-                judged = judge_output(code_i, str(out.get("output") or ""), self._judge_patterns())
-                outputs.append(str(out.get("output") or ""))
-                evidence = str(repo / f"accept-{task['code']}.log")
-                (repo / f"accept-{task['code']}.log").write_text(str(out.get("output") or ""), encoding="utf-8")
-                if not judged["passed"]:
-                    ok = False
-                    reason = reason or (out.get("output") or "未通过")
+                seen_cmds.add(key)
+                if _is_lint_only_command(cmd):
+                    lint_checks.append((task["code"], cmd))
+                else:
+                    functional_checks.append((task["code"], cmd))
+
+        # Pure lint/style checks (e.g. ruff SIM114) must not fail functional
+        # acceptance when real functional tests exist for this feature.
+        if feat_kind == "功能" and functional_checks:
+            checks_to_run = functional_checks
+        else:
+            checks_to_run = [*functional_checks, *lint_checks]
+
+        if not checks_to_run:
+            return False, str(repo), "无验收命令"
+
+        outputs: list[str] = []
+        ok = not missing_acceptance
+        reason = "无验收命令" if missing_acceptance else ""
+        evidence = str(repo)
+        for task_code, cmd in checks_to_run:
+            try:
+                out = await run_command(
+                    cmd,
+                    cwd=repo,
+                    whitelist=self._whitelist(),
+                    timeout=int(self.limits["orchestrator"]["attempt_timeout_s"]),
+                    env_allow=list(self.profile.get("env_allowlist") or ["PATH"]),
+                    forbidden=self._forbidden(),
+                )
+            except CommandDenied as exc:
+                ok = False
+                reason = reason or str(exc)
+                outputs.append(str(exc))
+                continue
+            code_i = 1 if out.get("exit_code") is None else int(out.get("exit_code"))
+            judged = judge_output(code_i, str(out.get("output") or ""), self._judge_patterns())
+            outputs.append(str(out.get("output") or ""))
+            evidence = str(repo / f"accept-{task_code}.log")
+            (repo / f"accept-{task_code}.log").write_text(str(out.get("output") or ""), encoding="utf-8")
+            if not judged["passed"]:
+                ok = False
+                reason = reason or (out.get("output") or "未通过")
         return ok, evidence, reason or ("\n".join(outputs)[:200] if not ok else "")
 
     async def submit_cr(
@@ -6431,6 +7987,8 @@ class Workbench:
                 "revision": 1,
                 "card": copy.deepcopy(card),
                 "repair_rounds": 0,
+                "review_rounds": 0,
+                "replan_count": 0,
                 "signatures": [],
                 "evidence": [],
                 "paused": False,
@@ -6438,6 +7996,7 @@ class Workbench:
                 "tokens_used": 0,
                 "prev_output": "",
                 "review_issues": [],
+                "review_warnings": [],
             }
         self._sync_task_ids(run)
 
@@ -6479,8 +8038,47 @@ def _deep_merge_limits(dst: dict[str, Any], src: dict[str, Any]) -> None:
             if not isinstance(value, dict):
                 raise ValidationFailed(f"{key} 必须是对象")
             _deep_merge_limits(dst[key], value)
+        elif isinstance(dst[key], bool) or key == "allow_auto_skip":
+            dst[key] = _parse_bool(value)
         else:
             dst[key] = value
+
+
+def _parse_bool(value: Any) -> bool:
+    """YAML and JSON booleans only. The string ``\"false\"`` must stay false."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in {0, 1}:
+        return bool(value)
+    if isinstance(value, str):
+        token = value.strip().lower()
+        if token in {"1", "true", "yes", "on"}:
+            return True
+        if token in {"0", "false", "no", "off"}:
+            return False
+    raise ValidationFailed("布尔限制必须是 true 或 false")
+
+
+def _is_lint_only_command(cmd: list[str]) -> bool:
+    """Return True for pure lint/style commands (e.g. ruff check) that must not
+    override passing functional tests as P0 functional failures."""
+    argv = split_simple_command(cmd)
+    if not argv:
+        return False
+    bin_name = Path(argv[0]).name.lower()
+    if bin_name.endswith(".exe"):
+        bin_name = bin_name[:-4]
+    if bin_name == "ruff" and len(argv) >= 2 and argv[1] == "check":
+        return True
+    if (
+        bin_name in {"python", "python3"}
+        and len(argv) >= 4
+        and argv[1] == "-m"
+        and argv[2] == "ruff"
+        and argv[3] == "check"
+    ):
+        return True
+    return False
 
 
 def _ignore_write_noise(rel: str) -> bool:

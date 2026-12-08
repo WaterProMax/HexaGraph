@@ -226,6 +226,8 @@ export const api = {
   startAutomation: (id: string, body: {
     gate_id: string; plan_hash: string; expected_revision: number; confirm_local_execution: boolean;
   }) => req(`/runs/${id}/automation/start`, { method: "POST", body: JSON.stringify(body) }),
+  iterateRun: (id: string, body: { feedback: string; confirm_local_execution: boolean }) =>
+    req(`/runs/${id}/iterate`, { method: "POST", body: JSON.stringify(body) }),
   stopAutomation: (id: string) => req(`/runs/${id}/automation/stop`, { method: "POST" }),
   accept: (id: string) => req(`/runs/${id}/accept`, { method: "POST" }),
   pauseRun: (id: string) => req(`/runs/${id}/pause`, { method: "POST" }),

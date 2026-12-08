@@ -267,8 +267,10 @@ async def test_unrecoverable_payload_fails_fast_without_execution(tmp_path: Path
 
     tools.execute = spy
     result, provider, _tools = await _run(tmp_path, [_text_result(payload)], toolset=tools)
-    assert result == {"done": False, "summary": "模型未以工具调用格式返回"}
+    assert result["done"] is False
+    assert result["summary"] == "模型未以工具调用格式返回"
     assert result["summary"] == NO_TOOL_CALL_SUMMARY
+    assert "raw_text" in result
     assert len(provider.calls) == 1  # 不空转 30 步
     assert executed == []
 
@@ -417,3 +419,21 @@ async def test_markup_list_dir_is_executed_in_tool_loop(tmp_path: Path) -> None:
     tool_msgs = _tool_messages(provider, 1)
     assert tool_msgs and tool_msgs[0]["tool_call_id"] == "call_0"
     assert "marker.txt" in json.loads(tool_msgs[0]["content"])
+
+
+@pytest.mark.asyncio
+async def test_empty_response_nudges_and_recovers(tmp_path: Path) -> None:
+    empty = LLMResult(text="", parsed=None, tool_calls=[])
+    result, provider, _tools = await _run(tmp_path, [empty, {"done": True, "summary": "recovered"}])
+    assert result == {"done": True, "summary": "recovered"}
+    assert len(provider.calls) == 2
+    assert any(m.get("role") == "user" and "空内容" in str(m.get("content", "")) for m in provider.calls[1]["messages"])
+
+
+@pytest.mark.asyncio
+async def test_repeated_empty_responses_fail_after_retry_limit(tmp_path: Path) -> None:
+    empties = [LLMResult(text="", parsed=None, tool_calls=[]) for _ in range(4)]
+    result, provider, _tools = await _run(tmp_path, empties, max_steps=6)
+    assert result["done"] is False
+    assert result["summary"] == NO_TOOL_CALL_SUMMARY
+    assert len(provider.calls) == 3  # initial + 2 retries

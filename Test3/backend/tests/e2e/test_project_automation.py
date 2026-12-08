@@ -479,3 +479,299 @@ async def test_stop_during_initial_environment_preparation_cleans_up_without_dis
         cleanup.assert_awaited_once()
     finally:
         await bench.close()
+
+
+async def test_non_web_project_completes_gracefully_when_acceptance_passes(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path)
+    # Final application runtime planning finds no HTTP server entry (config=None).
+    provider.queue[-1] = {
+        "languages": ["JavaScript"],
+        "summary": "CLI/库项目，无浏览器 HTTP 入口",
+        "blockers": ["项目暂无可运行的 HTTP 入口"],
+        "config": None,
+    }
+    try:
+        await bench.automation.start(
+            run,
+            **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"},
+        )
+        state = await finish(bench, run)
+        assert state["status"] == "completed", state
+        assert state["services"] == []
+        assert state.get("note")
+        assert run.status == "done"
+        assert not bench.automation.leases
+    finally:
+        await bench.close()
+
+
+async def test_worktree_reuses_repo_environment_plan_without_redundant_llm_calls(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path, two_tasks=True)
+    # Pre-seed package.json in repo so initial=True and wt/T02 share identical manifests.
+    root = Path(project["directory"])
+    (root / "packages/local-check").mkdir(parents=True, exist_ok=True)
+    (root / "packages/local-check/package.json").write_text(FILES["packages/local-check/package.json"], encoding="utf-8")
+    (root / "packages/local-check/index.js").write_text(FILES["packages/local-check/index.js"], encoding="utf-8")
+    (root / "package.json").write_text(FILES["package.json"], encoding="utf-8")
+    checked_git(root, "add", "package.json", "packages/local-check/package.json", "packages/local-check/index.js")
+    checked_git(root, "commit", "-m", "seed package.json")
+    try:
+        await bench.automation.start(
+            run,
+            **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"},
+        )
+        state = await finish(bench, run)
+        assert state["status"] == "completed", (state, run.tasks)
+        env_agent_calls = [
+            call for call in provider.calls
+            if call.get("role") == "environment_planner" and call.get("tools")
+        ]
+        # Only the initial repo preparation calls the environment_planner tool agent;
+        # T01 and T02 worktrees reuse the verified plan (reused_plan=True).
+        assert len(env_agent_calls) == 2  # 1 tool call + 1 done reply for initial=True only
+        assert any(
+            e["kind"] == "automation.environment_ready" and e["payload"].get("reused_plan")
+            for e in run.events
+        )
+    finally:
+        await bench.close()
+
+
+async def test_automation_single_failed_task_degrades_without_halting_independent_tasks(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path)
+    fail_js = "const {test}=require('node:test'); test('fails',()=>{throw Error('real failure')});\n"
+    passing = dict(FILES)
+    failing = TaskCard(
+        code="T01", title="持续失败的检查", kind="test", module="M1", sources=["F1"],
+        description="这个检查会失败，应降级跳过而不炸停其他任务",
+        write_set=["fail.test.js"], outputs=["fail.test.js"],
+        depends_on=[], points=2, priority="P1", role="coder",
+        acceptance=[AcceptanceCheck(cmd=["node", "--test", "fail.test.js"], pass_criteria="passes", from_criterion="F1")],
+    )
+    passing_card = TaskCard(
+        code="T02", title="HTTP service", kind="impl", module="M1", sources=["F1"],
+        description="Build and test the service",
+        write_set=list(passing), outputs=list(passing),
+        depends_on=[], points=2, priority="P0", role="coder",
+        acceptance=[AcceptanceCheck(cmd=["npm", "test"], pass_criteria="tests pass", from_criterion="F1")],
+    )
+    run.artifacts["plan"] = TaskGraph(tasks=[failing, passing_card]).model_dump()
+    provider.queue[:] = [
+        {"tool_calls": [
+            {"name": "write_file", "arguments": {"path": path, "content": content}}
+            for path, content in passing.items()
+        ]},
+        {"done": True, "summary": "HTTP service", "files": list(passing)},
+        {"verdict": "pass", "issues": []},
+        {"tool_calls": [{"name": "write_file", "arguments": {"path": "fail.test.js", "content": fail_js}}]},
+        {"done": True, "summary": "still failing", "files": ["fail.test.js"]},
+        {"verdict": "fail", "issues": [{"text": "测试失败", "blocking": True, "kind": "缺陷"}]},
+        {"languages": ["JavaScript"], "summary": "Node HTTP application", "blockers": [],
+         "config": {"services": [{"name": "web", "runtime": "node", "script": "dev"}]}},
+    ]
+    run.limits["orchestrator"]["concurrency"] = 1
+    run.limits["orchestrator"]["max_test_repair_rounds"] = 1
+    run.limits["orchestrator"]["max_optimize_rounds"] = 0
+    try:
+        await bench.automation.start(
+            run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"},
+        )
+        state = await finish(bench, run)
+        statuses = [event["payload"]["status"] for event in run.events if event["kind"] == "automation.state_changed"]
+        assert "executing" in statuses
+        assert "accepting" not in statuses
+        assert run.tasks["T01"]["state"] == "needs_human", (state.get("error"), run.tasks["T01"].get("last_error"))
+        assert "T01" not in run.skip_continue
+        assert not any(event["kind"] == "task.degraded_skip" for event in run.events)
+        assert run.tasks["T02"]["state"] == "done"
+        assert (Path(project["directory"]) / "server.js").read_text(encoding="utf-8") == FILES["server.js"]
+        assert state["status"] == "blocked"
+        assert "任务执行受阻" in str(state.get("error") or "")
+        assert "T01" in str(state.get("error") or "")
+    finally:
+        await bench.close()
+
+
+async def test_write_set_mismatch_triggers_local_replan_and_succeeds(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path)
+    missing = "server.js"
+    initial = {path: content for path, content in FILES.items() if path != missing}
+    card = TaskCard(
+        code="T01", title="HTTP service", kind="impl", module="M1", sources=["F1"],
+        description="Build the service, including the missing page file",
+        write_set=list(initial), outputs=list(initial),
+        depends_on=[], points=2, priority="P0", role="coder",
+        acceptance=[AcceptanceCheck(cmd=["npm", "test"], pass_criteria="tests pass", from_criterion="F1")],
+    )
+    run.artifacts["plan"] = TaskGraph(tasks=[card]).model_dump()
+    provider.queue[:] = [
+        {"tool_calls": [{"name": "write_file", "arguments": {"path": missing, "content": FILES[missing]}}]},
+        {"tool_calls": [{"name": "write_file", "arguments": {"path": missing, "content": FILES[missing]}}]},
+        {
+            "action": "expand_write_set",
+            "reason": "页面文件不在写集中",
+            "add_write_paths": [missing],
+            "updated_card": None,
+            "subtasks": [],
+        },
+        {"tool_calls": [
+            {"name": "write_file", "arguments": {"path": path, "content": content}}
+            for path, content in FILES.items()
+        ]},
+        {"done": True, "summary": "HTTP service", "files": list(FILES)},
+        {"verdict": "pass", "issues": []},
+        {"languages": ["JavaScript"], "summary": "Node HTTP application", "blockers": [],
+         "config": {"services": [{"name": "web", "runtime": "node", "script": "dev"}]}},
+    ]
+    try:
+        await bench.automation.start(
+            run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"},
+        )
+        state = await finish(bench, run)
+        assert state["status"] == "completed", (state, run.tasks.get("T01"))
+        assert run.tasks["T01"]["state"] == "done"
+        assert missing in run.tasks["T01"]["card"]["write_set"]
+        assert any(event["kind"] == "task.local_replanned" for event in run.events)
+        assert any(event["kind"] == "automation.local_replanned" for event in run.events)
+        assert (Path(project["directory"]) / missing).read_text(encoding="utf-8") == FILES[missing]
+    finally:
+        await bench.close()
+
+
+async def test_cli_project_with_null_health_path_completes_without_planner_failure_note(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path)
+    provider.queue[-1] = {
+        "languages": ["python"],
+        "summary": "纯命令行函数模块",
+        "blockers": [],
+        "config": {
+            "version": 1,
+            "services": [{
+                "name": "application",
+                "runtime": "python",
+                "cwd": ".",
+                "entry": "server.js",
+                "script": None,
+                "port": 0,
+                "health_path": None,
+                "required_env": [],
+                "startup_timeout": 60,
+                "packages": [],
+            }],
+        },
+    }
+    try:
+        await bench.automation.start(
+            run,
+            **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"},
+        )
+        state = await finish(bench, run)
+        assert state["status"] == "completed", state
+        assert state["services"] == []
+        assert state.get("note")
+        assert "模型环境规划失败" not in state["note"]
+        assert run.status == "done"
+    finally:
+        await bench.close()
+
+
+def _reviewed_task(call: dict) -> str:
+    messages = call.get("messages") or []
+    text = "\n".join(str(message.get("content") or "") for message in messages if isinstance(message, dict))
+    marker = '<资料 name="task_card">'
+    start = text.find(marker)
+    window = text[start:start + 800] if start >= 0 else ""
+    if '"code": "T02"' in window or '"code":"T02"' in window:
+        return "T02"
+    if '"code": "T01"' in window or '"code":"T01"' in window:
+        return "T01"
+    return ""
+
+
+async def test_multi_bot_uses_distinct_reviewer_bot(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path, two_tasks=True)
+    try:
+        await bench.automation.start(
+            run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"},
+        )
+        state = await finish(bench, run)
+        assert state["status"] == "completed", state
+        review_calls = []
+        for index, call in enumerate(provider.calls):
+            if call.get("role") != "code_reviewer":
+                continue
+            recorded = provider.calls[index + 1] if index + 1 < len(provider.calls) else {}
+            review_calls.append({**call, "messages": recorded.get("messages") or call.get("messages") or []})
+        by_task = {_reviewed_task(call): call.get("model") for call in review_calls if _reviewed_task(call)}
+        assert by_task.get("T01") == "project-tester-model", by_task
+        assert by_task.get("T02") == "project-bot-model", by_task
+        assert by_task["T01"] != by_task["T02"]
+        assigned = [event for event in run.events if event["kind"] == "task.review_assigned"]
+        assert {event["subject"] for event in assigned} >= {"T01", "T02"}
+        for event in assigned:
+            reviewer = event["payload"]["reviewer_bot_id"]
+            coder = run.tasks[event["subject"]]["assignment"]["assignee_bot_id"]
+            assert reviewer and reviewer != coder
+    finally:
+        await bench.close()
+
+
+async def test_acceptance_failure_runs_auto_fix_cycle_and_recovers(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path)
+    run.artifacts["spec"]["features"].append(SpecItem(
+        code="F2", kind="功能", title="第二项功能", priority="P0",
+        acceptance=["第二项检查通过"], sources=[],
+    ).model_dump())
+    bench._record_approved_baseline(run, "SPEC", run.artifacts["spec"])
+    passing = dict(FILES)
+    recovered = "const {test}=require('node:test'); test('recovered',()=>{});\n"
+    failing = "const {test}=require('node:test'); test('fails',()=>{throw Error('real failure')});\n"
+    service = TaskCard(
+        code="T01", title="HTTP service", kind="impl", module="M1", sources=["F1"],
+        description="Build and test the service", write_set=list(passing), outputs=list(passing),
+        depends_on=[], points=2, priority="P0", role="coder",
+        acceptance=[AcceptanceCheck(cmd=["npm", "test"], pass_criteria="tests pass", from_criterion="F1")],
+    )
+    broken = TaskCard(
+        code="T02", title="第二项检查", kind="test", module="M1", sources=["F2"],
+        description="这项检查先失败，交给验收修复",
+        write_set=["fail2.test.js"], outputs=["fail2.test.js"],
+        depends_on=[], points=1, priority="P0", role="coder",
+        acceptance=[AcceptanceCheck(cmd=["node", "--test", "fail2.test.js"], pass_criteria="passes", from_criterion="F2")],
+    )
+    run.artifacts["plan"] = TaskGraph(tasks=[service, broken]).model_dump()
+    provider.queue[:] = [
+        {"tool_calls": [
+            {"name": "write_file", "arguments": {"path": path, "content": content}}
+            for path, content in passing.items()
+        ]},
+        {"done": True, "summary": "HTTP service", "files": list(passing)},
+        {"verdict": "pass", "issues": []},
+        {"tool_calls": [{"name": "write_file", "arguments": {"path": "fail2.test.js", "content": failing}}]},
+        {"done": True, "summary": "failing check", "files": ["fail2.test.js"]},
+        {"verdict": "fail", "issues": [{"text": "检查失败", "blocking": True, "kind": "缺陷"}]},
+        {"action": "defer", "reason": "留给验收修复", "add_write_paths": [], "updated_card": None, "subtasks": []},
+        {"tool_calls": [{"name": "write_file", "arguments": {"path": "fail2.test.js", "content": recovered}}]},
+        {"done": True, "summary": "recovered check", "files": ["fail2.test.js"]},
+        {"verdict": "pass", "issues": []},
+        {"languages": ["JavaScript"], "summary": "Node HTTP application", "blockers": [],
+         "config": {"services": [{"name": "web", "runtime": "node", "script": "dev"}]}},
+    ]
+    run.limits["orchestrator"]["concurrency"] = 1
+    run.limits["orchestrator"]["max_test_repair_rounds"] = 1
+    run.limits["orchestrator"]["max_optimize_rounds"] = 0
+    try:
+        await bench.automation.start(
+            run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"},
+        )
+        state = await finish(bench, run)
+        assert state["status"] == "blocked", (state, {code: task["state"] for code, task in run.tasks.items()})
+        assert run.tasks["T01"]["state"] == "done"
+        assert run.tasks["T02"]["state"] == "needs_human"
+        assert "T02" not in run.skip_continue
+        assert "FIX-01" not in run.tasks
+        assert not any(event["kind"] == "automation.acceptance_fix_cycle" for event in run.events)
+        assert (Path(project["directory"]) / "server.js").read_text(encoding="utf-8") == FILES["server.js"]
+        assert "任务执行受阻" in str(state.get("error") or "")
+    finally:
+        await bench.close()

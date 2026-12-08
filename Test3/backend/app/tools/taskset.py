@@ -41,6 +41,9 @@ class TaskToolset:
         permission: Callable[[list[str], Classification], Awaitable[bool]] | None = None,
         authorize: Callable[[], Awaitable[None] | None] | None = None,
         before_command: Callable[[], Awaitable[None]] | None = None,
+        team_hub: Any | None = None,
+        agent_ctx: dict[str, Any] | None = None,
+        on_request_peer_fix: Callable[..., Awaitable[Any]] | None = None,
     ) -> None:
         self.root = root
         self.write_set = write_set
@@ -53,8 +56,12 @@ class TaskToolset:
         self.permission = permission
         self.authorize = authorize
         self.before_command = before_command
+        self.team_hub = team_hub
+        self.agent_ctx = dict(agent_ctx or {})
+        self.on_request_peer_fix = on_request_peer_fix
         self.written: list[str] = []
         self.denied: list[str] = []
+        self.denied_events: list[dict[str, Any]] = []
         self.specs = [
             _tool_spec(
                 "write_file",
@@ -84,6 +91,45 @@ class TaskToolset:
                 [],
             ),
         ]
+        if team_hub is not None:
+            self.specs.extend(
+                [
+                    _tool_spec("list_team", "List active teammates and their tasks.", {}, []),
+                    _tool_spec(
+                        "read_team_notes",
+                        "Read team board notes newer than since_seq.",
+                        {"since_seq": {"type": "integer"}, "limit": {"type": "integer"}},
+                        [],
+                    ),
+                    _tool_spec(
+                        "post_team_note",
+                        "Post a note on the shared team board.",
+                        {
+                            "topic": {"type": "string"},
+                            "content": {"type": "string"},
+                            "files": {"type": "array", "items": {"type": "string"}},
+                        },
+                        ["topic", "content"],
+                    ),
+                    _tool_spec(
+                        "ask_peer",
+                        "Ask another task or teammate a question. Does not block their work.",
+                        {"target": {"type": "string"}, "question": {"type": "string"}},
+                        ["target", "question"],
+                    ),
+                    _tool_spec(
+                        "request_peer_fix",
+                        "Ask an already merged task to fix a gap inside its own write set.",
+                        {
+                            "target_task": {"type": "string"},
+                            "reason": {"type": "string"},
+                            "expected_behavior": {"type": "string"},
+                            "evidence": {"type": "string"},
+                        },
+                        ["target_task", "reason", "expected_behavior"],
+                    ),
+                ]
+            )
 
     @staticmethod
     def _command_args(args: dict[str, Any]) -> list[str]:
@@ -115,7 +161,8 @@ class TaskToolset:
                 from app.tools.sandbox import command_allowed
 
                 if not command_allowed(cmd, self.whitelist, self.forbidden):
-                    raise CommandDenied(f"命令不在白名单: {cmd}")
+                    allowed_hint = ", ".join(self.whitelist[:10])
+                    raise CommandDenied(f"命令不在白名单: {cmd}；允许的命令前缀: {allowed_hint}")
                 if self.before_command:
                     await self.before_command()
                 return await run_command(
@@ -129,9 +176,15 @@ class TaskToolset:
                     permission=self.permission,
                 )
             except CommandDenied as exc:
+                self.denied_events.append({"kind": "command", "error": str(exc)})
                 if self.on_denied:
                     self.on_denied("command", " ".join(str(part) for part in cmd))
-                return {"ok": False, "error": str(exc), "denied": True}
+                return {
+                    "ok": False,
+                    "denied": True,
+                    "denied_kind": "command",
+                    "error": str(exc),
+                }
         if name == "read_file":
             path = normalize_under(self.root, str(args.get("path") or ""))
             return path.read_text(encoding="utf-8") if path.exists() else ""
@@ -140,22 +193,59 @@ class TaskToolset:
             if not path.exists():
                 return []
             return [p.name for p in path.iterdir()]
+        if name in {"list_team", "read_team_notes", "post_team_note", "ask_peer", "request_peer_fix"}:
+            return await self._team(name, args)
         return {"error": f"unknown tool {name}"}
+
+    async def _team(self, name: str, args: dict[str, Any]) -> Any:
+        hub = self.team_hub
+        if hub is None:
+            return {"ok": False, "error": "团队通道未开启"}
+        run = hub.run
+        ctx = dict(self.agent_ctx)
+        if name == "list_team":
+            return hub.list_team(run)
+        if name == "read_team_notes":
+            return hub.read_notes(run, since_seq=int(args.get("since_seq") or 0), limit=int(args.get("limit") or 20))
+        if name == "post_team_note":
+            files = args.get("files") if isinstance(args.get("files"), list) else []
+            return hub.post_note(run, ctx, str(args.get("topic") or ""), str(args.get("content") or ""), [str(item) for item in files])
+        if name == "ask_peer":
+            stack = [str(item) for item in (ctx.get("call_stack") or [])]
+            code = str(ctx.get("task_code") or "")
+            if code and code not in stack:
+                stack.append(code)
+            return await hub.ask_peer(run, ctx, str(args.get("target") or ""), str(args.get("question") or ""), stack)
+        if self.on_request_peer_fix is None:
+            return {"ok": False, "error": "当前执行路径不能请求其他任务改文件"}
+        stack = [str(item) for item in (ctx.get("call_stack") or [])]
+        return await self.on_request_peer_fix(
+            target_task=str(args.get("target_task") or ""),
+            reason=str(args.get("reason") or ""),
+            expected_behavior=str(args.get("expected_behavior") or ""),
+            evidence=str(args.get("evidence") or ""),
+            call_stack=stack,
+        )
 
     def _write_file(self, rel: str, content: str) -> dict[str, Any]:
         try:
             path = normalize_under(self.root, rel)
             if not in_write_set(path, self.root, self.write_set):
-                self.denied.append(rel)
-                if self.on_denied:
-                    self.on_denied("write", rel)
-                raise WriteDenied(f"写集外: {rel}")
+                raise WriteDenied(f"写集外: {rel}；允许写入的路径仅限: {self.write_set}")
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
             self.written.append(rel)
             return {"ok": True, "path": rel}
         except (WriteDenied, CommandDenied) as exc:
             self.denied.append(rel)
+            self.denied_events.append({"kind": "write_set", "path": rel, "error": str(exc)})
             if self.on_denied:
                 self.on_denied("write", rel)
-            return {"ok": False, "error": str(exc)}
+            return {
+                "ok": False,
+                "denied": True,
+                "denied_kind": "write_set",
+                "path": rel,
+                "allowed": list(self.write_set),
+                "error": str(exc),
+            }

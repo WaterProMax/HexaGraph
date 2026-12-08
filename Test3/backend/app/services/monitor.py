@@ -129,6 +129,16 @@ def build_monitor_snapshot(
             if assignee_bot_id is not None
             else None
         )
+        messages = run.artifacts.get("team_messages") or []
+        team_count = sum(
+            1
+            for item in messages
+            if isinstance(item, dict)
+            and (
+                str(item.get("from_task_code") or "") == str(code)
+                or str(item.get("to_task_code") or "") == str(code)
+            )
+        )
         task_rows.append(
             {
                 "code": str(code),
@@ -144,11 +154,13 @@ def build_monitor_snapshot(
                 "points": int(card.get("points") or 0),
                 "tokens_used": int(task.get("tokens_used") or 0),
                 "repair_rounds": int(task.get("repair_rounds") or 0),
+                "review_rounds": int(task.get("review_rounds") or 0),
                 "last_error": str(task.get("last_error") or "")[:300],
                 "blocked_by": list(task.get("blocked_by") or []),
                 "waiting_on": list(task.get("waiting_on") or []),
                 "evidence_count": len(evidence) if isinstance(evidence, list) else 0,
                 "review_issue_count": len(issues) if isinstance(issues, list) else 0,
+                "review_warning_count": len(task.get("review_warnings") or []),
                 "revision": int(task.get("revision") or 0),
                 "paused": bool(task.get("paused")),
                 "duration_seconds": round(durations[code], 1) if code in durations else None,
@@ -162,6 +174,9 @@ def build_monitor_snapshot(
                 "assignee_display_name": assignee_display_name,
                 "deferred_to_tester": code in skip_continue,
                 "skip_reason": str(task.get("skip_reason") or ""),
+                "team_message_count": team_count,
+                "optimizer_rounds": int(task.get("optimize_rounds") or 0),
+                "reviewer_bot_id": str(task.get("reviewer_bot_id") or ""),
             }
         )
 

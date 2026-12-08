@@ -50,6 +50,7 @@ const api = vi.hoisted(() => ({
   projectLocalRun: vi.fn(),
   startAutomation: vi.fn(),
   stopAutomation: vi.fn(),
+  iterateRun: vi.fn(),
   startProjectLocal: vi.fn(),
   stopProjectLocal: vi.fn(),
   saveProjectRunConfig: vi.fn(),
@@ -400,6 +401,30 @@ describe("Workstation buttons follow backend status", () => {
     await waitFor(() => expect(successSpy).toHaveBeenCalledWith("变更已批准，更新后的文档等待基线确认"));
   });
 
+  it("shows a plain acceptance summary instead of raw review notes", async () => {
+    api.run.mockResolvedValue(designRun({
+      origin: "discussion_plan",
+      stage: "8",
+      gates: [{
+        id: "accept-gate",
+        kind: "验收确认",
+        status: "pending",
+        payload: {
+          pass: true,
+          report: {
+            product_summary: "首页可以直接试用。",
+            feature_checks: [{ code: "F1", title: "首页", status: "ready", user_note: "打开就能看到内容。" }],
+          },
+        },
+      }],
+    }));
+    api.artifacts.mockResolvedValue({});
+    renderWorkstation();
+    expect((await screen.findByTestId("product-acceptance")).textContent).toContain("首页可以直接试用");
+    expect(screen.getByTestId("product-acceptance").textContent).toContain("可以试用");
+    expect(screen.queryByText(/pytest|弱断言/)).toBeNull();
+  });
+
   it("keeps plan approval separate from local automation", async () => {
     api.run.mockResolvedValue(designRun({
       origin: "discussion_plan", stage: "6", plan_hash: "a".repeat(64),
@@ -412,6 +437,20 @@ describe("Workstation buttons follow backend status", () => {
     fireEvent.click(screen.getByRole("button", { name: "批准计划" }));
     await waitFor(() => expect(api.resolveGate).toHaveBeenCalledWith("plan-gate", "approve", {}));
     expect(api.startAutomation).not.toHaveBeenCalled();
+  });
+
+  it("hides the legacy manual schedule controls when a legacy run has an automatable plan", async () => {
+    api.run.mockResolvedValue(designRun({
+      origin: "discussion_plan", stage: "7", plan_hash: "a".repeat(64),
+      execution_profile: "legacy",
+      gates: [{ id: "plan-gate", kind: "PLAN基线确认", status: "approved", payload: {} }],
+    }));
+    api.tasks.mockResolvedValue([{ code: "W1-01", state: "ready", revision: 1 }]);
+    renderWorkstation();
+    expect(await screen.findByRole("button", { name: "批准并自动执行" }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByTestId("schedule-notice")).toBeNull();
+    expect(screen.queryByRole("button", { name: "立即调度" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "调度执行" })).toBeNull();
   });
 
   it("does not let automatic gate advancement approve local execution", async () => {
@@ -432,7 +471,7 @@ describe("Workstation buttons follow backend status", () => {
       stage: "7", gates: [], automation: { status: "executing" },
     }));
     renderWorkstation();
-    expect(await screen.findByText("Bot 正在执行任务")).toBeTruthy();
+    expect(await screen.findByText("团队正在编写并自测功能 · 自动处理内部评审与重排")).toBeTruthy();
     expect((screen.getByRole("switch", { name: "自动过关" }) as HTMLButtonElement).disabled).toBe(true);
     expect(api.resolveGate).not.toHaveBeenCalled();
   });

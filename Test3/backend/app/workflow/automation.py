@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import logging
 import time
 from contextvars import ContextVar
 from pathlib import Path
@@ -23,6 +24,7 @@ from app.workflow.invalidation import baseline_drift
 from app.workspace.local_run import ACTIVE, LocalRunError
 
 _DRIVER: ContextVar[str | None] = ContextVar("local_automation_driver", default=None)
+logger = logging.getLogger(__name__)
 ACTIVE_STATES = {"preparing", "executing", "accepting", "starting", "paused"}
 
 
@@ -67,6 +69,55 @@ class ProjectAutomation:
     def check(self, run: Any) -> None:
         if not self.authorized(run):
             raise GrantRejected("automation_authorization_expired", "自动执行授权已失效，请重新确认", status_code=409)
+
+    def refresh_lease_cards(self, run: Any, *, reason: str, task_codes: list[str]) -> None:
+        """Refresh the live lease after a local replan.
+
+        SPEC/DESIGN approvals stay pinned to the human baseline. The PLAN digest
+        moves with the replanned plan so the scheduler and the lease describe
+        the same cards. Callers must already be inside the active driver; this
+        refuses a drifted non-PLAN baseline or a missing driver context.
+        """
+        from app.execution.run_profile import store_approved_baseline_hash
+
+        lease = self.leases.get(run.id)
+        if lease is None or _DRIVER.get() != run.id:
+            raise GrantRejected("automation_authorization_expired", "自动执行授权已失效，请重新确认", status_code=409)
+        if run_execution_profile(run) != PROFILE_LEGACY or run.status == "terminated":
+            raise GrantRejected("automation_authorization_expired", "自动执行授权已失效，请重新确认", status_code=409)
+        if time.monotonic() >= float(lease.get("deadline") or 0):
+            raise GrantRejected("automation_authorization_expired", "自动执行授权已失效，请重新确认", status_code=409)
+        if run.project_id != lease.get("project_id"):
+            raise GrantRejected("automation_authorization_expired", "自动执行授权已失效，请重新确认", status_code=409)
+        pinned = dict(lease.get("baselines") or {})
+        current = dict(run.approved_baseline_hashes)
+        for key, value in pinned.items():
+            if key == "PLAN":
+                continue
+            if current.get(key) != value:
+                raise GrantRejected("automation_authorization_expired", "批准的基线已改变，请先重新审批", status_code=409)
+        for key, value in current.items():
+            if key == "PLAN":
+                continue
+            if pinned.get(key) != value:
+                raise GrantRejected("automation_authorization_expired", "批准的基线已改变，请先重新审批", status_code=409)
+        if baseline_drift(run):
+            drifted = set(baseline_drift(run))
+            if drifted - {"PLAN"}:
+                raise GrantRejected("automation_authorization_expired", "批准的基线已改变，请先重新审批", status_code=409)
+        plan_hash = hash_artifact(run.artifacts.get("plan") or {})
+        if "PLAN" in pinned or "PLAN" in current:
+            store_approved_baseline_hash(run, "PLAN", plan_hash)
+        lease["baselines"] = dict(run.approved_baseline_hashes)
+        lease["plan_hash"] = plan_hash
+        lease["task_codes"] = set(run.tasks)
+        lease["cards"] = {code: hash_artifact(task["card"]) for code, task in run.tasks.items()}
+        self.bench.emit(
+            run,
+            "automation.local_replanned",
+            run.id,
+            {"reason": reason, "task_codes": list(task_codes)},
+        )
 
     def state(self, run: Any) -> dict[str, Any] | None:
         return copy.deepcopy(run.artifacts.get("automation"))
@@ -154,10 +205,66 @@ class ProjectAutomation:
         if run.artifacts["automation"]["status"] == "paused":
             self.update(run, status)
 
+    async def _complete_delivery(self, run: Any, owned: list[bool], **fields: Any) -> None:
+        """Start the integrated app after acceptance. Does not approve any gate."""
+        bench = self.bench
+        self.check(run)
+        await self._wait_unpaused(run, "starting")
+        starting_fields = {}
+        if "delivery_warnings" in fields:
+            starting_fields["delivery_warnings"] = fields["delivery_warnings"]
+        self.update(run, "starting", **starting_fields)
+        from app.workspace.projects import checked_git
+
+        project_root = Path(bench.projects[run.project_id]["directory"])
+        integrated = checked_git(bench.run_directory(run) / "repo", "rev-parse", "HEAD")
+        try:
+            checked_git(project_root, "merge-base", "--is-ancestor", integrated, "HEAD")
+        except RuntimeError as exc:
+            raise AutomationError("验收已通过，但代码尚未汇入项目分支，未启动旧代码") from exc
+        state = await bench.project_local_status(run.project_id)
+        if state["status"] in ACTIVE:
+            raise AutomationError("已有应用会话，未接管或替换")
+        await bench.start_project_local(run.project_id, state["config_hash"], state["source_hash"])
+        owned[0] = True
+        while True:
+            self.check(run)
+            state = await bench.project_local_status(run.project_id)
+            if state["status"] == "running":
+                self.update(run, "completed", services=state["services"], **fields)
+                owned[0] = False
+                return
+            if state["status"] in {"failed", "stopped", "interrupted"}:
+                analysis = state.get("analysis") or {}
+                error_text = str(state.get("error") or "")
+                no_web_entry = state["status"] == "failed" and (
+                    (analysis.get("source") == "model" and analysis.get("config_digest") is None)
+                    or (
+                        state.get("config") is None
+                        and "模型环境规划失败" not in error_text
+                    )
+                )
+                if no_web_entry:
+                    note = error_text or "验收已通过；当前项目无浏览器预览入口，代码已交付至项目仓库"
+                    self.update(run, "completed", services=[], note=note, **fields)
+                    owned[0] = False
+                    return
+                raise AutomationError(error_text or "应用未能启动")
+            await asyncio.sleep(.1)
+
+    def _blocked_reason(self, run: Any, blocked: list[dict[str, Any]]) -> str:
+        done = sum(1 for task in run.tasks.values() if task.get("state") == "done")
+        codes = ", ".join(str(task.get("code") or "") for task in blocked)
+        notes = len(run.artifacts.get("team_messages") or [])
+        return (
+            f"任务执行受阻：已完成 {done} 个任务，受阻 {codes}。"
+            f"协作记录 {notes} 条。请查看任务错误与团队对话，这次运行没有完成。"
+        )
+
     async def _drive(self, run: Any) -> None:
         bench = self.bench
         token = _DRIVER.set(run.id)
-        owns_app = False
+        owned = [False]
         try:
             async with asyncio.timeout(self.timeout_s):
                 self.check(run)
@@ -166,13 +273,22 @@ class ProjectAutomation:
                     await bench._auto_assign_task(run, code)
                     if not (run.tasks[code].get("assignment") or {}).get("assignee_bot_id"):
                         raise AutomationError(f"{code} 没有可用的项目 Bot")
+                assignee_ids = {t["assignment"]["assignee_bot_id"] for t in run.tasks.values()}
+                active_ids = set(await bench.active_project_bot_ids(run.project_id))
                 await freeze_bot_pins(
                     run.id,
-                    sorted({t["assignment"]["assignee_bot_id"] for t in run.tasks.values()}),
+                    sorted(assignee_ids | active_ids),
                     db_path=bench.db_path,
                 )
                 self.update(run, "executing")
-                while any(t["state"] != "done" for t in run.tasks.values()):
+
+                def _task_settled(task: dict[str, Any]) -> bool:
+                    state = task.get("state")
+                    if state == "done":
+                        return True
+                    return state == "skipped" and task.get("code") in run.skip_continue
+
+                while any(not _task_settled(t) for t in run.tasks.values()):
                     await self._wait_unpaused(run, "executing")
                     started = await bench.schedule_once(run)
                     self.check(run)
@@ -181,44 +297,56 @@ class ProjectAutomation:
                         continue
                     if any(g["status"] == "pending" for g in run.gates):
                         raise AutomationError("任务产生了需要人工确认的问题")
-                    if not started or any(t["state"] in {"needs_human", "budget_or_stuck", "blocked", "failed"} for t in run.tasks.values()):
-                        raise AutomationError("任务执行受阻，请查看任务错误与日志")
+                    blocked = [t for t in run.tasks.values() if t["state"] in {"needs_human", "budget_or_stuck", "blocked", "failed"}]
+                    if blocked:
+                        raise AutomationError(self._blocked_reason(run, blocked))
+                    if not started and any(not _task_settled(t) for t in run.tasks.values()):
+                        waiting = [t for t in run.tasks.values() if not _task_settled(t)]
+                        raise AutomationError(self._blocked_reason(run, waiting))
                 self.update(run, "accepting")
                 await self._wait_unpaused(run, "accepting")
-                result = await bench.accept(run)
+                result = await bench.accept(run, spawn_cr=False)
+                max_cycles = int((run.limits.get("acceptance") or {}).get("max_fix_cycles") or 2)
+                for _ in range(max_cycles):
+                    gate = result["gate"]
+                    report = gate.get("payload", {}).get("report") or {}
+                    items = [*report.get("features", []), *report.get("nonfunc", [])]
+                    if any(item.get("manual") for item in items):
+                        break
+                    if gate.get("payload", {}).get("pass"):
+                        break
+                    if not any(task.get("state") == "done" for task in run.tasks.values()):
+                        break
+                    codes = await bench._run_acceptance_fix_cycle(run, report)
+                    if not codes:
+                        break
+                    for pending in run.gates:
+                        if pending.get("kind") == "验收确认" and pending.get("status") == "pending":
+                            pending["status"] = "rejected"
+                            pending["payload"] = {
+                                **(pending.get("payload") or {}),
+                                "retired_reason": "自动修复后将重新验收，本次结果未批准",
+                            }
+                    result = await bench.accept(run, spawn_cr=False)
                 gate = result["gate"]
                 report = gate.get("payload", {}).get("report") or {}
-                if any(item.get("manual") for item in [*report.get("features", []), *report.get("nonfunc", [])]):
+                items = [*report.get("features", []), *report.get("nonfunc", [])]
+                if any(item.get("manual") for item in items):
                     raise AutomationError("包含人工验收项，已完成自动检查，等待人工核实")
-                if not gate.get("payload", {}).get("pass"):
-                    raise AutomationError("集成验收未通过，未自动批准或启动应用")
-                self.check(run)
-                await bench.resolve_gate(run, gate["id"], "approve", {"reason": "已授权自动验收，真实验收通过"}, actor="automation")
-                await self._wait_unpaused(run, "starting")
-                self.update(run, "starting")
-                from app.workspace.projects import checked_git
-
-                project_root = Path(bench.projects[run.project_id]["directory"])
-                integrated = checked_git(bench.run_directory(run) / "repo", "rev-parse", "HEAD")
-                try:
-                    checked_git(project_root, "merge-base", "--is-ancestor", integrated, "HEAD")
-                except RuntimeError as exc:
-                    raise AutomationError("验收已通过，但代码尚未汇入项目分支，未启动旧代码") from exc
-                state = await bench.project_local_status(run.project_id)
-                if state["status"] in ACTIVE:
-                    raise AutomationError("已有应用会话，未接管或替换")
-                await bench.start_project_local(run.project_id, state["config_hash"], state["source_hash"])
-                owns_app = True
-                while True:
+                if gate.get("payload", {}).get("pass"):
                     self.check(run)
-                    state = await bench.project_local_status(run.project_id)
-                    if state["status"] == "running":
-                        self.update(run, "completed", services=state["services"])
-                        owns_app = False
-                        return
-                    if state["status"] in {"failed", "stopped", "interrupted"}:
-                        raise AutomationError(state.get("error") or "应用未能启动")
-                    await asyncio.sleep(.1)
+                    await bench.resolve_gate(
+                        run, gate["id"], "approve", {"reason": "已授权自动验收，真实验收通过"}, actor="automation",
+                    )
+                    await self._complete_delivery(run, owned)
+                    return
+                if not any(task.get("state") == "done" for task in run.tasks.values()):
+                    raise AutomationError("集成验收未通过，未自动批准或启动应用")
+                warnings = ["部分功能尚未通过验收，已保留确认关卡，并尝试打开已完成部分的预览"]
+                await self._complete_delivery(
+                    run, owned, delivery_warnings=warnings, preview_ready=True,
+                )
+                return
         except asyncio.CancelledError:
             self.update(run, "interrupted", error="自动执行已停止；不会自动重放未确认的操作")
             raise
@@ -232,8 +360,9 @@ class ProjectAutomation:
             )
             root = Path(bench.projects[run.project_id]["directory"])
             self.update(run, "blocked", error=safe_text(error, project_secrets(root))[:1200])
+            logger.exception("automation drive failed")
         finally:
-            if owns_app:
+            if owned[0]:
                 await bench.local_runner.stop(run.project_id)
             self.leases.pop(run.id, None)
             _DRIVER.reset(token)

@@ -570,7 +570,10 @@ async def test_package_acceptance_errors_reach_automatic_retry(app, monkeypatch,
         card = copy.deepcopy(task)
         card["code"] = "L1"
         card["depends_on"] = []
-        card["acceptance"][0]["cmd"] = ["node", "--test", "tests/record.test.js"]
+        test_file = "tests/record.test.js" if package["code"] == "W1" else f"tests/record_{package['code'].lower()}.test.js"
+        card["write_set"] = [*card["write_set"], test_file]
+        card["outputs"] = [*card["outputs"], test_file]
+        card["acceptance"][0]["cmd"] = ["node", "--test", test_file]
         batches[package["code"]] = {"tasks": [card], "depends_on_packages": []}
     bad = copy.deepcopy(batches["W1"])
     bad["tasks"][0]["acceptance"][0]["cmd"] = [
@@ -598,10 +601,14 @@ async def test_package_acceptance_errors_reach_automatic_retry(app, monkeypatch,
     assert approved.status_code == 200, approved.text
     package_calls = [call for call in calls if "package" in call]
     w1_calls = [call for call in package_calls if call["package"]["code"] == "W1"]
-    assert len(w1_calls) == 2
     assert w1_calls[0]["validation_feedback"] == []
     assert any("L1 验收命令不可执行" in error for error in w1_calls[1]["validation_feedback"])
-    assert len(package_calls) == 4
+    if repair_succeeds:
+        assert len(w1_calls) == 2
+        assert len(package_calls) == 4
+    else:
+        assert len(w1_calls) == 3
+        assert len(package_calls) == 3
     assert run.artifacts["spec"] == baseline_spec
     assert run.artifacts["design"] == baseline_design
     assert not run.tasks

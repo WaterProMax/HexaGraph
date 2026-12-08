@@ -687,3 +687,65 @@ def test_restart_reports_interrupted_without_taking_over_pids(tmp_path):
     state = manager.snapshot("project", tmp_path)
     assert state["status"] == "interrupted"
     assert not manager.sessions
+
+
+async def test_cli_project_with_null_health_path_and_script_normalizes_to_non_web_blocker(managed):
+    project = managed.create_project("Greet CLI")
+    root = Path(project["directory"])
+    (root / "src").mkdir(exist_ok=True)
+    (root / "src/greet.py").write_text('def greet(name):\n    print(f"Hello, {name}!")\n', encoding="utf-8")
+    # Exact payload shape observed from coder slot on pure Python CLI projects.
+    managed.gateway.provider.push({
+        "languages": ["python"],
+        "summary": "纯 Python 命令行函数模块",
+        "blockers": [],
+        "config": {
+            "version": 1,
+            "services": [{
+                "name": "application",
+                "runtime": "python",
+                "cwd": ".",
+                "entry": "src/greet.py",
+                "script": None,
+                "port": 0,
+                "health_path": None,
+                "required_env": [],
+                "startup_timeout": 60,
+                "packages": [],
+            }],
+        },
+    })
+    await start(managed, project["id"])
+    state = await wait_state(managed, project["id"], {"failed"})
+    assert "模型环境规划失败" not in (state["error"] or "")
+    assert state["analysis"]["source"] == "model"
+    assert state["analysis"].get("config_digest") is None
+    assert state["analysis"]["blockers"]
+    assert not (root / "environment/run.json").exists()
+
+
+async def test_non_node_service_with_null_script_still_prepares(managed):
+    project, root = static_project(managed)
+    managed.gateway.provider.push({
+        "languages": ["HTML"],
+        "summary": "静态页面",
+        "blockers": [],
+        "config": {
+            "version": 1,
+            "services": [{
+                "name": "web",
+                "runtime": "static",
+                "cwd": ".",
+                "entry": None,
+                "script": None,
+                "port": 0,
+                "health_path": "/",
+                "required_env": [],
+                "startup_timeout": 60,
+                "packages": [],
+            }],
+        },
+    })
+    await start(managed, project["id"], prepare_only=True)
+    state = await wait_state(managed, project["id"], {"prepared", "failed"})
+    assert state["status"] == "prepared", state

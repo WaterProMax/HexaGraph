@@ -302,3 +302,5 @@ class AcceptanceReport(BaseModel):
     matrix: list[dict[str, Any]] = Field(default_factory=list)
     cost: dict[str, Any] = Field(default_factory=dict)
     manual_passes: list[str] = Field(default_factory=list)
+    product_summary: str = ""
+    feature_checks: list[dict[str, Any]] = Field(default_factory=list)

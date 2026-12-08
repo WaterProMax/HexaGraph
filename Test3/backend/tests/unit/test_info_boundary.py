@@ -29,6 +29,12 @@ ALL_INPUTS = {
     "rewrite": "REWRITE_TOKEN",
     "prev_output": "PREVOUT_TOKEN",
     "review_issues": "REV_ISSUES_TOKEN",
+    "replan_context": "REPLAN_TOKEN",
+    "acceptance_report": "ACCEPT_TOKEN",
+    "team_dialogue": "TEAM_TOKEN",
+    "review_feedback": "REVIEW_FEEDBACK_TOKEN",
+    "peer_question": "PEER_Q_TOKEN",
+    "workspace_summary": "WORKSPACE_TOKEN",
 }
 
 

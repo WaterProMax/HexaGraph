@@ -156,6 +156,16 @@ worktree 链接。分支与标签历史导入 `legacy/<run_id>/<sha>/...` 不可
 `preparing → executing → accepting → starting → completed`，可停在
 `blocked / paused / interrupted`。并发重复批准同一活动会话返回现有状态，不重复执行。
 
+`POST /runs/{run_id}/iterate` 接收试用后的修改意见，只用于同一套可信本机授权：
+
+```json
+{ "feedback": "希望首页先看到欢迎语", "confirm_local_execution": true }
+```
+
+未确认同样返回 403。它不会绕过 granted_v1。服务端用现有规划角色生成最多 3 个
+`ITR-` 增量任务，再复用自动执行：评审、回归、重新验收，并重启本机预览。
+响应包含 `task_codes` 和当时的 `automation` 状态。
+
 工作台的「批准计划」只确认 PLAN 关卡，不启动自动执行。`automation/start`
 才是本机自动跑完的入口。授权绑定当前项目、运行、批准基线和任务卡，仅后台自动执行上下文可使用。
 lease 存活时 Agent 的 B 层命令不再弹卡（审计 `source=automation_lease`），C 层与项目
@@ -618,7 +628,8 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 | 接口 | 加法字段 |
 |---|---|
 | `GET /api/runs/{run_id}/tasks`、`GET /api/tasks/{task_id}` | `attempt.execution_path` / `attempt.context_injected` / `attempt.execution_step_count` / `attempt.last_execution_step`；`attempt_history[]` 同样带摘要。**完整 `execution_steps` 正文一律剥离**，只走专用 trace 接口。 |
-| `GET /api/runs/{run_id}/monitor` 的 `tasks[]` | `execution_path`、`context_injected`、`execution_step_count`、`last_execution_step: {kind,name,status,duration_ms} \| null`（保持轻量，不含 I/O 正文）。另加 `deferred_to_tester`、`skip_reason`；汇总 `run.deferred_count` 是被自动跳过、待最终验收兜底的任务数 |
+| `GET /api/runs/{run_id}/monitor` 的 `tasks[]` | `execution_path`、`context_injected`、`execution_step_count`、`last_execution_step: {kind,name,status,duration_ms} \| null`（保持轻量，不含 I/O 正文）。另加 `deferred_to_tester`、`skip_reason`；汇总 `run.deferred_count` 是被人工跳过、待最终验收兜底的任务数。协作只加计数：`team_message_count`、`optimizer_rounds`、`reviewer_bot_id`，不含消息正文 |
+| `GET /api/runs/{run_id}/team-messages?after_seq=0` | 200 `{run_id, after_seq, items}`。`items` 是该 run 已落盘的团队消息，只返回 `seq` 大于 `after_seq` 的记录。只读，不改执行 |
 
 新事件（复用既有 EventBus/SSE/events.jsonl，不新开总线，不加入快照高频 kind）：`task.llm_step` / `task.tool_step` / `task.granted_command`，payload 为 `{attempt_id, step, kind, name, status, duration_ms, model, slot, tokens_in, tokens_out, finish_reason, input_summary, output_summary, truncated, error}`，同样已截断脱敏。
 

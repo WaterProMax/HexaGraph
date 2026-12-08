@@ -32,9 +32,9 @@ test("one approval drives the real local pipeline and exposes a healthy applicat
   await page.screenshot({ path: "../.tmp-shots/automation-confirm-mobile.png", fullPage: true });
   await page.getByRole("button", { name: "批准并开始" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(panel.getByText("自动执行完成", { exact: true })).toBeVisible({ timeout: 120000 });
+  await expect(panel.getByText("可以试用了", { exact: true })).toBeVisible({ timeout: 120000 });
   expect(starts).toHaveLength(1);
-  const link = panel.getByRole("link", { name: /打开 web/ });
+  const link = panel.getByRole("link", { name: /打开预览应用/ });
   await expect(link).toBeVisible();
   const url = await link.getAttribute("href");
   expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);

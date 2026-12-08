@@ -26,9 +26,15 @@ visible_types:
   - rewrite
   - prev_output
   - review_issues
+  - replan_context
+  - acceptance_report
   - requirement
   - completed_proposals
   - user_text
+  - team_dialogue
+  - review_feedback
+  - peer_question
+  - workspace_summary
 
 roles:
   environment_planner:
@@ -232,28 +238,49 @@ roles:
     temperature: 0.2
     prompt: prompts/execute/coder.md
     output_schema: CoderDone
-    visible: [task_card, interfaces, dependency_outputs, prev_output, review_issues]
-    tools: [read_file, write_file, list_dir, search, run_command]
+    visible: [task_card, interfaces, dependency_outputs, prev_output, review_issues, team_dialogue, review_feedback]
+    tools: [read_file, write_file, list_dir, search, run_command, list_team, read_team_notes, post_team_note, ask_peer, request_peer_fix]
   tester:
     slot: design_author
     temperature: 0.2
     prompt: prompts/execute/tester.md
     output_schema: CoderDone
-    visible: [task_card, interfaces, dependency_outputs, prev_output, review_issues]
-    tools: [read_file, write_file, list_dir, search, run_command]
+    visible: [task_card, interfaces, dependency_outputs, prev_output, review_issues, team_dialogue, review_feedback]
+    tools: [read_file, write_file, list_dir, search, run_command, list_team, read_team_notes, post_team_note, ask_peer, request_peer_fix]
   code_reviewer:
     slot: design_author
     temperature: 0.1
     prompt: prompts/execute/reviewer.md
     output_schema: CodeReview
-    visible: [task_card, interfaces, diff, command_output]
+    visible: [task_card, interfaces, diff, command_output, team_dialogue]
+    tools: [read_file, list_dir, git_diff, approve_review, request_changes]
+  code_optimizer:
+    slot: design_author
+    temperature: 0.2
+    prompt: prompts/execute/optimizer.md
+    output_schema: CoderDone
+    visible: [task_card, interfaces, dependency_outputs, diff, command_output, review_issues, team_dialogue, prev_output]
+    tools: [read_file, write_file, list_dir, run_command, list_team, read_team_notes, post_team_note, ask_peer, request_peer_fix]
+  peer_consult:
+    slot: design_author
+    temperature: 0.2
+    prompt: prompts/execute/peer_consult.md
+    output_schema: CoderDone
+    visible: [task_card, interfaces, workspace_summary, peer_question, team_dialogue]
+    tools: [read_file, list_dir, git_diff]
+  task_replanner:
+    slot: design_author
+    temperature: 0.1
+    prompt: prompts/execute/task_replanner.md
+    output_schema: TaskReplanDecision
+    visible: [task_card, spec, design, replan_context]
     tools: []
   acceptor:
     slot: flagship
     temperature: 0.1
     prompt: prompts/execute/acceptor.md
     output_schema: AcceptanceReport
-    visible: [spec]
+    visible: [spec, acceptance_report]
     tools: []
   impact_writer:
     slot: balanced

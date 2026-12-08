@@ -4,7 +4,9 @@ import { ProjectAutomationPanel } from "./ProjectAutomationPanel";
 
 const startAutomation = vi.hoisted(() => vi.fn());
 const projectLocalRun = vi.hoisted(() => vi.fn());
-vi.mock("../../api/client", () => ({ api: { startAutomation, projectLocalRun } }));
+const iterateRun = vi.hoisted(() => vi.fn());
+const runStatus = vi.hoisted(() => vi.fn());
+vi.mock("../../api/client", () => ({ api: { startAutomation, projectLocalRun, iterateRun, run: runStatus } }));
 
 const run = {
   id: "run-1", revision: 3, plan_hash: "a".repeat(64), status: "running",
@@ -13,7 +15,7 @@ const run = {
 
 describe("ProjectAutomationPanel", () => {
   afterEach(cleanup);
-  beforeEach(() => { startAutomation.mockReset(); projectLocalRun.mockReset(); });
+  beforeEach(() => { startAutomation.mockReset(); projectLocalRun.mockReset(); iterateRun.mockReset(); runStatus.mockReset(); });
 
   it("requires explicit confirmation and binds approval to the displayed plan", async () => {
     startAutomation.mockResolvedValue({});
@@ -41,7 +43,7 @@ describe("ProjectAutomationPanel", () => {
 
   it("does not offer another start while executing", () => {
     render(<ProjectAutomationPanel run={{ ...run, automation: { status: "executing" } }} onChange={() => {}} />);
-    expect(screen.getByText("Bot 正在执行任务")).toBeTruthy();
+    expect(screen.getByText("团队正在编写并自测功能 · 自动处理内部评审与重排")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "批准并自动执行" })).toBeNull();
   });
 
@@ -75,5 +77,37 @@ describe("ProjectAutomationPanel", () => {
       status: "completed", services: [],
     } }} onChange={() => {}} />);
     expect((await screen.findByRole("link")).getAttribute("href")).toBe("http://127.0.0.1:34567");
+  });
+
+  it("shows a completion note for verified projects without a web preview entry", () => {
+    render(<ProjectAutomationPanel run={{ ...run, status: "done", automation: {
+      status: "completed", services: [], note: "验收已通过；项目无浏览器预览入口",
+    } }} onChange={() => {}} />);
+    expect(screen.getByText("验收已通过；项目无浏览器预览入口")).toBeTruthy();
+  });
+
+  it("shows the product checklist and submits a plain-language change", async () => {
+    iterateRun.mockResolvedValue({ task_codes: ["ITR-01"] });
+    runStatus.mockResolvedValue({ automation: { status: "completed" } });
+    const changed = vi.fn();
+    render(<ProjectAutomationPanel run={{
+      ...run,
+      status: "done",
+      product_summary: "首页已经可以打开。",
+      feature_checks: [{ code: "F1", title: "首页", status: "ready", user_note: "可以直接试用。" }],
+      engineering_notes: { review_notes: ["断言还可以再细一点"], replans: [{ code: "T01", action: "expand_write_set" }] },
+      automation: { status: "completed", services: [{ name: "web", status: "running", url: "http://127.0.0.1:12345" }] },
+    }} onChange={changed} />);
+    expect(screen.getByTestId("product-summary").textContent).toContain("首页已经可以打开");
+    expect(screen.getByTestId("feature-checks").textContent).toContain("可以试用");
+    expect(screen.getByRole("link").textContent).toContain("打开预览应用");
+    const details = screen.getByText("查看研发详情（可选）").closest("details");
+    expect(details?.textContent).toContain("断言还可以再细一点");
+    fireEvent.change(screen.getByLabelText("试用一下，还有哪里想改？"), { target: { value: "希望首页有一句欢迎" } });
+    fireEvent.click(screen.getByRole("button", { name: "让团队按意见修改" }));
+    await waitFor(() => expect(iterateRun).toHaveBeenCalledWith("run-1", {
+      feedback: "希望首页有一句欢迎",
+      confirm_local_execution: true,
+    }));
   });
 });

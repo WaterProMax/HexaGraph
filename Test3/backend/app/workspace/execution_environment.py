@@ -163,6 +163,27 @@ class ExecutionEnvironment:
         }, sort_keys=True).encode())
         return digest.hexdigest()
 
+    def dependency_fingerprint(self):
+        """Stable hash of dependency manifests, acceptance commands and target runtimes.
+
+        Unlike ``fingerprint()``, adding ordinary source/test files does not
+        invalidate already-verified dependency installations or require another
+        ``environment_planner`` LLM round.
+        """
+        digest = hashlib.sha256()
+        for manifest in self.manifests():
+            digest.update(manifest.relative_to(self.root).as_posix().encode() + b"\0" + manifest.read_bytes())
+        targets = sorted(
+            (item["runtime"], item["cwd"], item["purpose"])
+            for item in self.target_evidence()
+        )
+        digest.update(json.dumps({
+            "version": 3,
+            "commands": self.commands(),
+            "targets": targets,
+        }, sort_keys=True).encode())
+        return digest.hexdigest()
+
     def installed(self):
         if self.configuration is None:
             return False
@@ -255,7 +276,7 @@ class ExecutionEnvironment:
         self.verified_hash = None
         before = self.fingerprint()
         cached_hash = self.bench._automation_environment_cache.pop(str(self.root), None)
-        if before not in {self.installed_hash, cached_hash}:
+        if before != self.installed_hash and cached_hash not in {before, self.dependency_fingerprint()}:
             raise LocalRunError("当前依赖尚未成功准备，请先调用 prepare_environment")
         manifests = self.manifests()
         if not self.installed():
@@ -293,11 +314,39 @@ async def prepare(bench, run, root: Path, *, initial: bool = False) -> None:
     environment = ExecutionEnvironment(bench, run, root, initial=initial)
     await environment.authorize()
     cache = bench._automation_environment_cache
+    plans = getattr(bench, "_automation_environment_plans", None)
+    if plans is None:
+        plans = {}
+        bench._automation_environment_plans = plans
     key = str(environment.root)
-    if not initial and cache.get(key) == environment.fingerprint() and environment.installed():
+    dep_hash = environment.dependency_fingerprint()
+    if not initial and cache.get(key) == dep_hash and environment.installed():
         return
     try:
         async with asyncio.timeout(600):
+            # Reuse the verified repo-level environment configuration when a
+            # task worktree has identical manifests and runtime targets: skip
+            # repeating the environment_planner LLM loop on every task.
+            reused_plan = None if initial else plans.get(run.id)
+            if reused_plan and reused_plan.get("dependency_hash") == dep_hash:
+                try:
+                    environment.select(reused_plan["configuration"])
+                    await environment.install()
+                    if environment.verified_hash == environment.fingerprint() and environment.installed():
+                        await environment.authorize()
+                        cache[key] = dep_hash
+                        bench.emit(run, "automation.environment_ready", run.id, {
+                            "workspace": environment.root.relative_to(environment.project_root).as_posix(),
+                            "dependency_hash": dep_hash, "initial": False, "reused_plan": True,
+                        })
+                        return
+                except (LocalRunError, OSError, ValueError):
+                    # Fall back to the full environment_planner LLM loop so it
+                    # can diagnose and repair any worktree-specific breakage.
+                    environment.attempts = 0
+                    environment.installed_hash = None
+                    environment.verified_hash = None
+
             tools = EnvironmentToolset(environment)
             # Existing task scopes already account these calls.
             scope = nullcontext() if USAGE_ACCUMULATOR.get() is not None else bench._usage_scope(run)
@@ -317,10 +366,16 @@ async def prepare(bench, run, root: Path, *, initial: bool = False) -> None:
                 summary = safe_text(str(result.get("summary") or ""), environment.session.secrets)[:1200]
                 raise LocalRunError(f"环境规划 Agent 未完成真实环境验证：{summary}")
             await environment.authorize()
-            cache[key] = environment.verified_hash
+            final_dep_hash = environment.dependency_fingerprint()
+            cache[key] = final_dep_hash
+            if environment.configuration is not None:
+                plans[run.id] = {
+                    "dependency_hash": final_dep_hash,
+                    "configuration": environment.configuration.model_dump(),
+                }
             bench.emit(run, "automation.environment_ready", run.id, {
                 "workspace": environment.root.relative_to(environment.project_root).as_posix(),
-                "dependency_hash": environment.verified_hash, "initial": initial,
+                "dependency_hash": final_dep_hash, "initial": initial,
             })
     except TimeoutError:
         raise LocalRunError("环境配置超过十分钟时限，已停止") from None

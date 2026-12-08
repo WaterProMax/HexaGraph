@@ -397,7 +397,18 @@ export default function Workstation() {
   const controlOpts = { importing: importingDesign, statusQueryFailed: runQueryFailed };
   const runPauseKind = legacyRetired ? null : pauseResumeKind(run);
   const runPauseEnabled = !legacyRetired && pauseResumeEnabled(run, controlOpts);
-  const canSchedule = !legacyRetired && scheduleEnabled(run, controlOpts);
+  const hasAutomatablePlan = Boolean(
+    [...(run?.gates || [])]
+      .reverse()
+      .find(
+        (item: any) =>
+          item.kind === "PLAN基线确认" &&
+          ["pending", "approved"].includes(item.status) &&
+          !item.payload?.candidate_id,
+      ),
+  );
+  const legacyAutomationPrimary = run?.execution_profile === "legacy" && hasAutomatablePlan;
+  const canSchedule = !legacyRetired && !legacyAutomationPrimary && scheduleEnabled(run, controlOpts);
   const scheduleMode = health?.schedule_mode;
   // Existing idea/discussion runs already carry their input; only new runs and
   // design-spec runs (which support source editing) need the composer.
@@ -836,7 +847,7 @@ export default function Workstation() {
                       自动过关
                     </span>
                   </Tooltip>
-                  {run.stage === "7" && (
+                  {run.stage === "7" && !legacyAutomationPrimary && (
                     <Button
                       size="small"
                       type="primary"
@@ -1017,6 +1028,21 @@ export default function Workstation() {
                   {pendingGate.payload.errors.map((error: string, index: number) => <li key={`${index}-${error}`}>{error}</li>)}
                 </ul>
               )}
+              {pendingGate.kind === "验收确认" && (
+                <div data-testid="product-acceptance">
+                  <p>{pendingGate.payload?.report?.product_summary || "请根据下面各项能不能试用，决定是否确认验收。"}</p>
+                  {Array.isArray(pendingGate.payload?.report?.feature_checks) && (
+                    <ul>
+                      {pendingGate.payload.report.feature_checks.map((item: { code?: string; title?: string; status?: string; user_note?: string }) => (
+                        <li key={item.code || item.title}>
+                          {item.title} · {item.status === "ready" ? "可以试用" : item.status === "unavailable" ? "暂时不可用" : "需要你看一眼"}
+                          {item.user_note ? `。${item.user_note}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               {pendingGate.kind === "验收确认" && Array.isArray(pendingGate.payload?.skipped_gaps) && pendingGate.payload.skipped_gaps.length > 0 && (
                 <ul className="gate-errors" data-testid="acceptance-skipped-gaps">
                   {pendingGate.payload.skipped_gaps.map((gap: { feature?: string; title?: string; reason?: string }) => (
@@ -1046,7 +1072,7 @@ export default function Workstation() {
               />
               <div className="gate-actions">
                 <Button
-                  type="primary"
+                  type={pendingGate.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id && legacyAutomationPrimary ? "default" : "primary"}
                   size="small"
                   aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : pendingGate.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id ? "批准计划" : "批准并推进"}
                   loading={resolveGateMut.isPending && resolveGateMut.variables?.decision === "approve"}
@@ -1081,7 +1107,7 @@ export default function Workstation() {
             </div>
           )}
 
-          {hasReadyTasks && !pendingGate && !legacyRetired && !run?.automation && (
+          {hasReadyTasks && !pendingGate && !legacyRetired && !run?.automation && !legacyAutomationPrimary && (
             <div className="notice" data-testid="schedule-notice">
               <span>{scheduleNoticeText(scheduleMode)}</span>
               <Button

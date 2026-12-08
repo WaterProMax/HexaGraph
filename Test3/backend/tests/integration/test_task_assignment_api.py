@@ -286,9 +286,14 @@ async def test_public_task_never_leaks_memory_or_step_bodies(env) -> None:
             json={"expected_revision": 0, "manual_text": "秘密备注"},
             headers={"X-Bot-Id": env.leader},
         )
+        env.run.tasks["T1"]["coder_messages"] = [{"role": "user", "content": "SECRET_PROMPT"}]
+        env.run.tasks["T1"]["pending_review_feedback"] = "SECRET_PROMPT"
         tasks = (await client.get(f"/api/runs/{env.run.id}/tasks")).json()
+    assert "SECRET_PROMPT" not in str(tasks)
     for task in tasks:
         assert "role_memory" not in task
+        assert "coder_messages" not in task
+        assert "pending_review_feedback" not in task
         attempt = task.get("attempt")
         if isinstance(attempt, dict):
             assert "execution_steps" not in attempt

@@ -164,6 +164,28 @@ def normalize_review_output(payload: Any) -> Any:
         elif doc.get("ok") is False:
             doc["verdict"] = "fail"
     doc.pop("ok", None)
+    issues = doc.get("issues")
+    if isinstance(issues, list):
+        normalized_issues: list[Any] = []
+        for item in issues:
+            if isinstance(item, str) and item.strip():
+                normalized_issues.append(
+                    {"text": item.strip(), "blocking": False, "severity": "minor", "kind": "建议"}
+                )
+            elif isinstance(item, dict):
+                entry = dict(item)
+                kind = str(entry.get("kind") or "")
+                severity = str(entry.get("severity") or "")
+                if kind == "建议":
+                    entry.setdefault("severity", "minor")
+                # Omitted `blocking` used to become schema default False and
+                # turn a fail verdict into a pass. Defects default to blocking.
+                if "blocking" not in entry:
+                    entry["blocking"] = not (kind == "建议" or severity == "minor")
+                normalized_issues.append(entry)
+            else:
+                normalized_issues.append(item)
+        doc["issues"] = normalized_issues
     return doc
 
 

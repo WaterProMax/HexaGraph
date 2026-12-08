@@ -181,6 +181,33 @@ def test_review_ok_flag_maps_to_pass_fail() -> None:
     assert kept.verdict == "pass"
 
 
+def test_normalize_review_output_handles_suggestions_and_strings() -> None:
+    raw = {
+        "verdict": "fail",
+        "issues": [
+            "  断言可以再具体一点  ",
+            {"text": "命名可以更清楚", "kind": "建议"},
+            {"text": "注释略少", "severity": "minor", "kind": "缺陷"},
+        ],
+    }
+    before = copy.deepcopy(raw)
+    review = CodeReview.model_validate(normalize_review_output(raw))
+    assert raw == before
+    assert review.verdict == "fail"
+    assert len(review.issues) == 3
+    assert review.issues[0].text == "断言可以再具体一点"
+    assert review.issues[0].blocking is False
+    assert review.issues[0].severity == "minor"
+    assert review.issues[0].kind == "建议"
+    assert review.issues[1].text == "命名可以更清楚"
+    assert review.issues[1].kind == "建议"
+    assert review.issues[1].blocking is False
+    assert review.issues[1].severity == "minor"
+    assert review.issues[2].severity == "minor"
+    assert review.issues[2].blocking is False
+    assert review.issues[2].kind == "缺陷"
+
+
 def test_null_task_lists_become_empty_and_budget_uses_default() -> None:
     raw = {
         "tasks": [{

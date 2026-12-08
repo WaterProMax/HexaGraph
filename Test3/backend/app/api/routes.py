@@ -85,6 +85,11 @@ class AutomationStart(BaseModel):
     confirm_local_execution: bool = False
 
 
+class ProductIteration(BaseModel):
+    feedback: str
+    confirm_local_execution: bool = False
+
+
 class AssignmentBody(BaseModel):
     """A1 dispatch overlay write.  ``assignee_bot_id=None`` clears the overlay.
 
@@ -287,6 +292,26 @@ async def start_automation(run_id: str, body: AutomationStart, request: Request)
         raise HTTPException(409, str(exc)) from exc
 
 
+@router.post("/runs/{run_id}/iterate")
+async def iterate_run(run_id: str, body: ProductIteration, request: Request) -> dict[str, Any]:
+    from app.workflow.automation import AutomationError
+
+    require_local_request(request)
+    if not body.confirm_local_execution:
+        raise HTTPException(403, "需要明确授权模型调用、依赖安装、Bot 执行、自动验收及本机启动；仅适用于可信项目")
+    if not body.feedback.strip():
+        raise HTTPException(422, "请写下想修改的地方")
+    bench = wb(request)
+    run = _run(request, run_id)
+    try:
+        result = await bench.start_product_iteration(run, body.feedback)
+        return {"run_id": run.id, **result}
+    except GrantRejected as exc:
+        raise HTTPException(exc.status_code, str(exc)) from exc
+    except (AutomationError, LocalRunError, RevisionConflict, ValidationFailed) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @router.post("/runs/{run_id}/automation/stop")
 async def stop_automation(run_id: str, request: Request) -> dict[str, Any]:
     require_local_request(request)
@@ -301,6 +326,18 @@ async def monitor(run_id: str, request: Request) -> dict[str, Any]:
     run = _run(request, run_id)
     names = await _assignee_names(bench, run.project_id)
     return bench.monitor_snapshot(run, assignee_names=names)
+
+
+@router.get("/runs/{run_id}/team-messages")
+async def team_messages(run_id: str, request: Request, after_seq: int = 0) -> dict[str, Any]:
+    """Read-only team dialogue. Bodies stay out of the monitor snapshot."""
+    run = _run(request, run_id)
+    items = [
+        item
+        for item in (run.artifacts.get("team_messages") or [])
+        if isinstance(item, dict) and int(item.get("seq") or 0) > after_seq
+    ]
+    return {"run_id": run.id, "after_seq": after_seq, "items": items}
 
 
 @router.post("/runs/{run_id}/reconcile")
@@ -431,6 +468,9 @@ def _public_task(task: dict[str, Any], assignee_names: dict[str, str] | None = N
 
     public = dict(task)
     public.pop("role_memory", None)
+    # Live coder transcripts hold prompts, file contents, and tool I/O.
+    public.pop("coder_messages", None)
+    public.pop("pending_review_feedback", None)
     attempt = public.get("attempt")
     if isinstance(attempt, dict):
         public["attempt"] = _public_attempt(attempt)
@@ -885,6 +925,21 @@ async def accept_run(run_id: str, request: Request) -> dict[str, Any]:
     }
 
 
+def _engineering_notes(run) -> dict[str, Any]:
+    warnings: list[str] = []
+    for task in run.tasks.values():
+        for item in task.get("review_warnings") or []:
+            text = item.get("text") if isinstance(item, dict) else str(item)
+            if text:
+                warnings.append(str(text)[:180])
+    replans = [
+        {"code": event.get("subject") or "", "action": (event.get("payload") or {}).get("action") or ""}
+        for event in run.events
+        if event.get("kind") == "task.local_replanned"
+    ]
+    return {"review_notes": warnings[:8], "replans": replans[:8]}
+
+
 def _run(request: Request, run_id: str):
     run = wb(request).runs.get(run_id)
     if not run:
@@ -910,7 +965,11 @@ def _run_view(run) -> dict[str, Any]:
         "origin": "design_spec" if run.artifacts.get("design_input") else "idea",
         "provenance": provenance,
         "plan_hash": hash_artifact(run.artifacts["plan"]) if run.artifacts.get("plan") else "",
+        "execution_profile": run_execution_profile(run),
         "automation": run.artifacts.get("automation"),
+        "product_summary": (run.artifacts.get("acceptance") or {}).get("product_summary") or "",
+        "feature_checks": (run.artifacts.get("acceptance") or {}).get("feature_checks") or [],
+        "engineering_notes": _engineering_notes(run),
         # Read-only compatibility for snapshots captured by the retired DeepSeek
         # entry. ``provenance.mode`` is returned unchanged; this flag only marks it.
         "read_only": retired,

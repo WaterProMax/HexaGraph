@@ -438,6 +438,17 @@
         "422"
       ]
     },
+    "GET /api/runs/{run_id}/team-messages": {
+      "body": null,
+      "params": [
+        "path:run_id*",
+        "query:after_seq"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/runs/{run_id}/todos": {
       "body": null,
       "params": [
@@ -966,6 +977,16 @@
         "422"
       ]
     },
+    "POST /api/runs/{run_id}/iterate": {
+      "body": "ProductIteration",
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/runs/{run_id}/module-acceptances": {
       "body": null,
       "params": [
@@ -1241,6 +1262,15 @@
       },
       "required": [
         "decision"
+      ]
+    },
+    "ProductIteration": {
+      "properties": {
+        "confirm_local_execution": "boolean",
+        "feedback": "string"
+      },
+      "required": [
+        "feedback"
       ]
     },
     "ReconciliationBody": {

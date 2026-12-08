@@ -24,14 +24,23 @@ plan:
   max_points_per_task: 8
   max_write_files: 8
   capacity_points: 600
-  min_tasks_per_package: 10
+  min_tasks_per_package: 1
+  max_tasks_per_package: 5
 
 orchestrator:
   concurrency: 6
   max_repair_rounds: 6
+  max_test_repair_rounds: 3
+  max_review_rounds: 3
   max_env_retries: 3
   max_replans_per_task: 1
-  max_tool_steps: 30
+  allow_auto_skip: false
+  max_review_dialogue_rounds: 3
+  max_optimize_rounds: 2
+  max_peer_questions_per_task: 5
+  max_peer_fix_requests_per_task: 2
+  max_peer_consult_steps: 6
+  max_tool_steps: 60
   attempt_timeout_s: 600
   tokens_per_point: 1500000
   run_token_budget: 20000000
