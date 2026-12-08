@@ -1,0 +1,280 @@
+{
+  "users": [
+    {
+      "id": "U1",
+      "profile": "需要「桌面打开可见 + 自动化可判定」的验收方或开发者本人",
+      "assumption": "本地已安装 Python 与 pytest，可用桌面浏览器直接打开本地 HTML 文件"
+    }
+  ],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "桌面打开页面查看目标文字",
+      "text": "验收方在桌面浏览器中直接打开项目根目录的 index.html，标签页标题显示 Hello，正文可见「桌面测试通过」。"
+    },
+    {
+      "code": "S2",
+      "title": "本地运行 pytest 校验页面内容",
+      "text": "开发者在项目根目录执行 pytest，用例读取 index.html 实际内容并断言两段文字存在，全部通过、退出码为 0。"
+    },
+    {
+      "code": "S3",
+      "title": "页面被篡改后测试失败可感知",
+      "text": "删除或改写 index.html 中的 Hello 或「桌面测试通过」后重跑 pytest，至少一个用例失败且失败信息指出缺失的文本。"
+    },
+    {
+      "code": "S4",
+      "title": "核查单页边界",
+      "text": "验收方列出项目根目录文件，确认根目录 .html 文件数量为 1，且不存在数据库文件与后端实现文件。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "title": "静态页面 index.html",
+      "story": "作为验收方，我希望项目根目录有唯一的静态页面，直接打开即可看到目标文字。",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "提供本版唯一的可交付页面，是桌面可见与自动化校验的共同对象。",
+      "acceptance": [
+        "给定项目根目录下的 index.html，当用桌面浏览器打开时，则标签页标题显示 Hello，页面正文可见「桌面测试通过」。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-01"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "title": "页面标题 Hello",
+      "story": "作为验收方，我希望页面标题与可见标题都是 Hello，便于确认页面身份。",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "让页面在标签页与正文中都能被识别为 Hello 页面。",
+      "acceptance": [
+        "给定 index.html，当解析其 HTML 时，则 <title> 文本等于 Hello，且存在可见标题元素文本为 Hello。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-02"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "title": "正文文案「桌面测试通过」",
+      "story": "作为验收方，我希望正文出现完整连续的「桌面测试通过」。",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "正文文案是桌面可见验收与测试断言的核心内容。",
+      "acceptance": [
+        "给定 index.html，当读取其正文文本时，则包含完整连续的「桌面测试通过」。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-03"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "title": "pytest 内容校验",
+      "story": "作为开发者，我希望 pytest 直接读取页面文件内容做断言，不依赖服务与网络。",
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "提供可重复的自动化判定手段，替代人工肉眼检查。",
+      "acceptance": [
+        "给定已安装 pytest 的环境，当在项目根目录执行 pytest 时，则退出码为 0、全部用例通过，且不出现因找不到 index.html 而报错。",
+        "给定测试文件，当查看其实现时，则它读取 index.html 的实际内容做包含断言，不启动服务、不访问网络、不硬编码通过。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-04"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-05",
+      "kind": "功能",
+      "title": "断言失败可感知",
+      "story": "作为开发者，我希望页面被改坏时测试明确失败并指出缺失文本。",
+      "scenario": "S3",
+      "priority": "P0",
+      "impact": "保证测试不是形式上的通过，能真实拦截内容缺失。",
+      "acceptance": [
+        "给定被篡改的 index.html（删除 Hello 或删除「桌面测试通过」），当重跑 pytest 时，则至少一个用例失败，且失败信息指出缺失的文本。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-05"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-06",
+      "kind": "功能",
+      "title": "单页边界约束",
+      "story": "作为验收方，我希望用可执行的检查口径确认本版只交付单页静态文件。",
+      "scenario": "S4",
+      "priority": "P1",
+      "impact": "把本版范围限定在单页静态文件，避免范围蔓延。",
+      "acceptance": [
+        "给定项目根目录，当列出文件时，则根目录 .html 文件数量为 1，且不存在 .db/.sqlite/.sqlite3 数据库文件与测试文件、pytest 配置之外的后端实现文件。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 F-06"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [
+    {
+      "code": "O-01",
+      "text": "不做任何后端服务、接口或数据库。"
+    },
+    {
+      "code": "O-02",
+      "text": "不做 index.html 以外的其他页面、路由或构建流程。"
+    },
+    {
+      "code": "O-03",
+      "text": "不做样式主题、响应式布局、交互脚本与多语言。"
+    },
+    {
+      "code": "O-04",
+      "text": "不做浏览器端 E2E 测试（如 Playwright/Selenium），仅做文件内容级校验。"
+    },
+    {
+      "code": "O-05",
+      "text": "不做 CI 配置与部署，仅保证本地 pytest 可运行。"
+    },
+    {
+      "code": "O-06",
+      "text": "不负责 Python 与 pytest 环境安装。"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "title": "兼容性",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P1",
+      "impact": "保证页面离线、在主流桌面浏览器中直接打开即可看到目标文字。",
+      "acceptance": [
+        "给定 index.html，当在无网络环境下用 Chrome、Edge、Firefox 直接打开时，则页面不请求任何外部 CDN、脚本或样式资源，且可见目标文字。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-兼容性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "title": "可移植性",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P1",
+      "impact": "保证测试在仓库根目录稳定运行，无需额外依赖。",
+      "acceptance": [
+        "给定仅安装 pytest 的环境，当在仓库根目录执行 pytest 时，则测试仅依赖 pytest 与 Python 标准库，且基于测试文件所在目录定位到 index.html 并通过。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-可移植性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "title": "可维护性",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P1",
+      "impact": "让目标文字的修改点集中、易于定位。",
+      "acceptance": [
+        "给定测试文件，当查看其实现时，则目标文字以明确字面量出现在测试中，文案只在页面一处维护，测试从文件读取内容断言，不另存独立文案常量作为唯一来源。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-可维护性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "title": "可重复性",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P1",
+      "impact": "保证测试结果稳定可信，不受执行顺序与外部状态影响。",
+      "acceptance": [
+        "给定同一份 index.html，当重复多次执行 pytest 时，则结果一致，测试不依赖执行顺序、不写外部状态、不依赖网络。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-可重复性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "title": "隐私与权限",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P1",
+      "impact": "避免页面引入个人信息、密钥或外部请求。",
+      "acceptance": [
+        "给定 index.html，当查看其内容时，则不含个人信息、密钥或外部请求，无用户数据收集。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-隐私与权限"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "title": "可访问性",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P2",
+      "impact": "让 Hello 以语义化标题承载，文本可被读取。",
+      "acceptance": [
+        "给定 index.html，当查看其结构时，则 Hello 由语义化标题元素承载，保证文本可被读取；本版不承诺完整无障碍合规。"
+      ],
+      "manual": [],
+      "sources": [
+        "已批准的需求规格 非功能需求-可访问性"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [
+    {
+      "code": "Q-01",
+      "text": "F-03 的验收口径存在分歧：原方案承认「无其他文件」无法穷尽判定并推给 Leader，本版已收敛为可执行检查范围（根目录 .html 数量为 1、无数据库文件、无测试文件与 pytest 配置之外的后端实现文件），该收敛口径是否被最终确认仍需拍板。"
+    }
+  ],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
