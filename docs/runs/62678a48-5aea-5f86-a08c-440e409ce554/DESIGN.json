@@ -1,0 +1,555 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "看板聚合服务",
+      "responsibility": "按楼栋分组计算各楼层看板状态：取最近一条有效上报的档位与时间，无有效上报显示“暂无数据”，超过时效阈值标记“信息可能过期”，跨日后不残留前一日状态。",
+      "sources": [
+        "F-01",
+        "F-03",
+        "F-08",
+        "F-09",
+        "S1",
+        "S3",
+        "S7"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [
+        "M3",
+        "M4",
+        "M5"
+      ],
+      "data": [
+        "D1",
+        "D2",
+        "D3"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "上报提交与防刷服务",
+      "responsibility": "校验楼栋楼层在清单内、校验同一账号对同一楼层冷却时间内不重复上报，写入上报记录并返回结果。",
+      "sources": [
+        "F-02",
+        "F-04",
+        "F-05",
+        "S2",
+        "S4"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M3",
+        "M4",
+        "M5"
+      ],
+      "data": [
+        "D1",
+        "D2",
+        "D3"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "身份识别模块",
+      "responsibility": "以微信登录态获取并维护上报者匿名标识（openid），仅用于防刷与关联本人上报，不采集姓名、学号、手机号、位置。",
+      "sources": [
+        "F-04",
+        "N-04",
+        "S4"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [],
+      "data": [
+        "D4"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "基础数据与配置模块",
+      "responsibility": "维护楼栋楼层清单、时效阈值、冷却时间等可配置项，供看板与上报校验使用，不写死在页面里。",
+      "sources": [
+        "F-05",
+        "N-05",
+        "N-02"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [],
+      "data": [
+        "D5"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "上报记录存储模块",
+      "responsibility": "持久化上报记录（楼栋、楼层、档位、备注、上报者标识、上报时间、修正时间），支持按楼层取最近有效上报、按本人取当天记录、按日期清理前一日状态。",
+      "sources": [
+        "F-02",
+        "F-07",
+        "F-08",
+        "F-09",
+        "S6",
+        "S7"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "上报记录与纠错模块",
+      "responsibility": "展示本人当天上报记录，允许对本人上报做一次修正并记录修正时间，修正后看板状态随之更新。",
+      "sources": [
+        "F-07",
+        "S6"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M3",
+        "M5"
+      ],
+      "data": [
+        "D1",
+        "D4"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "看板与切换界面",
+      "responsibility": "小程序端首页：按楼栋分组展示楼层状态文字标签与“x 分钟前上报”时间，支持楼栋切换后仅显示所选楼栋楼层，提供手动刷新/进入页面刷新。",
+      "sources": [
+        "F-01",
+        "F-06",
+        "N-01",
+        "N-03",
+        "N-06",
+        "S1",
+        "S5"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M4"
+      ],
+      "data": [
+        "D2",
+        "D5"
+      ]
+    },
+    {
+      "code": "M8",
+      "name": "上报与记录界面",
+      "responsibility": "小程序端上报页与我的记录页：从固定清单选择楼栋楼层、选择空位档位、可填备注并提交；展示本人当天记录并发起修正。",
+      "sources": [
+        "F-02",
+        "F-05",
+        "F-07",
+        "N-03",
+        "N-06",
+        "S2",
+        "S6"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M2",
+        "M4",
+        "M6"
+      ],
+      "data": [
+        "D1",
+        "D5"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "building_id",
+          "type": "string",
+          "required": false,
+          "description": "可选，指定楼栋；缺省返回全部楼栋分组"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "buildings",
+          "type": "array",
+          "required": true,
+          "description": "楼栋分组列表，每项含楼栋标识与名称"
+        },
+        {
+          "name": "floors",
+          "type": "array",
+          "required": true,
+          "description": "楼层看板项：楼层标识、状态档位（有空位/紧张/满/暂无数据）、状态文字标签、最近上报时间、是否过期标记"
+        },
+        {
+          "name": "expired",
+          "type": "boolean",
+          "required": true,
+          "description": "该楼层最近上报是否超过时效阈值，为真时展示“信息可能过期”"
+        }
+      ],
+      "errors": [
+        "config_unavailable"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "building_id",
+          "type": "string",
+          "required": true,
+          "description": "楼栋标识，须在清单内"
+        },
+        {
+          "name": "floor_id",
+          "type": "string",
+          "required": true,
+          "description": "楼层标识，须在清单内"
+        },
+        {
+          "name": "level",
+          "type": "string",
+          "required": true,
+          "description": "空位档位，如“有空位”“紧张”“满”"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": false,
+          "description": "可选备注"
+        },
+        {
+          "name": "openid",
+          "type": "string",
+          "required": true,
+          "description": "由身份识别模块提供的匿名标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "是否提交成功"
+        },
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": false,
+          "description": "成功时返回的上报记录标识"
+        },
+        {
+          "name": "reported_at",
+          "type": "string",
+          "required": false,
+          "description": "成功时的上报时间"
+        }
+      ],
+      "errors": [
+        "invalid_location",
+        "cooldown_active",
+        "invalid_level"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M2",
+        "M6"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "openid",
+          "type": "string",
+          "required": true,
+          "description": "微信登录态对应的匿名标识，仅用于防刷与关联本人上报"
+        }
+      ],
+      "errors": [
+        "not_logged_in"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M1",
+        "M2",
+        "M7",
+        "M8"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "buildings",
+          "type": "array",
+          "required": true,
+          "description": "楼栋清单"
+        },
+        {
+          "name": "floors",
+          "type": "array",
+          "required": true,
+          "description": "楼层清单，含所属楼栋标识"
+        },
+        {
+          "name": "expiry_threshold_minutes",
+          "type": "integer",
+          "required": true,
+          "description": "上报时效阈值（分钟），超过即标记过期"
+        },
+        {
+          "name": "cooldown_minutes",
+          "type": "integer",
+          "required": true,
+          "description": "同一账号同一楼层的上报冷却时间（分钟）"
+        }
+      ],
+      "errors": [
+        "config_unavailable"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M1",
+        "M2",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "building_id",
+          "type": "string",
+          "required": false,
+          "description": "按楼栋查询"
+        },
+        {
+          "name": "floor_id",
+          "type": "string",
+          "required": false,
+          "description": "按楼层查询最近有效上报"
+        },
+        {
+          "name": "openid",
+          "type": "string",
+          "required": false,
+          "description": "按上报者查询本人当天记录"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": false,
+          "description": "按日期查询或清理，用于跨日重置"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "上报记录列表，含楼栋、楼层、档位、备注、上报时间、修正时间"
+        },
+        {
+          "name": "latest",
+          "type": "object",
+          "required": false,
+          "description": "指定楼层最近一条有效上报记录"
+        }
+      ],
+      "errors": [
+        "storage_error"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "openid",
+          "type": "string",
+          "required": true,
+          "description": "本人匿名标识"
+        },
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": false,
+          "description": "修正时指定要修正的上报记录"
+        },
+        {
+          "name": "level",
+          "type": "string",
+          "required": false,
+          "description": "修正后的空位档位"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": false,
+          "description": "修正后的备注"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "本人当天上报记录列表，含修正时间"
+        },
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": false,
+          "description": "修正是否成功"
+        }
+      ],
+      "errors": [
+        "not_owner",
+        "already_corrected",
+        "record_not_found"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "上报记录",
+      "description": "一条上报：楼栋标识、楼层标识、空位档位、备注、上报者匿名标识、上报时间、修正时间、所属日期；用于看板聚合、本人记录与跨日重置。"
+    },
+    {
+      "code": "D2",
+      "name": "楼层看板状态",
+      "description": "由聚合计算得出：楼层标识、状态档位、状态文字标签、最近上报时间、是否过期；不默认“有空位”。"
+    },
+    {
+      "code": "D3",
+      "name": "冷却判定结果",
+      "description": "同一账号对同一楼层在冷却时间内的最近上报时间与是否允许再次上报。"
+    },
+    {
+      "code": "D4",
+      "name": "匿名身份标识",
+      "description": "微信登录态对应的 openid，仅用于防刷与关联本人上报，不采集姓名、学号、手机号、位置。"
+    },
+    {
+      "code": "D5",
+      "name": "配置项",
+      "description": "楼栋楼层清单、时效阈值、冷却时间等可配置参数。"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-1",
+      "topic": "看板状态聚合口径",
+      "decision": "同一楼层多条有效上报时，看板状态取最近一条有效上报的档位并显示该条上报时间。",
+      "sources": [
+        "F-08",
+        "Q2"
+      ]
+    },
+    {
+      "id": "DEC-2",
+      "topic": "过期标记与有效状态",
+      "decision": "最近上报超过时效阈值时标记“信息可能过期”，不显示为有效“有空位”；阈值来自配置项。",
+      "sources": [
+        "F-03",
+        "Q1"
+      ]
+    },
+    {
+      "id": "DEC-3",
+      "topic": "跨日重置",
+      "decision": "跨日后前一日上报状态不参与看板聚合，楼层恢复“暂无数据”；本版只做每日重置，不做小时级自动释放。",
+      "sources": [
+        "F-09",
+        "S7"
+      ]
+    },
+    {
+      "id": "DEC-4",
+      "topic": "防刷口径",
+      "decision": "以 openid 识别上报者，同一账号对同一楼层在冷却时间内重复上报被拒绝，换账号可成功；冷却时长来自配置项。",
+      "sources": [
+        "F-04",
+        "Q1",
+        "Q4"
+      ]
+    },
+    {
+      "id": "DEC-5",
+      "topic": "技术形态",
+      "decision": "以微信小程序为运行环境，看板与上报为前端页面，数据经服务端接口读写；不接入任何硬件数据源。",
+      "sources": [
+        "N-03",
+        "F-02"
+      ]
+    },
+    {
+      "id": "DEC-6",
+      "topic": "可访问性",
+      "decision": "状态除颜色外必须有文字标签，不只靠颜色区分。",
+      "sources": [
+        "N-06"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q1",
+      "issue": "时效阈值与冷却时长缺少具体默认值",
+      "plan": "作为配置项由 M4 提供，设计上不写死；默认数值待用户裁决后填入配置，验收按配置值判定。"
+    },
+    {
+      "code": "Q3",
+      "issue": "是否把扫码或 Wi-Fi 校验列为防刷必选项未定",
+      "plan": "本版按 openid 防重实现；若裁决要求位置校验，则在 M2 增加校验步骤，不影响看板与存储模块。"
+    },
+    {
+      "code": "Q4",
+      "issue": "冷却有效期与每日重置的关系未明确",
+      "plan": "冷却按分钟级配置独立判定，跨日重置只影响看板聚合与当天记录展示；若裁决要求冷却随跨日清零，仅调整 M2 判定逻辑。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1/M7；F-02→M2/M5/M8；F-03→M1；F-04→M2/M3；F-05→M2/M4/M8；F-06→M7；F-07→M5/M6/M8；F-08→M1/M5；F-09→M1/M5。非功能：N-01→M7；N-02→M4；N-03→M7/M8；N-04→M3；N-05→M4；N-06→M7/M8；N-07→DEC-3/DEC-4。"
+}
