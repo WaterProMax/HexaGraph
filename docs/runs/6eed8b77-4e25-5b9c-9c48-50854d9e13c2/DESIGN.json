@@ -1,0 +1,297 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "静态页面 index.html",
+      "responsibility": "在项目根目录提供唯一的静态页面，标签页标题与可见标题均为 Hello，正文包含完整连续的「桌面测试通过」；不引用任何外部 CDN、脚本或样式资源，不含个人信息、密钥或外部请求。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-05",
+        "N-06"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "pytest 内容校验测试",
+      "responsibility": "在项目根目录的测试文件中，基于测试文件所在目录定位 index.html，读取其实际内容并以明确字面量断言 <title> 为 Hello、存在可见标题 Hello、正文包含「桌面测试通过」；不启动服务、不访问网络、不硬编码通过，失败信息指出缺失文本。",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-02",
+        "N-03",
+        "N-04"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "单页边界检查",
+      "responsibility": "以可执行检查口径确认项目根目录 .html 文件数量为 1，且不存在 .db/.sqlite/.sqlite3 数据库文件与测试文件、pytest 配置之外的后端实现文件。",
+      "sources": [
+        "F-06"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "D2"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "html_content",
+          "type": "string",
+          "required": true,
+          "description": "index.html 的完整文本内容，供测试读取断言"
+        },
+        {
+          "name": "title_text",
+          "type": "string",
+          "required": true,
+          "description": "<title> 元素文本，应为 Hello"
+        },
+        {
+          "name": "heading_text",
+          "type": "string",
+          "required": true,
+          "description": "语义化标题元素文本，应为 Hello"
+        },
+        {
+          "name": "body_text",
+          "type": "string",
+          "required": true,
+          "description": "页面正文文本，应包含完整连续的「桌面测试通过」"
+        }
+      ],
+      "errors": [
+        "file_not_found"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "html_content",
+          "type": "string",
+          "required": true,
+          "description": "从 index.html 读取的实际内容"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "passed",
+          "type": "boolean",
+          "required": true,
+          "description": "全部断言是否通过"
+        },
+        {
+          "name": "missing_text",
+          "type": "string",
+          "required": false,
+          "description": "断言失败时指出的缺失文本"
+        }
+      ],
+      "errors": [
+        "assertion_failed",
+        "file_not_found"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "root_dir",
+          "type": "string",
+          "required": true,
+          "description": "项目根目录路径"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "html_count",
+          "type": "integer",
+          "required": true,
+          "description": "根目录 .html 文件数量，应为 1"
+        },
+        {
+          "name": "db_files",
+          "type": "array",
+          "required": true,
+          "description": "根目录 .db/.sqlite/.sqlite3 文件列表，应为空"
+        },
+        {
+          "name": "backend_files",
+          "type": "array",
+          "required": true,
+          "description": "测试文件与 pytest 配置之外的后端实现文件列表，应为空"
+        }
+      ],
+      "errors": [
+        "boundary_violation"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "页面内容",
+      "description": "index.html 的文本内容，是桌面可见验收与 pytest 断言的共同对象；文案只在页面一处维护，测试从文件读取内容断言，不另存独立文案常量作为唯一来源。",
+      "fields": [
+        {
+          "name": "title_text",
+          "type": "string",
+          "required": true,
+          "description": "标签页标题，等于 Hello"
+        },
+        {
+          "name": "heading_text",
+          "type": "string",
+          "required": true,
+          "description": "可见语义化标题，等于 Hello"
+        },
+        {
+          "name": "body_text",
+          "type": "string",
+          "required": true,
+          "description": "正文文本，包含完整连续的「桌面测试通过」"
+        }
+      ]
+    },
+    {
+      "code": "D2",
+      "name": "根目录文件清单",
+      "description": "用于单页边界检查的根目录文件列表，仅依据 SPEC F-06 的收敛口径。",
+      "fields": [
+        {
+          "name": "html_files",
+          "type": "array",
+          "required": true,
+          "description": "根目录 .html 文件列表，数量应为 1"
+        },
+        {
+          "name": "db_files",
+          "type": "array",
+          "required": true,
+          "description": "根目录 .db/.sqlite/.sqlite3 文件列表，应为空"
+        },
+        {
+          "name": "backend_files",
+          "type": "array",
+          "required": true,
+          "description": "测试文件与 pytest 配置之外的后端实现文件列表，应为空"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "本版为纯前端静态单页：仅交付根目录 index.html，不引入后端服务、接口、数据库、路由或构建流程，符合 O-01、O-02。",
+      "sources": [
+        "O-01",
+        "O-02"
+      ]
+    },
+    {
+      "id": "DEC-02",
+      "text": "自动化校验采用 pytest 文件内容级断言，读取 index.html 实际内容做包含断言，不启动服务、不访问网络、不硬编码通过；不做浏览器端 E2E，符合 O-04。",
+      "sources": [
+        "F-04",
+        "O-04"
+      ]
+    },
+    {
+      "id": "DEC-03",
+      "text": "测试基于测试文件所在目录定位 index.html，仅依赖 pytest 与 Python 标准库，保证在仓库根目录稳定运行。",
+      "sources": [
+        "N-02"
+      ]
+    },
+    {
+      "id": "DEC-04",
+      "text": "目标文字以明确字面量出现在测试中，文案只在页面一处维护，测试从文件读取内容断言，不另存独立文案常量作为唯一来源。",
+      "sources": [
+        "N-03"
+      ]
+    },
+    {
+      "id": "DEC-05",
+      "text": "页面不引用任何外部 CDN、脚本或样式资源，不含个人信息、密钥或外部请求，保证离线直接打开可见目标文字。",
+      "sources": [
+        "N-01",
+        "N-05"
+      ]
+    },
+    {
+      "id": "DEC-06",
+      "text": "Hello 由语义化标题元素承载，保证文本可被读取；本版不承诺完整无障碍合规。",
+      "sources": [
+        "N-06"
+      ]
+    },
+    {
+      "id": "DEC-07",
+      "text": "单页边界检查采用 SPEC 已收敛的可执行口径：根目录 .html 数量为 1、无数据库文件、无测试文件与 pytest 配置之外的后端实现文件。",
+      "sources": [
+        "F-06"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "F-03 的验收口径存在分歧：原方案承认「无其他文件」无法穷尽判定并推给 Leader，本版已收敛为可执行检查范围（根目录 .html 数量为 1、无数据库文件、无测试文件与 pytest 配置之外的后端实现文件），该收敛口径是否被最终确认仍需拍板。若最终确认口径变化，M3 与 C3 的检查项按新口径调整；在拍板前按 DEC-07 的收敛口径实现。",
+      "status": "待定"
+    }
+  ],
+  "appendix": "模块来源映射：F-01/F-02/F-03/N-01/N-05/N-06 → M1；F-04/F-05/N-02/N-03/N-04 → M2；F-06 → M3。所有 P0/P1 功能（F-01~F-06）均已覆盖。争议编号：Q-01 已记录于 contingencies。"
+}
