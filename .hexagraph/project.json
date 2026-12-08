@@ -1,5 +1,8 @@
 {
   "id": "cc189e72-e230-405b-b32c-0bec32249568",
   "name": "规则问候页",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "hi2",
+  "slug": "hi2-cc189e72",
+  "git_branch": "project/hi2-cc189e72"
 }
