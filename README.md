@@ -1,6 +1,6 @@
 # workspace
 
-静态页面 `index.html` 及其 pytest 校验用例。
+静态页面 `index.html` 及其 pytest 内容校验用例。
 
 ## 运行说明
 
@@ -18,6 +18,6 @@ pytest
 python -m pytest
 ```
 
-pytest 会自动收集并运行 `tests/test_index.py` 中的用例。
+pytest 会自动收集并运行 `tests/` 下的用例（如 `tests/test_index.py`、`tests/test_readme.py`）。
 
 除 pytest 外，本项目无其他第三方依赖（测试仅使用标准库 `pathlib`、`re` 与 pytest）。
