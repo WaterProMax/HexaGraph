@@ -1,10 +1,11 @@
 'use strict';
 
 /**
- * 看板聚合测试（C4 / F-01 / F-03 / F-08 / F-09）
+ * 看板聚合测试（C4 / F-01 / F-03 / F-06 / F-08 / F-09）
  *
  * 覆盖：多条有效上报取最近一条档位与时间、超阈值标记 stale、
- * 无数据楼层为“暂无数据”、跨日后为“暂无数据”、按楼栋过滤、
+ * 无数据楼层为“暂无数据”、跨日后为“暂无数据”、按楼栋过滤与分组、
+ * 楼层顺序与配置清单一致、未知楼栋 building_not_found、
  * 清单与阈值来自 config（不硬编码）。
  *
  * 说明：M3 的冷却按 openid + floor_id 生效，同一账号同一楼层在冷却期内
@@ -239,6 +240,69 @@ test('按楼栋过滤，缺省返回全部楼栋楼层', () => {
   assert.ok(filtered.board.every((row) => row.building_id === buildings[1].building_id));
 });
 
+test('缺省返回按楼栋分组的全部楼层，楼栋与楼层顺序与配置一致', () => {
+  reset();
+  const buildings = config.getBuildings();
+
+  const result = board.getBoard({ now: NOW });
+  assert.strictEqual(result.ok, true);
+  assert.ok(Array.isArray(result.groups), '应返回按楼栋分组的 groups');
+  assert.strictEqual(result.groups.length, buildings.length);
+
+  result.groups.forEach((group, index) => {
+    const expected = buildings[index];
+    assert.strictEqual(group.building_id, expected.building_id);
+    assert.strictEqual(group.building_name, expected.name);
+
+    const expectedFloors = floorsOf(expected.building_id);
+    assert.strictEqual(group.floors.length, expectedFloors.length);
+    assert.deepStrictEqual(
+      group.floors.map((row) => row.floor_id),
+      expectedFloors.map((floor) => floor.floor_id),
+      `楼栋 ${expected.building_id} 的楼层顺序应与配置一致`
+    );
+    assert.ok(group.floors.every((row) => row.building_id === expected.building_id));
+  });
+
+  // 扁平 board 与分组结果一致：按楼栋顺序拼接
+  const flattened = result.groups.reduce((acc, group) => acc.concat(group.floors), []);
+  assert.deepStrictEqual(
+    result.board.map((row) => `${row.building_id}::${row.floor_id}`),
+    flattened.map((row) => `${row.building_id}::${row.floor_id}`)
+  );
+});
+
+test('指定楼栋只返回该楼栋楼层且顺序与配置一致', () => {
+  reset();
+  const buildings = config.getBuildings();
+  const target = buildings[buildings.length - 1];
+  const expectedFloors = floorsOf(target.building_id);
+
+  // 在多个楼栋都写入上报，确认过滤后不串楼栋
+  for (const building of buildings) {
+    const floors = floorsOf(building.building_id);
+    reports.submitReport({
+      openid: `user-${building.building_id}`,
+      building_id: building.building_id,
+      floor_id: floors[0].floor_id,
+      level: 'available',
+      now: '2026-03-10T09:50:00.000Z',
+    });
+  }
+
+  const result = board.getBoard({ now: NOW, building_id: target.building_id });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.groups.length, 1);
+  assert.strictEqual(result.groups[0].building_id, target.building_id);
+  assert.deepStrictEqual(
+    result.board.map((row) => row.floor_id),
+    expectedFloors.map((floor) => floor.floor_id)
+  );
+  assert.ok(result.board.every((row) => row.building_id === target.building_id));
+  assert.strictEqual(result.board[0].status_label, '有空位');
+  assert.strictEqual(result.board[1].status_label, '暂无数据');
+});
+
 test('清单与阈值来自 config，配置变更后看板同步变化', () => {
   reset();
   try {
@@ -281,6 +345,7 @@ test('未知楼栋返回 building_not_found，非法时间返回 invalid_input',
   const unknown = board.getBoard({ now: NOW, building_id: 'no-such-building' });
   assert.strictEqual(unknown.ok, false);
   assert.strictEqual(unknown.error, 'building_not_found');
+  assert.strictEqual(unknown.board, undefined);
 
   const badTime = board.getBoard({ now: 'not-a-time' });
   assert.strictEqual(badTime.ok, false);
