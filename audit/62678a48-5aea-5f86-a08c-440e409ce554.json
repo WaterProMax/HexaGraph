@@ -71,13 +71,13 @@
     },
     {
       "code": "W5-02",
-      "state": "verifying",
-      "revision": 6
+      "state": "done",
+      "revision": 7
     },
     {
       "code": "W5-03",
-      "state": "pending",
-      "revision": 2
+      "state": "verifying",
+      "revision": 6
     }
   ]
 }
