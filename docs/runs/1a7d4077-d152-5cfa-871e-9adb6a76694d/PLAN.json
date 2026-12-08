@@ -1,0 +1,4676 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "初始化工程基座与 node:test 测试基座",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "N-07"
+      ],
+      "description": "创建 package.json（name=ledger-miniapp、private=true、scripts.test=\"node --test\"、不引入任何第三方运行时依赖以保证离线可用），并创建 tests/scaffold.test.js 用 node:test 断言 package.json 可解析、含 scripts.test、dependencies 为空。完成定义：在仓库根目录直接执行 node --test tests/scaffold.test.js 全部通过。",
+      "inputs": [],
+      "write_set": [
+        "package.json",
+        "tests/scaffold.test.js"
+      ],
+      "outputs": [
+        "package.json",
+        "tests/scaffold.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/scaffold.test.js"
+          ],
+          "pass_criteria": "测试进程退出码为 0，用例断言 package.json 可解析、scripts.test 存在且 dependencies 为空",
+          "from_criterion": "W1 工程骨架与测试基座（支撑 N-07 可维护性）"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "搭建小程序应用骨架与页面路由",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "N-05"
+      ],
+      "description": "创建 app.json 注册 pages/index/index 与 pages/detail/detail 两条路由并设置导航栏标题，创建 app.js 提供 globalData（storeKey 常量）与空的 onLaunch，不发起任何网络请求、不申请任何权限。边界：本任务不实现页面业务逻辑，页面文件由后续工作包补齐。完成定义：app.json 含 pages 字段，app.js 语法合法。",
+      "inputs": [
+        "package.json"
+      ],
+      "write_set": [
+        "app.json",
+        "app.js"
+      ],
+      "outputs": [
+        "app.json",
+        "app.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "pages",
+            "app.json"
+          ],
+          "pass_criteria": "app.json 中存在 pages 路由字段，退出码为 0",
+          "from_criterion": "W1 工程骨架与页面路由"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "app.js"
+          ],
+          "pass_criteria": "app.js 语法检查通过，退出码为 0，且文件中不含 wx.request 等网络调用",
+          "from_criterion": "N-05 隐私与权限：不请求登录与敏感权限、不做埋点上报"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "实现支出分类固定枚举与查询函数",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-03",
+        "C6",
+        "N-07"
+      ],
+      "description": "创建 src/categories.js，用常量数组定义支出七个分类（餐饮、交通、购物、居住、娱乐、医疗、其他，每项含 code、name、type=expense），并导出 listExpenseCategories()、isExpenseCategory(code)、getExpenseCategoryName(code)。边界：不设二级分类、不支持自定义分类，不包含收入分类（由 L4 追加）。",
+      "inputs": [],
+      "write_set": [
+        "src/categories.js"
+      ],
+      "outputs": [
+        "src/categories.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/categories.js"
+          ],
+          "pass_criteria": "语法检查通过，退出码为 0",
+          "from_criterion": "F-03 内置分类：支出内置餐饮、交通、购物、居住、娱乐、医疗、其他"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "医疗",
+            "src/categories.js"
+          ],
+          "pass_criteria": "文件中存在「医疗」分类字面量，退出码为 0",
+          "from_criterion": "F-03 内置分类的七个支出分类"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "listExpenseCategories",
+            "src/categories.js"
+          ],
+          "pass_criteria": "文件导出 listExpenseCategories 供其他模块消费 C6 接口，退出码为 0",
+          "from_criterion": "C6 分类与格式化模块提供 expense_categories"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "追加收入分类枚举与按类型统一查询",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-02",
+        "F-03",
+        "C6",
+        "N-07"
+      ],
+      "description": "在 src/categories.js 中追加收入四个分类（工资、奖金、兼职、其他，type=income），导出 listIncomeCategories()、getCategoriesByType(type)、isValidCategory(type, code)、getCategoryName(type, code)，并保证类型非法或 code 不存在时返回 false/null 而非抛错。完成定义：单一文件集中管理全部固定分类，新增分类只需改该文件枚举。",
+      "inputs": [
+        "src/categories.js"
+      ],
+      "write_set": [
+        "src/categories.js"
+      ],
+      "outputs": [
+        "src/categories.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/categories.js"
+          ],
+          "pass_criteria": "语法检查通过，退出码为 0",
+          "from_criterion": "F-02 记录收入：收入内置工资、奖金、兼职、其他四个分类"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "兼职",
+            "src/categories.js"
+          ],
+          "pass_criteria": "文件中存在「兼职」收入分类字面量，退出码为 0",
+          "from_criterion": "F-02 收入分类枚举"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "getCategoriesByType",
+            "src/categories.js"
+          ],
+          "pass_criteria": "文件导出 getCategoriesByType，支撑 C6 的 income_categories 与 expense_categories 输出，退出码为 0",
+          "from_criterion": "N-07 分类使用固定枚举值并集中管理"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "编写分类模块单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-03",
+        "F-02",
+        "C6"
+      ],
+      "description": "创建 tests/categories.test.js（node:test），断言：支出分类恰好 7 项且名称顺序为餐饮/交通/购物/居住/娱乐/医疗/其他；收入分类恰好 4 项；每项 type 只能是 expense 或 income；isValidCategory 对合法值返回 true、对 '咖啡' 与空串返回 false；getCategoryName 对不存在 code 返回 null；分类总数变化只需改枚举源文件（无二级分类字段）。",
+      "inputs": [
+        "src/categories.js"
+      ],
+      "write_set": [
+        "tests/categories.test.js"
+      ],
+      "outputs": [
+        "tests/categories.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/categories.test.js"
+          ],
+          "pass_criteria": "全部用例通过（退出码 0），且至少包含支出 7 项、收入 4 项、非法输入返回 false/null 三类断言",
+          "from_criterion": "F-03 内置分类且不设二级分类；F-02 收入四分类"
+        }
+      ],
+      "depends_on": [
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "实现元转分的严格解析与单笔上限校验",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "N-04",
+        "C6"
+      ],
+      "description": "创建 src/money.js，导出 parseYuanToCents(input)：接受最多两位小数的金额字符串或整数，按字符串拆分整数位与小数位拼接为整数分，不使用浮点乘法；超过 100000000 分（1,000,000 元）、负数、非数字、超过两位小数时返回错误码 invalid_amount。完成定义：金额一律以分为整数落库与计算。",
+      "inputs": [],
+      "write_set": [
+        "src/money.js"
+      ],
+      "outputs": [
+        "src/money.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/money.js"
+          ],
+          "pass_criteria": "语法检查通过，退出码为 0",
+          "from_criterion": "N-04 金额以「分」为整数存储与计算"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "100000000",
+            "src/money.js"
+          ],
+          "pass_criteria": "文件内含单笔金额上限 100000000 分（1,000,000 元）常量，退出码为 0",
+          "from_criterion": "N-04 单笔金额上限拟定为 1,000,000 元；D1 金额以分为整数"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "parseYuanToCents",
+            "src/money.js"
+          ],
+          "pass_criteria": "文件导出 parseYuanToCents，退出码为 0",
+          "from_criterion": "C6 金额格式化能力集中在本模块"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "实现分转展示文本与整数分累加",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "N-04",
+        "C6"
+      ],
+      "description": "在 src/money.js 追加 formatCents(cents)（整数分 → 两位小数展示字符串，如 1200 → '12.00'、0 → '0.00'）与 sumCents(list)（整数分逐项累加，先校验每项为整数，否则返回 invalid_amount）。边界：不做四舍五入到元、不做币种换算。完成定义：金额展示与累加口径只此一处实现。",
+      "inputs": [
+        "src/money.js"
+      ],
+      "write_set": [
+        "src/money.js"
+      ],
+      "outputs": [
+        "src/money.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/money.js"
+          ],
+          "pass_criteria": "语法检查通过，退出码为 0",
+          "from_criterion": "N-04 展示保留两位小数"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "formatCents",
+            "src/money.js"
+          ],
+          "pass_criteria": "文件导出 formatCents，退出码为 0",
+          "from_criterion": "C6 提供 format_amount 将分格式化为两位小数展示文本"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "sumCents",
+            "src/money.js"
+          ],
+          "pass_criteria": "文件导出 sumCents，退出码为 0",
+          "from_criterion": "N-04 禁止浮点累加误差"
+        }
+      ],
+      "depends_on": [
+        "W1-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "编写金额精度单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "N-04",
+        "C6"
+      ],
+      "description": "创建 tests/money.test.js（node:test），断言：parseYuanToCents('12') === 1200；parseYuanToCents('0.1') + parseYuanToCents('0.2') === 30（无浮点误差）；parseYuanToCents('12.345') 与 'abc'、'-1' 返回 invalid_amount；1000000 通过、1000000.01 被拒；formatCents(1200) === '12.00'、formatCents(5) === '0.05'；sumCents([10,20,30]) === 60。",
+      "inputs": [
+        "src/money.js"
+      ],
+      "write_set": [
+        "tests/money.test.js"
+      ],
+      "outputs": [
+        "tests/money.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/money.test.js"
+          ],
+          "pass_criteria": "全部用例通过（退出码 0），覆盖元转分、0.1+0.2 无浮点误差、上限边界与两位小数格式化",
+          "from_criterion": "N-04 金额以分为整数存储与计算，禁止浮点累加误差"
+        }
+      ],
+      "depends_on": [
+        "W1-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "封装统一的月份口径与按类型累计函数",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "N-07",
+        "F-05"
+      ],
+      "description": "创建 src/summary.js，集中实现统计口径基础函数：monthKeyOfDate(date) 从 'YYYY-MM-DD' 取 'YYYY-MM'、isDateInMonth(date, monthKey)、isValidMonthKey(monthKey)、sumCentsByType(records, type)（仅累加指定 type 的 amount_cents，调用 M6 的 sumCents，返回整数分）。边界：不实现完整的概览与分类排行（属 W4），只提供口径入口避免各处重复实现。",
+      "inputs": [
+        "src/money.js",
+        "src/categories.js"
+      ],
+      "write_set": [
+        "src/summary.js"
+      ],
+      "outputs": [
+        "src/summary.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/summary.js"
+          ],
+          "pass_criteria": "语法检查通过，退出码为 0",
+          "from_criterion": "N-07 统计口径集中在单一模块"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "monthKeyOfDate",
+            "src/summary.js"
+          ],
+          "pass_criteria": "文件导出 monthKeyOfDate，退出码为 0",
+          "from_criterion": "F-05 本月概览按月份统计"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "sumCentsByType",
+            "src/summary.js"
+          ],
+          "pass_criteria": "文件导出 sumCentsByType，退出码为 0",
+          "from_criterion": "F-02 收入与支出分别合计，收入不计入支出合计"
+        }
+      ],
+      "depends_on": [
+        "W1-07",
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "编写统计口径单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "N-07",
+        "F-05",
+        "F-02"
+      ],
+      "description": "创建 tests/summary.test.js（node:test），断言：monthKeyOfDate('2024-03-05') === '2024-03'；isDateInMonth('2024-03-05','2024-03') 为 true、('2024-02-29','2024-03') 为 false；isValidMonthKey('2024-3') 为 false；给定混合收支记录数组，sumCentsByType(records,'expense') 只含支出、sumCentsByType(records,'income') 只含收入，且两者之差与逐条手工累加一致。",
+      "inputs": [
+        "src/summary.js"
+      ],
+      "write_set": [
+        "tests/summary.test.js"
+      ],
+      "outputs": [
+        "tests/summary.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/summary.test.js"
+          ],
+          "pass_criteria": "全部用例通过（退出码 0），含月份归属、非法月份格式、收入与支出分别累计三类断言",
+          "from_criterion": "N-07 统计口径集中；F-02 收入不计入支出合计"
+        }
+      ],
+      "depends_on": [
+        "W1-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "建立存储层骨架与存储键常量",
+      "parent": "W2",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10",
+        "N-04"
+      ],
+      "description": "创建本地存储模块目录 src/storage 与存储键常量文件：导出 STORAGE_KEY（记录主键）与 SCHEMA_VERSION（当前为 1）及 getStorageKey()，作为后续所有存储读写任务的唯一定义来源。不实现读写逻辑，只定义常量与目录结构。完成定义：常量文件可被 require 且值稳定。",
+      "inputs": [],
+      "write_set": [
+        "src/storage/keys.js",
+        "tests/storage.keys.test.js"
+      ],
+      "outputs": [
+        "src/storage/keys.js",
+        "tests/storage.keys.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/storage/keys.js"
+          ],
+          "pass_criteria": "命令退出码 0，文件无语法错误",
+          "from_criterion": "F-10：所有数据写入本地存储，需有稳定的存储键作为唯一数据源入口"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.keys.test.js"
+          ],
+          "pass_criteria": "测试全部通过：STORAGE_KEY 为非空字符串，SCHEMA_VERSION 等于 1，getStorageKey() 返回值与 STORAGE_KEY 一致",
+          "from_criterion": "F-10 与 N-04：本地持久化的存储键与数据版本常量集中定义"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "实现本地存储适配层（wx 同步 API 与内存回退）",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10"
+      ],
+      "description": "实现 src/storage/adapter.js：createAdapter(store) 接收具备 getStorageSync/setStorageSync/removeStorageSync 的对象（默认取 globalThis.wx，缺失时回退到内存 Map），暴露 readRaw(key)、writeRaw(key,value)、removeRaw(key)、isAvailable()。所有方法同步执行、不发起任何网络请求。完成定义：注入内存 store 时写入后能读回同一值。",
+      "inputs": [
+        "src/storage/keys.js"
+      ],
+      "write_set": [
+        "src/storage/adapter.js",
+        "tests/storage.adapter.test.js"
+      ],
+      "outputs": [
+        "src/storage/adapter.js",
+        "tests/storage.adapter.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.adapter.test.js"
+          ],
+          "pass_criteria": "测试全部通过：writeRaw 后 readRaw 返回相同值，removeRaw 后 readRaw 返回 undefined，无 wx 环境下 isAvailable() 返回 true（内存回退生效）",
+          "from_criterion": "F-10：数据写入本地存储并即时生效；N-01：离线可用，适配层不依赖网络"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/storage/adapter.js"
+          ],
+          "pass_criteria": "命令退出码 0，适配层文件无语法错误",
+          "from_criterion": "M2：本地存储模块需可直接加载运行"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "实现记录规范化与金额整数分校验",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-04"
+      ],
+      "description": "实现 src/storage/record.js：normalizeRecord(input) 校验 type 只能是 expense 或 income、amount_cents 必须为整数且范围 1..100000000、date 必须匹配 YYYY-MM-DD、category 非空字符串、note 缺省为 ''。不合规抛带错误码的错误（invalid_amount / invalid_type / invalid_date / invalid_category）。完成定义：浮点金额与超上限金额被拒绝，整数分原样保留。",
+      "inputs": [
+        "src/storage/keys.js"
+      ],
+      "write_set": [
+        "src/storage/record.js",
+        "tests/storage.record.test.js"
+      ],
+      "outputs": [
+        "src/storage/record.js",
+        "tests/storage.record.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.record.test.js"
+          ],
+          "pass_criteria": "测试全部通过：amount_cents=1234 通过且原值为 1234；12.34 被拒并抛 invalid_amount；100000001 被拒；type='transfer' 抛 invalid_type；note 缺省为 ''",
+          "from_criterion": "N-04：金额以「分」为整数存储与计算，禁止浮点；单笔上限 1,000,000 元"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/storage/record.js"
+          ],
+          "pass_criteria": "命令退出码 0，无语法错误",
+          "from_criterion": "M2：记录写入前需经过统一校验"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "实现仓储读取：全量倒序与按 id 读取",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10"
+      ],
+      "description": "实现 src/storage/repository.js：createRepository({adapter, key}) 暴露 loadAll()（读取原始 JSON，空或缺失返回 []，按 date 倒序、同日按 id 稳定排序）与 getById(id)（命中返回记录，未命中返回 null）。仅供读取，不做写入。完成定义：空存储返回空数组，多条记录按日期倒序。",
+      "inputs": [
+        "src/storage/adapter.js",
+        "src/storage/record.js"
+      ],
+      "write_set": [
+        "src/storage/repository.js",
+        "tests/storage.repository.test.js"
+      ],
+      "outputs": [
+        "src/storage/repository.js",
+        "tests/storage.repository.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.repository.test.js"
+          ],
+          "pass_criteria": "测试全部通过：空存储 loadAll() 返回 []；三条不同日期记录返回顺序为日期倒序；getById 命中返回对应记录、未命中返回 null",
+          "from_criterion": "F-10：记录从本地存储读取，作为唯一数据源；C2 输出 records 按日期倒序"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/storage/repository.js"
+          ],
+          "pass_criteria": "命令退出码 0，无语法错误",
+          "from_criterion": "M2：仓储读取接口可被 M1/M3/M4/M5/M7/M8 调用"
+        }
+      ],
+      "depends_on": [
+        "W2-02",
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "实现新增记录写入与 storage_full 错误码",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10"
+      ],
+      "description": "实现 src/storage/create.js：createRecord({repository, adapter, record, idGenerator}) 生成唯一 id、调用 normalizeRecord 校验、追加到全量列表后整体写回本地存储；写入抛错时抛出带 storage_full 错误码的错误。完成定义：保存后 loadAll 长度加 1 且包含新 id。",
+      "inputs": [
+        "src/storage/repository.js"
+      ],
+      "write_set": [
+        "src/storage/create.js",
+        "tests/storage.create.test.js"
+      ],
+      "outputs": [
+        "src/storage/create.js",
+        "tests/storage.create.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.create.test.js"
+          ],
+          "pass_criteria": "测试全部通过：保存一条记录后 loadAll() 长度由 0 变 1 且新记录 id 非空；注入写失败 store 时抛出错误且错误码为 storage_full",
+          "from_criterion": "F-10：新增记录即时写入本地存储，不丢失；C2 错误码含 storage_full"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/storage/create.js"
+          ],
+          "pass_criteria": "命令退出码 0，无语法错误",
+          "from_criterion": "M2：写入路径需可被 M1 录入模块直接调用"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "实现更新与删除记录（record_not_found）",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10"
+      ],
+      "description": "实现 src/storage/mutate.js：updateRecord({repository, adapter, id, patch}) 合并修改后整体写回（修改金额仍走整数分校验）；deleteRecord({repository, adapter, id}) 移除该记录；id 不存在时抛带 record_not_found 错误码的错误。完成定义：更新后读回为新值，删除后读回为 null。",
+      "inputs": [],
+      "write_set": [
+        "src/storage/mutate.js",
+        "tests/storage.mutate.test.js"
+      ],
+      "outputs": [
+        "src/storage/mutate.js",
+        "tests/storage.mutate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.mutate.test.js"
+          ],
+          "pass_criteria": "测试全部通过：更新金额 1000→2000 后 getById 的 amount_cents 为 2000；删除后 getById 返回 null 且 loadAll 长度减 1；对不存在 id 调用抛错误且错误码为 record_not_found",
+          "from_criterion": "F-10：修改与删除即时落本地存储；C2 错误码含 record_not_found"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/storage/mutate.js"
+          ],
+          "pass_criteria": "命令退出码 0，无语法错误",
+          "from_criterion": "M2：M7 编辑与删除需调用该写入接口"
+        }
+      ],
+      "depends_on": [
+        "W2-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "实现按月份读取记录查询接口",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10"
+      ],
+      "description": "实现 src/storage/query.js：listByMonth({repository, month})，month 形如 YYYY-MM，返回该月全部记录并按日期倒序，非法 month 抛 invalid_month；同时导出 listAllSorted({repository}) 复用倒序逻辑。完成定义：跨月数据下仅返回目标月份记录。",
+      "inputs": [
+        "src/storage/repository.js"
+      ],
+      "write_set": [
+        "src/storage/query.js",
+        "tests/storage.query.test.js"
+      ],
+      "outputs": [
+        "src/storage/query.js",
+        "tests/storage.query.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.query.test.js"
+          ],
+          "pass_criteria": "测试全部通过：2024-05 有 2 条、2024-06 有 1 条时 listByMonth('2024-05') 返回 2 条且日期倒序；listByMonth('2024-13') 抛 invalid_month",
+          "from_criterion": "C2：支持按 month（YYYY-MM）查询记录并保持日期倒序；F-10：查询基于本地存储数据"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/storage/query.js"
+          ],
+          "pass_criteria": "命令退出码 0，无语法错误",
+          "from_criterion": "M2：M3 概览与 M4 明细需按月份取数"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "实现存储版本迁移与损坏数据回退",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10"
+      ],
+      "description": "实现 src/storage/migrate.js：migrateStorage({adapter}) 读取版本键，缺失视为 1 并写入 SCHEMA_VERSION；主数据键内容非法 JSON 时把原始文本备份到备份键并回退为空数组，保证下次读取不报错。完成定义：版本键被写入、损坏数据可自愈。",
+      "inputs": [
+        "src/storage/keys.js",
+        "src/storage/adapter.js"
+      ],
+      "write_set": [
+        "src/storage/migrate.js",
+        "tests/storage.migrate.test.js"
+      ],
+      "outputs": [
+        "src/storage/migrate.js",
+        "tests/storage.migrate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.migrate.test.js"
+          ],
+          "pass_criteria": "测试全部通过：空存储执行迁移后版本键等于 SCHEMA_VERSION；写入非法 JSON 后执行迁移，主数据键读回为空数组且备份键保留了原始文本",
+          "from_criterion": "F-10：强制关闭重进后数据不丢，损坏数据不得导致存储层崩溃"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/storage/migrate.js"
+          ],
+          "pass_criteria": "命令退出码 0，无语法错误",
+          "from_criterion": "M2：存储层需在读取前完成版本与完整性检查"
+        }
+      ],
+      "depends_on": [
+        "W2-01",
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "持久化回归测试：模拟强制关闭后重进",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10",
+        "N-01"
+      ],
+      "description": "编写 tests/storage.persistence.test.js：用同一底层 store 先写入三条记录，随后丢弃原 adapter 与 repository 实例、重新创建一套实例读取（模拟小程序被强制关闭后重新打开），断言记录总数、本月支出合计（分）与关闭前完全一致；并断言重启后新增记录仍可继续落库。不修改源码，只做验证。",
+      "inputs": [],
+      "write_set": [
+        "tests/storage.persistence.test.js"
+      ],
+      "outputs": [
+        "tests/storage.persistence.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.persistence.test.js"
+          ],
+          "pass_criteria": "测试全部通过：重建实例后 loadAll() 条数为 3、支出合计（分）与关闭前相等；重启后新增一条记录，条数变为 4",
+          "from_criterion": "F-10 验收：强制关闭后重新打开，记录总数与本月合计与关闭前完全一致"
+        }
+      ],
+      "depends_on": [
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "离线可用与整数分落库测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-01",
+        "N-04"
+      ],
+      "description": "编写 tests/storage.offline.test.js：读取 src/storage 下源文件文本，断言不含 wx.request、fetch( 等网络调用；在不注入任何网络桩的环境下完成新增、读取、更新、删除全流程并全部成功（模拟飞行模式）；断言写入 1234 分读回仍为整数 1234，两笔 10 分与 20 分合计为 30 分、不出现浮点尾差。不修改源码。",
+      "inputs": [
+        "src/storage/query.js"
+      ],
+      "write_set": [
+        "tests/storage.offline.test.js"
+      ],
+      "outputs": [
+        "tests/storage.offline.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage.offline.test.js"
+          ],
+          "pass_criteria": "测试全部通过：存储层源码不含 wx.request 与 fetch 调用；无网络环境下 CRUD 四步全部成功；读回金额为整数 1234，10 分加 20 分合计严格等于 30",
+          "from_criterion": "N-01：无网络时核心功能可用；N-04：金额以分为整数存储与计算，禁止浮点累加误差"
+        }
+      ],
+      "depends_on": [
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "搭建录入页骨架并导出页面配置入口",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-01"
+      ],
+      "description": "创建 src/pages/entry/index.js，导出 createEntryPage()，返回含 data（type、amountInput、categoryRow、date、note 五个字段）与 onSubmit 占位方法的页面配置对象。本任务只做骨架，不写金额解析、分类校验、日期校验与保存逻辑（由后续任务补齐）。完成定义：文件存在、语法正确、导出符号存在。",
+      "inputs": [],
+      "write_set": [
+        "src/pages/entry/index.js"
+      ],
+      "outputs": [
+        "src/pages/entry/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/pages/entry/index.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "F-01 打开即见金额输入与分类行"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "createEntryPage",
+            "src/pages/entry/index.js"
+          ],
+          "pass_criteria": "输出至少 1 行，包含 createEntryPage 定义",
+          "from_criterion": "M1 通过接口 C1 提供录入入口"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "实现金额字符串解析为整数分并做上限校验",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "C1",
+        "F-01",
+        "N-04"
+      ],
+      "description": "创建 src/entry/amount.js：导出 MAX_AMOUNT_CENTS = 100000000 与 parseAmountToCents(input)。规则：空串、非数字、超过两位小数、小于等于 0、超过 1,000,000 元均返回 { ok:false, error:'invalid_amount' }；合法输入返回 { ok:true, cents }，以整数分表示，禁止浮点累加。完成定义：文件语法正确且导出上述两个符号。",
+      "inputs": [],
+      "write_set": [
+        "src/entry/amount.js"
+      ],
+      "outputs": [
+        "src/entry/amount.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/entry/amount.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "N-04 金额以分为整数存储与计算"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "parseAmountToCents",
+            "src/entry/amount.js"
+          ],
+          "pass_criteria": "输出至少 1 行，包含 parseAmountToCents 导出",
+          "from_criterion": "F-01 输入金额后可直接进入保存路径"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "编写金额解析与上限校验单元测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-04"
+      ],
+      "description": "创建 tests/amount.test.js，用 node:test 与 node:assert 覆盖：'12' → 1200 分；'12.3' → 1230 分；'12.345' 返回 invalid_amount；'0' 与 '-1' 返回 invalid_amount；'1000001' 返回 invalid_amount；'1000000' 返回 cents=100000000。完成定义：全部断言通过。",
+      "inputs": [
+        "src/entry/amount.js"
+      ],
+      "write_set": [
+        "tests/amount.test.js"
+      ],
+      "outputs": [
+        "tests/amount.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/amount.test.js"
+          ],
+          "pass_criteria": "命令退出码为 0，输出中 fail 计数为 0",
+          "from_criterion": "N-04 金额以分为整数存储，单笔上限 1,000,000 元"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "实现支出/收入切换与对应分类集选择",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "C1",
+        "C6",
+        "F-02",
+        "F-03"
+      ],
+      "description": "创建 src/entry/type-category.js，从 W1 产出的分类模块 src/core/categories.js 导入支出七类与收入四类枚举（若该模块路径不同，联调任务中修正导入路径）。导出：getCategoriesForType(type) 返回该类型的分类数组；isValidCategoryForType(type, category) 返回布尔；toggleType(type) 在 expense 与 income 间切换。完成定义：文件语法正确且三个符号均已导出。",
+      "inputs": [],
+      "write_set": [
+        "src/entry/type-category.js"
+      ],
+      "outputs": [
+        "src/entry/type-category.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/entry/type-category.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "F-03 内置分类一屏平铺可直接点选"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "getCategoriesForType",
+            "src/entry/type-category.js"
+          ],
+          "pass_criteria": "输出至少 1 行，包含 getCategoriesForType 导出",
+          "from_criterion": "F-02 同一表单用开关切换支出与收入"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "编写类型切换与分类集校验单元测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-02",
+        "F-03"
+      ],
+      "description": "创建 tests/type-category.test.js，覆盖：getCategoriesForType('expense') 长度为 7 且含餐饮/交通/购物/居住/娱乐/医疗/其他；getCategoriesForType('income') 长度为 4 且含工资/奖金/兼职/其他；isValidCategoryForType('income','餐饮') 为 false；toggleType 两次往返回到原值。完成定义：全部断言通过。",
+      "inputs": [
+        "src/entry/type-category.js"
+      ],
+      "write_set": [
+        "tests/type-category.test.js"
+      ],
+      "outputs": [
+        "tests/type-category.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/type-category.test.js"
+          ],
+          "pass_criteria": "命令退出码为 0，输出中 fail 计数为 0",
+          "from_criterion": "F-03 支出七类、收入四类内置分类一屏平铺"
+        }
+      ],
+      "depends_on": [
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现默认当天日期与历史日期合法性校验",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "C1",
+        "F-01",
+        "F-04"
+      ],
+      "description": "创建 src/entry/date.js，导出：todayString(now) 返回 YYYY-MM-DD 本地日期；defaultDate() 返回今天；isValidRecordDate(date, today) 校验格式为 YYYY-MM-DD、为真实存在的日期且不晚于 today，任一不满足返回 false（对应错误码 invalid_date）。历史日期必须被接受，未来日期被拒绝。完成定义：文件语法正确且三个符号导出。",
+      "inputs": [],
+      "write_set": [
+        "src/entry/date.js"
+      ],
+      "outputs": [
+        "src/entry/date.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/entry/date.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "F-04 表单中的日期可改为任意历史日期"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "isValidRecordDate",
+            "src/entry/date.js"
+          ],
+          "pass_criteria": "输出至少 1 行，包含 isValidRecordDate 导出",
+          "from_criterion": "F-01 默认日期为当天"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "实现备注清洗与列表单行截断",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "C1",
+        "F-11"
+      ],
+      "description": "创建 src/entry/note.js，导出：normalizeNote(note) 将 undefined/null 转为空串、去除换行符与首尾空白、允许结果为空串、超过 100 字符时截断存库；truncateForList(note, maxChars) 在 maxChars（默认 20）处截断并追加省略号，空备注返回空串。完成定义：文件语法正确且两个符号导出。",
+      "inputs": [],
+      "write_set": [
+        "src/entry/note.js"
+      ],
+      "outputs": [
+        "src/entry/note.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/entry/note.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "F-11 每笔记录可填一行文字备注并允许留空"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "truncateForList",
+            "src/entry/note.js"
+          ],
+          "pass_criteria": "输出至少 1 行，包含 truncateForList 导出",
+          "from_criterion": "F-11 列表单行截断显示"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "聚合表单状态与提交前校验",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "C1",
+        "F-01",
+        "F-02",
+        "F-04",
+        "F-11"
+      ],
+      "description": "创建 src/entry/form-state.js，导出 createFormState()（默认 type='expense'、amountInput=''、category=''、date=defaultDate()、note=''）与 setType/setAmount/setCategory/setDate/setNote（返回新状态，不可变更新；setType 切换类型时清空 category）以及 validateForm(state) 返回错误码数组（invalid_amount、invalid_category、invalid_date）。校验复用 L2 金额解析、L4 分类合法性、L6 日期校验、L7 备注清洗。完成定义：文件语法正确且 createFormState 与 validateForm 导出。",
+      "inputs": [
+        "src/entry/amount.js",
+        "src/entry/type-category.js",
+        "src/entry/date.js",
+        "src/entry/note.js"
+      ],
+      "write_set": [
+        "src/entry/form-state.js"
+      ],
+      "outputs": [
+        "src/entry/form-state.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/entry/form-state.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "C1 录入接口的五个输入字段与错误码"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "validateForm",
+            "src/entry/form-state.js"
+          ],
+          "pass_criteria": "输出至少 1 行，包含 validateForm 导出",
+          "from_criterion": "F-01 保存前完成金额与分类校验"
+        }
+      ],
+      "depends_on": [
+        "W3-02",
+        "W3-04",
+        "W3-06",
+        "W3-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "实现三步保存提交流程并写入本地存储",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "C1",
+        "C2",
+        "F-01",
+        "F-02",
+        "F-04"
+      ],
+      "description": "创建 src/entry/submit.js，导出 submitEntry(state, store, idGenerator)：先调用 validateForm，失败则返回 { ok:false, errors } 且不写库；成功则组装 Record（id、type、amount_cents、category、date、note 经 normalizeNote 处理）调用 store.addRecord 写入（store 由 W2 的本地存储模块注入），返回 { ok:true, record } 并把表单重置为默认 type 与默认日期、空金额、空分类、空备注。完成定义：文件语法正确且 submitEntry 导出。",
+      "inputs": [
+        "src/entry/form-state.js"
+      ],
+      "write_set": [
+        "src/entry/submit.js"
+      ],
+      "outputs": [
+        "src/entry/submit.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/entry/submit.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "C1 返回保存后的记录对象"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "submitEntry",
+            "src/entry/submit.js"
+          ],
+          "pass_criteria": "输出至少 1 行，包含 submitEntry 导出",
+          "from_criterion": "F-01 输入金额、点分类、点保存三步完成"
+        }
+      ],
+      "depends_on": [
+        "W3-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "编写录入表单集成测试覆盖三步保存、补记与备注",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "C1",
+        "F-01",
+        "F-04",
+        "F-11"
+      ],
+      "description": "创建 tests/form.test.js，用内存假 store 驱动真实模块，覆盖：空数据下仅调用 setAmount('12')、setCategory('餐饮')、submitEntry 三次操作即保存成功，且 store 中首条为该记录、amount_cents 为 1200、date 为今天；把 date 改为上月某历史日期后保存，记录 date 为所改日期且 type 正确；note 留空可正常保存且 note 为空串；note 超长时存库截断且 truncateForList 结果长度不超过上限加省略号；切换为 income 后原 expense 分类被清空、validateForm 返回 invalid_category。完成定义：全部断言通过。",
+      "inputs": [
+        "src/entry/submit.js"
+      ],
+      "write_set": [
+        "tests/form.test.js"
+      ],
+      "outputs": [
+        "tests/form.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/form.test.js"
+          ],
+          "pass_criteria": "命令退出码为 0，输出中 fail 计数为 0，且包含三步保存与补记日期用例的通过记录",
+          "from_criterion": "F-01 给定空数据首次进入，完成一笔 12 元餐饮支出并保存后列表首条为该记录"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "上月",
+            "tests/form.test.js"
+          ],
+          "pass_criteria": "输出至少 1 行，证明补记历史日期用例已写入测试文件",
+          "from_criterion": "F-04 补记一笔日期为上月的支出，记录出现在对应日期序列"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "truncateForList",
+            "tests/form.test.js"
+          ],
+          "pass_criteria": "输出至少 1 行，证明备注截断用例已写入测试文件",
+          "from_criterion": "F-11 不填备注可正常保存，备注超长时列表单行截断显示"
+        }
+      ],
+      "depends_on": [
+        "W3-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "创建概览统计模块骨架",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05"
+      ],
+      "description": "新建 src/summary/index.js，只放模块占位导出（空对象与后续函数名注释），不实现任何统计逻辑；完成定义为文件存在且语法检查通过、含 module.exports。",
+      "inputs": [],
+      "write_set": [
+        "src/summary/index.js"
+      ],
+      "outputs": [
+        "src/summary/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/summary/index.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "M3 概览统计模块骨架就位（F-05）"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "module.exports",
+            "src/summary/index.js"
+          ],
+          "pass_criteria": "grep 退出码为 0，文件中存在 module.exports 导出",
+          "from_criterion": "C3 接口需由 M3 导出供消费方引用"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "实现按月过滤记录函数",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05"
+      ],
+      "description": "写 src/summary/month.js，提供 monthKey(date) 与 filterRecordsByMonth(records, month)，month 为 YYYY-MM，只保留日期前缀匹配的记录；配套写 tests/summary.month.test.js。",
+      "inputs": [],
+      "write_set": [
+        "src/summary/month.js",
+        "tests/summary.month.test.js"
+      ],
+      "outputs": [
+        "src/summary/month.js",
+        "tests/summary.month.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/summary.month.test.js"
+          ],
+          "pass_criteria": "测试全部通过；跨月数据只返回目标月份记录，空数组输入返回空数组",
+          "from_criterion": "F-05 该月记录累加与概览完全相等"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "实现本月支出合计",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05",
+        "F-02"
+      ],
+      "description": "写 src/summary/totals.js，提供 computeExpenseTotalCents(records)，只累加 type=expense 的 amount_cents（整数分），并写 tests/summary.totals.test.js 覆盖仅支出、仅收入、混合三种输入。",
+      "inputs": [],
+      "write_set": [
+        "src/summary/totals.js",
+        "tests/summary.totals.test.js"
+      ],
+      "outputs": [
+        "src/summary/totals.js",
+        "tests/summary.totals.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/summary.totals.test.js"
+          ],
+          "pass_criteria": "测试全部通过；混合收支输入下支出合计只含 expense 金额，且为整数分无浮点尾差",
+          "from_criterion": "F-02 支出合计只含支出，收入不计入支出合计"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "实现本月收入合计与结余",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05",
+        "F-02"
+      ],
+      "description": "写 src/summary/balance.js，提供 computeIncomeTotalCents(records) 与 computeBalanceCents(incomeCents, expenseCents)，结余等于收入减支出，允许为负；配套 tests/summary.balance.test.js。",
+      "inputs": [],
+      "write_set": [
+        "src/summary/balance.js",
+        "tests/summary.balance.test.js"
+      ],
+      "outputs": [
+        "src/summary/balance.js",
+        "tests/summary.balance.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/summary.balance.test.js"
+          ],
+          "pass_criteria": "测试全部通过；收入合计只含 income，结余在支出大于收入时为负整数分",
+          "from_criterion": "F-02 收入只计入收入与结余，结余等于收入减支出"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "实现分类支出排行与占比",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05",
+        "F-02",
+        "N-07"
+      ],
+      "description": "写 src/summary/ranking.js，提供 buildCategoryRanking(records, expenseCategories)，只统计支出并按金额降序，每项含 category、amount_cents、percent（支出合计为 0 时返回空数组或占比 0，不得除零）；分类取值只来自传入枚举。配套 tests/summary.ranking.test.js。",
+      "inputs": [],
+      "write_set": [
+        "src/summary/ranking.js",
+        "tests/summary.ranking.test.js"
+      ],
+      "outputs": [
+        "src/summary/ranking.js",
+        "tests/summary.ranking.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/summary.ranking.test.js"
+          ],
+          "pass_criteria": "测试全部通过；单笔 12 元餐饮支出占比为 100，收入分类不出现在排行中，零支出不抛异常",
+          "from_criterion": "F-05 分类支出排行（金额＋占比），F-02 收入不计入支出分类排行"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "组合生成月度概览对象",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05",
+        "F-02"
+      ],
+      "description": "在 src/summary/index.js 中实现 buildMonthlySummary(records, month, expenseCategories)，调用 L2～L5 的函数输出 C3 的 month、expense_total_cents、income_total_cents、balance_cents、category_ranking；写 tests/summary.build.test.js 校验字段齐全。",
+      "inputs": [],
+      "write_set": [
+        "src/summary/index.js",
+        "tests/summary.build.test.js"
+      ],
+      "outputs": [
+        "src/summary/index.js",
+        "tests/summary.build.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/summary.build.test.js"
+          ],
+          "pass_criteria": "测试全部通过；返回对象含 C3 规定的五个字段且数值与各子函数结果一致",
+          "from_criterion": "C3 月度概览输出字段完整（F-05）"
+        }
+      ],
+      "depends_on": [
+        "W4-01",
+        "W4-02",
+        "W4-03",
+        "W4-04",
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "实现增删改后概览即时重算",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05",
+        "F-08",
+        "F-09"
+      ],
+      "description": "写 src/summary/refresh.js，提供 createSummaryRefresher(getRecords, expenseCategories)，暴露 refresh(month) 重新读取记录并返回最新概览，供新增、修改、删除后同步刷新；不直接读写存储，记录一律由注入的 getRecords 提供。配套 tests/summary.refresh.test.js。",
+      "inputs": [],
+      "write_set": [
+        "src/summary/refresh.js",
+        "tests/summary.refresh.test.js"
+      ],
+      "outputs": [
+        "src/summary/refresh.js",
+        "tests/summary.refresh.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/summary.refresh.test.js"
+          ],
+          "pass_criteria": "测试全部通过；数据源变更后再次 refresh 返回值随之变化，修改金额前后合计差额等于金额差",
+          "from_criterion": "F-05 数值随新增、修改、删除即时更新"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "补充统计边界用例测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05",
+        "F-02",
+        "N-04"
+      ],
+      "description": "写 tests/summary.edge.test.js，覆盖空月份概览全零、只有收入时分类排行为空、支出合计为 0 时占比不除零、金额均为整数分累加无浮点误差、跨年月份互不干扰。",
+      "inputs": [
+        "src/summary/index.js"
+      ],
+      "write_set": [
+        "tests/summary.edge.test.js"
+      ],
+      "outputs": [
+        "tests/summary.edge.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/summary.edge.test.js"
+          ],
+          "pass_criteria": "全部边界用例通过；空月份返回支出 0、收入 0、结余 0、排行为空数组，且无 NaN 或抛错",
+          "from_criterion": "F-05 任意月份逐条累加与概览完全相等"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "概览与存储数据联调测试",
+      "parent": "W4",
+      "kind": "integration",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "C2",
+        "F-05",
+        "F-02",
+        "F-04"
+      ],
+      "description": "写 tests/summary.integration.test.js，用内存假存储实现 C2 的读取接口注入 refresher，模拟新增、修改金额、改日期到上月、删除四类操作，断言概览合计与逐条累加一致、上月改动不影响本月。",
+      "inputs": [
+        "src/summary/refresh.js"
+      ],
+      "write_set": [
+        "tests/summary.integration.test.js"
+      ],
+      "outputs": [
+        "tests/summary.integration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/summary.integration.test.js"
+          ],
+          "pass_criteria": "测试全部通过；改日期到上月后本月支出不变、上月支出增加相同金额，删除后合计相应扣减",
+          "from_criterion": "F-05 与 F-04 跨月统计口径一致，删除后合计扣减"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "编写概览统计口径文档",
+      "parent": "W4",
+      "kind": "doc",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05",
+        "F-02",
+        "N-04"
+      ],
+      "description": "写 docs/summary-api.md，记录 C3 输出字段与单位（分）、结余公式、收入不计入支出排行、占比计算与零支出处理、刷新时机，供 W9 集成联调对照。",
+      "inputs": [
+        "src/summary/index.js"
+      ],
+      "write_set": [
+        "docs/summary-api.md"
+      ],
+      "outputs": [
+        "docs/summary-api.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "category_ranking",
+            "docs/summary-api.md"
+          ],
+          "pass_criteria": "grep 退出码为 0，文档包含 C3 全部输出字段名与结余公式说明",
+          "from_criterion": "C3 统计口径集中可查（N-07、F-05）"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "实现月份键与同月判断工具",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06"
+      ],
+      "description": "实现 src/detail/dateKey.js：提供 toMonthKey(dateStr) 把 'YYYY-MM-DD' 截取为 'YYYY-MM'，isInMonth(dateStr, year, month) 判断某条记录是否属于指定年月（月份按两位补零比较），并对空值、格式非法的日期返回 false / 空串而不抛异常。只做日期键层面的判断，不做排序、过滤与分页。同时写 tests/detail/dateKey.test.js 覆盖正常日期、跨年边界（2023-12 与 2024-01）、个位月补零、非法日期。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/dateKey.js",
+        "tests/detail/dateKey.test.js"
+      ],
+      "outputs": [
+        "src/detail/dateKey.js",
+        "tests/detail/dateKey.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/dateKey.test.js"
+          ],
+          "pass_criteria": "测试全部通过；toMonthKey('2024-03-05') 返回 '2024-03'，isInMonth('2023-12-31', 2024, 1) 返回 false，isInMonth('2024-01-01', 2024, 1) 返回 true，非法日期 'abc' 返回 false 且不抛异常。",
+          "from_criterion": "F-06 切换年份与月份后仅显示该月记录"
+        }
+      ],
+      "depends_on": [
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "实现记录日期倒序排序",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06"
+      ],
+      "description": "实现 src/detail/sortRecords.js：提供 sortByDateDesc(records) 返回新数组（不修改入参），按 date 字符串倒序排列；同一天的记录按 id 倒序作为稳定的次级排序，保证同一输入多次排序结果完全一致。只做排序，不做过滤与分页。同时写 tests/detail/sortRecords.test.js 验证倒序、同日稳定、入参不被修改、空数组返回空数组。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/sortRecords.js",
+        "tests/detail/sortRecords.test.js"
+      ],
+      "outputs": [
+        "src/detail/sortRecords.js",
+        "tests/detail/sortRecords.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/sortRecords.test.js"
+          ],
+          "pass_criteria": "测试全部通过；输入三条日期为 2024-03-01/2024-03-05/2024-02-28 的记录，输出首条为 2024-03-05、末条为 2024-02-28；同日两条按 id 倒序且连续调用两次结果相同；原始数组顺序未被改动。",
+          "from_criterion": "F-06 记录按日期倒序分页列出"
+        }
+      ],
+      "depends_on": [
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "实现每页 20 条的分页切片",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "N-03"
+      ],
+      "description": "实现 src/detail/paginate.js：常量 PAGE_SIZE = 20，提供 paginate(records, page) 返回 { records, has_more, total_count, page }。页码从 1 开始；page 小于 1 或非整数时回退为 1；超出范围的页码返回空 records 且 has_more 为 false。只做切片与 has_more 计算，不做排序与月份过滤。同时写 tests/detail/paginate.test.js 覆盖 0 条、19 条、20 条、21 条四种边界与越界页码。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/paginate.js",
+        "tests/detail/paginate.test.js"
+      ],
+      "outputs": [
+        "src/detail/paginate.js",
+        "tests/detail/paginate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/paginate.test.js"
+          ],
+          "pass_criteria": "测试全部通过；20 条时第 1 页返回 20 条且 has_more 为 false；21 条时第 1 页 20 条 has_more 为 true、第 2 页 1 条 has_more 为 false；0 条时第 1 页为空且 has_more 为 false；页码 99 返回空数组。",
+          "from_criterion": "N-03 列表每页 20 条分页加载"
+        }
+      ],
+      "depends_on": [
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现按年月过滤该月记录",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06"
+      ],
+      "description": "实现 src/detail/monthFilter.js：提供 filterByMonth(records, year, month) 返回仅含该年月记录的新数组，内部复用 src/detail/dateKey.js 的 isInMonth；year/month 非法（如 month 为 0 或 13、year 非整数）时抛出 invalid_month 错误。只做过滤，不排序、不分页。同时写 tests/detail/monthFilter.test.js 覆盖跨月数据、跨年同月号、空结果与非法月份抛错。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/monthFilter.js",
+        "tests/detail/monthFilter.test.js"
+      ],
+      "outputs": [
+        "src/detail/monthFilter.js",
+        "tests/detail/monthFilter.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/monthFilter.test.js"
+          ],
+          "pass_criteria": "测试全部通过；输入 2024-02 与 2024-03 混合的 5 条记录，过滤 2024-03 返回 2 条且不含 2 月记录；过滤 2023-03 返回空数组；month 为 13 时抛出 invalid_month。",
+          "from_criterion": "F-06 切换后仅显示该月记录"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "组装按月浏览主入口 listByMonth",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06",
+        "N-03"
+      ],
+      "description": "实现 src/detail/monthBrowse.js：导出 listByMonth(records, year, month, page)，内部依次调用 filterByMonth → sortByDateDesc → paginate，返回 { records, has_more, total_count, page }，语义对齐接口 C4；records 按日期倒序，total_count 为该月总条数（非本页条数）。不在本任务里做合计统计与页面渲染。同时写 tests/detail/monthBrowse.test.js 验证跨月过滤 + 倒序 + 分页组合行为。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/monthBrowse.js",
+        "tests/detail/monthBrowse.test.js"
+      ],
+      "outputs": [
+        "src/detail/monthBrowse.js",
+        "tests/detail/monthBrowse.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/monthBrowse.test.js"
+          ],
+          "pass_criteria": "测试全部通过；对含 25 条 2024-03 记录与 5 条 2024-02 记录的数据集，listByMonth(recs, 2024, 3, 1) 返回 20 条、total_count 为 25、has_more 为 true，且返回记录全部属于 2024-03 并按日期倒序；第 2 页返回 5 条且 has_more 为 false。",
+          "from_criterion": "F-06 按日期倒序分页列出，切换后仅显示该月记录"
+        }
+      ],
+      "depends_on": [
+        "W5-01",
+        "W5-02",
+        "W5-03",
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "实现年份月份切换状态",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06"
+      ],
+      "description": "实现 src/detail/monthSwitch.js：提供当前年月状态与 nextMonth、prevMonth、goToMonth 三个操作，处理 12 月 → 次年 1 月、1 月 → 上年 12 月的进位退位；goToMonth 对非法年月抛 invalid_month；切换后 page 一律重置为 1。只维护年月与页码状态，不读取记录、不做渲染。同时写 tests/detail/monthSwitch.test.js 覆盖跨年往返与页码重置。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/monthSwitch.js",
+        "tests/detail/monthSwitch.test.js"
+      ],
+      "outputs": [
+        "src/detail/monthSwitch.js",
+        "tests/detail/monthSwitch.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/monthSwitch.test.js"
+          ],
+          "pass_criteria": "测试全部通过；从 2024-12 调 nextMonth 得到 2025-01，从 2024-01 调 prevMonth 得到 2023-12；page 为 3 时切换后 page 变为 1；goToMonth(2024, 13) 抛出 invalid_month。",
+          "from_criterion": "F-06 可切换年份与月份"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "实现该月条数与收支合计累加",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06",
+        "N-04"
+      ],
+      "description": "实现 src/detail/monthTotals.js：提供 monthTotals(records, year, month) 返回 { record_count, expense_total_cents, income_total_cents }，内部用 filterByMonth 取该月记录后以「分」为整数逐条累加，不引入浮点运算，也不做占比与排行（排行归概览模块）。此结果用于与对应月份概览比对。同时写 tests/detail/monthTotals.test.js 验证只累加该月、支出与收入分开累加、整数分累加无小数误差。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/monthTotals.js",
+        "tests/detail/monthTotals.test.js"
+      ],
+      "outputs": [
+        "src/detail/monthTotals.js",
+        "tests/detail/monthTotals.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/monthTotals.test.js"
+          ],
+          "pass_criteria": "测试全部通过；该月 3 条支出 1200/2100/999 分与 1 条收入 500000 分时，record_count 为 4、expense_total_cents 为 4299、income_total_cents 为 500000；其它月份记录不计入；累加结果为整数且与逐条相加相等。",
+          "from_criterion": "F-06 条数与合计与对应月份一致；N-04 金额以分为整数计算"
+        }
+      ],
+      "depends_on": [
+        "W5-01",
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "补充分页边界与越界用例测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "N-03",
+        "F-06"
+      ],
+      "description": "新增 tests/detail/pagination.edge.test.js，只针对 listByMonth 的分页边界断言：该月恰好 20 条时第 1 页 has_more 为 false；21 条时第 2 页仅 1 条；请求远超末页的页码返回空数组且 has_more 为 false；该月 0 条时第 1 页为空、total_count 为 0；切换月份后再请求第 2 页数据属于新月份。不修改 src 下任何实现文件，若发现缺陷只记录在测试断言注释中。",
+      "inputs": [],
+      "write_set": [
+        "tests/detail/pagination.edge.test.js"
+      ],
+      "outputs": [
+        "tests/detail/pagination.edge.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/pagination.edge.test.js"
+          ],
+          "pass_criteria": "测试全部通过；四条边界断言（恰好 20 条、21 条第 2 页、越界页码、空月）全部成立，且越界页码不抛异常。",
+          "from_criterion": "F-06 分页列出；N-03 每页 20 条"
+        }
+      ],
+      "depends_on": [
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "实现明细列表视图模型（按日分组与空态）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06"
+      ],
+      "description": "实现 src/detail/detailListModel.js：提供 buildDetailListModel(listResult, monthState)，把 listByMonth 的返回转换为页面可直接渲染的视图模型 { month_label, groups: [{ date, records }], empty, has_more, total_count }。分组按日期倒序、组内保持入参顺序；空结果时 empty 为 true；不做金额格式化（由分类与格式化模块 M6 负责），不发起任何存储读写。同时写 tests/detail/detailListModel.test.js 验证分组数量、组内顺序、空态与 has_more 透传。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/detailListModel.js",
+        "tests/detail/detailListModel.test.js"
+      ],
+      "outputs": [
+        "src/detail/detailListModel.js",
+        "tests/detail/detailListModel.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/detailListModel.test.js"
+          ],
+          "pass_criteria": "测试全部通过；跨 3 个日期的 5 条记录生成 3 个分组且日期倒序、组内条数之和为 5；空结果时 empty 为 true 且 groups 为空数组；has_more 与 total_count 与入参一致。",
+          "from_criterion": "F-06 明细按月浏览并分页展示"
+        }
+      ],
+      "depends_on": [
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "端到端验收测试：按月浏览与合计一致性",
+      "parent": "W5",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06",
+        "N-04"
+      ],
+      "description": "新增 tests/detail/monthBrowse.e2e.test.js，端到端串起切换月份 → 按月浏览 → 分页 → 合计比对：构造跨 2024-02 与 2024-03 的数据集，断言切换月份后列表仅含该月记录、总条数等于该月记录数、monthTotals 的支出与收入合计等于该月记录逐条累加值、两页记录首尾无重复且合并后条数等于 total_count。不修改 src 下实现文件。",
+      "inputs": [],
+      "write_set": [
+        "tests/detail/monthBrowse.e2e.test.js"
+      ],
+      "outputs": [
+        "tests/detail/monthBrowse.e2e.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/monthBrowse.e2e.test.js"
+          ],
+          "pass_criteria": "测试全部通过；切换 2024-02 与 2024-03 后列表记录均属对应月份，两页合并后的条数与 id 集合等于该月全部记录且无重复，合计与逐条累加完全相等。",
+          "from_criterion": "F-06 切换月份后列表仅显示该月记录，条数与合计与对应月份一致"
+        }
+      ],
+      "depends_on": [
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W5-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "建立筛选模块骨架与导出入口",
+      "parent": "W6",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "创建 src/filter/index.js，导出 filterRecords(records, conditions) 与条件对象结构 {keyword, category, date_from, date_to}（字段名与接口 C5 一致），函数体先返回空数组并标注未实现；本任务只搭骨架，不含任何匹配逻辑，也不写其它文件。完成定义：文件存在、可被 node 语法检查通过、导出名与 C5 入参字段齐备。",
+      "inputs": [],
+      "write_set": [
+        "src/filter/index.js"
+      ],
+      "outputs": [
+        "src/filter/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/filter/index.js"
+          ],
+          "pass_criteria": "命令退出码为 0；文件导出 filterRecords，且条件对象的四个字段名 keyword、category、date_from、date_to 与 C5 完全一致",
+          "from_criterion": "C5 输入参数：keyword、category、date_from、date_to"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "filterRecords",
+            "src/filter/index.js"
+          ],
+          "pass_criteria": "输出中包含 filterRecords 的定义行，说明导出入口已建立",
+          "from_criterion": "M5 职责：按关键词、分类、日期范围筛选记录"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "实现日期范围参数校验并补单测",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "新建 src/filter/validate.js，实现 validateDateRange(date_from, date_to)：两者均可为空（表示该侧不限）；非空时必须为 YYYY-MM-DD 且 date_from 不晚于 date_to，否则抛出错误码 invalid_date_range；合法时返回 true。同时在 tests/filter_validate.test.js 写用例覆盖合法区间、区间倒置、格式非法三种情况。",
+      "inputs": [],
+      "write_set": [
+        "src/filter/validate.js",
+        "tests/filter_validate.test.js"
+      ],
+      "outputs": [
+        "src/filter/validate.js",
+        "tests/filter_validate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/filter_validate.test.js"
+          ],
+          "pass_criteria": "测试全部通过；date_from 晚于 date_to 时抛出 invalid_date_range，日期格式非法时同样报错，合法区间返回 true",
+          "from_criterion": "C5 错误码 invalid_date_range"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/filter/validate.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "M5 职责：日期范围筛选"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "实现分类筛选匹配器并补单测",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "新建 src/filter/categoryMatch.js，实现 matchCategory(record, category)：category 为空或 undefined 视为不限并返回 true；非空时必须严格等于 record.category（分类枚举值来自 M6），不做模糊或前缀匹配。配套 tests/filter_category.test.js 覆盖不限、命中、不命中三种情况。",
+      "inputs": [],
+      "write_set": [
+        "src/filter/categoryMatch.js",
+        "tests/filter_category.test.js"
+      ],
+      "outputs": [
+        "src/filter/categoryMatch.js",
+        "tests/filter_category.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/filter_category.test.js"
+          ],
+          "pass_criteria": "测试全部通过；未传分类时所有记录通过，传分类时仅该分类记录通过，其它分类记录被排除",
+          "from_criterion": "F-07 验收：按分类筛选的结果集中每条记录均匹配该条件、不出现不匹配记录"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/filter/categoryMatch.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "M5 职责：按分类筛选记录"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "实现日期范围闭区间匹配器并补单测",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "新建 src/filter/dateRangeMatch.js，实现 matchDateRange(record, date_from, date_to)：两端均为闭区间；任一为空表示该侧不限；日期按 YYYY-MM-DD 字符串比较以保证先后顺序正确。配套 tests/filter_date_range.test.js 覆盖两端齐全、仅起始、仅结束、边界日命中、区间外排除。",
+      "inputs": [],
+      "write_set": [
+        "src/filter/dateRangeMatch.js",
+        "tests/filter_date_range.test.js"
+      ],
+      "outputs": [
+        "src/filter/dateRangeMatch.js",
+        "tests/filter_date_range.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/filter_date_range.test.js"
+          ],
+          "pass_criteria": "测试全部通过；等于 date_from 或 date_to 的边界日记录被命中，区间外记录被排除，仅给单侧时另一侧不限制",
+          "from_criterion": "F-07 验收：按日期范围筛选时结果集中每条记录均匹配该条件"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/filter/dateRangeMatch.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "C5 输入：date_from、date_to"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "实现关键词匹配备注",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "新建 src/filter/keywordMatch.js，实现 matchKeywordOnNote(record, keyword)：keyword 去首尾空格后为空视为不限并返回 true；否则按「备注包含关键词」子串匹配且大小写不敏感；备注为空而关键词非空时返回 false。配套 tests/filter_keyword_note.test.js 覆盖「打车」命中备注「打车」与「打车去机场」、空关键词放行、不相关备注排除。",
+      "inputs": [],
+      "write_set": [
+        "src/filter/keywordMatch.js",
+        "tests/filter_keyword_note.test.js"
+      ],
+      "outputs": [
+        "src/filter/keywordMatch.js",
+        "tests/filter_keyword_note.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/filter_keyword_note.test.js"
+          ],
+          "pass_criteria": "测试全部通过；关键词「打车」同时命中备注为「打车」与「打车去机场」的记录，备注不含该词的记录被排除，空关键词返回全部通过",
+          "from_criterion": "F-07 验收：关键词为「打车」时，备注为「打车」与「打车去机场」的记录均命中"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/filter/keywordMatch.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "C5 输入：keyword 匹配备注"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "实现关键词匹配分类名",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "新建 src/filter/categoryNameIndex.js，从 M6 的固定分类枚举构建「分类显示名 → 分类 code」映射并缓存，导出 matchKeywordOnCategory(record, keyword)：关键词为空视为不限返回 true，否则关键词出现在该记录分类显示名中即命中；新增分类只改 M6 枚举，不改本文件的匹配与统计逻辑。配套 tests/filter_category_name.test.js 覆盖分类名命中、关键词不匹配分类名时不命中。",
+      "inputs": [],
+      "write_set": [
+        "src/filter/categoryNameIndex.js",
+        "tests/filter_category_name.test.js"
+      ],
+      "outputs": [
+        "src/filter/categoryNameIndex.js",
+        "tests/filter_category_name.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/filter_category_name.test.js"
+          ],
+          "pass_criteria": "测试全部通过；关键词「餐饮」命中分类为餐饮的记录，分类显示名不含该关键词的记录不被本项命中，空关键词全部放行",
+          "from_criterion": "F-07 验收：关键词匹配分类名"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/filter/categoryNameIndex.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "D3 分类固定枚举集中在 M6，匹配不改统计与历史数据"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "在筛选入口组合多条件过滤",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "在 src/filter/index.js 中实现 filterRecords(records, conditions)：先调用 validateDateRange 校验，再对每条记录做「分类 AND 日期范围 AND（备注关键词 OR 分类名关键词）」过滤，结果按日期倒序（同日按 id 倒序）返回新数组，不修改入参。配套 tests/filter_compose.test.js 覆盖单条件与多条件组合、空条件返回全部。",
+      "inputs": [],
+      "write_set": [
+        "src/filter/index.js",
+        "tests/filter_compose.test.js"
+      ],
+      "outputs": [
+        "src/filter/index.js",
+        "tests/filter_compose.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/filter_compose.test.js"
+          ],
+          "pass_criteria": "测试全部通过；空条件返回全部记录且按日期倒序，多条件同时生效为 AND，关键词在备注或分类名任一命中即保留",
+          "from_criterion": "C5 输出：匹配筛选条件的记录列表；F-07 验收：结果集中每条记录均匹配条件"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/filter/index.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "M5 职责：按关键词、分类、日期范围筛选记录"
+        }
+      ],
+      "depends_on": [
+        "W6-02",
+        "W6-03",
+        "W6-04",
+        "W6-05",
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "编写 F-07 验收场景测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "新建 tests/filter_acceptance.test.js，直接按 F-07 验收标准构造混合数据集：关键词「咖啡」只返回匹配记录；关键词「打车」同时命中备注「打车」与「打车去机场」；某分类筛选不出现其它分类；日期范围筛选不出现区间外记录。对每个结果集逐条断言其确实满足条件。",
+      "inputs": [],
+      "write_set": [
+        "tests/filter_acceptance.test.js"
+      ],
+      "outputs": [
+        "tests/filter_acceptance.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/filter_acceptance.test.js"
+          ],
+          "pass_criteria": "测试全部通过；每个结果集逐条断言均满足所设条件，且结果条数等于预置的期望条数，无任何不匹配记录混入",
+          "from_criterion": "F-07 验收：给定筛选条件为某分类、某日期范围或关键词「咖啡」，则结果集中每条记录均匹配该条件、不出现不匹配记录；关键词为「打车」时，备注为「打车」与「打车去机场」的记录均命中"
+        }
+      ],
+      "depends_on": [
+        "W6-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "把筛选接入明细列表查询",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "新建 src/filter/listBinding.js，导出 applyFilterToMonthRecords(records, conditions)，内部调用 filterRecords 并返回 {records, total}，供明细列表页直接消费：条件全空时返回该月全部记录并按日期倒序，任一条件变更后结果只含匹配记录；本文件只做接线，不重复实现匹配逻辑。配套 tests/filter_list_integration.test.js 覆盖空条件与带条件两种调用。",
+      "inputs": [],
+      "write_set": [
+        "src/filter/listBinding.js",
+        "tests/filter_list_integration.test.js"
+      ],
+      "outputs": [
+        "src/filter/listBinding.js",
+        "tests/filter_list_integration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/filter_list_integration.test.js"
+          ],
+          "pass_criteria": "测试全部通过；空条件返回该月全部记录且 total 等于记录条数，带条件时返回的 records 与 filterRecords 结果一致且 total 同步减少",
+          "from_criterion": "M5 职责与包摘要：筛选结果接入明细列表展示（F-07）"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/filter/listBinding.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0，且文件内不含重复的匹配实现",
+          "from_criterion": "C5 提供方 M5，消费方 M4 列表展示"
+        }
+      ],
+      "depends_on": [
+        "W6-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "补充筛选边界与无副作用测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "新建 tests/filter_edge.test.js，覆盖边界：空记录集返回空数组；条件无任何匹配时返回空数组而非 null；筛选不修改入参数组顺序与记录字段；日期区间倒置时抛出 invalid_date_range。用于防止后续改动破坏「不出现不匹配记录」与无副作用约定。",
+      "inputs": [],
+      "write_set": [
+        "tests/filter_edge.test.js"
+      ],
+      "outputs": [
+        "tests/filter_edge.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/filter_edge.test.js"
+          ],
+          "pass_criteria": "测试全部通过；空输入与无匹配均返回长度为 0 的数组，调用前后入参数组与记录对象深度相等等，区间倒置抛出 invalid_date_range",
+          "from_criterion": "C5 错误码 invalid_date_range 与输出 records 约定"
+        }
+      ],
+      "depends_on": [
+        "W6-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-01",
+      "title": "创建详情编辑模块骨架与导出占位",
+      "parent": "W7",
+      "kind": "scaffold",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08"
+      ],
+      "description": "新建 src/detail/record-edit.js，以 CommonJS 导出 updateRecord(recordId, patch) 与 deleteRecord(recordId) 两个占位函数，函数体直接 throw new Error('not_implemented')。边界：不写业务校验、不接存储、不写页面与 WXML。完成定义：文件存在、可被 require、调用任一函数抛 not_implemented。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/record-edit.js"
+      ],
+      "outputs": [
+        "src/detail/record-edit.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/detail/record-edit.js"
+          ],
+          "pass_criteria": "命令退出码为 0，文件语法可解析",
+          "from_criterion": "F-08 点击任意记录进入详情可修改并保存（模块入口存在）"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "not_implemented",
+            "src/detail/record-edit.js"
+          ],
+          "pass_criteria": "输出包含 not_implemented，证明占位函数已抛错而非空实现",
+          "from_criterion": "F-08 与 F-09 的编辑/删除能力在本包内从骨架开始实现"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-02",
+      "title": "实现编辑字段校验模块 validateEditPatch",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "N-04",
+        "M6",
+        "C6"
+      ],
+      "description": "新建 src/detail/validate-edit.js，导出 validatePatch(patch, categories)：金额必须是 1～100000000 之间的整数分（禁止小数与浮点），分类必须属于 M6 的支出七类或收入四类枚举，日期必须匹配 YYYY-MM-DD 且为真实日期，备注可缺省且为单行字符串。返回 {ok:true, value} 或 {ok:false, code}，错误码固定为 invalid_amount / invalid_category / invalid_date。边界：不做存储读写、不做 UI 提示文案。完成定义：导出函数存在且四种错误码分支齐全。",
+      "inputs": [
+        "src/detail/record-edit.js"
+      ],
+      "write_set": [
+        "src/detail/validate-edit.js"
+      ],
+      "outputs": [
+        "src/detail/validate-edit.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/detail/validate-edit.js"
+          ],
+          "pass_criteria": "命令退出码为 0，文件语法可解析",
+          "from_criterion": "F-08 修改金额、分类、日期、备注前需可校验"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "invalid_amount",
+            "src/detail/validate-edit.js"
+          ],
+          "pass_criteria": "输出包含 invalid_amount，证明金额校验分支已实现",
+          "from_criterion": "N-04 金额以分为整数存储与计算"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-03",
+      "title": "编写编辑字段校验用例",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "N-04"
+      ],
+      "description": "新建 tests/detail-validate.test.js（node:test + node:assert），直接 require src/detail/validate-edit.js 覆盖：1200 分通过；0、负数、12.5、100000001 分返回 invalid_amount；分类“旅游”返回 invalid_category；日期 2024-02-30 与 2024/03/05 返回 invalid_date；备注缺省与空字符串通过。边界：只测校验函数，不测存储与页面。完成定义：全部用例通过。",
+      "inputs": [
+        "src/detail/validate-edit.js"
+      ],
+      "write_set": [
+        "tests/detail-validate.test.js"
+      ],
+      "outputs": [
+        "tests/detail-validate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail-validate.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0，失败数为 0",
+          "from_criterion": "F-08 可修改金额、分类、日期、备注；N-04 金额以分为整数"
+        }
+      ],
+      "depends_on": [
+        "W7-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-04",
+      "title": "实现 updateRecord 编辑保存逻辑",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "C2",
+        "M2",
+        "F-08"
+      ],
+      "description": "新建 src/detail/update-record.js，导出 updateRecord(recordId, patch, storage)：先用 validatePatch 校验补丁（校验失败直接抛出对应错误码且不写存储），再经 C2 读取原记录，不存在时抛 record_not_found；把补丁合并回原记录后经 C2 写回，返回更新后的完整记录对象。边界：不计算统计、不刷新列表与概览（由同步任务负责）、不改动记录 id。完成定义：函数导出、record_not_found 分支存在、校验失败时不调用存储写入。",
+      "inputs": [
+        "src/detail/validate-edit.js"
+      ],
+      "write_set": [
+        "src/detail/update-record.js"
+      ],
+      "outputs": [
+        "src/detail/update-record.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/detail/update-record.js"
+          ],
+          "pass_criteria": "命令退出码为 0，文件语法可解析",
+          "from_criterion": "F-08 修改金额、分类、日期、备注并保存"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "record_not_found",
+            "src/detail/update-record.js"
+          ],
+          "pass_criteria": "输出包含 record_not_found，证明记录不存在的错误分支已实现",
+          "from_criterion": "C7 编辑接口错误码 record_not_found"
+        }
+      ],
+      "depends_on": [
+        "W7-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-05",
+      "title": "编写编辑保存用例",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "N-04"
+      ],
+      "description": "新建 tests/detail-update.test.js，用内存假存储实现 C2 接口验证：金额 1200 分改为 1500 分后存储内为 1500 且差额定为 300；日期由 2024-03-05 改为 2024-02-28 后记录月份归属变为 2024-02；记录 id 不变；不存在的 id 抛 record_not_found；补丁金额为 12.5 时抛 invalid_amount 且存储写入次数为 0。边界：不验证 UI 与统计计算。完成定义：全部用例通过。",
+      "inputs": [
+        "src/detail/update-record.js"
+      ],
+      "write_set": [
+        "tests/detail-update.test.js"
+      ],
+      "outputs": [
+        "tests/detail-update.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail-update.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0，失败数为 0",
+          "from_criterion": "F-08 修改金额后概览差额等于修改前后金额之差；日期改到其他月份后归属改变"
+        }
+      ],
+      "depends_on": [
+        "W7-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-06",
+      "title": "实现删除二次确认状态机与删除执行",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "C2",
+        "M2",
+        "F-09"
+      ],
+      "description": "新建两个文件：src/detail/confirm.js 导出 createDeleteConfirm({onConfirm})，提供 requestDelete(id)、confirm()、cancel() 与 pendingId 查询，requestDelete 只进入待确认不删除，confirm 仅在待确认时调用一次 onConfirm 并清空状态（重复 confirm 幂等），cancel 清空状态且不回调；src/detail/delete-record.js 导出 deleteRecord(recordId, storage)，存在则经 C2 删除返回 {success:true}，不存在抛 record_not_found。边界：不做弹窗文案与页面渲染，不负责刷新列表概览。完成定义：两文件可加载、幂等与 record_not_found 分支存在。",
+      "inputs": [
+        "src/detail/record-edit.js"
+      ],
+      "write_set": [
+        "src/detail/confirm.js",
+        "src/detail/delete-record.js"
+      ],
+      "outputs": [
+        "src/detail/confirm.js",
+        "src/detail/delete-record.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/detail/confirm.js"
+          ],
+          "pass_criteria": "命令退出码为 0，确认状态机文件语法可解析",
+          "from_criterion": "F-09 删除前二次确认"
+        },
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/detail/delete-record.js"
+          ],
+          "pass_criteria": "命令退出码为 0，删除执行文件语法可解析",
+          "from_criterion": "F-09 确认后该记录不再出现"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "record_not_found",
+            "src/detail/delete-record.js"
+          ],
+          "pass_criteria": "输出包含 record_not_found，证明不存在的记录有错误分支",
+          "from_criterion": "C7 删除接口错误码 record_not_found"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-07",
+      "title": "编写删除与二次确认用例",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-09"
+      ],
+      "description": "新建 tests/detail-delete.test.js，用内存假存储与 spy 验证：requestDelete 后未 confirm 时记录仍存在且 onConfirm 调用次数为 0；cancel 后记录仍在、pendingId 为空；confirm 后记录被删除且 onConfirm 恰被调用一次；连续两次 confirm 只触发一次删除；删除不存在的 id 抛 record_not_found。边界：不测页面渲染与列表刷新。完成定义：全部用例通过。",
+      "inputs": [
+        "src/detail/confirm.js",
+        "src/detail/delete-record.js"
+      ],
+      "write_set": [
+        "tests/detail-delete.test.js"
+      ],
+      "outputs": [
+        "tests/detail-delete.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail-delete.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0，失败数为 0",
+          "from_criterion": "F-09 确认删除后记录不再出现、取消则记录不变"
+        }
+      ],
+      "depends_on": [
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-08",
+      "title": "实现详情视图模型与备注单行截断",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "M6",
+        "C6",
+        "F-08",
+        "F-09",
+        "F-11"
+      ],
+      "description": "新建 src/detail/view-model.js，导出 buildDetailView(record) 返回 {amountText, typeText, categoryText, dateText, noteText, noteEmpty}，金额复用 M6 的 formatAmount 输出两位小数，类型与分类复用 M6 枚举显示名，详情页备注完整显示不截断；另导出 listNoteText(note, maxLen=20)，把换行替换为空格并超过 maxLen 时截断加省略号。边界：不重复定义分类枚举与金额格式化规则，不读写存储。完成定义：两个导出函数存在且金额路径调用 M6 格式化。",
+      "inputs": [
+        "src/detail/record-edit.js"
+      ],
+      "write_set": [
+        "src/detail/view-model.js"
+      ],
+      "outputs": [
+        "src/detail/view-model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/detail/view-model.js"
+          ],
+          "pass_criteria": "命令退出码为 0，文件语法可解析",
+          "from_criterion": "F-08 点击任意记录进入详情查看"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "buildDetailView",
+            "src/detail/view-model.js"
+          ],
+          "pass_criteria": "输出包含 buildDetailView，证明详情视图模型已导出",
+          "from_criterion": "F-11 详情页备注完整显示、列表单行截断"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-09",
+      "title": "编写详情视图模型用例",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "F-08",
+        "F-09",
+        "F-11",
+        "N-04"
+      ],
+      "description": "新建 tests/detail-view.test.js 验证：1200 分记录 amountText 为 12.00；支出餐饮记录 typeText 为支出、categoryText 为餐饮；收入工资记录 typeText 为收入；备注为空时 noteText 为空串且 noteEmpty 为 true；超长备注在详情中完整保留，而 listNoteText 截断为 20 字加省略号且不含换行符。边界：不测存储与统计。完成定义：全部用例通过。",
+      "inputs": [
+        "src/detail/view-model.js"
+      ],
+      "write_set": [
+        "tests/detail-view.test.js"
+      ],
+      "outputs": [
+        "tests/detail-view.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail-view.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0，失败数为 0",
+          "from_criterion": "F-11 备注可留空、列表单行截断显示、详情页完整显示；N-04 展示保留两位小数"
+        }
+      ],
+      "depends_on": [
+        "W7-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-10",
+      "title": "实现编辑删除后的列表与概览同步刷新",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "C3",
+        "M3",
+        "C4",
+        "M4",
+        "F-08",
+        "F-09"
+      ],
+      "description": "新建 src/detail/sync.js，导出 notifyRecordChanged({prevMonth, month, refreshSummary, refreshList})：编辑或删除成功后先调用 M3 概览刷新、再调用 M4 列表刷新，无需手动下拉；月份变化时刷新前后两个月的概览，月份未变时同一月份只刷新一次。同时新建 tests/detail-sync.test.js 用 spy 验证调用顺序、月份参数与去重次数，以及删除场景下概览被刷新的行为。边界：不实现概览计算与分页本身。完成定义：用例覆盖同月与跨月两种路径并全部通过。",
+      "inputs": [
+        "src/detail/update-record.js",
+        "src/detail/delete-record.js"
+      ],
+      "write_set": [
+        "src/detail/sync.js",
+        "tests/detail-sync.test.js"
+      ],
+      "outputs": [
+        "src/detail/sync.js",
+        "tests/detail-sync.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail-sync.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0，失败数为 0；同月刷新一次、跨月刷新两个月且概览先于列表",
+          "from_criterion": "F-08 列表与概览同步刷新、无需手动下拉；F-09 删除后合计相应扣减"
+        }
+      ],
+      "depends_on": [
+        "W7-04",
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-01",
+      "title": "搭建导出模块入口骨架",
+      "parent": "W8",
+      "kind": "scaffold",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-12"
+      ],
+      "description": "创建 src/export/index.js，声明具名导出函数 exportRecords(storage, clipboard) 与 C8 约定的输出字段（export_text / lineCount）占位，函数体先抛未实现错误；本任务不写任何格式化、排序与剪贴板逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/export/index.js"
+      ],
+      "outputs": [
+        "src/export/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/export/index.js"
+          ],
+          "pass_criteria": "node --check 退出码 0，文件存在且语法合法",
+          "from_criterion": "F-12：导出模块提供可复制文本输出，需有可加载的入口文件"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "export function exportRecords",
+            "src/export/index.js"
+          ],
+          "pass_criteria": "grep 命中 export function exportRecords，入口函数以具名导出方式声明",
+          "from_criterion": "C8：提供 export_text 输出的导出入口"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-02",
+      "title": "实现单行导出文本格式化",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-12",
+        "N-04"
+      ],
+      "description": "实现 src/export/format.js 的 formatExportLine(record)：按「日期 类型 分类 金额 备注」拼一行，金额调用 M6 的 format_amount 由分转两位小数，type 的 expense/income 映射为支出/收入，分类码经 M6 分类枚举映射为中文名，空备注输出空字符串。同步写 tests/export-format.test.js。",
+      "inputs": [],
+      "write_set": [
+        "src/export/format.js",
+        "tests/export-format.test.js"
+      ],
+      "outputs": [
+        "src/export/format.js",
+        "tests/export-format.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-format.test.js"
+          ],
+          "pass_criteria": "测试全部通过：12 分输出 12.00，expense 输出支出、income 输出收入，分类码输出对应中文名，空备注行末尾无残留内容",
+          "from_criterion": "F-12：每行含日期、类型、分类、金额、备注，金额精度两位小数（N-04）"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-03",
+      "title": "读取全部记录并按日期倒序排列",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C2",
+        "F-12"
+      ],
+      "description": "实现 src/export/collect.js 的 collectRecords(storage)：调用 M2 提供的 listRecords() 取全部记录，按 date 倒序返回（同日按 id 升序保持稳定）；返回值拷贝，不修改存储内数据。写 tests/export-collect.test.js 注入假存储验证顺序。",
+      "inputs": [],
+      "write_set": [
+        "src/export/collect.js",
+        "tests/export-collect.test.js"
+      ],
+      "outputs": [
+        "src/export/collect.js",
+        "tests/export-collect.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-collect.test.js"
+          ],
+          "pass_criteria": "注入 2024-02-28、2024-03-10、2024-03-02 三条假记录，返回顺序为 2024-03-10、2024-03-02、2024-02-28；空存储返回空数组",
+          "from_criterion": "F-12：全部记录按日期倒序拼成文本"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-04",
+      "title": "拼接导出文本并统计行数",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-12"
+      ],
+      "description": "实现 src/export/text.js 的 buildExportText(records)：把已排序记录逐条经 formatExportLine 拼成以换行分隔的文本，返回 { text, lineCount }，不加表头行；写 tests/export-text.test.js 断言行数等于记录条数。",
+      "inputs": [],
+      "write_set": [
+        "src/export/text.js",
+        "tests/export-text.test.js"
+      ],
+      "outputs": [
+        "src/export/text.js",
+        "tests/export-text.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-text.test.js"
+          ],
+          "pass_criteria": "3 条记录输出 lineCount 为 3、按换行 split 长度等于记录条数，末行后无多余空行",
+          "from_criterion": "F-12 验收：导出文本行数等于记录总条数"
+        }
+      ],
+      "depends_on": [
+        "W8-02",
+        "W8-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-05",
+      "title": "处理备注超长与未知分类的导出边界",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "F-12",
+        "F-11",
+        "N-04"
+      ],
+      "description": "在 src/export/format.js 中补充边界处理：备注保留完整文本但把换行/回车替换为空格以保证单行，未知分类码回退显示「其他」，金额非非负整数时抛出 invalid_amount 错误码；写 tests/export-format-edge.test.js 覆盖三种情况。",
+      "inputs": [],
+      "write_set": [
+        "src/export/format.js",
+        "tests/export-format-edge.test.js"
+      ],
+      "outputs": [
+        "src/export/format.js",
+        "tests/export-format-edge.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-format-edge.test.js"
+          ],
+          "pass_criteria": "含换行的备注导出为单行不含换行符，未知分类输出「其他」，金额为负数或非整数时抛出 code 为 invalid_amount 的错误；全部用例通过",
+          "from_criterion": "F-11 备注导出完整、F-12 每行一记录不可被换行打断、N-04 金额以分为整数"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-06",
+      "title": "实现空数据导出的空文本与提示",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "F-12"
+      ],
+      "description": "在 src/export/text.js 中补充空记录分支：records 为空时返回 { text: '', lineCount: 0, emptyHint: '暂无记录可导出' }，确保不输出占位表头，避免行数校验失败；写 tests/export-empty.test.js 断言。",
+      "inputs": [],
+      "write_set": [
+        "src/export/text.js",
+        "tests/export-empty.test.js"
+      ],
+      "outputs": [
+        "src/export/text.js",
+        "tests/export-empty.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-empty.test.js"
+          ],
+          "pass_criteria": "空数组输入时 text 为空字符串、lineCount 为 0、emptyHint 非空，且 text 不含任何表头类字符",
+          "from_criterion": "F-12：导出文本行数等于记录总条数，0 条记录时文本长度应为 0"
+        }
+      ],
+      "depends_on": [
+        "W8-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-07",
+      "title": "封装剪贴板复制适配层",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-12"
+      ],
+      "description": "实现 src/clipboard.js 的 copyToClipboard(text)：默认调用宿主 wx.setClipboardData，允许通过参数注入适配器便于测试；不可用或调用抛错时 reject code 为 clipboard_unavailable 的错误，成功时 resolve 原文本。写 tests/clipboard.test.js 用假适配器验证两条路径。",
+      "inputs": [],
+      "write_set": [
+        "src/clipboard.js",
+        "tests/clipboard.test.js"
+      ],
+      "outputs": [
+        "src/clipboard.js",
+        "tests/clipboard.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/clipboard.test.js"
+          ],
+          "pass_criteria": "注入成功适配器时 resolve 值等于传入文本；注入抛错或缺失适配器时 reject 的 code 为 clipboard_unavailable；全部用例通过",
+          "from_criterion": "F-12：把文本复制到剪贴板，C8 错误码 clipboard_unavailable"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-08",
+      "title": "组装导出入口并返回结果对象",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-12"
+      ],
+      "description": "在 src/export/index.js 中实现 exportRecords(storage, clipboardAdapter)：依次调用 collectRecords、buildExportText、copyToClipboard；成功返回 { success: true, text, lineCount }，剪贴板失败返回 { success: false, error: 'clipboard_unavailable', text } 且不清空已生成的文本。写 tests/export-index.test.js 验证成功与失败两条路径。",
+      "inputs": [],
+      "write_set": [
+        "src/export/index.js",
+        "tests/export-index.test.js"
+      ],
+      "outputs": [
+        "src/export/index.js",
+        "tests/export-index.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-index.test.js"
+          ],
+          "pass_criteria": "正常路径 success 为 true 且 lineCount 等于注入记录条数、复制的文本与返回 text 一致；剪贴板失败路径 success 为 false、error 为 clipboard_unavailable 且 text 仍非空",
+          "from_criterion": "F-12：执行导出得到可复制文本，C8 输出 export_text 与 clipboard_unavailable 错误"
+        }
+      ],
+      "depends_on": [
+        "W8-04",
+        "W8-05",
+        "W8-06",
+        "W8-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-09",
+      "title": "接入导出页面按钮与结果提示",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "F-12",
+        "N-01",
+        "N-05"
+      ],
+      "description": "在 pages/export/export.js 中实现导出按钮处理函数：调用 exportRecords，成功时提示「已复制 N 条记录」，失败时提示复制失败；空数据时按 emptyHint 提示。页面不得发起任何网络请求，也不请求登录或敏感权限。",
+      "inputs": [],
+      "write_set": [
+        "pages/export/export.js"
+      ],
+      "outputs": [
+        "pages/export/export.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "pages/export/export.js"
+          ],
+          "pass_criteria": "语法检查退出码 0，页面文件存在",
+          "from_criterion": "F-12：用户可通过页面操作触发导出并复制到剪贴板"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "exportRecords",
+            "pages/export/export.js"
+          ],
+          "pass_criteria": "grep 命中 exportRecords，页面处理函数确实调用导出入口",
+          "from_criterion": "F-12：导出在页面可被直接执行"
+        }
+      ],
+      "depends_on": [
+        "W8-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-10",
+      "title": "导出链路端到端验收测试",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-12",
+        "N-01"
+      ],
+      "description": "编写 tests/export-e2e.test.js：用内存假存储注入 5 条含空备注、超长备注、收入与支出的记录，走 exportRecords 全链路，断言导出行数等于记录总条数、抽三条与源记录字段逐项一致（日期、类型、分类、金额、备注）、整体按日期倒序、无任何网络依赖即可完成。",
+      "inputs": [],
+      "write_set": [
+        "tests/export-e2e.test.js"
+      ],
+      "outputs": [
+        "tests/export-e2e.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-e2e.test.js"
+          ],
+          "pass_criteria": "lineCount 等于注入记录总条数；抽检 3 条记录的日期、类型、分类、金额两位小数、备注与源对象逐项一致；导出行顺序为日期倒序；测试在无网络模拟下全部通过",
+          "from_criterion": "F-12 验收：导出文本行数等于记录总条数，抽三条与详情字段逐项一致"
+        }
+      ],
+      "depends_on": [
+        "W8-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-01",
+      "title": "搭建端到端集成测试基座与共享假件",
+      "parent": "W9",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "C2",
+        "F-01"
+      ],
+      "description": "在 tests/e2e/ 下建立端到端测试基座：fixtures.js 提供内存版本地存储假件（读写 Record、按月份查询、模拟 storage_full 错误）、分类与格式化假件调用、以及记录构造器；fixtures.test.js 对假件自身做 3 条自检（写入后可读、按月份过滤、金额分转显示两位小数）。本任务只做基座，不写任何业务场景断言。完成定义：fixtures.test.js 全部用例通过且后续场景测试可直接 require 该基座。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/fixtures.js",
+        "tests/e2e/fixtures.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/fixtures.js",
+        "tests/e2e/fixtures.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/fixtures.test.js"
+          ],
+          "pass_criteria": "命令退出码 0，3 条自检用例全部 pass，输出中无 fail；fixtures.js 可被后续测试文件 require 而无副作用。",
+          "from_criterion": "F-01 集成测试基座（本包自定，支撑 F-01 三步记账链路）"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-08",
+        "W1-10",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-02",
+      "title": "端到端验证空数据首笔记账与本月概览",
+      "parent": "W9",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "C2",
+        "F-01",
+        "F-05"
+      ],
+      "description": "编写 s1-first-record.test.js：从空存储启动，走「输入金额 12 元 → 点餐饮分类 → 点保存」三步链路，断言首页列表首条为该记录、本月支出合计 1200 分且展示为 12.00、餐饮分类占比 100%、录入动作为 3 步且默认日期为当天。只断言该场景，不覆盖收入、跨月、筛选。完成定义：测试文件通过，且任何一步缺失都会让用例失败。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/s1-first-record.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/s1-first-record.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/s1-first-record.test.js"
+          ],
+          "pass_criteria": "命令退出码 0；用例断言记录出现在列表首位、expense_total_cents 为 1200、format_amount 输出 12.00、餐饮占比 100%、录入步数为 3，全部 pass。",
+          "from_criterion": "F-01 验收标准：输入金额、点分类、点保存三步完成，首页列表首条为该记录、本月支出 12.00、餐饮占比 100%"
+        }
+      ],
+      "depends_on": [
+        "W9-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-03",
+      "title": "端到端验证跨月补记与月份归属",
+      "parent": "W9",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-04",
+        "F-05"
+      ],
+      "description": "编写 s2-backdate.test.js：先在本月存在记录的前提下，补记一笔日期为上月的支出，断言本月支出合计不变、上月支出合计增加相应金额、该记录出现在上月对应日期的倒序序列中；再断言把日期从 A 日改到 B 日后 A 日少一条、B 日多一条且总额不重复计算。只覆盖补记与日期归属，不覆盖删除。完成定义：测试文件通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/s2-backdate.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/s2-backdate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/s2-backdate.test.js"
+          ],
+          "pass_criteria": "命令退出码 0；断言补记后本月 expense_total_cents 与原值相等、上月合计差额等于补记金额、记录出现在对应日期序列，A→B 改日期后两日条数与总额不重复计算，全部 pass。",
+          "from_criterion": "F-04 验收标准：补记上月支出则本月支出不变、上月支出增加、记录出现在对应日期序列"
+        }
+      ],
+      "depends_on": [
+        "W9-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-04",
+      "title": "端到端验证混合收支合计、结余与分类排行",
+      "parent": "W9",
+      "kind": "integration",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-02",
+        "F-05"
+      ],
+      "description": "编写 s3-mixed-income.test.js：构造同月多笔支出与多笔收入（含工资、兼职分类），断言支出合计只含支出、收入合计只含收入、结余等于收入减支出（分为单位，无浮点误差）、收入分类不出现在支出分类排行中。只覆盖统计口径，不覆盖列表分页。完成定义：测试文件通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/s3-mixed-income.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/s3-mixed-income.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/s3-mixed-income.test.js"
+          ],
+          "pass_criteria": "命令退出码 0；断言 expense_total_cents 仅累加 expense 记录、income_total_cents 仅累加 income 记录、balance_cents 等于两者之差、category_ranking 中无收入分类，全部 pass。",
+          "from_criterion": "F-02 验收标准：支出合计只含支出、收入合计只含收入、结余等于收入减支出，收入不计入支出分类排行"
+        }
+      ],
+      "depends_on": [
+        "W9-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-05",
+      "title": "端到端验证按月浏览分页与合计一致",
+      "parent": "W9",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06",
+        "F-05"
+      ],
+      "description": "编写 s4-month-browse.test.js：构造跨两个月、含 25 条以上记录的样本，断言列表按日期倒序、每页 20 条且 has_more 正确、切换年份月份后仅返回该月记录、该月记录逐条累加金额与概览合计完全相等。只覆盖浏览与一致性，不覆盖关键词筛选。完成定义：测试文件通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/s4-month-browse.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/s4-month-browse.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/s4-month-browse.test.js"
+          ],
+          "pass_criteria": "命令退出码 0；断言首页 20 条且 has_more 为真、第二页返回剩余条数、切换月份后返回记录全部属于该月、逐条累加金额与 expense_total_cents 相等，全部 pass。",
+          "from_criterion": "F-06 验收标准：切换月份后列表仅显示该月记录，条数与合计与对应月份一致"
+        }
+      ],
+      "depends_on": [
+        "W9-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-06",
+      "title": "端到端验证关键词、分类与日期范围筛选",
+      "parent": "W9",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ],
+      "description": "编写 s5-filter.test.js：构造含备注「咖啡」「打车」「打车去机场」及多分类多日期的样本，分别按关键词、分类、日期范围及三者组合筛选，断言结果集内每条记录均匹配条件、无任何不匹配记录，且关键词子串与分类名匹配均生效。只覆盖筛选，不覆盖编辑删除。完成定义：测试文件通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/s5-filter.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/s5-filter.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/s5-filter.test.js"
+          ],
+          "pass_criteria": "命令退出码 0；断言关键词「打车」同时命中备注「打车」与「打车去机场」、分类与日期范围筛选结果全部匹配、组合条件无多余记录，全部 pass。",
+          "from_criterion": "F-07 验收标准：结果集中每条记录均匹配条件、不出现不匹配记录；关键词「打车」两笔均命中"
+        }
+      ],
+      "depends_on": [
+        "W9-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-07",
+      "title": "端到端验证编辑记录后列表与概览同步刷新",
+      "parent": "W9",
+      "kind": "integration",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "F-04"
+      ],
+      "description": "编写 s6-edit-sync.test.js：在已有记录上修改金额、分类、日期、备注并保存，断言列表与概览无需手动刷新即同步更新、概览合计差额等于修改前后金额之差、改日期后原日期列表少一条且新日期多一条、总额不重复计算。只覆盖编辑，不覆盖删除。完成定义：测试文件通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/s6-edit-sync.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/s6-edit-sync.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/s6-edit-sync.test.js"
+          ],
+          "pass_criteria": "命令退出码 0；断言修改金额后概览差额与前后差额一致、记录字段与传入修改值一致、改日期后两日列表条数各变化 1 且总额唯一，全部 pass。",
+          "from_criterion": "F-08 验收标准：修改金额后列表与概览同步刷新，概览合计差额等于修改前后金额之差"
+        }
+      ],
+      "depends_on": [
+        "W9-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-08",
+      "title": "端到端验证二次确认删除与合计扣减",
+      "parent": "W9",
+      "kind": "integration",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-09"
+      ],
+      "description": "编写 s7-delete.test.js：对任意一笔记录触发删除，断言未确认（取消）时记录与合计不变；确认删除后该记录不再出现在按月份列表与任何筛选结果中、支出合计扣减相应金额、记录总数减一。只覆盖删除，不覆盖导出。完成定义：测试文件通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/s7-delete.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/s7-delete.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/s7-delete.test.js"
+          ],
+          "pass_criteria": "命令退出码 0；断言取消删除后记录数与合计不变、确认删除后记录不再出现在列表与筛选结果、合计差额等于被删金额，全部 pass。",
+          "from_criterion": "F-09 验收标准：确认删除后记录不再出现在任何列表与筛选中、合计相应扣减；取消则记录不变"
+        }
+      ],
+      "depends_on": [
+        "W9-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-09",
+      "title": "端到端验证本地持久化、离线可用与无敏感权限",
+      "parent": "W9",
+      "kind": "integration",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10",
+        "N-01",
+        "N-05"
+      ],
+      "description": "编写 s8-persistence.test.js：模拟写入后重建存储实例（等价强制关闭后重进），断言记录总数与本月合计与关闭前完全一致；模拟离线标记下仍可完成新增记录并保存；同时读取小程序配置并断言未声明登录、手机号、位置、通讯录、相机等敏感权限，代码中无上报请求。只覆盖持久化、离线与权限约束。完成定义：测试文件通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/s8-persistence.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/s8-persistence.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/s8-persistence.test.js"
+          ],
+          "pass_criteria": "命令退出码 0；断言重建存储后记录总数与 expense_total_cents 与关闭前相等、离线模式下新增记录保存成功、配置对象中不含 userLocation 等敏感权限且无上报请求，全部 pass。",
+          "from_criterion": "F-10 验收标准：强制关闭后重新打开数据完全一致，飞行模式下可完成记账并保存；N-05 不请求敏感权限、不做上报"
+        }
+      ],
+      "depends_on": [
+        "W9-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W9-10",
+      "title": "端到端验证导出文本行数与字段一致",
+      "parent": "W9",
+      "kind": "integration",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-12"
+      ],
+      "description": "编写 s9-export.test.js：构造若干条含不同类型、分类、金额与空备注的记录，执行导出，断言导出文本行数等于记录总条数、行序为日期倒序、抽取三条逐字段（日期、类型、分类、金额两位小数、备注）与详情一致、空备注不导致缺列。只覆盖导出，不涉及反向导入（本版不做）。完成定义：测试文件通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/s9-export.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/s9-export.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/s9-export.test.js"
+          ],
+          "pass_criteria": "命令退出码 0；断言导出文本按行拆分后行数与记录数相等、按日期倒序、抽取三条的五项字段与记录逐项相等，全部 pass。",
+          "from_criterion": "F-12 验收标准：导出文本行数等于记录总条数，抽三条与详情字段逐项一致"
+        }
+      ],
+      "depends_on": [
+        "W9-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "工程骨架、分类与格式化基座",
+      "module": "M6",
+      "summary": "搭建小程序工程骨架、页面路由与测试基座；实现固定分类枚举（支出七类、收入四类）、金额以分为整数的格式化与统计口径集中封装，作为其余模块的公共依赖。验收对齐 F-03、N-04、N-07。",
+      "sources": [
+        "M6",
+        "C6",
+        "F-03",
+        "N-04",
+        "N-07"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "本地存储与离线持久化",
+      "module": "M2",
+      "summary": "以本地存储为唯一数据源实现记录的增删改查、按月份与记录的读取接口、写入失败错误码，保证强制关闭重进与飞行模式下数据不丢、金额以分为整数落库。验收对齐 F-10、N-01、N-04。",
+      "sources": [
+        "M2",
+        "C2",
+        "F-10",
+        "N-01",
+        "N-04"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "极速录入表单（支出/收入/补记/备注）",
+      "module": "M1",
+      "summary": "实现打开即见金额输入与分类行、三步保存的录入表单；支出/收入开关切换对应分类集、日期可改为历史日期、备注可留空；校验金额上限与分类合法性，保存后首页列表首条即该记录。验收对齐 F-01、F-02、F-03、F-04、F-11。",
+      "sources": [
+        "M1",
+        "C1",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-11"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "本月概览与统计",
+      "module": "M3",
+      "summary": "按月份计算本月支出合计、收入合计、结余与分类支出排行及占比，收入不计入支出排行；增删改后概览即时刷新，合计与逐条累加结果完全一致。验收对齐 F-05、F-02。",
+      "sources": [
+        "M3",
+        "C3",
+        "F-05",
+        "F-02"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "明细按月浏览与分页",
+      "module": "M4",
+      "summary": "按日期倒序分页列出记录，每页 20 条，支持年份与月份切换且切换后仅显示该月记录，条数与合计与对应月份一致。验收对齐 F-06。",
+      "sources": [
+        "M4",
+        "C4",
+        "F-06"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "查找与筛选",
+      "module": "M5",
+      "summary": "实现按关键词（匹配备注与分类名）、分类、日期范围的筛选，保证结果集内每条记录均匹配条件、不出现不匹配记录；筛选结果接入明细列表展示。验收对齐 F-07。",
+      "sources": [
+        "M5",
+        "C5",
+        "F-07"
+      ]
+    },
+    {
+      "code": "W7",
+      "title": "详情、编辑与删除",
+      "module": "M7",
+      "summary": "实现记录详情页展示，支持修改金额、分类、日期、备注并保存后列表与概览同步刷新；删除需二次确认，确认后记录不出现在任何列表与筛选结果中、合计相应扣减。验收对齐 F-08、F-09。",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "F-09"
+      ]
+    },
+    {
+      "code": "W8",
+      "title": "导出备份到剪贴板",
+      "module": "M8",
+      "summary": "将全部记录按日期倒序拼成可复制文本（日期、类型、分类、金额、备注）并复制到剪贴板，导出文本行数等于记录总条数，字段与详情一致；作为本版唯一的数据保全手段。验收对齐 F-12。",
+      "sources": [
+        "M8",
+        "C8",
+        "F-12"
+      ]
+    },
+    {
+      "code": "W9",
+      "title": "集成联调与端到端验收",
+      "module": "M1",
+      "summary": "打通录入→存储→概览→明细→筛选→编辑/删除→导出全链路，按验收标准逐条做端到端验证，覆盖空数据首笔记账、跨月补记、混合收支合计、强制关闭重进与飞行模式、导出抽检等场景，并复核离线可用与隐私权限约束。",
+      "sources": [
+        "M1",
+        "M2",
+        "C1",
+        "C2",
+        "F-01",
+        "F-05",
+        "F-10",
+        "F-12",
+        "N-01",
+        "N-05"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
