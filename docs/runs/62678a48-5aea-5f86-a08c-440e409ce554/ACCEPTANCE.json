@@ -1,0 +1,848 @@
+{
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W5-03.log",
+      "manual": false,
+      "tasks": [
+        "W4-01",
+        "W4-02",
+        "W4-03",
+        "W5-01",
+        "W5-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W5-03.log",
+      "manual": false,
+      "tasks": [
+        "W3-01",
+        "W3-03",
+        "W5-01",
+        "W5-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W5-03.log",
+      "manual": false,
+      "tasks": [
+        "W4-01",
+        "W4-03",
+        "W5-01",
+        "W5-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W2-03.log",
+      "manual": false,
+      "tasks": [
+        "W2-01",
+        "W2-02",
+        "W2-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-05",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W3-03.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W3-01",
+        "W3-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-06",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W5-03.log",
+      "manual": false,
+      "tasks": [
+        "W4-02",
+        "W5-01",
+        "W5-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-07",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W5-03.log",
+      "manual": false,
+      "tasks": [
+        "W3-02",
+        "W3-03",
+        "W5-02",
+        "W5-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-08",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W4-03.log",
+      "manual": false,
+      "tasks": [
+        "W4-01",
+        "W4-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-09",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W4-03.log",
+      "manual": false,
+      "tasks": [
+        "W4-01",
+        "W4-03"
+      ],
+      "reason": ""
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W5-03.log",
+      "manual": false,
+      "tasks": [
+        "W5-01",
+        "W5-02",
+        "W5-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "未验证",
+      "evidence_path": "",
+      "manual": false,
+      "tasks": [],
+      "reason": ""
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W5-03.log",
+      "manual": false,
+      "tasks": [
+        "W5-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W2-03.log",
+      "manual": false,
+      "tasks": [
+        "W2-01",
+        "W2-02",
+        "W2-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W1-03.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W1-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/HexaGraphProjects/study-0bef1c30/runs/62678a48-5aea-5f86-a08c-440e409ce554/repo/accept-W5-03.log",
+      "manual": false,
+      "tasks": [
+        "W5-01",
+        "W5-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-07",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "未验证",
+      "evidence_path": "",
+      "manual": false,
+      "tasks": [],
+      "reason": ""
+    }
+  ],
+  "open_questions": [],
+  "leftovers": [],
+  "matrix": [
+    {
+      "from": "F-05",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-05",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "Q1",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "Q3",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "Q4",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "M3",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-07",
+      "to": "M3",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "M3",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "M4",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "M4",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-08",
+      "to": "M4",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-09",
+      "to": "M4",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "Q2",
+      "to": "M4",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "M5",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "M5",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "M5",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-06",
+      "to": "M5",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-07",
+      "to": "M5",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "M5",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-03",
+      "to": "M5",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-06",
+      "to": "M5",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-05",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "W1-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W1-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "W1-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-05",
+      "to": "W1-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W1-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C2",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C2",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W2-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W2-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C2",
+      "to": "W2-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C3",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-07",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C3",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W3-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "W3-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-07",
+      "to": "W3-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C3",
+      "to": "W3-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-08",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-09",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C4",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-06",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C4",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-08",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-09",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C4",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-06",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-06",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C4",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-07",
+      "to": "W5-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "W5-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C3",
+      "to": "W5-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-06",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-07",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-03",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-06",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C3",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C4",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    }
+  ],
+  "cost": {},
+  "manual_passes": [],
+  "product_summary": "这次交付的所有功能都可以拿来试用。所有主要功能如楼层座位看板、学生上报空位、上报时效与过期标记等都已经通过测试，可以正常使用。不过，数据量和本版不承诺项这两项非功能性需求还没有足够的试用结论。",
+  "feature_checks": [
+    {
+      "code": "F-01",
+      "title": "楼层座位看板",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "打开应用后，查看楼层座位看板是否按楼栋分组展示了各楼层的状态标签与最近上报时间。"
+    },
+    {
+      "code": "F-02",
+      "title": "学生上报空位",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "到达某楼层后，尝试提交“有空位”上报，并检查看板是否更新为最新状态。"
+    },
+    {
+      "code": "F-03",
+      "title": "上报时效与过期标记",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "查看看板时，注意超过时效阈值的上报是否被标记为“信息可能过期”。"
+    },
+    {
+      "code": "F-04",
+      "title": "匿名身份与防刷",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "在冷却时间内对同一楼层再次上报，检查系统是否拒绝并提示稍后再报；换账号上报则应成功。"
+    },
+    {
+      "code": "F-05",
+      "title": "楼栋楼层基础数据维护",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "尝试上报不在清单内的楼栋楼层，检查请求是否被拒绝。"
+    },
+    {
+      "code": "F-06",
+      "title": "楼栋与楼层切换查看",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "切换到另一楼栋，检查楼层列表是否只包含该楼栋的楼层。"
+    },
+    {
+      "code": "F-07",
+      "title": "上报记录与纠错",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "查看当天上报记录并尝试修正错误，检查看板状态是否更新，记录中是否可见修正时间。"
+    },
+    {
+      "code": "F-08",
+      "title": "上报聚合规则",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "当同一楼层存在多条有效上报时，检查看板显示的状态是否等于其中最近一条有效上报的档位，并显示该条上报时间。"
+    },
+    {
+      "code": "F-09",
+      "title": "每日上报重置",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "跨日后刷新看板，检查前一日上报状态是否被清除，楼层是否恢复为“无数据”。"
+    },
+    {
+      "code": "N-01",
+      "title": "时延",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "上报提交后刷新看板，检查更新是否在秒级内完成。"
+    },
+    {
+      "code": "N-02",
+      "title": "数据量",
+      "status": "partial",
+      "user_note": "这项还没有足够的试用结论。",
+      "try_hint": "可以先试用其它已经就绪的功能。"
+    },
+    {
+      "code": "N-03",
+      "title": "兼容性",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "在不同手机屏幕尺寸和常见基础库版本上使用应用，检查是否正常运行。"
+    },
+    {
+      "code": "N-04",
+      "title": "隐私与权限",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "检查应用是否只采集微信登录标识用于防刷与关联上报，且看板不展示上报者身份，上报记录仅本人可见。"
+    },
+    {
+      "code": "N-05",
+      "title": "可维护性",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "检查楼栋楼层清单、时效阈值、冷却时间是否做成可配置项。"
+    },
+    {
+      "code": "N-06",
+      "title": "可访问性",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "检查状态除颜色外是否有文字标签，确保不依赖颜色也能区分状态。"
+    },
+    {
+      "code": "N-07",
+      "title": "本版不承诺项",
+      "status": "partial",
+      "user_note": "这项还没有足够的试用结论。",
+      "try_hint": "可以先试用其它已经就绪的功能。"
+    }
+  ]
+}
