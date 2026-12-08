@@ -1,0 +1,658 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "记录录入模块",
+      "responsibility": "提供支出/收入切换、金额输入、内置分类点选、日期修改、备注填写与保存，三步内完成一笔记录（F-01、F-02、F-03、F-04、F-11）。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-11"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [
+        "M2",
+        "M6"
+      ],
+      "data": [
+        "Record"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "本地存储模块",
+      "responsibility": "以本地存储为唯一数据源，负责记录的读写、持久化与离线可用，金额以分为整数存储（F-10、N-01、N-04）。",
+      "sources": [
+        "F-10",
+        "N-01",
+        "N-04"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [],
+      "data": [
+        "Record"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "概览统计模块",
+      "responsibility": "按月份计算本月支出、收入、结余与分类支出排行及占比，数值随增删改即时更新（F-05、F-02）。",
+      "sources": [
+        "F-05",
+        "F-02"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M2",
+        "M6"
+      ],
+      "data": [
+        "MonthlySummary"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "明细浏览模块",
+      "responsibility": "按日期倒序分页列出记录，支持年份与月份切换，切换后仅显示该月记录（F-06）。",
+      "sources": [
+        "F-06"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M2"
+      ],
+      "data": [
+        "Record"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "查找筛选模块",
+      "responsibility": "按关键词（匹配备注与分类名）、分类、日期范围筛选记录（F-07）。",
+      "sources": [
+        "F-07"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M2",
+        "M6"
+      ],
+      "data": [
+        "Record"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "分类与格式化模块",
+      "responsibility": "集中管理固定分类枚举、金额格式化与统计口径，新增分类不改动统计代码与历史数据（F-03、N-04、N-07）。",
+      "sources": [
+        "F-03",
+        "N-04",
+        "N-07"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [],
+      "data": [
+        "Category"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "记录详情与编辑删除模块",
+      "responsibility": "展示记录详情，支持修改金额、分类、日期、备注并保存，以及二次确认后删除，列表与概览同步刷新（F-08、F-09）。",
+      "sources": [
+        "F-08",
+        "F-09"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [
+        "M2",
+        "M6"
+      ],
+      "data": [
+        "Record"
+      ]
+    },
+    {
+      "code": "M8",
+      "name": "导出备份模块",
+      "responsibility": "将全部记录按日期倒序拼成可复制文本（日期、类型、分类、金额、备注）并复制到剪贴板（F-12）。",
+      "sources": [
+        "F-12"
+      ],
+      "provides": [
+        "C8"
+      ],
+      "depends_on": [
+        "M2",
+        "M6"
+      ],
+      "data": [
+        "Record"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "记录类型：expense 或 income"
+        },
+        {
+          "name": "amount_cents",
+          "type": "integer",
+          "required": true,
+          "description": "以分为单位的金额，上限 100000000 分（1,000,000 元）"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "分类枚举值，来自 M6"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "记录日期，默认当天，可改为历史日期"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": false,
+          "description": "一行备注，允许留空"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "record",
+          "type": "object",
+          "required": true,
+          "description": "保存后的记录对象，含 id 与上述字段"
+        }
+      ],
+      "errors": [
+        "invalid_amount",
+        "invalid_category",
+        "invalid_date"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M1",
+        "M3",
+        "M4",
+        "M5",
+        "M7",
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "record",
+          "type": "object",
+          "required": false,
+          "description": "待写入或更新的记录"
+        },
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": false,
+          "description": "待读取或删除的记录标识"
+        },
+        {
+          "name": "month",
+          "type": "string",
+          "required": false,
+          "description": "查询月份，格式 YYYY-MM"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "记录列表，按日期倒序"
+        },
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "写入或删除是否成功"
+        }
+      ],
+      "errors": [
+        "storage_full",
+        "record_not_found"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M1",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": true,
+          "description": "统计月份，格式 YYYY-MM"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "expense_total_cents",
+          "type": "integer",
+          "required": true,
+          "description": "本月支出合计（分）"
+        },
+        {
+          "name": "income_total_cents",
+          "type": "integer",
+          "required": true,
+          "description": "本月收入合计（分）"
+        },
+        {
+          "name": "balance_cents",
+          "type": "integer",
+          "required": true,
+          "description": "结余（分），等于收入减支出"
+        },
+        {
+          "name": "category_ranking",
+          "type": "array",
+          "required": true,
+          "description": "分类支出排行，每项含分类、金额与占比"
+        }
+      ],
+      "errors": [
+        "invalid_month"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "year",
+          "type": "integer",
+          "required": true,
+          "description": "年份"
+        },
+        {
+          "name": "month",
+          "type": "integer",
+          "required": true,
+          "description": "月份"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": true,
+          "description": "页码，每页 20 条"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "该月记录，按日期倒序"
+        },
+        {
+          "name": "has_more",
+          "type": "boolean",
+          "required": true,
+          "description": "是否还有下一页"
+        }
+      ],
+      "errors": [
+        "invalid_month"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "匹配备注与分类名的关键词"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "分类枚举值"
+        },
+        {
+          "name": "date_from",
+          "type": "string",
+          "required": false,
+          "description": "日期范围起始"
+        },
+        {
+          "name": "date_to",
+          "type": "string",
+          "required": false,
+          "description": "日期范围结束"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "匹配筛选条件的记录"
+        }
+      ],
+      "errors": [
+        "invalid_date_range"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M1",
+        "M3",
+        "M5",
+        "M7",
+        "M8"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "expense_categories",
+          "type": "array",
+          "required": true,
+          "description": "支出分类枚举：餐饮、交通、购物、居住、娱乐、医疗、其他"
+        },
+        {
+          "name": "income_categories",
+          "type": "array",
+          "required": true,
+          "description": "收入分类枚举：工资、奖金、兼职、其他"
+        },
+        {
+          "name": "format_amount",
+          "type": "string",
+          "required": true,
+          "description": "将分格式化为两位小数的展示文本"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C7",
+      "provider": "M7",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": true,
+          "description": "记录标识"
+        },
+        {
+          "name": "amount_cents",
+          "type": "integer",
+          "required": false,
+          "description": "修改后的金额（分）"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "修改后的分类"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": false,
+          "description": "修改后的日期"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": false,
+          "description": "修改后的备注"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "修改或删除是否成功"
+        }
+      ],
+      "errors": [
+        "record_not_found",
+        "invalid_amount",
+        "invalid_category"
+      ]
+    },
+    {
+      "code": "C8",
+      "provider": "M8",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "export_text",
+          "type": "string",
+          "required": true,
+          "description": "全部记录按日期倒序拼成的可复制文本，每行含日期、类型、分类、金额、备注"
+        }
+      ],
+      "errors": [
+        "clipboard_unavailable"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "Record",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "记录唯一标识"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "expense 或 income"
+        },
+        {
+          "name": "amount_cents",
+          "type": "integer",
+          "required": true,
+          "description": "金额，以分为单位"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "分类枚举值"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "记录日期"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": false,
+          "description": "一行备注，可为空"
+        }
+      ]
+    },
+    {
+      "name": "Category",
+      "fields": [
+        {
+          "name": "code",
+          "type": "string",
+          "required": true,
+          "description": "分类枚举值"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "分类显示名"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "所属类型：expense 或 income"
+        }
+      ]
+    },
+    {
+      "name": "MonthlySummary",
+      "fields": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": true,
+          "description": "统计月份 YYYY-MM"
+        },
+        {
+          "name": "expense_total_cents",
+          "type": "integer",
+          "required": true,
+          "description": "支出合计（分）"
+        },
+        {
+          "name": "income_total_cents",
+          "type": "integer",
+          "required": true,
+          "description": "收入合计（分）"
+        },
+        {
+          "name": "balance_cents",
+          "type": "integer",
+          "required": true,
+          "description": "结余（分）"
+        },
+        {
+          "name": "category_ranking",
+          "type": "array",
+          "required": true,
+          "description": "分类支出排行与占比"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "text": "金额以分为整数存储与计算，展示保留两位小数，避免浮点误差（N-04）。",
+      "sources": [
+        "N-04"
+      ]
+    },
+    {
+      "id": "D2",
+      "text": "数据仅存本机，不请求登录与敏感权限、不做埋点上报，离线可用（F-10、N-01、N-05）。",
+      "sources": [
+        "F-10",
+        "N-01",
+        "N-05"
+      ]
+    },
+    {
+      "id": "D3",
+      "text": "分类使用固定枚举并集中在 M6，统计口径与金额格式化同处集中管理，新增分类不改统计代码与历史数据（F-03、N-07）。",
+      "sources": [
+        "F-03",
+        "N-07"
+      ]
+    },
+    {
+      "id": "D4",
+      "text": "明细列表每页 20 条分页加载（N-03）。",
+      "sources": [
+        "N-03"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q1",
+      "text": "若确认需按微信约 10MB 本地缓存上限估算容量并把超限处理纳入本版验收，则在 M2 增加容量估算与超限提示接口，并在导出模块补充超限引导；当前设计不预设该能力。"
+    },
+    {
+      "code": "Q2",
+      "text": "若确认把自动备份列为需用户明确拒绝的一线选项，则需新增备份模块与相应接口；当前设计维持「本地 + 手动导出」为唯一保全手段（F-12）。"
+    },
+    {
+      "code": "Q3",
+      "text": "记录条数与本地存储上限的关系尚未估算；预案为在 M2 增加容量监测，待估算结果决定是否限制或提示。"
+    },
+    {
+      "code": "Q4",
+      "text": "启动与录入速度指标尚未实测；预案为实测后在方案 Zeng 与方案 Zi 指标间取严，若取严则需复核 M1 保存路径与 M2 写入性能。"
+    },
+    {
+      "code": "Q5",
+      "text": "载体形态未最终确认，影响「打开即输入」启动路径与离线行为的具体形态；当前设计只承诺功能逻辑，不承诺具体启动路径。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1；F-02→M1、M3；F-03→M1、M6；F-04→M1；F-05→M3；F-06→M4；F-07→M5；F-08→M7；F-09→M7；F-10→M2；F-11→M1；F-12→M8。非功能：N-01→M2；N-03→M4；N-04→M2、M6；N-05→M2；N-06 为兼容性约束，不单独设模块；N-07→M6。out_of_scope 中的反向导入还原本版不提供，导出模块仅单向输出。"
+}
