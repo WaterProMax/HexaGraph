@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "services": [
+    {
+      "name": "web",
+      "runtime": "node",
+      "cwd": ".",
+      "entry": "",
+      "script": "start",
+      "port": 0,
+      "health_path": "/",
+      "required_env": [],
+      "startup_timeout": 60,
+      "packages": []
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "source": "manual",
+  "languages": [
+    "node"
+  ],
+  "summary": "使用手动运行配置",
+  "blockers": [],
+  "fingerprint": "43454cc1dca0b816d2a571fbec501beb24318df9d08579024e5011242da46367",
+  "config_digest": "9eba861da69aaff97f915d57606902f7e9d8666a2a4a1e605a5c9a109f2d1531"
+}
