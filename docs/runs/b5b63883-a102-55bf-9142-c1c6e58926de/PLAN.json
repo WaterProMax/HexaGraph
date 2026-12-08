@@ -1,0 +1,319 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "创建静态页面 index.html",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-03",
+        "N-03",
+        "N-04",
+        "N-06",
+        "M1"
+      ],
+      "description": "在项目根目录创建唯一的 index.html，UTF-8 编码，标准 HTML 结构：<title> 为「Hello」，正文可见文字包含「桌面复测通过」。页面不含任何脚本、网络请求调用、外部 CDN 资源，也不含指向其他 HTML 文件的链接或后端接口地址、数据库连接串。不创建除 index.html 之外的其他页面文件。完成定义：文件存在于项目根目录，双击可在桌面浏览器打开，标签页标题为 Hello，正文显示「桌面复测通过」。",
+      "inputs": [],
+      "write_set": [
+        "index.html",
+        "tests/test_index.py"
+      ],
+      "outputs": [
+        "index.html",
+        "tests/test_index.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_index.py"
+          ],
+          "pass_criteria": "若 tests/test_index.py 已由后续任务产出则通过；本任务自身以人工核对为准：index.html 存在、<title> 含 Hello、正文含「桌面复测通过」、无 script 标签与外部链接",
+          "from_criterion": "F-01：给定 index.html 用浏览器打开，则标签页标题为「Hello」，页面正文包含「桌面复测通过」"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "编写 pytest 内容校验测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-04",
+        "F-05",
+        "F-06",
+        "N-01",
+        "N-02",
+        "N-05",
+        "M2",
+        "C1",
+        "F-07",
+        "N-04",
+        "M3"
+      ],
+      "description": "创建 tests/test_index.py，仅使用标准库与 pytest：以相对项目根目录的路径、UTF-8 编码读取 index.html 原始内容。分别编写独立用例断言（1）index.html 存在（缺失时用例失败而非收集中断）；（2）<title> 中含标题文字 Hello；（3）正文含「桌面复测通过」；（4）页面不含 script 标签、外部资源链接与其他 .html 链接。失败信息中直接包含缺失的关键字，便于定位。完成定义：在项目根目录执行 pytest 收集成功、全部用例通过、退出码为 0。",
+      "inputs": [],
+      "write_set": [],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_index.py"
+          ],
+          "pass_criteria": "测试收集成功，全部用例通过，退出码为 0；存在分别针对文件存在性、标题 Hello、正文「桌面复测通过」及无外部依赖的独立断言",
+          "from_criterion": "F-02：给定项目根目录，当执行 pytest 时，则测试收集成功、全部用例通过、退出码为 0，且至少各有一条断言分别覆盖 Hello 与「桌面复测通过」"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q"
+          ],
+          "pass_criteria": "在项目根目录执行 pytest 全量收集成功、全部通过、退出码为 0，不依赖当前工作目录之外的绝对路径",
+          "from_criterion": "N-01：给定项目根目录，当执行 pytest 时，则测试通过相对路径定位 index.html"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "编写 pytest 内容校验测试文件",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-04",
+        "F-05",
+        "F-06",
+        "N-01",
+        "N-02",
+        "N-05",
+        "M2",
+        "C1"
+      ],
+      "description": "在 tests/test_index.py 中编写 pytest 用例：以相对项目根目录的路径（基于 __file__ 定位根目录）以 UTF-8 读取 index.html 原始内容。分别提供独立用例：文件存在性（缺失时用 pytest.fail/assert 明确失败，不因读文件抛异常而中断收集）、<title> 中含 Hello、正文含「桌面复测通过」，断言失败信息包含缺失的关键字。仅使用标准库 pathlib 与 pytest，不引入其他第三方库。注意 index.html 由 W1 产出，本任务只写测试文件。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_index.py"
+      ],
+      "outputs": [
+        "tests/test_index.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_index.py"
+          ],
+          "pass_criteria": "测试收集成功，全部用例通过，退出码为 0",
+          "from_criterion": "F-02 给定项目根目录执行 pytest，测试收集成功、全部用例通过、退出码为 0"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_index.py"
+          ],
+          "pass_criteria": "存在分别断言 <title> 含 Hello 与正文含「桌面复测通过」的独立用例，且失败信息包含缺失关键字",
+          "from_criterion": "F-04/F-05 标题与正文各有专门用例，失败信息指明缺失关键字（N-05）"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "补充运行说明 README 并验证按说明可执行",
+      "parent": "W2",
+      "kind": "doc",
+      "module": "M3",
+      "sources": [
+        "F-07",
+        "N-04",
+        "M3"
+      ],
+      "description": "在项目根目录创建 README.md，写最短运行说明：说明需已安装 Python 与 pytest，在项目根目录执行 `pytest`（或 `python -m pytest`）即可收集并运行 tests/test_index.py 中的用例，并说明除 pytest 外无其他第三方依赖。同时新增 tests/test_readme.py，用 pytest 断言 README.md 存在、以 UTF-8 可读且包含 pytest 运行命令字样，作为运行说明的可执行校验（满足 F-07 的测试覆盖）。不修改 index.html 与 tests/test_index.py。",
+      "inputs": [],
+      "write_set": [
+        "README.md",
+        "tests/test_readme.py"
+      ],
+      "outputs": [
+        "README.md",
+        "tests/test_readme.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_readme.py"
+          ],
+          "pass_criteria": "README.md 存在且包含 pytest 运行命令说明，相关用例全部通过，退出码为 0",
+          "from_criterion": "F-07 给定项目内运行说明，当按其中命令在干净环境执行时，则 pytest 能收集并运行上述用例"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q"
+          ],
+          "pass_criteria": "全量用例收集成功并全部通过，退出码为 0",
+          "from_criterion": "F-07 按运行说明执行 pytest 能收集并运行上述用例"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "编写运行说明 README 并加入 pytest 校验",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-07",
+        "N-04",
+        "M3"
+      ],
+      "description": "在项目根目录创建 README.md，写明最短运行说明：在项目根目录执行 pytest 即可运行内容校验测试，并注明仅需 Python 与 pytest、无其他第三方依赖。同时在 tests/test_readme.py 中编写 pytest 用例，断言 README.md 存在、以 UTF-8 可读、包含 pytest 运行命令字样，使运行说明本身可被自动化校验。不要修改 index.html 与 tests/test_index.py。完成定义：README.md 与 tests/test_readme.py 均存在，且 pytest 运行该测试文件通过。",
+      "inputs": [],
+      "write_set": [
+        "README.md",
+        "tests/test_readme.py"
+      ],
+      "outputs": [
+        "README.md",
+        "tests/test_readme.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_readme.py"
+          ],
+          "pass_criteria": "测试收集成功、全部用例通过、退出码为 0；README.md 存在且含 pytest 运行命令说明。",
+          "from_criterion": "F-07：给定项目内运行说明，当按其中命令在干净环境执行时，则 pytest 能收集并运行上述用例。"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "静态页面 index.html 实现",
+      "module": "M1",
+      "summary": "在项目根目录创建唯一的 index.html：<title> 为「Hello」，正文可见「桌面复测通过」；不含脚本、网络请求、外部 CDN 资源与指向其他页面的链接，UTF-8 编码，双击即可打开。",
+      "sources": [
+        "F-01",
+        "F-03",
+        "N-03",
+        "N-04",
+        "N-06",
+        "M1"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "pytest 内容校验测试",
+      "module": "M2",
+      "summary": "编写 pytest 测试文件：以 UTF-8 读取 index.html 原始内容，分别断言文件存在（缺失时用例失败而非收集中断）、标题文字 Hello 与正文「桌面复测通过」；失败信息指明缺失关键字，路径相对项目根目录。",
+      "sources": [
+        "F-02",
+        "F-04",
+        "F-05",
+        "F-06",
+        "N-01",
+        "N-02",
+        "N-05",
+        "M2",
+        "C1"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "运行说明与端到端验收",
+      "module": "M3",
+      "summary": "提供最短运行说明（如 README 一行 pytest 命令）；在干净环境按说明执行，验证全部用例通过、退出码为 0，并验证改坏标题/正文、删除 index.html 时用例按预期失败。",
+      "sources": [
+        "F-07",
+        "N-04",
+        "M3"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
