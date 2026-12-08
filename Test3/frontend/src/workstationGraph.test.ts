@@ -135,6 +135,28 @@ describe("main graph: tasks", () => {
 });
 
 describe("failures and gates are never shown as success", () => {
+  it.each(["failed", "blocked"])("shows discussion design %s consistently in the overview and module graph", (status) => {
+    const { allItems, overview, graph } = build({
+      run: designRun({ origin: "idea", status: "stopped", workflow: {
+        design_approved: false, design_progress: { status, message: "规格改写未通过检查" },
+      } }),
+      artifacts: { spec: { features: [{ code: "F1", priority: "P0" }] }, design: { modules }, baseline_SPEC: "1.0" },
+      isDesignRun: false,
+    });
+    expect(item(allItems, "S-DESIGN")).toMatchObject({ status: "error", rawState: status, subtitle: "规格改写未通过检查" });
+    expect(graph.items.every((node) => node.kind === "design" && node.status === "error")).toBe(true);
+    expect(overview.find((stage) => stage.key === "S-DESIGN")?.status).toBe("error");
+    expect(overview.find((stage) => stage.key === "S-EXEC")?.status).toBe("pending");
+  });
+
+  it("keeps an approved design complete when old design progress remains failed", () => {
+    const { graph } = build({
+      run: designRun({ stage: "7", workflow: { design_approved: true, design_progress: { status: "failed" } } }),
+      artifacts: { design: { modules }, baseline_DESIGN: "1.0" },
+    });
+    expect(graph.items.every((node) => node.status === "completed")).toBe(true);
+  });
+
   it.each(["needs_input", "needs_split", "failed"])("keeps %s as an error on SPEC and DESIGN", (status) => {
     const { allItems, overview, graph } = build({
       run: designRun({ status: "stopped" }),

@@ -324,6 +324,64 @@ async def test_decide_cr_marks_applied_and_bumps_1_1(tmp_path: Path) -> None:
     assert run.artifacts["baseline_SPEC"] == "1.2"
 
 
+async def test_incremental_spec_resolves_only_approved_questions(tmp_path: Path) -> None:
+    before = _spec_payload()
+    before["open_questions"] = [{"code": "Q1", "text": "platform?"}, {"code": "Q2", "text": "unchanged question"}]
+    before["review_followup"] = [{"code": "R1", "text": "backup?"}, {"code": "R2", "text": "unchanged followup"}]
+    rewritten = {**copy.deepcopy(before), "open_questions": [], "review_followup": []}
+    bench, _ = _bench(tmp_path, [rewritten])
+    run = _ready_run(bench, _card())
+    run.artifacts["spec"] = copy.deepcopy(before)
+    cr = {"code": "CR-01", "description": "owner decided Q1/R1", "impact": {"codes": ["Q1", "R1"]}}
+    try:
+        await bench._apply_incremental_docs(run, cr)
+        assert run.artifacts["spec"]["open_questions"] == [before["open_questions"][1]]
+        assert run.artifacts["spec"]["review_followup"] == [before["review_followup"][1]]
+        assert run.artifacts["spec"]["features"] == before["features"]
+        assert run.artifacts["spec_1.0"] == before
+    finally:
+        await bench.close()
+
+
+async def test_checked_rewrite_preserves_approved_change_context(tmp_path: Path, monkeypatch) -> None:
+    from app.schemas.docs import SpecDoc
+
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, _card())
+    valid = SpecDoc.model_validate(_spec_payload())
+    seen = []
+
+    async def writer(role, inputs, **kwargs):
+        seen.append(copy.deepcopy(inputs))
+        return SpecDoc() if len(seen) == 1 else valid
+
+    monkeypatch.setattr("app.services.runtime.call_agent", writer)
+    rewrite = {"old": valid.model_dump(), "change_request": {"code": "CR-01"}, "affected": ["F1"]}
+    try:
+        result, errors = await bench._write_checked(
+            run, "spec_writer", {"rewrite": rewrite},
+            lambda doc: [] if doc.features else ["至少要有一个 P0 功能"], SpecDoc,
+        )
+        assert result == valid and not errors
+        assert seen[1]["rewrite"]["old"] == rewrite["old"]
+        assert seen[1]["rewrite"]["change_request"] == {"code": "CR-01"}
+        assert seen[1]["rewrite"]["affected"] == ["F1"]
+        assert seen[1]["rewrite"]["errors"]
+    finally:
+        await bench.close()
+
+
+def test_incremental_design_matches_named_data_and_identified_decisions(tmp_path: Path) -> None:
+    bench, _ = _bench(tmp_path)
+    before = {"data": [{"name": "D1", "value": "old"}, {"name": "D2", "value": "keep"}],
+              "decisions": [{"id": "DEC-01", "text": "old"}, {"id": "DEC-02", "text": "keep"}]}
+    rewritten = {"data": [{"name": "D1", "value": "new"}], "decisions": [{"id": "DEC-01", "text": "new"}]}
+    after = bench._splice_affected(before, rewritten, {"D1", "DEC-01"}, ("data", "decisions"))
+    bench._assert_unaffected(before, after, {"D1", "DEC-01"}, ("data", "decisions"))
+    assert after["data"] == [rewritten["data"][0], before["data"][1]]
+    assert after["decisions"] == [rewritten["decisions"][0], before["decisions"][1]]
+
+
 @pytest.mark.asyncio
 async def test_review_reopen_then_pass(tmp_path: Path) -> None:
     reopen_q = []

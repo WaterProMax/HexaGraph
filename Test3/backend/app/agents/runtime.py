@@ -153,7 +153,7 @@ async def call_agent(
     role = registry.get(name)
     messages = render_prompt(role, inputs)
     schema_cls = SCHEMA_MAP.get(schema_name or role.output_schema)
-    if schema_cls is doc_schemas.DesignDoc:
+    if schema_cls in (doc_schemas.DesignDoc, doc_schemas.SpecDoc):
         # Providers may only support json_object rather than strict json_schema.
         # Put the actual contract in the prompt too, so it reaches every endpoint.
         messages[0]["content"] += (
@@ -225,6 +225,8 @@ async def call_agent(
         if schema_cls and payload is not None:
             if schema_cls is doc_schemas.DesignDoc:
                 payload = normalize_design_output(payload)
+            elif schema_cls is doc_schemas.SpecDoc:
+                payload = normalize_spec_output(payload)
             elif (
                 schema_cls is design_input_schemas.DesignIntake
                 and isinstance(payload, dict)
@@ -242,6 +244,12 @@ async def call_agent(
             elif schema_cls is common_schemas.CodeReview and isinstance(payload, dict):
                 payload = normalize_review_output(payload)
             try:
+                if schema_cls is doc_schemas.SpecDoc and isinstance(payload, dict) and "features" not in payload:
+                    # SpecDoc's defaults support internal drafts, but a model
+                    # acknowledgement must not silently become an empty draft.
+                    raise ValidationError.from_exception_data("SpecDoc", [
+                        {"type": "missing", "loc": ("features",), "input": {}},
+                    ])
                 return schema_cls.model_validate(payload)
             except ValidationError as exc:
                 last_error = "; ".join(
@@ -254,6 +262,12 @@ async def call_agent(
                         '。inputs/outputs 必须是字段对象数组，例如 [{"name":"amount_cents","type":"integer"}]；'
                         'errors 必须是字符串数组，例如 ["invalid_amount"]；无字段时使用 []。'
                         '只修正格式，不删除字段或 SPEC 功能。'
+                    )
+                elif schema_cls is doc_schemas.SpecDoc:
+                    repair_hint = (
+                        '。直接输出 SpecDoc 顶层对象，必须有 features 数组；'
+                        '每个功能必须是包含 code、kind、title、scenario、priority、impact、acceptance、sources 的完整对象，'
+                        '不能只返回功能编号、正文摘要或 {"ok":true}。保留原基线中不受变更影响的功能与优先级。'
                     )
                 messages = messages + [
                     {"role": "assistant", "content": result.text},

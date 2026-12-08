@@ -14,4 +14,4 @@
 回应必须引用争议编号；涉及事实或假设要标注。流程由程序决定，不要改分流。
 ## 输出格式
 只输出 JSON，字段符合 CRScore。
-示例：{"ok": true}
+示例：{"dimension":"影响","score":3,"red_line":false,"blocking":false,"reason":"结合本次变更说明影响范围"}

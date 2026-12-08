@@ -174,19 +174,24 @@ export function buildWorkstationItems({ run, artifacts, tasks, pendingGate, isDe
 
   const designModules: any[] = artifacts?.design?.modules || [];
   const designAwaiting = gateKind === "DESIGN基线确认";
+  const designProgress = run?.workflow?.design_progress ?? artifacts?.design_progress;
+  const designConfirmed = stageNum >= 6 || (!designAwaiting && (run?.workflow?.design_approved === true || Boolean(artifacts?.baseline_DESIGN)));
+  const designFailed = !designConfirmed && !designAwaiting && ["failed", "blocked"].includes(designProgress?.status);
   const p2Items: PhaseTaskItem[] = [
     {
       id: "S-DESIGN",
       code: "DESIGN",
       title: "架构与设计规格",
-      subtitle: designImportStopped
+      subtitle: designFailed
+        ? designProgress.message || "设计规格需要处理，尚未进入开发"
+        : designImportStopped
         ? "导入未完成，未形成待确认设计"
         : hasDesign
           ? `模块 ${designModules.length} 个 · 接口 ${(artifacts?.design?.interfaces || []).length} 个`
           : "architect + 双评审背靠背打分",
       status: !run
         ? "pending"
-        : designImportStopped
+        : designFailed || designImportStopped
           ? "error"
           : stageNum >= 6
             ? "completed"
@@ -195,7 +200,9 @@ export function buildWorkstationItems({ run, artifacts, tasks, pendingGate, isDe
                 ? "awaiting"
                 : "in_progress"
               : "pending",
-      rawState: designImportStopped
+      rawState: designFailed
+        ? designProgress.status
+        : designImportStopped
         ? designImportStatus
         : artifacts?.baseline_DESIGN
           ? `v${artifacts.baseline_DESIGN}`
@@ -212,8 +219,8 @@ export function buildWorkstationItems({ run, artifacts, tasks, pendingGate, isDe
       code: m.code,
       title: m.name,
       subtitle: m.responsibility || `追溯 ${(m.sources || []).join(", ") || "-"}`,
-      status: designImportStopped ? "error" : stageNum >= 6 ? "completed" : designAwaiting ? "awaiting" : "in_progress",
-      rawState: designImportStopped ? designImportStatus : stageNum >= 6 ? "frozen" : "draft",
+      status: designFailed || designImportStopped ? "error" : designConfirmed ? "completed" : designAwaiting ? "awaiting" : "in_progress",
+      rawState: designFailed ? designProgress.status : designImportStopped ? designImportStatus : designConfirmed ? "frozen" : "draft",
       phaseKey: "phase2",
       // Membership only: modules belong to DESIGN. Module-to-module edges come from `detail.depends_on`.
       dependsOn: ["S-DESIGN"],

@@ -145,10 +145,8 @@ from app.workspace.environment_plan import (
 )
 from app.workspace.gitops import (
     _git_sync,
-    changed_files,
     commit,
     create_worktree,
-    dirty_files,
     merge,
     remove_worktree,
     rollback_merge,
@@ -276,6 +274,10 @@ def _iso_utc(ts: float) -> str:
 
 def key_map_letter(key: str) -> str:
     return {"SPEC": "spec", "DESIGN": "design", "PLAN": "plan"}.get(key, "")
+
+
+def _doc_item_code(item: dict[str, Any]) -> str:
+    return str(item.get("code") or item.get("id") or item.get("name") or "")
 
 
 def _git_head(repo: Path) -> str:
@@ -3338,7 +3340,7 @@ class Workbench:
             errors = check(doc)
             if not errors:
                 return doc, []
-            payload = {**inputs, "rewrite": {"errors": errors, "attempt": attempt + 1}}
+            payload = {**inputs, "rewrite": {**(inputs.get("rewrite") or {}), "errors": errors, "attempt": attempt + 1}}
         return last_doc, errors
 
     def _max_rewrites(self, run: RunState, section: str) -> int:
@@ -4957,14 +4959,21 @@ class Workbench:
                 exit_code = code_i
         judged = judge_output(exit_code, output, self._judge_patterns())
 
-        pending = [rel for rel in dirty_files(wt) if not _ignore_write_noise(rel)]
-        produced = list(written or [])
-        if not pending and not produced:
-            return await self._finish_failure(run, task, card, "任务描述问题", "没有真实文件产出", {"exit_code": 1, "zero_tests": True})
+        # Compare the complete task branch with its integration ancestor. HEAD~1
+        # loses earlier repair commits; diffing the working tree after commit
+        # loses every change. Pin the integration SHA before committing so a
+        # parallel integration cannot change the review's baseline.
+        integration_sha = (task.get("attempt") or {}).get("integration_ref_sha") or checked_git(repo, "rev-parse", "HEAD")
+        review_base = checked_git(wt, "merge-base", "HEAD", integration_sha)
         sha = commit(wt, f"{code} attempt")
+        names = [
+            rel for rel in checked_git(wt, "diff", "--no-renames", "--name-only", "-z", review_base, sha, "--").split("\0")
+            if rel and not _ignore_write_noise(rel)
+        ]
+        if not names:
+            return await self._finish_failure(run, task, card, "任务描述问题", "没有真实文件产出", {"exit_code": 1, "zero_tests": True})
         self._sync_project_history(run)
         extras = []
-        names = [rel for rel in (changed_files(wt, "HEAD~1") if pending else produced) if not _ignore_write_noise(rel)]
         for rel in names:
             try:
                 if not in_write_set((wt / rel).resolve() if (wt / rel).exists() else wt / rel, wt, list(card.write_set)):
@@ -4977,10 +4986,14 @@ class Workbench:
 
         if task["state"] == "running":
             self._set_state(run, task, "code_finished")
+        review_diff = checked_git(
+            wt, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+            review_base, sha, "--", *names,
+        )
         try:
             review = await call_agent(
                 "code_reviewer",
-                {"task_card": card.model_dump(), "interfaces": [], "diff": "", "command_output": output},
+                {"task_card": card.model_dump(), "interfaces": [], "diff": review_diff, "command_output": output},
                 registry=self.registry,
                 gateway=self._gateway_for(run),
             )
@@ -5904,11 +5917,11 @@ class Workbench:
         for section in fields:
             old_items = [item for item in (result.get(section) or []) if isinstance(item, dict)]
             new_items = [item for item in (new.get(section) or []) if isinstance(item, dict)]
-            new_by_code = {str(item.get("code") or ""): item for item in new_items if item.get("code")}
+            new_by_code = {_doc_item_code(item): item for item in new_items if _doc_item_code(item)}
             spliced: list[dict[str, Any]] = []
             seen: set[str] = set()
             for item in old_items:
-                code = str(item.get("code") or "")
+                code = _doc_item_code(item)
                 if code in affected:
                     if code in new_by_code:
                         spliced.append(new_by_code[code])
@@ -5918,7 +5931,7 @@ class Workbench:
                 if code:
                     seen.add(code)
             for item in new_items:
-                code = str(item.get("code") or "")
+                code = _doc_item_code(item)
                 if code and code not in seen:
                     spliced.append(item)
                     seen.add(code)
@@ -5934,8 +5947,8 @@ class Workbench:
         note = {"code": cr["code"], "description": cr.get("description"), "version": version}
         rewrite_payload = {"change_request": cr, "affected": sorted(affected)}
         writers = (
-            ("SPEC", "spec", ("features", "nonfunc"), "spec_writer", SpecDoc),
-            ("DESIGN", "design", ("modules", "interfaces"), "architect", DesignDoc),
+            ("SPEC", "spec", ("features", "nonfunc", "open_questions", "review_followup", "out_of_scope"), "spec_writer", SpecDoc),
+            ("DESIGN", "design", ("modules", "interfaces", "data", "decisions", "contingencies"), "architect", DesignDoc),
             ("PLAN", "plan", ("tasks",), "decomposer", TaskGraph),
         )
         with self._usage_scope(run):
@@ -5958,8 +5971,8 @@ class Workbench:
                     lambda item, _old=before, _kind=kind: self._incremental_check(
                         {
                             "SPEC": lambda doc: self._check_spec_doc(run, doc),
-                            "DESIGN": lambda doc: self._check_design_doc(run, doc),
-                            "PLAN": lambda doc: self._check_plan_doc(run, doc),
+                            "DESIGN": lambda doc: self._check_design_doc(run, doc, documents=work),
+                            "PLAN": lambda doc: self._check_plan_doc(run, doc, documents=work),
                         }[_kind],
                         _old,
                         item,
@@ -5973,8 +5986,8 @@ class Workbench:
                     return
                 checker = {
                     "SPEC": lambda doc: self._check_spec_doc(run, doc),
-                    "DESIGN": lambda doc: self._check_design_doc(run, doc),
-                    "PLAN": lambda doc: self._check_plan_doc(run, doc),
+                    "DESIGN": lambda doc: self._check_design_doc(run, doc, documents=work),
+                    "PLAN": lambda doc: self._check_plan_doc(run, doc, documents=work),
                 }[kind]
                 merged = self._splice_affected(before, rewritten.model_dump(), affected, fields)
                 self._assert_unaffected(before, merged, affected, fields)
@@ -5989,7 +6002,7 @@ class Workbench:
                     return
                 for section in fields:
                     for item in merged.get(section) or []:
-                        if isinstance(item, dict) and item.get("code") in affected:
+                        if isinstance(item, dict) and _doc_item_code(item) in affected:
                             item.setdefault("change_notes", []).append(note)
                 if has_baseline:
                     proposed[key] = merged
@@ -6057,14 +6070,14 @@ class Workbench:
         sheets = [ReviewSheet.model_validate(s) for s in (run.artifacts.get("reviews") or [])]
         return check_spec(doc, issues, sheets or None)
 
-    def _check_design_doc(self, run: RunState, doc: DesignDoc) -> list[str]:
-        spec = SpecDoc.model_validate(run.artifacts["spec"])
+    def _check_design_doc(self, run: RunState, doc: DesignDoc, *, documents: dict[str, Any] | None = None) -> list[str]:
+        spec = SpecDoc.model_validate((documents or run.artifacts)["spec"])
         issues = [Issue.model_validate(i) for i in (run.artifacts.get("issues") or [])]
         return check_design(doc, spec, issues, max_modules=int((run.limits.get("design") or {})["max_modules"]))
 
-    def _check_plan_doc(self, run: RunState, doc: TaskGraph) -> list[str]:
-        spec = SpecDoc.model_validate(run.artifacts["spec"])
-        design = DesignDoc.model_validate(run.artifacts["design"])
+    def _check_plan_doc(self, run: RunState, doc: TaskGraph, *, documents: dict[str, Any] | None = None) -> list[str]:
+        spec = SpecDoc.model_validate((documents or run.artifacts)["spec"])
+        design = DesignDoc.model_validate((documents or run.artifacts)["design"])
         return check_task_graph(doc, spec, design, int((run.limits.get("plan") or {})["capacity_points"]))
 
     def _incremental_check(self, checker: Callable[[Any], list[str]], old_dump: dict[str, Any], new_doc: Any) -> list[str]:
@@ -6083,8 +6096,8 @@ class Workbench:
         fields: tuple[str, ...],
     ) -> None:
         for section in fields:
-            old_items = {item.get("code"): item for item in (before.get(section) or []) if isinstance(item, dict)}
-            new_items = {item.get("code"): item for item in (after.get(section) or []) if isinstance(item, dict)}
+            old_items = {_doc_item_code(item): item for item in (before.get(section) or []) if isinstance(item, dict)}
+            new_items = {_doc_item_code(item): item for item in (after.get(section) or []) if isinstance(item, dict)}
             for code, old in old_items.items():
                 if code in affected:
                     continue

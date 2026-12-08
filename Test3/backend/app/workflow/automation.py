@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import logging
 import time
+import traceback
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,7 @@ from app.workspace.local_run import ACTIVE, LocalRunError
 
 _DRIVER: ContextVar[str | None] = ContextVar("local_automation_driver", default=None)
 ACTIVE_STATES = {"preparing", "executing", "accepting", "starting", "paused"}
+logger = logging.getLogger(__name__)
 
 
 class AutomationError(ValueError):
@@ -163,20 +166,27 @@ class ProjectAutomation:
         bench = self.bench
         token = _DRIVER.set(run.id)
         owns_app = False
+        phase = "preparing_environment"
+        task_code = ""
         try:
             async with asyncio.timeout(self.timeout_s):
                 self.check(run)
                 await bench.prepare_automation_environment(run, bench._ensure_run_repo(run), initial=True)
+                phase = "assigning_bots"
                 for code in run.tasks:
+                    task_code = code
                     await bench._auto_assign_task(run, code)
                     if not (run.tasks[code].get("assignment") or {}).get("assignee_bot_id"):
                         raise AutomationError(f"{code} 没有可用的项目 Bot")
+                phase = "freezing_bot_pins"
+                task_code = ""
                 await freeze_bot_pins(
                     run.id,
                     sorted({t["assignment"]["assignee_bot_id"] for t in run.tasks.values()}),
                     db_path=bench.db_path,
                 )
                 self.update(run, "executing")
+                phase = "executing_tasks"
                 while any(t["state"] != "done" for t in run.tasks.values()):
                     await self._wait_unpaused(run, "executing")
                     started = await bench.schedule_once(run)
@@ -188,6 +198,7 @@ class ProjectAutomation:
                         raise AutomationError("任务产生了需要人工确认的问题")
                     if not started or any(t["state"] in {"needs_human", "budget_or_stuck", "blocked", "failed"} for t in run.tasks.values()):
                         raise AutomationError("任务执行受阻，请查看任务错误与日志")
+                phase = "accepting"
                 self.update(run, "accepting")
                 await self._wait_unpaused(run, "accepting")
                 result = await bench.accept(run)
@@ -200,6 +211,7 @@ class ProjectAutomation:
                 self.check(run)
                 await bench.resolve_gate(run, gate["id"], "approve", {"reason": "已授权自动验收，真实验收通过"}, actor="automation")
                 await self._wait_unpaused(run, "starting")
+                phase = "starting_application"
                 self.update(run, "starting")
                 from app.workspace.projects import checked_git
 
@@ -236,7 +248,25 @@ class ProjectAutomation:
                 "自动执行失败，请检查任务和运行日志"
             )
             root = Path(bench.projects[run.project_id]["directory"])
-            self.update(run, "blocked", error=safe_text(error, project_secrets(root))[:1200])
+            secrets = project_secrets(root)
+            diagnostic = safe_text(
+                f"time={time.time()} run={run.id} phase={phase} task={task_code}\n"
+                + "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)),
+                secrets,
+            )
+            # Format before logging: exc_info would expose the unredacted exception.
+            logger.error("Automation failure\n%s", diagnostic)
+            diagnostic_path = Path(bench.data_dir) / "diagnostics" / f"automation-{run.id}.log"
+            try:
+                diagnostic_path.parent.mkdir(parents=True, exist_ok=True)
+                with diagnostic_path.open("a", encoding="utf-8") as handle:
+                    handle.write(diagnostic + "\n")
+            except OSError:
+                logger.warning("Could not save automation diagnostic for run %s", run.id)
+            self.update(
+                run, "blocked", error=safe_text(error, secrets)[:1200],
+                error_type=type(exc).__name__, phase=phase, task_code=task_code,
+            )
         finally:
             if owns_app:
                 await bench.local_runner.stop(run.project_id)
