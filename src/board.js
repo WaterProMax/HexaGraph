@@ -8,7 +8,9 @@
  *  - 计算 last_report_at 与 minutes_ago；
  *  - 最近上报时间超过配置时效阈值时置 stale=true 并给出“信息可能过期”提示；
  *  - 无当日有效上报的楼层返回“暂无数据”；
- *  - 仅使用当日（report_date 与 now 同自然日）记录，跨日后旧记录不参与聚合。
+ *  - 仅使用当日（report_date 与 now 同自然日）记录，跨日后旧记录不参与聚合；
+ *  - 按 building_id 过滤：缺省返回全部楼栋并按楼栋分组，指定楼栋时只返回该楼栋楼层；
+ *    楼层顺序与配置清单一致。
  *
  * 楼栋楼层清单与时效阈值全部来自 src/config.js，不硬编码。
  */
@@ -61,7 +63,7 @@ function effectiveTimeMs(record) {
 }
 
 /**
- * 从全部记录中筛出当日有效记录，并按 floor_id 归组。
+ * 从全部记录中筛出当日有效记录，并按 building_id::floor_id 归组。
  * 有效记录：report_date 与 now 同自然日，且档位可识别。
  */
 function groupTodayRecords(nowMs) {
@@ -110,16 +112,63 @@ function pickLatest(entries) {
   return latest;
 }
 
+/** 生成单个楼栋的楼层行，顺序与配置清单一致。 */
+function buildBuildingRows(building, groups, nowMs, threshold) {
+  const floors = config.getFloors(building.building_id);
+  if (!Array.isArray(floors)) {
+    return [];
+  }
+
+  const rows = [];
+  for (const floor of floors) {
+    const key = `${building.building_id}::${floor.floor_id}`;
+    const entries = groups.get(key);
+    const latest = entries && entries.length > 0 ? pickLatest(entries) : null;
+
+    if (!latest) {
+      rows.push({
+        building_id: building.building_id,
+        building_name: building.name,
+        floor_id: floor.floor_id,
+        floor_name: floor.name,
+        status_label: LABEL_NO_DATA,
+        last_report_at: null,
+        minutes_ago: null,
+        stale: false,
+        stale_message: null,
+      });
+      continue;
+    }
+
+    const minutesAgo = Math.max(0, Math.floor((nowMs - latest.timeMs) / 60000));
+    const stale = minutesAgo > threshold;
+    rows.push({
+      building_id: building.building_id,
+      building_name: building.name,
+      floor_id: floor.floor_id,
+      floor_name: floor.name,
+      status_label: LEVEL_LABELS[latest.record.level],
+      last_report_at: new Date(latest.timeMs).toISOString(),
+      minutes_ago: minutesAgo,
+      stale,
+      stale_message: stale ? MESSAGE_STALE : null,
+    });
+  }
+  return rows;
+}
+
 /**
  * 生成看板数据。
  *
  * @param {object} [input]
  * @param {string} [input.building_id] 按楼栋过滤，缺省返回全部楼栋
  * @param {string|number|Date} input.now 当前时间，用于过期判断与跨日重置
- * @returns {{ok: true, board: Array<object>, stale_threshold_minutes: number}
+ * @returns {{ok: true, board: Array<object>, groups: Array<object>, stale_threshold_minutes: number}
  *          | {ok: false, error: string, message?: string}}
- *   board 每项含 building_id、building_name、floor_id、floor_name、
- *   status_label、last_report_at、minutes_ago、stale、stale_message。
+ *   board 为扁平楼层行，每项含 building_id、building_name、floor_id、floor_name、
+ *   status_label、last_report_at、minutes_ago、stale、stale_message；
+ *   groups 为按楼栋分组结果，每项含 building_id、building_name、floors（楼层行数组），
+ *   楼栋顺序与楼层顺序均与配置清单一致。
  */
 function getBoard(input) {
   const payload = input && typeof input === 'object' ? input : {};
@@ -142,48 +191,20 @@ function getBoard(input) {
     : config.getBuildings().filter((item) => item.building_id === buildingId);
 
   const board = [];
+  const grouped = [];
   for (const building of buildings) {
-    const floors = config.getFloors(building.building_id);
-    if (!Array.isArray(floors)) {
-      continue;
-    }
-    for (const floor of floors) {
-      const key = `${building.building_id}::${floor.floor_id}`;
-      const entries = groups.get(key);
-      const latest = entries && entries.length > 0 ? pickLatest(entries) : null;
-
-      if (!latest) {
-        board.push({
-          building_id: building.building_id,
-          building_name: building.name,
-          floor_id: floor.floor_id,
-          floor_name: floor.name,
-          status_label: LABEL_NO_DATA,
-          last_report_at: null,
-          minutes_ago: null,
-          stale: false,
-          stale_message: null,
-        });
-        continue;
-      }
-
-      const minutesAgo = Math.max(0, Math.floor((nowMs - latest.timeMs) / 60000));
-      const stale = minutesAgo > threshold;
-      board.push({
-        building_id: building.building_id,
-        building_name: building.name,
-        floor_id: floor.floor_id,
-        floor_name: floor.name,
-        status_label: LEVEL_LABELS[latest.record.level],
-        last_report_at: new Date(latest.timeMs).toISOString(),
-        minutes_ago: minutesAgo,
-        stale,
-        stale_message: stale ? MESSAGE_STALE : null,
-      });
+    const rows = buildBuildingRows(building, groups, nowMs, threshold);
+    grouped.push({
+      building_id: building.building_id,
+      building_name: building.name,
+      floors: rows,
+    });
+    for (const row of rows) {
+      board.push(row);
     }
   }
 
-  return { ok: true, board, stale_threshold_minutes: threshold };
+  return { ok: true, board, groups: grouped, stale_threshold_minutes: threshold };
 }
 
 module.exports = {
