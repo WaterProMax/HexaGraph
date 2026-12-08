@@ -1,0 +1,762 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "实现配置数据与只读查询接口 C1",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-05",
+        "N-05",
+        "C1"
+      ],
+      "description": "在 src/config.js 中提供楼栋清单（D1）、楼层清单（D2）、时效阈值（默认 60 分钟）与冷却时间（默认 30 分钟）的配置读取，并导出 getBuildings()、getFloors(buildingId)、getStaleThresholdMinutes()、getCooldownMinutes() 等只读查询函数，实现 C1 接口；楼栋不存在时返回 building_not_found 错误。同时在 tests/config.test.js 中覆盖：清单结构完整、按楼栋过滤楼层、默认阈值与冷却数值、未知楼栋报错。所有参数来自配置文件而非硬编码在页面。",
+      "inputs": [],
+      "write_set": [
+        "src/config.js",
+        "tests/config.test.js"
+      ],
+      "outputs": [
+        "src/config.js",
+        "tests/config.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/config.test.js"
+          ],
+          "pass_criteria": "全部用例通过：楼栋与楼层清单可读取、按 building_id 过滤正确、默认时效阈值 60 分钟与冷却 30 分钟可读取、未知楼栋返回 building_not_found",
+          "from_criterion": "F-05 / N-05 / C1：楼栋楼层清单、时效阈值、冷却时间做成可配置项并提供只读查询"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "实现楼栋楼层合法性校验",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-05",
+        "C1"
+      ],
+      "description": "在 src/validate.js 中实现 validateBuildingFloor(buildingId, floorId)，基于 src/config.js 的清单校验楼栋楼层是否合法，返回 {valid, error}；楼栋不存在返回 building_not_found，楼层不属于该楼栋返回 invalid_floor。在 tests/validate.test.js 中覆盖合法组合、未知楼栋、楼栋存在但楼层不属于该楼栋、空值入参等边界。",
+      "inputs": [],
+      "write_set": [
+        "src/validate.js",
+        "tests/validate.test.js"
+      ],
+      "outputs": [
+        "src/validate.js",
+        "tests/validate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/validate.test.js"
+          ],
+          "pass_criteria": "全部用例通过：清单内楼栋楼层校验为 valid，未知楼栋返回 building_not_found，楼层不属于该楼栋返回 invalid_floor，空值入参被拒绝",
+          "from_criterion": "F-05：上报与看板只能从清单中选取，楼栋楼层不在清单内则请求被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "补充配置模块集成测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-05",
+        "N-05",
+        "C1"
+      ],
+      "description": "新增 tests/config.integration.test.js，从模块对外视角验证 C1 与校验逻辑协同：按每个楼栋逐一取楼层清单并与校验函数结果一致、阈值与冷却时间均为正整数且可被其他模块读取、配置项不写死在页面文件（校验 src/config.js 导出即可满足调用方需求）。不修改源码实现，只做集成层断言。",
+      "inputs": [],
+      "write_set": [
+        "tests/config.integration.test.js"
+      ],
+      "outputs": [
+        "tests/config.integration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/config.integration.test.js"
+          ],
+          "pass_criteria": "全部用例通过：每个楼栋的楼层清单与校验函数结果一致，时效阈值与冷却时间为正整数，配置读取接口可被外部模块直接调用",
+          "from_criterion": "N-05 / C1：关键参数可配置且以只读接口对外提供，校验与清单数据一致"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "实现上报者标识存储与冷却判定接口 C2",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-04",
+        "N-04",
+        "C2"
+      ],
+      "description": "在 src/identity.js 中实现 M2 核心逻辑：以 openid 为唯一标识记录每个 openid 在各楼层最近一次上报时间（仅保存 openid 与时间戳，不保存姓名、学号、手机号、位置等任何信息）；提供 checkCooldown(openid, floor_id, now, cooldown_minutes) 返回 {allowed, last_report_at}，当 now 与该 openid 在该楼层最近上报时间之差小于冷却分钟数时 allowed=false 并给出 cooldown_active 错误语义；提供 recordReport(openid, floor_id, now) 更新最近上报时间；冷却按最近一次上报时间加冷却分钟数计算，跨日后自然失效。同时在 tests/identity.test.js 中覆盖：首次上报允许、冷却内重复上报被拒、超过冷却时间后允许、不同 openid 互不影响、不同楼层互不影响、跨日后冷却失效、存储对象中不含 openid 与时间戳之外的字段。",
+      "inputs": [],
+      "write_set": [
+        "src/identity.js",
+        "tests/identity.test.js"
+      ],
+      "outputs": [
+        "src/identity.js",
+        "tests/identity.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/identity.test.js"
+          ],
+          "pass_criteria": "全部用例通过：冷却内重复上报被拒、超时后可再报、不同账号与不同楼层互不影响、跨日冷却失效、存储仅含 openid 与时间戳",
+          "from_criterion": "F-04：同一账号在冷却时间内对同一楼层再次上报被拒绝，换账号上报则成功"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "实现上报者身份解析与防刷校验封装",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-04",
+        "N-04",
+        "C2"
+      ],
+      "description": "在 src/auth.js 中实现小程序侧身份入口：resolveOpenid(loginContext) 从微信登录态中取出 openid，缺失或为空时返回身份缺失错误；assertCanReport(openid, floor_id, now, cooldown_minutes) 复用 src/identity.js 的冷却判定，允许时返回 {allowed:true, last_report_at}，拒绝时返回 {allowed:false, error:'cooldown_active', message:'稍后再报'}；同时提供 getLastReportAt(openid, floor_id) 只读查询。在 tests/auth.test.js 中覆盖：正常解析 openid、登录态缺失报错、冷却内拒绝并带提示文案、冷却外放行、只读查询返回最近上报时间。",
+      "inputs": [
+        "src/identity.js"
+      ],
+      "write_set": [
+        "src/auth.js",
+        "tests/auth.test.js"
+      ],
+      "outputs": [
+        "src/auth.js",
+        "tests/auth.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth.test.js"
+          ],
+          "pass_criteria": "全部用例通过：openid 正常解析、缺失登录态报错、冷却内返回拒绝与稍后再报提示、冷却外放行、只读查询返回最近上报时间",
+          "from_criterion": "F-04：同一账号在冷却时间内对同一楼层再次上报，系统拒绝并提示稍后再报"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "补充身份与防刷模块集成测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-04",
+        "N-04",
+        "C2"
+      ],
+      "description": "新增 tests/identity.integration.test.js，串联 src/auth.js 与 src/identity.js 验证端到端防刷流程：账号 A 首次上报成功并写入最近上报时间；账号 A 在冷却时间内再次上报同一楼层被拒且提示稍后再报；账号 B 对同一楼层立即上报成功；账号 A 对另一楼层上报成功；时间推进超过冷却分钟后账号 A 可再次上报；跨自然日后冷却自然失效；校验存储中不含姓名、学号、手机号、位置等隐私字段。不改动已有源码文件。",
+      "inputs": [
+        "src/auth.js"
+      ],
+      "write_set": [
+        "tests/identity.integration.test.js"
+      ],
+      "outputs": [
+        "tests/identity.integration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/identity.integration.test.js"
+          ],
+          "pass_criteria": "全部集成用例通过：同账号冷却内被拒、换账号成功、换楼层成功、冷却到期后可再报、跨日冷却失效、存储无隐私字段",
+          "from_criterion": "F-04：同一账号在冷却时间内对同一楼层再次上报被拒绝并提示稍后再报，换账号上报则成功；N-04：仅采集微信登录标识"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "实现上报记录写入与本人当天记录查询（接口 C3）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "F-05",
+        "C3"
+      ],
+      "description": "在 src/reports.js 中实现上报记录存储与写入：接收 openid、building_id、floor_id、level、note，调用 M1 的楼栋楼层校验（src/validate.js）拒绝清单外的楼栋楼层，调用 M2 的冷却判定（src/identity.js）拒绝冷却期内的重复上报，写入含 report_id、openid、building_id、floor_id、level、note、created_at、updated_at、report_date 的记录；同时实现按 openid 查询本人当天（自然日）上报记录列表。不实现修正逻辑（由 L2 负责），不实现看板聚合（属 W4）。测试写入 tests/reports.test.js，覆盖合法上报成功、非法楼层被拒、冷却期内被拒、本人当天记录只含当天数据。",
+      "inputs": [],
+      "write_set": [
+        "src/reports.js",
+        "tests/reports.test.js"
+      ],
+      "outputs": [
+        "src/reports.js",
+        "tests/reports.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reports.test.js"
+          ],
+          "pass_criteria": "全部用例通过：合法上报返回 report_id 与 created_at 并入库；楼栋楼层不在清单内返回 invalid_floor；同一 openid 在冷却时间内重复上报返回 cooldown_active；my_reports 仅返回该 openid 当天记录",
+          "from_criterion": "F-02 给定学生到达某楼层提交上报则记录带时间戳入库；F-05 楼栋楼层不在清单内则请求被拒绝；F-04 冷却期内重复上报被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W1-03",
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "实现本人上报的一次修正并记录修正时间",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-07",
+        "C3"
+      ],
+      "description": "在 src/reports.js 中增量实现修正能力：按 report_id 定位记录，校验记录属于当前 openid（否则 not_owner）、属于当天且尚未修正（否则 already_corrected），更新 level、note 与 updated_at，保留 created_at 与 report_date；修正后 my_reports 中可见 updated_at。测试追加到 tests/reports.test.js，覆盖修正成功、非本人修正被拒、二次修正被拒、修正后记录含 updated_at。",
+      "inputs": [
+        "src/reports.js"
+      ],
+      "write_set": [
+        "src/reports.js",
+        "tests/reports.test.js"
+      ],
+      "outputs": [
+        "src/reports.js",
+        "tests/reports.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reports.test.js"
+          ],
+          "pass_criteria": "全部用例通过：本人当天上报修正成功且 updated_at 非空、created_at 不变；非本人 openid 修正返回 not_owner；同一记录二次修正返回 already_corrected",
+          "from_criterion": "F-07 给定学生修正自己的上报，当修正提交成功，则记录中可见修正时间"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "补充上报与纠错模块集成测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "F-05",
+        "F-07",
+        "C3"
+      ],
+      "description": "新增 tests/reports.integration.test.js，串联 M1 配置校验、M2 冷却判定与 M3 上报/查询/修正，验证：上报成功后本人当天记录可查到该条；换账号同楼层可上报成功、同账号冷却期内被拒；修正后记录档位与 updated_at 同步变化；非法楼栋楼层在任何入口均被拒绝。不修改 src 下源码。",
+      "inputs": [
+        "src/reports.js"
+      ],
+      "write_set": [
+        "tests/reports.integration.test.js"
+      ],
+      "outputs": [
+        "tests/reports.integration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reports.integration.test.js"
+          ],
+          "pass_criteria": "全部集成用例通过：上报-查询-修正链路闭环；换账号上报成功而原账号冷却期内被拒；非法楼栋楼层请求被拒绝",
+          "from_criterion": "F-02 上报后记录可查；F-04 换账号上报则成功；F-05 清单外楼栋楼层请求被拒绝；F-07 修正后记录更新"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "实现看板聚合核心逻辑（接口 C4）",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-01",
+        "F-03",
+        "F-08",
+        "F-09",
+        "C4"
+      ],
+      "description": "在 src/board.js 实现 C4 聚合逻辑：按楼栋楼层聚合当日有效上报，取最近一条有效上报档位作为 status_label（有空位/基本满/已满），计算 last_report_at 与 minutes_ago；最近上报时间超过配置时效阈值时置 stale=true 并标记“信息可能过期”；无当日有效上报的楼层返回“暂无数据”；仅使用当日（report_date 与 now 同自然日）记录，跨日后旧记录不参与聚合。楼栋楼层清单与阈值从 src/config.js 读取，不写死。同时创建 tests/board.test.js 覆盖上述场景（含多条上报取最近一条、过期、无数据、跨日重置）。",
+      "inputs": [],
+      "write_set": [
+        "src/board.js",
+        "tests/board.test.js"
+      ],
+      "outputs": [
+        "src/board.js",
+        "tests/board.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/board.test.js"
+          ],
+          "pass_criteria": "全部用例通过：多条有效上报取最近一条档位与时间；超阈值标记 stale；无数据楼层为“暂无数据”；跨日后为“暂无数据”",
+          "from_criterion": "F-01/F-03/F-08/F-09"
+        }
+      ],
+      "depends_on": [
+        "W1-03",
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "实现按楼栋过滤与看板分组输出",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-01",
+        "F-06",
+        "C4"
+      ],
+      "description": "在 src/board.js 中补充按 building_id 过滤的看板查询：缺省返回全部楼栋并按楼栋分组，指定 building_id 时只返回该楼栋楼层；楼层顺序与配置清单一致。在 tests/board.test.js 追加分组与过滤用例（含 building_not_found 处理）。",
+      "inputs": [
+        "src/board.js"
+      ],
+      "write_set": [
+        "src/board.js",
+        "tests/board.test.js"
+      ],
+      "outputs": [
+        "src/board.js",
+        "tests/board.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/board.test.js"
+          ],
+          "pass_criteria": "全部用例通过：缺省返回按楼栋分组的全部楼层；指定楼栋只返回该楼栋楼层且顺序与配置一致",
+          "from_criterion": "F-01/F-06/C4"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "补充看板聚合模块集成测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-01",
+        "F-03",
+        "F-08",
+        "F-09",
+        "C4"
+      ],
+      "description": "新建 tests/board.integration.test.js，串联配置、上报记录与看板聚合：模拟同一楼层多条上报、过期上报、修正后状态更新、跨日重置等端到端场景，验证 C4 输出字段（status_label、last_report_at、minutes_ago、stale）与 DEC-1/DEC-2/DEC-3 口径一致。",
+      "inputs": [
+        "src/board.js"
+      ],
+      "write_set": [
+        "tests/board.integration.test.js"
+      ],
+      "outputs": [
+        "tests/board.integration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/board.integration.test.js"
+          ],
+          "pass_criteria": "全部集成用例通过：聚合取最近一条有效上报、过期标记、修正后看板更新、跨日恢复“暂无数据”",
+          "from_criterion": "F-01/F-03/F-08/F-09/C4"
+        }
+      ],
+      "depends_on": [
+        "W4-01",
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "实现看板页与上报页的界面逻辑（含楼栋切换与文字标签展示）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-06",
+        "N-01",
+        "N-06",
+        "C1",
+        "C4"
+      ],
+      "description": "在 src/pages/board.js 中实现看板页与上报页的界面逻辑：调用 C1 获取楼栋清单与所选楼栋楼层清单，调用 C4 获取看板数据并按楼栋分组渲染；每个楼层以文字标签展示状态（有空位/紧张/无空位/暂无数据），并展示“x 分钟前上报”；stale 为真时追加“信息可能过期”文字标记；支持切换楼栋后仅展示该楼栋楼层；提交上报后重新拉取看板数据刷新。状态一律以文字标签呈现，颜色仅作辅助。不重复实现 src/board.js、src/config.js 等已由 W1/W4 交付的模块，仅做界面层组装。测试写入 tests/pages.board.test.js，覆盖按楼栋分组渲染、切换楼栋后楼层列表过滤、无数据楼层显示“暂无数据”、过期标记文字、上报后刷新可见更新。",
+      "inputs": [],
+      "write_set": [
+        "src/pages/board.js",
+        "tests/pages.board.test.js"
+      ],
+      "outputs": [
+        "src/pages/board.js",
+        "tests/pages.board.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/pages.board.test.js"
+          ],
+          "pass_criteria": "测试全部通过：按楼栋分组展示各楼层文字状态标签与“x 分钟前上报”；切换楼栋后楼层列表只含该楼栋楼层；无上报楼层显示“暂无数据”；超过时效阈值显示“信息可能过期”文字。",
+          "from_criterion": "F-01 / F-03 / F-06 / N-06"
+        }
+      ],
+      "depends_on": [
+        "W1-03",
+        "W3-03",
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "实现我的上报页与修正交互",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-07",
+        "N-01",
+        "C3"
+      ],
+      "description": "在 src/pages/my-reports.js 中实现“我的上报”页界面逻辑：调用 C3 查询本人当天上报记录并列表展示（含档位、备注、上报时间、修正时间）；对未修正记录提供一次修正入口，提交修正后调用 C3 修正接口并刷新列表与看板数据。不修改 src/reports.js 的业务逻辑，仅做界面层调用与展示。测试写入 tests/pages.my-reports.test.js，覆盖当天记录展示、修正成功后记录中出现修正时间、已修正记录不可再次修正。",
+      "inputs": [
+        "src/pages/board.js"
+      ],
+      "write_set": [
+        "src/pages/my-reports.js",
+        "tests/pages.my-reports.test.js"
+      ],
+      "outputs": [
+        "src/pages/my-reports.js",
+        "tests/pages.my-reports.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/pages.my-reports.test.js"
+          ],
+          "pass_criteria": "测试全部通过：展示本人当天上报记录；修正提交成功后记录中可见修正时间；已修正记录不再提供修正入口。",
+          "from_criterion": "F-07 / C3"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "端到端场景验收测试（看板、上报、过期、防刷、切换、纠错、聚合、跨日重置）",
+      "parent": "W5",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-06",
+        "F-07",
+        "N-01",
+        "N-03",
+        "N-06",
+        "C1",
+        "C3",
+        "C4"
+      ],
+      "description": "编写 tests/e2e.scenarios.test.js，串联 W1–W4 已交付的 src/config.js、src/validate.js、src/identity.js、src/auth.js、src/reports.js、src/board.js 与 L1/L2 的界面逻辑，逐条覆盖验收标准：进入首页按楼栋分组展示状态与时间；提交“有空位”后看板刷新变为“有空位”且时间为刚刚；超过阈值显示“信息可能过期”；同账号冷却内重复上报被拒、换账号成功；非清单楼栋楼层被拒；切换楼栋仅显示该楼栋楼层；修正后看板更新且记录含修正时间；多条有效上报取最近一条；跨日后显示“暂无数据”；无上报楼层显示“暂无数据”。不新增业务实现，仅做场景级断言。",
+      "inputs": [
+        "src/pages/board.js",
+        "src/pages/my-reports.js"
+      ],
+      "write_set": [
+        "tests/e2e.scenarios.test.js"
+      ],
+      "outputs": [
+        "tests/e2e.scenarios.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e.scenarios.test.js"
+          ],
+          "pass_criteria": "全部场景断言通过：看板分组展示、上报后刷新可见、过期标记、冷却拦截与换账号成功、非法楼栋楼层拒绝、楼栋切换过滤、修正后看板更新并含修正时间、多上报取最近一条、跨日重置为“暂无数据”、无数据楼层显示“暂无数据”。",
+          "from_criterion": "F-01 / F-02 / F-03 / F-04 / F-05 / F-06 / F-07 / F-08 / F-09"
+        }
+      ],
+      "depends_on": [
+        "W5-01",
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "配置与基础数据模块",
+      "module": "M1",
+      "summary": "实现楼栋/楼层清单、时效阈值、冷却时间的配置读取与只读查询接口 C1，并提供楼栋楼层合法性校验；交付 D1、D2 配置数据与校验逻辑。",
+      "sources": [
+        "F-05",
+        "N-05",
+        "C1"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "身份与防刷模块",
+      "module": "M2",
+      "summary": "基于微信登录标识实现上报者识别与同楼层冷却拦截，交付接口 C2 及上报者标识存储（仅 openid 与最近上报时间）。",
+      "sources": [
+        "F-04",
+        "N-04",
+        "C2"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "上报与纠错模块",
+      "module": "M3",
+      "summary": "实现空位档位上报、楼栋楼层合法性校验、上报记录写入，以及本人当天记录查询与一次修正（记录修正时间），交付接口 C3。",
+      "sources": [
+        "F-02",
+        "F-07",
+        "F-05",
+        "C3"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "看板聚合模块",
+      "module": "M4",
+      "summary": "实现按楼栋楼层聚合当日有效上报、取最近一条有效上报档位、计算上报时间与过期标记、无数据楼层返回“暂无数据”及跨日重置口径，交付接口 C4。",
+      "sources": [
+        "F-01",
+        "F-03",
+        "F-08",
+        "F-09",
+        "C4"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "小程序界面与端到端验收",
+      "module": "M5",
+      "summary": "实现看板页、上报页、我的上报页，按楼栋切换楼层列表，文字标签展示状态与“x 分钟前上报”“信息可能过期”标记，提交后刷新看板；完成各功能场景的端到端验收。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-06",
+        "F-07",
+        "N-01",
+        "N-03",
+        "N-06",
+        "C1",
+        "C3",
+        "C4"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
