@@ -1,0 +1,14 @@
+{
+  "source": "model",
+  "languages": [],
+  "summary": "项目中仅包含 HTML 静态文件和 Python 测试用例，无实际应用入口或运行时依赖。根据资料，index.html 是静态页面，src/__init__.py 和 tests 目录下的文件仅为脚手架内容，不构成应用语言证据。因此，该项目不包含任何后端或前端运行时环境。",
+  "blockers": [
+    "当前项目为纯静态网页项目，无 HTTP/Web 预览入口",
+    "项目中未发现任何后端语言（如 Python、Node.js、Go 等）或前端框架相关源码",
+    "无实际应用入口文件（如 app.py、main.go、index.js 等）"
+  ],
+  "fingerprint": "a06e540a190ab873eefe22314acfce8e36e5bdc3feed2099a80b8203565399f0",
+  "config_digest": null,
+  "analyzed_at": "2026-12-08T10:15:51.608803+00:00",
+  "model_slot": "coder"
+}
