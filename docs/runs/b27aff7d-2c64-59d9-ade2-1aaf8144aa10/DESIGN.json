@@ -1,0 +1,565 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "记账录入模块",
+      "responsibility": "提供极速记一笔、预设分类快捷选择、记账日期可改、收入记录、可选备注的录入能力，保存后清空输入框并可直接记下一笔",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05"
+      ],
+      "provides": [
+        "C1",
+        "C2"
+      ],
+      "depends_on": [
+        "M4",
+        "M6"
+      ],
+      "data": [
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "明细与查找模块",
+      "responsibility": "提供明细列表、月份切换、分类筛选、日期范围与关键词搜索，以及修改与删除（含二次确认）",
+      "sources": [
+        "F-07",
+        "F-08",
+        "F-05"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M4",
+        "M6"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "本月概览模块",
+      "responsibility": "按整数分计算并展示本月总支出、总收入、结余及支出分类金额与占比，保证与明细逐笔求和一致",
+      "sources": [
+        "F-06",
+        "F-04"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M4"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "本地存储与持久化模块",
+      "responsibility": "以整数分存储记录，提供增删改查、按条件查询与汇总聚合，保证杀进程重开后数据不变",
+      "sources": [
+        "F-09",
+        "F-01",
+        "F-06",
+        "N-02"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "导出导入模块",
+      "responsibility": "将本地记录导出为自有格式文件，并在清空后导入恢复，导入中断不破坏原有数据",
+      "sources": [
+        "F-09"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M4"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "分类配置模块",
+      "responsibility": "集中维护内置分类清单与货币符号，供录入与筛选使用；F-11 待定期间仅提供固定内置分类",
+      "sources": [
+        "F-02",
+        "F-11",
+        "N-05"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "首页与空状态模块",
+      "responsibility": "呈现首页入口与首次无记录时的一行提示，保存首笔后提示消失，不弹阻塞式弹窗",
+      "sources": [
+        "F-10",
+        "F-01"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M3",
+        "M4"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "amount_cents",
+          "type": "integer",
+          "required": true,
+          "description": "金额，以分为单位的整数"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "收支类型：expense 或 income"
+        },
+        {
+          "name": "category_id",
+          "type": "string",
+          "required": true,
+          "description": "分类编号，来自分类配置"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "记账日期，YYYY-MM-DD，可为过去日期"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": false,
+          "description": "可选备注"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": true,
+          "description": "新记录编号"
+        },
+        {
+          "name": "saved",
+          "type": "boolean",
+          "required": true,
+          "description": "是否保存成功"
+        }
+      ],
+      "errors": [
+        "invalid_amount",
+        "invalid_type",
+        "unknown_category",
+        "invalid_date"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "last_used_category_id",
+          "type": "string",
+          "required": true,
+          "description": "上次保存使用的分类编号，用于再次打开时高亮"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": false,
+          "description": "月份筛选，YYYY-MM"
+        },
+        {
+          "name": "category_id",
+          "type": "string",
+          "required": false,
+          "description": "分类筛选"
+        },
+        {
+          "name": "date_from",
+          "type": "string",
+          "required": false,
+          "description": "日期范围起，YYYY-MM-DD"
+        },
+        {
+          "name": "date_to",
+          "type": "string",
+          "required": false,
+          "description": "日期范围止，YYYY-MM-DD"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "备注关键词"
+        },
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": false,
+          "description": "修改或删除的目标记录编号"
+        },
+        {
+          "name": "patch",
+          "type": "object",
+          "required": false,
+          "description": "修改字段集合，含金额、分类、日期、备注"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "匹配的记录列表"
+        },
+        {
+          "name": "deleted",
+          "type": "boolean",
+          "required": true,
+          "description": "删除是否完成"
+        }
+      ],
+      "errors": [
+        "record_not_found",
+        "invalid_amount",
+        "invalid_date"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M3",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": true,
+          "description": "统计月份，YYYY-MM"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "total_expense_cents",
+          "type": "integer",
+          "required": true,
+          "description": "本月总支出，整数分"
+        },
+        {
+          "name": "total_income_cents",
+          "type": "integer",
+          "required": true,
+          "description": "本月总收入，整数分"
+        },
+        {
+          "name": "balance_cents",
+          "type": "integer",
+          "required": true,
+          "description": "结余，整数分"
+        },
+        {
+          "name": "by_category",
+          "type": "array",
+          "required": true,
+          "description": "各分类支出金额（整数分）与占比"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C5",
+      "provider": "M4",
+      "consumers": [
+        "M1",
+        "M2",
+        "M3",
+        "M5",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "query",
+          "type": "object",
+          "required": false,
+          "description": "查询条件，含月份、分类、日期范围、关键词"
+        },
+        {
+          "name": "record",
+          "type": "object",
+          "required": false,
+          "description": "待写入或更新的记录"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "记录列表"
+        },
+        {
+          "name": "count",
+          "type": "integer",
+          "required": true,
+          "description": "记录条数"
+        },
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "操作是否成功"
+        }
+      ],
+      "errors": [
+        "storage_full",
+        "write_failed",
+        "record_not_found"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M5",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "file_content",
+          "type": "string",
+          "required": true,
+          "description": "自有格式导出文件内容"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exported_count",
+          "type": "integer",
+          "required": true,
+          "description": "导出记录条数"
+        },
+        {
+          "name": "imported_count",
+          "type": "integer",
+          "required": true,
+          "description": "导入记录条数"
+        },
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "导入是否成功"
+        }
+      ],
+      "errors": [
+        "invalid_file",
+        "import_interrupted",
+        "storage_full"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M6",
+      "consumers": [
+        "M1",
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "categories",
+          "type": "array",
+          "required": true,
+          "description": "内置分类清单，含编号、名称、收支类型"
+        },
+        {
+          "name": "currency_symbol",
+          "type": "string",
+          "required": true,
+          "description": "货币符号，本版固定人民币"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "name": "D1",
+      "description": "记账记录",
+      "fields": [
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": true,
+          "description": "记录唯一编号"
+        },
+        {
+          "name": "amount_cents",
+          "type": "integer",
+          "required": true,
+          "description": "金额，以分为单位的整数，禁止浮点"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "expense 或 income"
+        },
+        {
+          "name": "category_id",
+          "type": "string",
+          "required": true,
+          "description": "分类编号"
+        },
+        {
+          "name": "category_name",
+          "type": "string",
+          "required": true,
+          "description": "保存时的分类名，用于历史记录保留原分类名"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "记账日期 YYYY-MM-DD"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": false,
+          "description": "可选备注"
+        },
+        {
+          "name": "created_at",
+          "type": "string",
+          "required": true,
+          "description": "创建时间"
+        }
+      ]
+    },
+    {
+      "name": "D2",
+      "description": "分类配置",
+      "fields": [
+        {
+          "name": "category_id",
+          "type": "string",
+          "required": true,
+          "description": "分类编号"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "分类名称"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "所属收支类型"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "required": true,
+          "description": "是否在记账页可选；F-11 待定期间内置分类均为启用"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "金额一律以整数分存储与计算，汇总由存储层聚合，避免浮点误差（依据 F-06、N-02）。"
+    },
+    {
+      "id": "DEC-02",
+      "text": "记录中冗余保存 category_name，使分类改名或停用后历史记录仍显示原分类名（依据 F-11 验收描述，待定期间作为预留字段）。"
+    },
+    {
+      "id": "DEC-03",
+      "text": "F-11 自定义分类管理按 SPEC 保留在范围内，本设计为其提供 M6 分类配置模块与 D2 配置数据；是否最终纳入本版由 Q-02 决定，未定前只启用内置固定分类。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "plan": "记录条数上限未定：M4 在写入前检查本地存储余量，超限时返回 storage_full 并提示用户先导出，不承诺具体条数。"
+    },
+    {
+      "code": "Q-02",
+      "plan": "若 F-11 确认移出本版，M6 仅保留内置固定分类，D2 的 enabled 字段与分类管理入口不启用，其余模块接口不变。"
+    },
+    {
+      "code": "R-01",
+      "plan": "主小程序平台未确认：M4 的存储访问封装为可替换适配层，平台确定后仅替换适配实现，不改业务模块接口。"
+    },
+    {
+      "code": "R-02",
+      "plan": "数据不丢边界未定：M5 导入采用先校验后整体替换，中断时保留原数据；是否增加自动备份待与 Q-01 一并确认。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1/M4/M7；F-02→M1/M6；F-03→M1；F-04→M1/M3；F-05→M1/M2；F-06→M3/M4；F-07→M2；F-08→M2；F-09→M4/M5；F-10→M7；F-11→M6。非功能 N-02→M4，N-05→M6。"
+}
