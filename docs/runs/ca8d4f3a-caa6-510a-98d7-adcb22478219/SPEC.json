@@ -1,0 +1,227 @@
+{
+  "users": [
+    {
+      "id": "U1",
+      "profile": "需要一份可被自动化测试判定的最小静态页面的开发者",
+      "assumption": "具备 Python 3.8+ 与 pytest 环境，能执行 pytest 并查看结果"
+    },
+    {
+      "id": "U2",
+      "profile": "页面验收者",
+      "assumption": "能在桌面浏览器中打开 index.html 并人工目视确认标题与正文"
+    }
+  ],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "开发者运行测试校验页面内容",
+      "text": "开发者在仓库根目录执行 pytest，测试读取 index.html 文本，断言同时包含 Hello 与桌面测试通过，退出码为 0。"
+    },
+    {
+      "code": "S2",
+      "title": "篡改副本验证断言有效",
+      "text": "验收者删除 Hello 或桌面测试通过后运行同一测试，测试失败且退出码非 0，证明断言有效。"
+    },
+    {
+      "code": "S3",
+      "title": "验收者人工确认页面显示",
+      "text": "验收者在桌面浏览器打开 index.html，标签页标题为 Hello，页面可见正文为单行 桌面测试通过。"
+    },
+    {
+      "code": "S4",
+      "title": "检查交付目录与源码范围",
+      "text": "验收者列出交付目录，页面文件只有 index.html，且源码中无外部资源引用、后端服务或数据库配置。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "title": "单页静态页面",
+      "story": null,
+      "scenario": "S3",
+      "priority": "P0",
+      "impact": "交付唯一的可打开页面，让用户直接看到标题 Hello 与正文 桌面测试通过。",
+      "acceptance": [
+        "给定 index.html，当在浏览器中打开时，则标签页标题为 Hello，页面可见正文为单行 桌面测试通过；该条由人工目视确认，不由自动化测试判定。"
+      ],
+      "manual": [
+        true
+      ],
+      "sources": [
+        "已批准的需求规格 F-01"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "title": "页面结构约束",
+      "story": null,
+      "scenario": "S4",
+      "priority": "P0",
+      "impact": "确保页面保持纯静态单页，不引入外部资源、后端或第二个页面，降低维护与验收成本。",
+      "acceptance": [
+        "给定交付目录，当列出文件时，则页面文件只有 index.html 一个，除 index.html 与测试文件外无其他页面文件，且不存在后端服务或数据库配置。",
+        "给定 index.html 源码，当检索外部资源引用（如 <script src>、fetch(、http://、https://、<link>、<img>）时，则结果为 0 条。"
+      ],
+      "manual": [
+        false,
+        false
+      ],
+      "sources": [
+        "已批准的需求规格 F-02"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "title": "pytest 内容校验",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "把标题与正文是否正确从人工目视变为可自动判定的测试结果，失败时能指出缺失的字符串。",
+      "acceptance": [
+        "给定仓库根目录，当执行 pytest 时，则测试进程退出码为 0，输出中无 failed。",
+        "给定 index.html，当以文本方式读取时，则同时存在子串 Hello 与 桌面测试通过。",
+        "给定被篡改的副本（删除 Hello 或删除 桌面测试通过），当运行同一测试时，则测试失败、退出码非 0，证明断言有效。"
+      ],
+      "manual": [
+        false,
+        false,
+        false
+      ],
+      "sources": [
+        "已批准的需求规格 F-03"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [
+    {
+      "code": "O-01",
+      "text": "不做后端服务、数据库、接口与服务端渲染。"
+    },
+    {
+      "code": "O-02",
+      "text": "不做第二个页面、路由、导航与多语言。"
+    },
+    {
+      "code": "O-03",
+      "text": "不做样式美化、响应式布局、动画、主题与外部字体/图片/CDN。"
+    },
+    {
+      "code": "O-04",
+      "text": "不做 CI 配置、打包构建、部署与托管脚本。"
+    },
+    {
+      "code": "O-05",
+      "text": "不做浏览器端自动化（如 Playwright/Selenium）校验，标题与正文的视觉确认由人工完成。"
+    },
+    {
+      "code": "O-06",
+      "text": "不做结构级自动化校验（标题位置、正文单行），本版不承诺该点由测试覆盖。"
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "title": "编码与浏览器兼容性",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "保证中文不乱码，并在主流桌面浏览器中显示一致。",
+      "acceptance": [
+        "index.html 使用 UTF-8 编码，声明 <!DOCTYPE html> 与 <meta charset=\"utf-8\">。",
+        "在 Chrome、Edge、Firefox 当前版本中标题与正文显示一致；本版不承诺移动端适配与旧版 IE。"
+      ],
+      "manual": [
+        false,
+        true
+      ],
+      "sources": [
+        "已批准的需求规格 非功能需求 兼容性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "title": "依赖与运行环境",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": "保证运行期零依赖、测试期依赖最小，降低环境搭建成本。",
+      "acceptance": [
+        "运行期零依赖，纯静态文件；测试期仅依赖 pytest 与 Python 标准库（如 pathlib），不引入第三方解析库。",
+        "Python 3.8+ 与 pytest 可用；本版不承诺在无 Python 环境下的自动化验证。"
+      ],
+      "manual": [
+        false,
+        false
+      ],
+      "sources": [
+        "已批准的需求规格 非功能需求 依赖、运行环境"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "title": "体量与可维护性",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "控制文件体量并让测试与需求文案一一对应，便于后续修改文案时同步更新。",
+      "acceptance": [
+        "index.html 不超过 2 KB，测试文件不超过 1 KB。",
+        "测试用例集中在一个测试文件中，断言与需求字符串一一对应。"
+      ],
+      "manual": [
+        false,
+        false
+      ],
+      "sources": [
+        "已批准的需求规格 非功能需求 体量、可维护性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "title": "隐私与可访问性",
+      "story": null,
+      "scenario": null,
+      "priority": "P1",
+      "impact": "确保页面不采集、不上报任何数据，明确可访问性在本版的范围。",
+      "acceptance": [
+        "页面不采集、不上报任何数据，无网络请求与埋点。",
+        "本版不承诺可访问性等级（页面仅一行文本，无交互元素）。"
+      ],
+      "manual": [
+        false,
+        false
+      ],
+      "sources": [
+        "已批准的需求规格 非功能需求 隐私与权限、可访问性"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [
+    {
+      "code": "Q-01",
+      "text": "验收口径存在分歧：需求写的是页面标题 Hello、正文只有一行，方案按字面只断言文件包含两个字符串，结构级正确性仅靠人工确认；是否应把标题/正文位置校验纳入可判定验收，或明确降级为待用户裁决？"
+    }
+  ],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}

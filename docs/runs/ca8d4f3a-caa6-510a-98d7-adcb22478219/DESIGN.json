@@ -1,0 +1,150 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "静态页面",
+      "responsibility": "交付唯一页面 index.html：UTF-8、<!DOCTYPE html>、<meta charset=\"utf-8\">，标签页标题为 Hello，正文为单行 桌面测试通过；不含任何外部资源引用、后端或数据库配置。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "N-01",
+        "N-03",
+        "N-04"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "内容校验测试",
+      "responsibility": "单一 pytest 测试文件：以文本方式读取 index.html，断言同时包含 Hello 与 桌面测试通过；仅依赖 pytest 与 pathlib，失败时指出缺失字符串。",
+      "sources": [
+        "F-03",
+        "N-02",
+        "N-03"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M2",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "index_path",
+          "type": "string",
+          "required": true,
+          "description": "仓库根目录下 index.html 的路径，由测试用 pathlib 定位"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exit_code",
+          "type": "integer",
+          "required": true,
+          "description": "pytest 进程退出码，全部断言通过为 0，否则非 0"
+        },
+        {
+          "name": "missing_strings",
+          "type": "string[]",
+          "required": false,
+          "description": "断言失败时输出中列出的缺失子串（Hello / 桌面测试通过）"
+        }
+      ],
+      "errors": [
+        "missing_hello",
+        "missing_desktop_test_passed",
+        "index_html_not_found"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "D1",
+      "description": "index.html 文本内容",
+      "fields": [
+        {
+          "name": "title_text",
+          "type": "string",
+          "required": true,
+          "description": "标签页标题，固定为 Hello"
+        },
+        {
+          "name": "body_text",
+          "type": "string",
+          "required": true,
+          "description": "可见正文，固定为单行 桌面测试通过"
+        },
+        {
+          "name": "charset",
+          "type": "string",
+          "required": true,
+          "description": "UTF-8 编码声明"
+        },
+        {
+          "name": "doctype",
+          "type": "string",
+          "required": true,
+          "description": "<!DOCTYPE html>"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "按 SPEC 技术形态采用纯前端静态页：仅 index.html + 一个 pytest 测试文件，不引入后端、数据库、构建或 CI（对应 O-01、O-04）。",
+      "sources": [
+        "F-02",
+        "O-01",
+        "O-04"
+      ]
+    },
+    {
+      "id": "DEC-02",
+      "text": "自动化断言只做文本包含校验（Hello 与 桌面测试通过），标题位置与正文单行等结构级正确性由人工目视确认（对应 O-05、O-06）。",
+      "sources": [
+        "F-03",
+        "O-05",
+        "O-06"
+      ]
+    },
+    {
+      "id": "DEC-03",
+      "text": "测试仅使用 pytest 与 Python 标准库 pathlib，运行期零依赖（对应 N-02）。",
+      "sources": [
+        "N-02"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "若用户裁决要求把标题/正文位置校验纳入可判定验收，则在 M2 中增加对 <title> 与正文元素的解析断言（仍限标准库），否则维持 DEC-02 的文本包含口径。",
+      "status": "待用户裁决"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1；F-02→M1；F-03→M2；N-01/N-03/N-04→M1；N-02/N-03→M2。争议编号 Q-01 已记录预案。"
+}
