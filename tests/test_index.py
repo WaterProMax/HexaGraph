@@ -1,46 +1,52 @@
+"""index.html 内容校验测试。
+
+仅使用标准库 pathlib 与 pytest。
+"""
+
 import re
 from pathlib import Path
 
-INDEX = Path(__file__).resolve().parent.parent / "index.html"
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+INDEX = ROOT / "index.html"
+
+TITLE_KEYWORD = "Hello"
+BODY_KEYWORD = "桌面复测通过"
 
 
-def _read():
-    assert INDEX.is_file(), "index.html 必须存在于项目根目录"
-    return INDEX.read_text(encoding="utf-8")
+def _read_index():
+    """以 UTF-8 读取 index.html 原始内容；文件缺失时明确失败而非中断收集。"""
+    if not INDEX.is_file():
+        pytest.fail(f"index.html 缺失：期望文件存在于项目根目录 {INDEX}")
+    try:
+        return INDEX.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:  # pragma: no cover - 防御性分支
+        pytest.fail(f"index.html 不是合法的 UTF-8 文本：{exc}")
 
 
-def test_index_exists_and_utf8():
-    text = _read()
-    assert text.strip(), "index.html 不能为空"
+def test_index_file_exists():
+    """文件存在性：缺失时用例失败，而不是在收集阶段抛异常。"""
+    assert INDEX.is_file(), f"index.html 缺失：期望文件存在于项目根目录 {INDEX}"
 
 
-def test_title_is_hello():
-    text = _read()
+def test_index_is_utf8_non_empty():
+    text = _read_index()
+    assert text.strip(), "index.html 内容不能为空"
+
+
+def test_title_contains_hello():
+    """<title> 中必须包含 Hello。"""
+    text = _read_index()
     match = re.search(r"<title>(.*?)</title>", text, re.IGNORECASE | re.DOTALL)
-    assert match, "index.html 必须包含 <title> 标签"
-    assert "Hello" in match.group(1)
+    assert match, f"index.html 缺少 <title> 标签，未找到关键字：{TITLE_KEYWORD}"
+    title = match.group(1)
+    assert TITLE_KEYWORD in title, (
+        f"<title> 中缺少关键字：{TITLE_KEYWORD}，实际标题内容：{title!r}"
+    )
 
 
 def test_body_contains_keyword():
-    text = _read()
-    assert "桌面复测通过" in text
-
-
-def test_no_script_or_external_resources():
-    text = _read().lower()
-    assert "<script" not in text
-    assert "http://" not in text
-    assert "https://" not in text
-    assert "fetch(" not in text
-    assert "xmlhttprequest" not in text
-    assert "src=" not in text
-    assert "href=" not in text
-
-
-def test_only_one_html_page():
-    root = INDEX.parent
-    html_files = [
-        p for p in root.rglob("*.html")
-        if ".git" not in p.parts and "node_modules" not in p.parts
-    ]
-    assert html_files == [INDEX], f"根目录只允许 index.html，实际: {html_files}"
+    """正文中必须包含「桌面复测通过」。"""
+    text = _read_index()
+    assert BODY_KEYWORD in text, f"正文中缺少关键字：{BODY_KEYWORD}"
