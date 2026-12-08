@@ -1,36 +1,35 @@
 /**
  * 静态演示项目（课上演示内容的搬家目标）。
  *
- * 「小红书项目搭建（静态）」是一个只读快照项目：原项目页的课上演示网格已下线，
- * 其内容（规格 / 任务 / 派发 / 监控 / 时间线）以冻结数据的形式保存在这里。
- * 打开 /projects/st-… 会精确重定向到 /workstation/st-…，由工作台的五栏
- * （流程图 / 规格 / 任务 / 派发 / 执行）以只读快照展示。
+ * 目前只有「自习室空位查询小程序（静态）」：保留项目页讨论，工作台用于规格
+ * 呈现、任务编排，以及当时仓库 / 本地预览的只读快照。这是课堂演示
+ * 「Bot 讨论 → 规格 → 任务」的主路径。
  *
  * 快照由 `Test3/scripts/capture_static_snapshot.py` 生成：所有 UUID 加 `st-`
  * 前缀、任务代码加 `S` 前缀（W1-01 → SW1-01），保证静态实体永远不会与真实
  * 后端实体撞车；所有写请求在 API 层被拒绝（409 static_read_only）。
  */
 
-export const STATIC_PROJECT_ID = "st-1958d688-c67e-4ad1-a667-5e6314ab7efd";
-export const STATIC_RUN_ID = "st-09182750-4271-5e8f-8228-7db27ffb26fd";
-export const STATIC_PROJECT_NAME = "小红书项目搭建（静态）";
+export const STUDY_STATIC_PROJECT_ID = "st-0bef1c30-849c-4744-9a03-acfd5fbd9abc";
+export const STUDY_STATIC_RUN_ID = "st-62678a48-5aea-5f86-a08c-440e409ce554";
+export const STUDY_STATIC_PROJECT_NAME = "自习室空位查询小程序（静态）";
 
 /** Sidebar / project-list entry; kept in sync with the snapshot project. */
-export const STATIC_PROJECT_ENTRY = {
-  id: STATIC_PROJECT_ID,
-  name: STATIC_PROJECT_NAME,
+export const STUDY_STATIC_PROJECT_ENTRY = {
+  id: STUDY_STATIC_PROJECT_ID,
+  name: STUDY_STATIC_PROJECT_NAME,
   profile: "python-pytest",
 };
 
 /** Slim run-list entry so the static project resolves a run without loading the big snapshot. */
-export const STATIC_RUN_SUMMARY = {
-  id: STATIC_RUN_ID,
-  project_id: STATIC_PROJECT_ID,
-  status: "waiting",
-  stage: "7",
-  revision: 2,
+export const STUDY_STATIC_RUN_SUMMARY = {
+  id: STUDY_STATIC_RUN_ID,
+  project_id: STUDY_STATIC_PROJECT_ID,
+  status: "done",
+  stage: "done",
+  revision: 20,
   paused: false,
-  idea: "我想做一个类似小红书的平台",
+  idea: "做一个帮同学在期末周按楼层查看自习室剩余座位、并允许到场学生上报空位的小程序。第一版以学生手动上报为准，暂不接入门禁。",
 };
 
 export type StaticSnapshot = {
@@ -43,23 +42,75 @@ export type StaticSnapshot = {
   bots: { items: any[] };
 };
 
-let snapshotPromise: Promise<StaticSnapshot> | null = null;
+type StaticDemo = {
+  projectId: string;
+  runId: string;
+  skipDiscussion: boolean;
+  hasRepository: boolean;
+  entry: { id: string; name: string; profile: string };
+  runSummary: {
+    id: string;
+    project_id: string;
+    status: string;
+    stage: string;
+    revision: number;
+    paused: boolean;
+    idea: string;
+  };
+  load: () => Promise<StaticSnapshot>;
+};
 
-/** Lazy-loaded so the ~3MB snapshot stays out of the main bundle. */
-export function loadStaticSnapshot(): Promise<StaticSnapshot> {
-  snapshotPromise ??= import("./staticSnapshot.json").then((mod) => mod.default as StaticSnapshot);
+let snapshotPromise: Promise<StaticSnapshot> | undefined;
+
+function loadJson(): Promise<StaticSnapshot> {
+  snapshotPromise ??= import("./studyStaticSnapshot.json").then((mod) => mod.default as StaticSnapshot);
   return snapshotPromise;
 }
 
+export const STATIC_DEMOS: StaticDemo[] = [
+  {
+    projectId: STUDY_STATIC_PROJECT_ID,
+    runId: STUDY_STATIC_RUN_ID,
+    skipDiscussion: false,
+    hasRepository: true,
+    entry: STUDY_STATIC_PROJECT_ENTRY,
+    runSummary: STUDY_STATIC_RUN_SUMMARY,
+    load: loadJson,
+  },
+];
+
+export function staticDemoForId(id: string | undefined): StaticDemo | undefined {
+  if (!id) return undefined;
+  return STATIC_DEMOS.find((demo) => demo.projectId === id || demo.runId === id);
+}
+
+export function staticSkipsDiscussion(projectId: string | undefined): boolean {
+  return staticDemoForId(projectId)?.skipDiscussion === true;
+}
+
+export function staticKeepsDiscussion(projectId: string | undefined): boolean {
+  return staticDemoForId(projectId)?.skipDiscussion === false;
+}
+
+export function staticHasRepository(id: string | undefined): boolean {
+  return staticDemoForId(id)?.hasRepository === true;
+}
+
+/** Lazy-loaded so the large snapshots stay out of the main bundle. */
+export function loadStaticSnapshot(id?: string): Promise<StaticSnapshot> {
+  return (staticDemoForId(id) ?? STATIC_DEMOS[0]).load();
+}
+
 export function isStaticProjectId(id: string): boolean {
-  return id === STATIC_PROJECT_ID;
+  return STATIC_DEMOS.some((demo) => demo.projectId === id);
 }
 
 export function isStaticRunId(id: string | undefined): boolean {
-  return id === STATIC_RUN_ID;
+  return Boolean(id && STATIC_DEMOS.some((demo) => demo.runId === id));
 }
 
 const STATIC_UUID_RE = /\bst-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/;
+const STATIC_UUID_GLOBAL_RE = new RegExp(STATIC_UUID_RE.source, "g");
 const STATIC_TASK_RE = /\/tasks\/SW\d+-\d+(?=\/|$)/;
 
 /**
@@ -77,7 +128,8 @@ export function staticRequestKind(path: string, init?: RequestInit): "none" | "r
 }
 
 function snapshotTasks(snap: StaticSnapshot): any[] {
-  const tasks = snap.responses[`/runs/${STATIC_RUN_ID}/tasks`];
+  const runId = String(snap.runSummary?.id || "");
+  const tasks = snap.responses[`/runs/${runId}/tasks`];
   return Array.isArray(tasks) ? tasks : [];
 }
 
@@ -85,10 +137,10 @@ function findTask(snap: StaticSnapshot, idOrCode: string): any | null {
   return snapshotTasks(snap).find((task) => task?.code === idOrCode || task?.id === idOrCode) || null;
 }
 
-function emptyRoleMemory(taskCode: string, role: string) {
+function emptyRoleMemory(demo: StaticDemo, taskCode: string, role: string) {
   return {
-    run_id: STATIC_RUN_ID,
-    project_id: STATIC_PROJECT_ID,
+    run_id: demo.runId,
+    project_id: demo.projectId,
     task_code: taskCode,
     role,
     revision: 0,
@@ -102,6 +154,18 @@ function emptyRoleMemory(taskCode: string, role: string) {
     frozen: false,
     frozen_context: {},
     effective: "current",
+  };
+}
+
+function emptyTrace(demo: StaticDemo, code: string, role: string) {
+  return {
+    run_id: demo.runId,
+    task_code: code,
+    role,
+    execution_path: "",
+    context_injected: false,
+    current_attempt_id: "",
+    attempts: [],
   };
 }
 
@@ -240,21 +304,53 @@ export function buildStaticPlanSchedule(plan: { tasks?: PlanCard[] } | null | un
   };
 }
 
-/** Serve a static GET from the snapshot; unknown static reads resolve to null. */
+function idsIn(path: string): string[] {
+  STATIC_UUID_GLOBAL_RE.lastIndex = 0;
+  return [...path.matchAll(STATIC_UUID_GLOBAL_RE)].map((match) => match[0]);
+}
+
+async function snapshotForPath(path: string): Promise<{ demo: StaticDemo; snap: StaticSnapshot } | null> {
+  const ids = idsIn(path);
+  for (const id of ids) {
+    const demo = staticDemoForId(id);
+    if (demo) return { demo, snap: await demo.load() };
+  }
+  for (const demo of STATIC_DEMOS) {
+    const snap = await demo.load();
+    if (Object.prototype.hasOwnProperty.call(snap.responses, path)) return { demo, snap };
+    for (const id of ids) {
+      if (snap.sessionMessages[id]) return { demo, snap };
+    }
+    const taskMatch = path.match(/^\/tasks\/([^/]+)$/);
+    if (taskMatch && findTask(snap, decodeURIComponent(taskMatch[1]))) return { demo, snap };
+  }
+  return null;
+}
+
+/** Serve a static GET from the matching snapshot; unknown static reads resolve to null. */
 export async function resolveStaticRead(path: string): Promise<any> {
-  const snap = await loadStaticSnapshot();
+  const found = await snapshotForPath(path);
+  if (!found) return null;
+  const { demo, snap } = found;
   if (Object.prototype.hasOwnProperty.call(snap.responses, path)) return snap.responses[path];
 
+  if (path === `/projects/${demo.projectId}/autonomy`) {
+    return { mode: "confirm", log: [] };
+  }
+  if (path === `/runs/${demo.runId}/permissions`) {
+    return { items: [] };
+  }
+
   let scheduleMatch = path.match(/^\/runs\/([^/]+)\/plan-schedule$/);
-  if (scheduleMatch && scheduleMatch[1] === STATIC_RUN_ID) {
-    const artifacts = snap.responses[`/runs/${STATIC_RUN_ID}/artifacts`];
+  if (scheduleMatch && scheduleMatch[1] === demo.runId) {
+    const artifacts = snap.responses[`/runs/${demo.runId}/artifacts`];
     return buildStaticPlanSchedule(artifacts?.plan);
   }
 
   let match = path.match(/^\/runs\/([^/]+)\/events\/history\?after=(\d+)$/);
-  if (match && match[1] === STATIC_RUN_ID) {
+  if (match && match[1] === demo.runId) {
     const after = Number(match[2]);
-    return snap.events.filter((event) => Number(event?.seq ?? 0) > after);
+    return (Array.isArray(snap.events) ? snap.events : []).filter((event) => Number(event?.seq ?? 0) > after);
   }
 
   match = path.match(/^\/discussion-sessions\/([^/]+)\/messages\?after=(\d+)$/);
@@ -264,26 +360,17 @@ export async function resolveStaticRead(path: string): Promise<any> {
   }
 
   match = path.match(/^\/runs\/([^/]+)\/tasks\/([^/]+)\/execution-trace$/);
-  if (match && match[1] === STATIC_RUN_ID) {
+  if (match && match[1] === demo.runId) {
     const code = decodeURIComponent(match[2]);
     const task = findTask(snap, code);
-    // The source run never executed a task (waiting at PLAN gate); every trace is empty.
-    return {
-      run_id: STATIC_RUN_ID,
-      task_code: code,
-      role: task?.card?.role || "coder",
-      execution_path: "",
-      context_injected: false,
-      current_attempt_id: "",
-      attempts: [],
-    };
+    return emptyTrace(demo, code, task?.card?.role || "coder");
   }
 
   match = path.match(/^\/runs\/([^/]+)\/tasks\/([^/]+)\/role-memory\/([^/]+)$/);
-  if (match && match[1] === STATIC_RUN_ID) {
+  if (match && match[1] === demo.runId) {
     const code = decodeURIComponent(match[2]);
     const role = decodeURIComponent(match[3]);
-    return snap.roleMemory[`${code}:${role}`] || emptyRoleMemory(code, role);
+    return snap.roleMemory[`${code}:${role}`] || emptyRoleMemory(demo, code, role);
   }
 
   match = path.match(/^\/tasks\/([^/]+)$/);
@@ -292,21 +379,27 @@ export async function resolveStaticRead(path: string): Promise<any> {
     if (task) return task;
   }
 
-  if (path.startsWith("/memory/records") && path.includes(STATIC_PROJECT_ID)) {
-    return snap.responses[`/memory/records?project_id=${STATIC_PROJECT_ID}&visibility=project`] ?? { items: [] };
+  if (path.startsWith("/memory/records") && path.includes(demo.projectId)) {
+    return snap.responses[`/memory/records?project_id=${demo.projectId}&visibility=project`] ?? { items: [] };
   }
 
   return null;
 }
 
-/** Append the static project to a live project list (idempotent). */
+/** Append static projects to a live project list (idempotent). */
 export function withStaticProject(list: any): any {
-  if (!Array.isArray(list) || list.some((item) => item?.id === STATIC_PROJECT_ID)) return list;
-  return [...list, STATIC_PROJECT_ENTRY];
+  if (!Array.isArray(list)) return list;
+  const extra = STATIC_DEMOS.map((demo) => demo.entry).filter(
+    (entry) => !list.some((item) => item?.id === entry.id),
+  );
+  return extra.length ? [...list, ...extra] : list;
 }
 
-/** Append the static run to a live run list (idempotent). */
+/** Append static runs to a live run list (idempotent). */
 export function withStaticRun(list: any): any {
-  if (!Array.isArray(list) || list.some((item) => item?.id === STATIC_RUN_ID)) return list;
-  return [...list, STATIC_RUN_SUMMARY];
+  if (!Array.isArray(list)) return list;
+  const extra = STATIC_DEMOS.map((demo) => demo.runSummary).filter(
+    (entry) => !list.some((item) => item?.id === entry.id),
+  );
+  return extra.length ? [...list, ...extra] : list;
 }

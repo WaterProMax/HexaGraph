@@ -2,13 +2,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunTask } from "../../api/types";
-import { STATIC_PROJECT_ID, STATIC_RUN_ID } from "../../static/staticProject";
 import ProjectWorkstationPage, { ProjectWorkstation, mapTasks } from "./ProjectWorkstationPage";
 
 /**
  * /projects/:id is now the project + discussion surface only: the six 开发任务
  * tabs live in /workstation/:runId. These tests lock the shell, the navigation
- * entry point, the no-run guidance, and the static redirect.
+ * entry point, and the no-run guidance.
  */
 vi.mock("./discussion/DiscussionView", () => ({
   DiscussionView: () => <div data-testid="discussion-view" />,
@@ -263,18 +262,6 @@ describe("ProjectWorkstationPage entry point", () => {
     fireEvent.click(screen.getByRole("button", { name: "开发任务" }));
     expect(await screen.findByTestId("ws-empty")).toBeTruthy();
     expect(screen.queryByTestId("location")).toBeNull();
-  });
-
-  it("redirects the exact static project id to the static run workbench", async () => {
-    render(
-      <MemoryRouter initialEntries={[`/projects/${STATIC_PROJECT_ID}`]}>
-        <Routes>
-          <Route path="/projects/:projectId" element={<ProjectWorkstationPage />} />
-          <Route path="/workstation/:id" element={<LocationProbe />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-    expect((await screen.findByTestId("location")).textContent).toBe(`/workstation/${STATIC_RUN_ID}`);
   });
 
   it("does not treat the bare real project UUID as a static project", async () => {

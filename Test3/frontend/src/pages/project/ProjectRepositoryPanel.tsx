@@ -27,7 +27,15 @@ function formatTime(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("zh-CN", { hour12: false });
 }
 
-export function ProjectRepositoryPanel({ projectId, standalone = false }: { projectId: string; standalone?: boolean }) {
+export function ProjectRepositoryPanel({
+  projectId,
+  standalone = false,
+  staticDemo = false,
+}: {
+  projectId: string;
+  standalone?: boolean;
+  staticDemo?: boolean;
+}) {
   const [repository, setRepository] = useState<ProjectRepository | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -50,9 +58,10 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
     setRepository(null);
     setError("");
     void load();
+    if (staticDemo) return;
     const timer = window.setInterval(() => void load(), 5000);
     return () => window.clearInterval(timer);
-  }, [load]);
+  }, [load, staticDemo]);
 
   async function act(kind: "sync") {
     setBusy(kind);
@@ -82,6 +91,9 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
           {standalone ? <h2>项目文件与 Git</h2> : <strong>项目文件与 Git</strong>}
           {repository?.git_branch && <code>{repository.git_branch}</code>}
         </HeadingTitle>
+        {staticDemo && (
+          <span className="repo-static-badge" data-testid="static-demo-badge">静态演示</span>
+        )}
         <span className="repo-status" data-status={syncStatus}>
           <SyncIcon spin={syncStatus === "syncing"} />
           {syncStatus ? syncLabels[syncStatus] : "未读取"}
@@ -108,13 +120,17 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
                 <div className="repo-toolbar">
                   <h3><FolderOpenOutlined />本地工作区</h3>
                   <div className="project-repository-actions">
-                    <button type="button" className="chip repo-button repo-button-primary" disabled={Boolean(busy) || syncStatus === "syncing"} onClick={() => void act("sync")}>
-                      {busy === "sync" ? <LoadingOutlined spin /> : <CloudUploadOutlined />}
-                      {busy === "sync" ? "同步中…" : "同步项目分支"}
-                    </button>
-                    <button type="button" className="chip repo-button repo-icon-button" aria-label="刷新项目记录" title="刷新项目记录" onClick={() => void load()}>
-                      <ReloadOutlined />
-                    </button>
+                    {!staticDemo && (
+                      <button type="button" className="chip repo-button repo-button-primary" disabled={Boolean(busy) || syncStatus === "syncing"} onClick={() => void act("sync")}>
+                        {busy === "sync" ? <LoadingOutlined spin /> : <CloudUploadOutlined />}
+                        {busy === "sync" ? "同步中…" : "同步项目分支"}
+                      </button>
+                    )}
+                    {!staticDemo && (
+                      <button type="button" className="chip repo-button repo-icon-button" aria-label="刷新项目记录" title="刷新项目记录" onClick={() => void load()}>
+                        <ReloadOutlined />
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="repo-directory">
@@ -191,7 +207,7 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
                 </dl>
               </aside>
             </div>
-            <ProjectLocalRunPanel projectId={projectId} automationActive={development?.automation_active} onChange={() => void load()} />
+            <ProjectLocalRunPanel projectId={projectId} automationActive={development?.automation_active} staticDemo={staticDemo} onChange={() => void load()} />
             {repository.sync?.error && <p className="repo-message repo-message-error" role="alert"><ExclamationCircleOutlined />{repository.sync.error}</p>}
             <section className="repo-history-section" aria-label="项目提交记录">
               <div className="repo-history-heading">

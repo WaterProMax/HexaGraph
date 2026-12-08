@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import tomllib
 import venv
 from datetime import datetime, timezone
@@ -279,15 +280,47 @@ def export_run_records(root: Path, run: Any) -> None:
     })
 
 
+_TRANSIENT_GIT_NETWORK = (
+    "ssl_error_syscall",
+    "ssl_connect",
+    "unable to access",
+    "connection reset",
+    "connection timed out",
+    "timed out",
+    "could not resolve host",
+    "early eof",
+    "http/2 stream",
+    "gnutls_handshake",
+)
+
+
+def _transient_git_network(stderr: str) -> bool:
+    text = stderr.lower()
+    return any(token in text for token in _TRANSIENT_GIT_NETWORK)
+
+
 def _network_git(repo: Path, *args: str) -> str:
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
-    completed = subprocess.run(
-        ["git", *args], cwd=repo, env=env, capture_output=True, timeout=60, encoding="utf-8", errors="replace",
-    )
-    if completed.returncode:
+    last_error = ""
+    for attempt in range(2):
+        try:
+            completed = subprocess.run(
+                ["git", *args], cwd=repo, env=env, capture_output=True, timeout=60, encoding="utf-8", errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            last_error = "timed out"
+            if attempt == 0:
+                time.sleep(1.5)
+                continue
+            break
+        if completed.returncode == 0:
+            return completed.stdout.strip()
+        last_error = completed.stderr or ""
         # Git/credential helper output can contain credentials. Never expose it.
-        raise RuntimeError("GitHub synchronization failed: check authentication, network, or branch conflicts")
-    return completed.stdout.strip()
+        if attempt == 1 or not _transient_git_network(last_error):
+            break
+        time.sleep(1.5)
+    raise RuntimeError("GitHub synchronization failed: check authentication, network, or branch conflicts")
 
 
 def record_project_progress(project: dict[str, Any], integrations: list[tuple[Path, str]] | None = None) -> str:

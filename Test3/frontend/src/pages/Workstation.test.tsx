@@ -1116,7 +1116,7 @@ describe("Workstation dispatch on the graph (A2)", () => {
 
   it("is read-only for a static snapshot run and explains why", async () => {
     prepareTaskRun();
-    renderWorkstation("/workstation/st-09182750-4271-5e8f-8228-7db27ffb26fd");
+    renderWorkstation("/workstation/st-62678a48-5aea-5f86-a08c-440e409ce554");
     await waitFor(() => expect(document.querySelector('[data-node-id="T-01"]')).toBeTruthy());
     fireEvent.click(document.querySelector('[data-node-id="T-01"]')!);
     const select = await screen.findByTestId("assignment-select-T-01");
@@ -1187,17 +1187,40 @@ describe("Workstation project repository view", () => {
     expect(api.projectRepository).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["st-09182750-4271-5e8f-8228-7db27ffb26fd", "proj-1"],
-    ["run-1", "st-1958d688-c67e-4ad1-a667-5e6314ab7efd"],
-  ])("keeps static run/project repository records isolated (%s)", async (runId, projectId) => {
-    api.run.mockResolvedValue(designRun({ id: runId, project_id: projectId }));
-    renderWorkstation(`/workstation/${runId}?view=repository`);
-    expect(await screen.findByText("静态项目不包含本地仓库与上传记录。")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /同步项目分支|准备项目环境/ })).toBeNull();
-    expect(api.projectRepository).not.toHaveBeenCalled();
+  it("shows the study-room static repository as a frozen demo", async () => {
+    api.run.mockResolvedValue(
+      designRun({
+        id: "st-62678a48-5aea-5f86-a08c-440e409ce554",
+        project_id: "st-0bef1c30-849c-4744-9a03-acfd5fbd9abc",
+        origin: "discussion_plan",
+        status: "done",
+        stage: "done",
+      }),
+    );
+    api.projectLocalRun.mockResolvedValue({
+      status: "running",
+      available: true,
+      reason: "",
+      error: "",
+      source: "file",
+      source_hash: "b".repeat(64),
+      config_hash: "c".repeat(64),
+      config: { version: 1, services: [] },
+      logs: [{ time: "2026-12-08T13:10:43.528178+00:00", service: "web", text: "健康检查通过" }],
+      services: [{ name: "web", runtime: "node", url: "http://127.0.0.1:58558", port: 58558, status: "running" }],
+      missing_env: [],
+      analysis: { source: "manual", languages: ["node"], summary: "使用手动运行配置", blockers: [] },
+    });
+    renderWorkstation("/workstation/st-62678a48-5aea-5f86-a08c-440e409ce554?view=repository");
+    expect(await screen.findByTestId("static-repo-note")).toBeTruthy();
+    expect((await screen.findByTestId("static-demo-badge")).textContent).toBe("静态演示");
+    expect(await screen.findByText(projectRepository.directory)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /同步项目分支/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /启动预览|重新启动|停止/ })).toBeNull();
     expect(api.syncProjectRepository).not.toHaveBeenCalled();
     expect(api.prepareProjectEnvironment).not.toHaveBeenCalled();
+    expect(screen.getByText("当时预览")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /打开应用/ })).toBeNull();
   });
 });
 
@@ -1239,11 +1262,22 @@ describe("Workstation workflow content (迁移自项目页六标签)", () => {
       expect(document.querySelector(".canvas-toolbar")!.querySelector('[data-testid="back-to-project"]')).toBeNull();
     }
     view.unmount();
-
-    renderWorkstation("/workstation/st-09182750-4271-5e8f-8228-7db27ffb26fd");
-    await waitFor(() => expect(tabButton("流程图")).toBeTruthy());
-    expect(screen.queryByTestId("back-to-project")).toBeNull();
   }, 30000);
+
+  it("links the study-room static run back to its discussion", async () => {
+    api.run.mockResolvedValue(
+      designRun({
+        id: "st-62678a48-5aea-5f86-a08c-440e409ce554",
+        project_id: "st-0bef1c30-849c-4744-9a03-acfd5fbd9abc",
+        origin: "discussion_plan",
+        status: "done",
+        stage: "done",
+      }),
+    );
+    renderWorkstation("/workstation/st-62678a48-5aea-5f86-a08c-440e409ce554");
+    const link = await screen.findByTestId("back-to-project");
+    expect(link.getAttribute("href")).toBe("/projects/st-0bef1c30-849c-4744-9a03-acfd5fbd9abc");
+  });
 
   it("keeps the 设计规格 badge alongside the back link in the summary head", async () => {
     // 默认 fixture：design_spec 入口、proj-1、非静态。
@@ -1346,7 +1380,7 @@ describe("Workstation workflow content (迁移自项目页六标签)", () => {
 
   it("disables the 派发 board on a static run even for a Leader", async () => {
     prepareTaskRun();
-    renderWorkstation("/workstation/st-09182750-4271-5e8f-8228-7db27ffb26fd");
+    renderWorkstation("/workstation/st-62678a48-5aea-5f86-a08c-440e409ce554");
     await waitFor(() => expect(tabButton("派发")).toBeTruthy());
     fireEvent.click(tabButton("派发"));
     const select = (await screen.findByTestId("assignment-select-T-01")) as HTMLSelectElement;

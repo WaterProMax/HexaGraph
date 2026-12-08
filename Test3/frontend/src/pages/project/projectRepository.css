@@ -26,6 +26,32 @@
 :is(.ws, .ws-page) .repo-heading-title :is(h2, strong) { display: block; margin: 0; color: var(--glass-ink, #122d42); font-size: 18px; font-weight: 650; line-height: 1.5; }
 :is(.ws, .ws-page) details .repo-heading-title strong { font-size: 14px; }
 :is(.ws, .ws-page) .repo-heading-title code { display: block; margin-top: 2px; font-size: 11px; }
+:is(.ws, .ws-page) .repo-static-note {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(222, 236, 255, .7);
+  color: #0054b8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+:is(.ws, .ws-page) .local-run-frozen-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--glass-muted, #405c71);
+}
+:is(.ws, .ws-page) .repo-static-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #deecff;
+  color: #0054b8;
+  font-size: 12px;
+  font-weight: 650;
+}
 :is(.ws, .ws-page) .repo-status { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 4px 10px; border-radius: 999px; background: rgba(221, 231, 236, .7); color: var(--glass-muted, #405c71); font-size: 12px; font-weight: 600; }
 :is(.ws, .ws-page) .repo-status[data-status="synced"] { color: #196344; background: #d7eee3; }
 :is(.ws, .ws-page) .repo-status[data-status="syncing"] { color: #005aaa; background: #d4eafd; }

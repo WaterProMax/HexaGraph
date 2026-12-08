@@ -1,12 +1,11 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { STATIC_PROJECT_ID, STATIC_RUN_ID } from "../../static/staticProject";
+import { STUDY_STATIC_PROJECT_ID } from "../../static/staticProject";
 import ProjectWorkstationPage from "./ProjectWorkstationPage";
 
 /**
- * 静态演示项目不再在项目页展开六个内页标签：/projects/st-… 必须精确重定向到
- * /workstation/st-…，由工作台五栏以只读快照展示。任何对 st- 端点的读写都不允许。
+ * 自习室静态演示保留项目页讨论；旧的小红书静态工作台已下线，不再重定向。
  */
 vi.mock("./discussion/DiscussionView", () => ({
   DiscussionView: () => <div data-testid="discussion-view" />,
@@ -28,7 +27,6 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       fetchCalls.push(url);
-      // Only the live list endpoints may be fetched before the redirect.
       if (url === "/api/projects" || url === "/api/projects?include_archived=true") {
         return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
@@ -46,42 +44,30 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("static demo project redirect", () => {
-  it("redirects the exact static project id to the static run workbench", async () => {
+describe("static demo project", () => {
+  it("keeps the study-room static project on the discussion page", async () => {
     render(
-      <MemoryRouter initialEntries={[`/projects/${STATIC_PROJECT_ID}`]}>
+      <MemoryRouter initialEntries={[`/projects/${STUDY_STATIC_PROJECT_ID}`]}>
         <Routes>
           <Route path="/projects/:projectId" element={<ProjectWorkstationPage />} />
           <Route path="/workstation/:id" element={<LocationProbe />} />
         </Routes>
       </MemoryRouter>,
     );
-    expect((await screen.findByTestId("location")).textContent).toBe(`/workstation/${STATIC_RUN_ID}`);
+    expect(await screen.findByTestId("discussion-view")).toBeTruthy();
+    expect(screen.queryByTestId("location")).toBeNull();
   });
 
-  it("never renders the six old tabs before redirecting", () => {
+  it("does not issue a write against static endpoints", async () => {
     render(
-      <MemoryRouter initialEntries={[`/projects/${STATIC_PROJECT_ID}`]}>
+      <MemoryRouter initialEntries={[`/projects/${STUDY_STATIC_PROJECT_ID}`]}>
         <Routes>
           <Route path="/projects/:projectId" element={<ProjectWorkstationPage />} />
           <Route path="/workstation/:id" element={<LocationProbe />} />
         </Routes>
       </MemoryRouter>,
     );
-    for (const testId of ["tab-details", "tab-assignment", "tab-monitor", "panel-details", "panel-assignment"]) {
-      expect(screen.queryByTestId(testId)).toBeNull();
-    }
-  });
-
-  it("does not touch any static endpoint or issue a write", () => {
-    render(
-      <MemoryRouter initialEntries={[`/projects/${STATIC_PROJECT_ID}`]}>
-        <Routes>
-          <Route path="/projects/:projectId" element={<ProjectWorkstationPage />} />
-          <Route path="/workstation/:id" element={<LocationProbe />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    expect(await screen.findByTestId("discussion-view")).toBeTruthy();
     expect(fetchCalls.some((url) => url.includes("st-"))).toBe(false);
     expect(fetchCalls.every((url) => !/assignment|control|schedule|memory/.test(url))).toBe(true);
   });

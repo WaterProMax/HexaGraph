@@ -24,9 +24,9 @@ export function useRunEvents(runId: string | undefined, onRecover?: () => void) 
       let cancelled = false;
       setConnection("connecting");
       setConnectionError("");
-      void loadStaticSnapshot().then((snap) => {
+      void loadStaticSnapshot(runId).then((snap) => {
         if (cancelled) return;
-        setEvents(snap.events);
+        setEvents(Array.isArray(snap.events) ? snap.events : []);
         setConnection("static");
       });
       return () => {

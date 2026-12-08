@@ -14,8 +14,8 @@ const labels: Record<string, string> = {
   running: "运行中", stopping: "停止中", prepared: "环境已就绪", failed: "操作失败", interrupted: "上次运行已中断",
 };
 
-export function ProjectLocalRunPanel({ projectId, automationActive = false, onChange }: {
-  projectId: string; automationActive?: boolean; onChange?: () => void;
+export function ProjectLocalRunPanel({ projectId, automationActive = false, staticDemo = false, onChange }: {
+  projectId: string; automationActive?: boolean; staticDemo?: boolean; onChange?: () => void;
 }) {
   const [state, setState] = useState<LocalRunStatus | null>(null);
   const [error, setError] = useState("");
@@ -56,11 +56,11 @@ export function ProjectLocalRunPanel({ projectId, automationActive = false, onCh
     // Wait for each read before polling again; slow responses must not starve the UI.
     async function poll() {
       await load(controller.signal);
-      if (!controller.signal.aborted) timer = window.setTimeout(() => void poll(), 2500);
+      if (!controller.signal.aborted && !staticDemo) timer = window.setTimeout(() => void poll(), 2500);
     }
     void poll();
     return () => { controller.abort(); generation.current += 1; window.clearTimeout(timer); };
-  }, [load]);
+  }, [load, staticDemo]);
 
   useEffect(() => {
     if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -118,17 +118,19 @@ export function ProjectLocalRunPanel({ projectId, automationActive = false, onCh
     <section className="project-local-run" aria-label="应用预览" data-status={state?.status}>
       <header className="local-run-heading">
         <h3><ThunderboltOutlined />应用预览</h3>
-        <span className="local-run-state" role="status">{pending ? <LoadingOutlined spin /> : state?.status === "running" ? <CheckCircleOutlined /> : <CodeOutlined />}
-          {state ? labels[state.status] : "未读取"}
+        <span className="local-run-state" role="status">{pending && !staticDemo ? <LoadingOutlined spin /> : state?.status === "running" ? <CheckCircleOutlined /> : <CodeOutlined />}
+          {state ? (staticDemo && state.status === "running" ? "当时运行中" : labels[state.status]) : "未读取"}
         </span>
         <div className="local-run-actions">
-          <button type="button" className="repo-button repo-icon-button" aria-label="刷新运行状态" title="刷新运行状态" onClick={() => void load()}><ReloadOutlined /></button>
-          {isActive ? (
+          {!staticDemo && (
+            <button type="button" className="repo-button repo-icon-button" aria-label="刷新运行状态" title="刷新运行状态" onClick={() => void load()}><ReloadOutlined /></button>
+          )}
+          {!staticDemo && (isActive ? (
             <button type="button" className="repo-button local-run-stop" aria-label="停止" title={automationActive ? "自动执行进行中" : "停止预览"} disabled={busy || automationActive || state?.status === "stopping"} onClick={() => void stop()}><PoweroffOutlined />停止</button>
           ) : (
             <button type="button" className="repo-button repo-button-primary" aria-label={startLabel} title={automationActive ? "自动执行进行中" : startLabel} disabled={busy || automationActive || !state?.source_hash}
               onClick={() => { setReanalyze(false); setConfirm("run"); }}><PlayCircleOutlined />{startLabel}</button>
-          )}
+          ))}
         </div>
       </header>
       {error && <p className="repo-message repo-message-error" role="alert">{error}</p>}
@@ -139,16 +141,18 @@ export function ProjectLocalRunPanel({ projectId, automationActive = false, onCh
           <p>{state.analysis?.summary || state.reason || "环境待分析"}</p>
           {state.analysis && <small>{state.analysis.source === "model" ? "模型规划" : "手动配置"}{state.analysis.model_slot ? ` · ${state.analysis.model_slot}` : ""}{state.analysis_stale ? " · 源码已更新，启动时重新分析" : ""}</small>}
         </div>
-        <details className="local-run-advanced">
-          <summary><RightOutlined aria-hidden="true" />高级设置</summary>
-          <div className="local-run-advanced-actions">
-            <button type="button" className="repo-button" aria-label="准备预览环境" disabled={busy || isActive || automationActive || !state.source_hash}
-              title={automationActive ? "自动执行进行中" : "手动准备预览环境"}
-              onClick={() => { setReanalyze(false); setConfirm("prepare"); }}><ToolOutlined />准备预览环境</button>
-            <button type="button" className="repo-button repo-icon-button" aria-label="编辑运行配置" title={automationActive ? "自动执行进行中" : "编辑运行配置"} disabled={busy || isActive || automationActive}
-              onClick={() => { setDraft(JSON.stringify(state.config || { version: 1, services: [] }, null, 2)); setEditError(""); setEditing(true); }}><SettingOutlined /></button>
-          </div>
-        </details>
+        {!staticDemo && (
+          <details className="local-run-advanced">
+            <summary><RightOutlined aria-hidden="true" />高级设置</summary>
+            <div className="local-run-advanced-actions">
+              <button type="button" className="repo-button" aria-label="准备预览环境" disabled={busy || isActive || automationActive || !state.source_hash}
+                title={automationActive ? "自动执行进行中" : "手动准备预览环境"}
+                onClick={() => { setReanalyze(false); setConfirm("prepare"); }}><ToolOutlined />准备预览环境</button>
+              <button type="button" className="repo-button repo-icon-button" aria-label="编辑运行配置" title={automationActive ? "自动执行进行中" : "编辑运行配置"} disabled={busy || isActive || automationActive}
+                onClick={() => { setDraft(JSON.stringify(state.config || { version: 1, services: [] }, null, 2)); setEditError(""); setEditing(true); }}><SettingOutlined /></button>
+            </div>
+          </details>
+        )}
         {state.error && <p className="repo-message repo-message-error" role="alert">{state.error}</p>}
         {state.missing_env.length > 0 && <p className="repo-message repo-message-error" role="alert">缺少本地配置：{state.missing_env.join("、")}</p>}
         {state.services.length > 0 && <ul className="local-run-services" aria-label="应用服务">
@@ -156,7 +160,9 @@ export function ProjectLocalRunPanel({ projectId, automationActive = false, onCh
             <div><strong>{service.name}</strong><code>{service.runtime}</code></div>
             <span>{labels[service.status] || (service.status === "prepared" ? "环境已就绪" : service.status)}</span>
             {state.status === "running" && service.status === "running" && /^http:\/\/127\.0\.0\.1:\d+$/.test(service.url)
-              ? <a href={service.url} target="_blank" rel="noreferrer">打开应用 <ExportOutlined /><code>{service.url}</code></a>
+              ? staticDemo
+                ? <span className="local-run-frozen-url">当时预览 <code>{service.url}</code></span>
+                : <a href={service.url} target="_blank" rel="noreferrer">打开应用 <ExportOutlined /><code>{service.url}</code></a>
               : <code>{service.port ? `:${service.port}` : "-"}</code>}
           </li>)}
         </ul>}

@@ -56,6 +56,19 @@ describe("ProjectLocalRunPanel", () => {
     expect(screen.queryByRole("link", { name: /打开应用/ })).toBeNull();
   });
 
+  it("freezes a static demo snapshot without start, stop or a live preview link", async () => {
+    const fetch = vi.fn(async () => respond(running));
+    vi.stubGlobal("fetch", fetch);
+    render(<ProjectLocalRunPanel projectId="one" staticDemo />);
+    expect(await screen.findByText("当时运行中")).toBeTruthy();
+    expect(screen.getByText("当时预览")).toBeTruthy();
+    expect(screen.getByText("http://127.0.0.1:4321")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /打开应用/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /启动预览|重新启动|停止/ })).toBeNull();
+    expect(screen.queryByText("高级设置")).toBeNull();
+    expect(fetch.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
+  });
+
   it("shows model languages, healthy URLs and logs, then stops the application", async () => {
     const fetch = vi.fn(async (url: string) => respond(url.endsWith("/stop") ? { ...running, status: "stopped" } : running));
     vi.stubGlobal("fetch", fetch);

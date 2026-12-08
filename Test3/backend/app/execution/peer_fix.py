@@ -169,7 +169,7 @@ async def perform_peer_fix(
         "task_card": card.model_dump(),
         "interfaces": visible["interfaces"],
         "diff": bench._build_review_diff(
-            wt, {"branch_base_commit": ""}, review_round=1, max_review_rounds=1, tests_passed=True, exit_code=0
+            wt, target, repo=repo, review_round=1, max_review_rounds=1, tests_passed=True, exit_code=0
         ),
         "command_output": acceptance["output"],
         "team_dialogue": hub.read_notes(run, limit=10),

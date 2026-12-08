@@ -40,7 +40,7 @@ import { AgentEvaluationPanel } from "./project/AgentEvaluationPanel";
 import { RequirementTracePanel } from "./project/RequirementTracePanel";
 import { RunEventTimeline } from "./project/RunEventTimeline";
 import { buildTeamMembers, defaultActor } from "./project/teamMembers";
-import { isStaticProjectId, isStaticRunId, loadStaticSnapshot } from "../static/staticProject";
+import { isStaticProjectId, isStaticRunId, loadStaticSnapshot, staticHasRepository, staticKeepsDiscussion } from "../static/staticProject";
 import { WorkstationLayoutControls, WorkstationSplitter, LEFT_PANEL_ID } from "../components/WorkstationSplitter";
 import { useWorkstationLayout } from "../workstationLayout";
 import {
@@ -250,6 +250,7 @@ export default function Workstation() {
   // the project board). Static runs read the snapshot bots and stay read-only.
   const projectId = run?.project_id ? String(run.project_id) : undefined;
   const staticReadOnly = isStaticRunId(activeRunId) || isStaticProjectId(projectId || "");
+  const showDiscussionLink = Boolean(projectId && (!staticReadOnly || staticKeepsDiscussion(projectId)));
 
   const { data: membershipRes } = useQuery({
     queryKey: ["memberships", projectId],
@@ -258,9 +259,11 @@ export default function Workstation() {
   });
 
   const { data: botRes } = useQuery({
-    queryKey: ["bots", staticReadOnly ? "static" : "live"],
+    queryKey: ["bots", staticReadOnly ? `static:${projectId || activeRunId}` : "live"],
     queryFn: () =>
-      staticReadOnly ? loadStaticSnapshot().then((snap) => snap.bots) : api.bots(),
+      staticReadOnly
+        ? loadStaticSnapshot(projectId || activeRunId).then((snap) => snap.bots)
+        : api.bots(),
     enabled: !!projectId,
   });
 
@@ -820,10 +823,10 @@ export default function Workstation() {
                   {summaryTitle}
                 </strong>
                 {/* v6：「完整流程」badge 的位置换成「回到项目讨论」；设计规格/已下线徽章保留。 */}
-                {!(modeBadge === "完整流程" && projectId && !staticReadOnly) && (
+                {!(modeBadge === "完整流程" && showDiscussionLink) && (
                   <span className="mode-badge" data-testid="mode-badge">{modeBadge}</span>
                 )}
-                {projectId && !staticReadOnly && (
+                {showDiscussionLink && (
                   <Link className="ws-back-to-project" data-testid="back-to-project" to={`/projects/${projectId}`}>
                     回到项目讨论
                   </Link>
@@ -1099,7 +1102,7 @@ export default function Workstation() {
             </section>
           )}
 
-          {!legacyRetired && <ProjectAutomationPanel run={run} onChange={refreshAll} />}
+          {!legacyRetired && !staticReadOnly && <ProjectAutomationPanel run={run} onChange={refreshAll} />}
 
           {pendingGate && legacyRetired && (
             <div className="notice" data-testid="retired-gate-notice">
@@ -1445,7 +1448,7 @@ export default function Workstation() {
                           setSelectedId(code);
                           setActiveTab("task");
                         }}
-                        onShowDiscussion={projectId && !staticReadOnly ? () => nav(`/projects/${projectId}`) : undefined}
+                        onShowDiscussion={showDiscussionLink ? () => nav(`/projects/${projectId}`) : undefined}
                       />
                     </div>
                   </div>
@@ -1513,8 +1516,15 @@ export default function Workstation() {
 
                 {activeTab === "repository" && (
                   <div className="canvas-scroll" data-testid="repository-tab">
-                    {staticReadOnly ? (
+                    {staticReadOnly && !staticHasRepository(projectId || activeRunId) ? (
                       <p role="status">静态项目不包含本地仓库与上传记录。</p>
+                    ) : staticReadOnly && projectId ? (
+                      <>
+                        <p className="repo-static-note" data-testid="static-repo-note" role="note">
+                          静态演示：下面是当时项目仓库与本地预览的只读快照，不能同步、启动或改配置。
+                        </p>
+                        <ProjectRepositoryPanel key={projectId} projectId={projectId} standalone staticDemo />
+                      </>
                     ) : projectId ? (
                       <ProjectRepositoryPanel key={projectId} projectId={projectId} standalone />
                     ) : runQueryFailed ? (

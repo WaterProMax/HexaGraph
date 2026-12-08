@@ -158,7 +158,6 @@ from app.workspace.environment_plan import (
 )
 from app.workspace.gitops import (
     _git_sync,
-    changed_files,
     commit,
     create_worktree,
     dirty_files,
@@ -5422,11 +5421,13 @@ class Workbench:
         judged = judge_output(exit_code, output, self._judge_patterns())
 
         pending = [rel for rel in dirty_files(wt) if not _ignore_write_noise(rel)]
-        produced = list(written or [])
         read_only_verify = not card.write_set and not card.outputs and card.kind in {"test", "integration"}
-        base_commit = str(task.get("branch_base_commit") or "").strip()
-        has_prior_commits = bool(base_commit) and head_sha(wt) != base_commit
-        if not pending and not produced and not has_prior_commits:
+        # Pin the integration ancestor before this round's commit so a parallel
+        # merge cannot change the review baseline. HEAD~1 drops earlier repairs.
+        review_base = self._task_review_base(wt, task, repo)
+        sha = commit(wt, f"{code} attempt") if pending else head_sha(wt)
+        names = self._task_changed_paths(wt, review_base, sha)
+        if not names:
             if read_only_verify and judged["passed"]:
                 if task["state"] == "running":
                     self._set_state(run, task, "code_finished")
@@ -5451,19 +5452,11 @@ class Workbench:
                 kind = classify(fields)
                 return await self._finish_failure(run, task, card, kind, output, fields)
             return await self._finish_failure(run, task, card, "任务描述问题", "没有真实文件产出", {"exit_code": 1, "zero_tests": True})
-        sha = commit(wt, f"{code} attempt") if pending else head_sha(wt)
         self._sync_project_history(run)
         extras = []
-        if pending:
-            raw_names = changed_files(wt, "HEAD~1")
-        elif produced:
-            raw_names = produced
-        else:
-            raw_names = changed_files(wt, base_commit) if base_commit else []
-        names = [rel for rel in raw_names if not _ignore_write_noise(rel)]
         for rel in names:
             try:
-                if not in_write_set((wt / rel).resolve() if (wt / rel).exists() else wt / rel, wt, list(card.write_set)):
+                if not in_write_set((wt / rel).resolve(), wt, list(card.write_set)):
                     extras.append(rel)
             except Exception:  # noqa: BLE001
                 extras.append(rel)
@@ -5489,6 +5482,9 @@ class Workbench:
             max_review_rounds=max_review,
             tests_passed=bool(judged["passed"]),
             exit_code=int(judged["exit_code"]),
+            repo=repo,
+            review_base=review_base,
+            head=sha,
         )
         task_interfaces = self._task_interfaces(run, card, task)
         choice = await self._select_peer_bot(
@@ -5786,12 +5782,15 @@ class Workbench:
     def _lacks_real_output(self, wt: Path, written: list[str] | None, task: dict[str, Any]) -> bool:
         pending = [rel for rel in dirty_files(wt) if not _ignore_write_noise(rel)]
         produced = [rel for rel in (written or []) if str(rel).strip()]
-        base = str(task.get("branch_base_commit") or "").strip()
+        if pending or produced:
+            return False
+        base = self._task_review_base(wt, task)
+        if not base:
+            return True
         try:
-            prior = bool(base) and head_sha(wt) != base
+            return not self._task_changed_paths(wt, base)
         except Exception:
-            prior = False
-        return not pending and not produced and not prior
+            return True
 
     def _record_team(
         self,
@@ -5910,6 +5909,40 @@ class Workbench:
                 matched.append(item)
         return matched
 
+    def _attempt_repo(self, task: dict[str, Any], repo: Path | None = None) -> Path | None:
+        if repo is not None:
+            return repo
+        raw = str((task.get("attempt") or {}).get("repo") or "").strip()
+        return Path(raw) if raw else None
+
+    def _task_review_base(self, wt: Path, task: dict[str, Any], repo: Path | None = None) -> str:
+        frozen = str((task.get("attempt") or {}).get("integration_ref_sha") or "").strip()
+        live = ""
+        repo_path = self._attempt_repo(task, repo)
+        if repo_path is not None:
+            code, out = _git_sync(repo_path, "rev-parse", "HEAD")
+            if code == 0:
+                live = out.strip()
+        # Prefer the current integration tip so files merged in from another
+        # task (peer-fix sync) are not treated as this task's write-set leak.
+        # merge-base still excludes unrelated commits that never entered the
+        # worktree. Fall back to the attempt's frozen SHA, then branch_base.
+        for candidate in (live, frozen):
+            if not candidate:
+                continue
+            code, out = _git_sync(wt, "merge-base", "HEAD", candidate)
+            if code == 0 and out.strip():
+                return out.strip()
+        return str(task.get("branch_base_commit") or "").strip()
+
+    def _task_changed_paths(self, wt: Path, base: str, head: str = "HEAD") -> list[str]:
+        if not base or not head:
+            return []
+        code, out = _git_sync(wt, "diff", "--no-renames", "--name-only", "-z", base, head, "--")
+        if code != 0:
+            return []
+        return [rel for rel in out.split("\0") if rel and not _ignore_write_noise(rel)]
+
     def _build_review_diff(
         self,
         wt: Path,
@@ -5919,13 +5952,30 @@ class Workbench:
         max_review_rounds: int,
         tests_passed: bool,
         exit_code: int,
+        repo: Path | None = None,
+        review_base: str | None = None,
+        head: str | None = None,
     ) -> str:
-        base_ref = str(task.get("branch_base_commit") or "").strip() or "HEAD~1"
-        stat_code, stat_out = _git_sync(wt, "diff", "--stat", base_ref, "HEAD")
-        diff_code, diff_out = _git_sync(wt, "diff", base_ref, "HEAD")
-        if diff_code != 0 and base_ref != "HEAD~1":
-            stat_code, stat_out = _git_sync(wt, "diff", "--stat", "HEAD~1", "HEAD")
-            diff_code, diff_out = _git_sync(wt, "diff", "HEAD~1", "HEAD")
+        base_ref = (review_base or self._task_review_base(wt, task, repo)).strip()
+        head_ref = (head or "HEAD").strip() or "HEAD"
+        stat_code, stat_out = 1, ""
+        diff_code, diff_out = 1, ""
+        if base_ref:
+            stat_code, stat_out = _git_sync(
+                wt, "diff", "--stat", "--no-renames", "--no-ext-diff", "--no-color", base_ref, head_ref, "--",
+            )
+            diff_code, diff_out = _git_sync(
+                wt,
+                "--literal-pathspecs",
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--no-renames",
+                base_ref,
+                head_ref,
+                "--",
+            )
         round_label = (
             f"第 {review_round}/{max_review_rounds} 轮"
             + ("（最后一轮：测试已通过时请仅拦截核心功能缺陷或越权）" if max_review_rounds and review_round >= max_review_rounds else "")

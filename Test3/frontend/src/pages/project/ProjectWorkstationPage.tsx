@@ -4,7 +4,7 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
 import type { BotInstance, GrantStatus } from "../../api/types";
 import type { LoadState } from "../../components/AppShell";
-import { isStaticProjectId, STATIC_RUN_ID } from "../../static/staticProject";
+import { isStaticProjectId, staticDemoForId, staticSkipsDiscussion } from "../../static/staticProject";
 import { DiscussionView } from "./discussion/DiscussionView";
 import { AutonomySwitch } from "./AutonomySwitch";
 import { GrantStatusBanner } from "./GrantStatusBanner";
@@ -26,8 +26,8 @@ export type { WorkstationTask } from "./taskMapping";
  * 流程图 / 规格 / 任务 / 派发 / 执行. 「开发任务」 here is only an entry point:
  * it navigates to the run workbench instead of revealing another local tab.
  *
- * Static demo projects carry no discussion; they redirect straight to the
- * matching static run workbench (exact `st-` ids only).
+ * 小红书静态演示没有讨论，打开项目页会精确重定向到工作台。自习室静态演示
+ * 保留讨论（exact `st-` ids only）。
  */
 export type ProjectWorkstationProps = {
   projectId: string;
@@ -143,7 +143,7 @@ export function ProjectWorkstation({
               showActions={false}
             />
           )}
-          {titleMenuOpen && team && (
+          {titleMenuOpen && team && !isStaticProjectId(projectId) && (
             <div className="ws-title-actions" role="menu" aria-label="项目操作">
               <button
                 type="button"
@@ -186,8 +186,8 @@ export function ProjectWorkstation({
         </div>
       </div>
       <GrantStatusBanner errorCategory={grantErrorCategory} status={grantStatus} />
-      <AutonomySwitch projectId={projectId} />
-      {runId ? <PermissionRequests runId={runId} /> : null}
+      {!isStaticProjectId(projectId) && <AutonomySwitch projectId={projectId} />}
+      {runId && !isStaticProjectId(projectId) ? <PermissionRequests runId={runId} /> : null}
       {repositoryPanel}
 
       {discussionPanel ? (
@@ -226,8 +226,8 @@ export default function ProjectWorkstationPage({ projectId = "", grantErrorCateg
   const params = useParams();
   const id = projectId || params.projectId || "";
   const nav = useNavigate();
-  // 静态演示项目：没有讨论，直接进入对应的静态运行工作台（ID 必须精确相等）。
-  const isStatic = isStaticProjectId(id);
+  const demo = staticDemoForId(id);
+  const skipDiscussion = staticSkipsDiscussion(id);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [allBots, setAllBots] = useState<BotInstance[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -257,12 +257,15 @@ export default function ProjectWorkstationPage({ projectId = "", grantErrorCateg
   }, [id]);
 
   const load = useCallback(async () => {
-    if (isStatic) return;
+    if (skipDiscussion) return;
     try {
       // Team + bots load first: a project with no run yet must still be able to invite bots.
       let memberRows: TeamMember[] = [];
       try {
-        const [memberRes, botRes] = await Promise.all([api.memberships(String(id)), api.bots()]);
+        const [memberRes, botRes] = await Promise.all([
+          api.memberships(String(id)),
+          demo ? demo.load().then((snap) => snap.bots) : api.bots(),
+        ]);
         const bots: BotInstance[] = Array.isArray(botRes?.items) ? botRes.items : [];
         memberRows = buildTeamMembers(memberRes, botRes);
         setTeamMembers(memberRows);
@@ -300,7 +303,7 @@ export default function ProjectWorkstationPage({ projectId = "", grantErrorCateg
         setLoadState("error");
       }
     }
-  }, [id, isStatic]);
+  }, [id, demo, skipDiscussion]);
 
   useEffect(() => {
     void load();
@@ -308,8 +311,8 @@ export default function ProjectWorkstationPage({ projectId = "", grantErrorCateg
 
   const actor = useMemo(() => teamMembers.find((member) => member.is_leader)?.bot_id || "", [teamMembers]);
 
-  if (isStatic) {
-    return <Navigate to={`/workstation/${STATIC_RUN_ID}`} replace />;
+  if (skipDiscussion && demo) {
+    return <Navigate to={`/workstation/${demo.runId}`} replace />;
   }
 
   return (
@@ -348,7 +351,7 @@ export default function ProjectWorkstationPage({ projectId = "", grantErrorCateg
             />
           ) : undefined
         }
-        repositoryPanel={<ProjectRepositoryPanel key={id} projectId={id} />}
+        repositoryPanel={demo ? undefined : <ProjectRepositoryPanel key={id} projectId={id} />}
       />
       {inviteOpen && (
         <InviteBotsDialog

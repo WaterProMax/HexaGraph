@@ -17,7 +17,7 @@ from app.services.runtime import Workbench
 from app.settings import load_models, load_roles
 from app.tools.sandbox import _project_environment, run_command
 from app.workspace.gitops import commit, head_sha, init_repo_sync
-from app.workspace.managed import abbreviation_for, copy_repository, publish_project, python_in
+from app.workspace.managed import abbreviation_for, copy_repository, publish_project, python_in, _network_git
 from app.workspace.projects import checked_git
 
 
@@ -216,6 +216,38 @@ async def test_publication_refuses_protected_branch_remote_changes_and_private_h
     with pytest.raises(RuntimeError, match="private environment"):
         publish_project(project, remote=str(remote))
     assert checked_git(remote, "for-each-ref", "--format=%(refname)") == ""
+
+
+def test_network_git_retries_transient_ssl_then_succeeds(tmp_path, monkeypatch):
+    calls = {"n": 0}
+
+    def fake_run(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] < 2:
+            return subprocess.CompletedProcess(
+                args[0], 1, stdout="",
+                stderr="fatal: unable to access 'https://github.com/WaterProMax/HexaGraph.git/': LibreSSL SSL_connect: SSL_ERROR_SYSCALL in connection to github.com:443 ",
+            )
+        return subprocess.CompletedProcess(args[0], 0, stdout="ok\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr("app.workspace.managed.time.sleep", lambda *_: None)
+    assert _network_git(tmp_path, "push", "origin", "HEAD") == "ok"
+    assert calls["n"] == 2
+
+
+def test_network_git_does_not_retry_auth_failures(tmp_path, monkeypatch):
+    calls = {"n": 0}
+
+    def fake_run(*args, **kwargs):
+        calls["n"] += 1
+        return subprocess.CompletedProcess(args[0], 1, stdout="", stderr="fatal: Authentication failed")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr("app.workspace.managed.time.sleep", lambda *_: None)
+    with pytest.raises(RuntimeError, match="GitHub synchronization failed"):
+        _network_git(tmp_path, "push", "origin", "HEAD")
+    assert calls["n"] == 1
 
 
 async def test_sync_failure_is_visible_retryable_and_never_claims_upload(managed, monkeypatch):

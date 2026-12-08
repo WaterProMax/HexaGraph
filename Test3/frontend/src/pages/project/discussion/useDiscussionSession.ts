@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../../api/client";
+import { isStaticProjectId } from "../../../static/staticProject";
 import type {
   DiscussionMessage,
   DiscussionSession,
@@ -296,8 +297,12 @@ export function useDiscussionSession(projectId: string, actorBotId: string) {
         failures = 0;
         setSegments(chain);
         setReviews(Array.isArray(reviewResult?.items) ? reviewResult.items : []);
-        setConnection("connecting");
         setLoading(false);
+        if (isStaticProjectId(projectId)) {
+          setConnection("idle");
+          return;
+        }
+        setConnection("connecting");
         openStream(current.session_id);
       } catch (err: any) {
         if (closed) return;

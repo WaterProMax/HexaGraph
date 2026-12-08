@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const STATIC_RUN = "st-09182750-4271-5e8f-8228-7db27ffb26fd";
+const STATIC_RUN = "st-62678a48-5aea-5f86-a08c-440e409ce554";
 const SHOTS = "../docs/design/screenshots/liquid-glass-v2.1";
 
 test("specification reading and searchable task plan", async ({ page }) => {
@@ -19,7 +19,7 @@ test("specification reading and searchable task plan", async ({ page }) => {
     await expect(page.getByTestId("approved-spec-discussion")).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/spec-${width}.png`, fullPage: true });
     await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
-    await expect(page.getByTestId("task-plan-preview").locator(".task-plan-card")).toHaveCount(540);
+    await expect(page.getByTestId("task-plan-preview").locator(".task-plan-card")).toHaveCount(15);
     await page.screenshot({ path: `${SHOTS}/tasks-${width}.png`, fullPage: true });
     const search = page.getByRole("textbox", { name: "搜索任务计划" });
     await search.fill("SW1-01");

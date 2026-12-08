@@ -40,7 +40,7 @@ orchestrator:
   max_peer_questions_per_task: 5
   max_peer_fix_requests_per_task: 2
   max_peer_consult_steps: 6
-  max_tool_steps: 60
+  max_tool_steps: 6000
   attempt_timeout_s: 600
   tokens_per_point: 1500000
   run_token_budget: 20000000

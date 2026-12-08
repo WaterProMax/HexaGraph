@@ -157,6 +157,21 @@ describe("ProjectRepositoryPanel", () => {
     expect(fetch.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
   });
 
+  it("marks a frozen snapshot as 静态演示 and hides write controls", async () => {
+    const fetch = vi.fn(async (url: string) => respond(url, {
+      ...repository,
+      development_environment: { status: "verified", languages: ["JavaScript/TypeScript"], automation_active: false },
+    }));
+    vi.stubGlobal("fetch", fetch);
+    render(<ProjectRepositoryPanel projectId="one" standalone staticDemo />);
+    expect((await screen.findByTestId("static-demo-badge")).textContent).toBe("静态演示");
+    expect(screen.getByText(repository.directory)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /同步项目分支/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /启动预览|重新启动|停止/ })).toBeNull();
+    expect(screen.queryByText("高级设置")).toBeNull();
+    expect(fetch.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
+  });
+
   it("passes automation ownership to the manual preview controls", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => respond(url, {
       ...repository,
