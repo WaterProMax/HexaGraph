@@ -26,8 +26,8 @@
     },
     {
       "code": "W3-02",
-      "state": "running",
-      "revision": 5
+      "state": "verifying",
+      "revision": 6
     }
   ]
 }
