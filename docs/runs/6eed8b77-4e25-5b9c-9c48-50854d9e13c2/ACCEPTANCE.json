@@ -1,0 +1,531 @@
+{
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W3-02.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01",
+        "W3-02"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-05",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W3-02.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01",
+        "W3-02"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-06",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W2-02.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-02",
+        "W3-01",
+        "W3-02"
+      ],
+      "reason": ""
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W2-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "priority": "P2",
+      "result": "通过",
+      "evidence_path": "/Users/cenghuanxiao/Desktop/444/hi2-cc189e72/runs/6eed8b77-4e25-5b9c-9c48-50854d9e13c2/repo/accept-W1-01.log",
+      "manual": false,
+      "tasks": [
+        "W1-01"
+      ],
+      "reason": ""
+    }
+  ],
+  "open_questions": [],
+  "leftovers": [],
+  "matrix": [
+    {
+      "from": "F-01",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-05",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-06",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-03",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-06",
+      "to": "M3",
+      "kind": "spec_item → module",
+      "version": "1.0"
+    },
+    {
+      "from": "F-01",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-02",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-03",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-01",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-05",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-06",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M1",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-06",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-03",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M3",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C2",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C3",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-02",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-03",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "N-04",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C1",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C2",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-06",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M3",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C3",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-06",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M3",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C3",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-06",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-04",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "F-05",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M2",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "M3",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C2",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    },
+    {
+      "from": "C3",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0"
+    }
+  ],
+  "cost": {},
+  "manual_passes": [],
+  "product_summary": "这次交付里，有 12 项可以直接试用。可以打开预览，按下面的提示试用。",
+  "feature_checks": [
+    {
+      "code": "F-01",
+      "title": "静态页面 index.html",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "在桌面浏览器中直接打开项目根目录的 index.html，确认标签页标题显示 Hello，正文可见「桌面测试通过」。"
+    },
+    {
+      "code": "F-02",
+      "title": "页面标题 Hello",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "在桌面浏览器中直接打开项目根目录的 index.html，确认标签页标题和页面中的可见标题都是 Hello。"
+    },
+    {
+      "code": "F-03",
+      "title": "正文文案「桌面测试通过」",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "在桌面浏览器中直接打开项目根目录的 index.html，确认正文包含完整连续的「桌面测试通过」。"
+    },
+    {
+      "code": "F-06",
+      "title": "单页边界约束",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "列出项目根目录文件，确认根目录 .html 文件数量为 1，且不存在数据库文件与后端实现文件。"
+    },
+    {
+      "code": "N-01",
+      "title": "兼容性",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "在无网络环境下用 Chrome、Edge、Firefox 直接打开 index.html，确认页面不请求任何外部资源且可见目标文字。"
+    },
+    {
+      "code": "N-03",
+      "title": "可维护性",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "查看测试文件，确认目标文字以明确字面量出现在测试中，文案只在页面一处维护，测试从文件读取内容断言。"
+    },
+    {
+      "code": "N-05",
+      "title": "隐私与权限",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "查看 index.html 的内容，确认不含个人信息、密钥或外部请求，无用户数据收集。"
+    },
+    {
+      "code": "N-06",
+      "title": "可访问性",
+      "status": "ready",
+      "user_note": "这项现在可以试用。",
+      "try_hint": "查看 index.html 的结构，确认 Hello 由语义化标题元素承载，保证文本可被读取。"
+    }
+  ]
+}
