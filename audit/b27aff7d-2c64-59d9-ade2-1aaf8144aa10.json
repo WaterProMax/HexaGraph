@@ -1,7 +1,7 @@
 {
   "run_id": "b27aff7d-2c64-59d9-ade2-1aaf8144aa10",
   "project_id": "13027054-03db-4ec8-93f2-a61d0e2c9aa5",
-  "status": "waiting",
+  "status": "stopped",
   "stage": "5",
   "tasks": []
 }
