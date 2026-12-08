@@ -76,7 +76,7 @@
         "M2",
         "C1"
       ],
-      "description": "在既有 tests/test_index.py 基础上增量补充断言（不新建第二个测试文件、不重复实现 index.html）：1) 用 pathlib 读取 index.html 文本，断言同时包含 Hello 与 桌面测试通过，失败信息明确指出缺失字符串；2) 用 tmp_path 生成删除 Hello 与删除 桌面测试通过 的两份篡改副本，验证同一校验函数对其返回失败（证明断言有效）；3) 断言 index.html 源码中不含 <script src、fetch(、http://、https://、<link>、<img> 等外部资源引用；4) 断言 index.html 体量不超过 2 KB、测试文件不超过 1 KB。仅依赖 pytest 与标准库。",
+      "description": "在既有 tests/test_index.py 中增量补充断言，不新建测试文件、不重复实现 index.html。实现一个模块级校验函数 check_content(text) -> list[str]，返回缺失字符串列表（缺失 Hello 记 'Hello'，缺失 桌面测试通过 记 '桌面测试通过'）。断言：1) 用 pathlib 读取 index.html 文本，check_content 返回空列表，失败信息为 f\"缺失字符串: {missing}\"；2) 用 tmp_path 写两份篡改副本（分别删除 Hello、删除 桌面测试通过），断言 check_content 对各自返回非空且包含对应缺失项，证明断言有效；3) 断言 index.html 源码不含 '<script src'、'fetch('、'http://'、'https://'、'<link'、'<img' 任一子串；4) 断言 index.html 字节数不超过 2048。仅依赖 pytest 与标准库 pathlib。测试文件体量上限（1 KB）不在本任务断言范围内。",
       "inputs": [],
       "write_set": [
         "tests/test_index.py"
@@ -93,7 +93,7 @@
             "-q",
             "tests/test_index.py"
           ],
-          "pass_criteria": "退出码为 0，无 failed；包含内容校验、篡改副本失败校验、外部资源引用与体量断言",
+          "pass_criteria": "退出码为 0，无 failed；包含内容校验、篡改副本失败校验、外部资源引用与 index.html 体量断言",
           "from_criterion": "给定仓库根目录，当执行 pytest 时，则测试进程退出码为 0，输出中无 failed（F-03）"
         },
         {
@@ -104,7 +104,7 @@
             "-q",
             "tests/test_index.py"
           ],
-          "pass_criteria": "篡改副本用例通过：删除 Hello 或删除 桌面测试通过 后校验函数判定失败，证明断言有效",
+          "pass_criteria": "篡改副本用例通过：删除 Hello 或删除 桌面测试通过 后 check_content 返回非空缺失列表，证明断言有效",
           "from_criterion": "给定被篡改的副本，当运行同一测试时，则测试失败、退出码非 0（F-03）"
         },
         {
@@ -115,7 +115,7 @@
             "-q",
             "tests/test_index.py"
           ],
-          "pass_criteria": "外部资源引用检索结果为 0 条，且 index.html 不超过 2 KB、测试文件不超过 1 KB",
+          "pass_criteria": "外部资源引用检索结果为 0 条，且 index.html 不超过 2048 字节",
           "from_criterion": "给定 index.html 源码，当检索外部资源引用时，则结果为 0 条（F-02）"
         }
       ],
