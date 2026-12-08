@@ -137,6 +137,13 @@ def normalize_spec_output(payload: Any) -> Any:
     if not isinstance(payload, dict):
         return payload
     doc = copy.deepcopy(payload)
+    # Some JSON-object endpoints wrap the document. Unwrap only an explicit
+    # document object; never turn lists of feature IDs into invented features.
+    if "features" not in doc:
+        for key in ("spec_doc", "SpecDoc"):
+            if isinstance(doc.get(key), dict):
+                doc = doc[key]
+                break
     for field in ("scenarios", "out_of_scope", "open_questions", "users", "review_followup"):
         if field in doc:
             doc[field] = _repair_record_list(doc[field], labeled_dict=True)

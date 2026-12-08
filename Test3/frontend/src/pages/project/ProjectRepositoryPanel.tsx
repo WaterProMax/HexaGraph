@@ -2,7 +2,7 @@ import {
   BranchesOutlined, CheckCircleOutlined, CheckOutlined, ClockCircleOutlined,
   CloudUploadOutlined, CodeOutlined, CopyOutlined, ExclamationCircleOutlined,
   ExportOutlined, FolderOpenOutlined, GithubOutlined, HistoryOutlined,
-  LoadingOutlined, ReloadOutlined, RightOutlined, ToolOutlined,
+  LoadingOutlined, ReloadOutlined, RightOutlined,
 } from "@ant-design/icons";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
@@ -15,6 +15,12 @@ const syncIcons = {
   pending: ClockCircleOutlined, syncing: LoadingOutlined,
   synced: CheckCircleOutlined, failed: ExclamationCircleOutlined,
 };
+const developmentLabels = {
+  not_configured: "暂无验证记录", preparing: "正在配置", verified: "最近验证通过", incomplete: "配置未完成",
+};
+const previewLabels: Record<string, string> = {
+  ready: "最近准备通过", preparing: "正在准备", failed: "准备失败", created: "尚未准备预览", legacy: "暂无准备记录",
+};
 
 function formatTime(value: string) {
   const date = new Date(value);
@@ -26,7 +32,6 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState(false);
-  const [prepareRequest, setPrepareRequest] = useState(0);
   const load = useCallback(async () => {
     try {
       const value = await api.projectRepository(projectId);
@@ -67,7 +72,7 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
   const HeadingTitle = standalone ? "div" : "span";
   const syncStatus = repository?.sync?.status;
   const SyncIcon = syncStatus ? syncIcons[syncStatus] : ClockCircleOutlined;
-  const environmentReady = repository?.environment?.status === "ready";
+  const development = repository?.development_environment;
 
   return (
     <Container className="project-repository" data-standalone={standalone} aria-label="项目文件与 Git">
@@ -155,28 +160,38 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
                   </div>
                 </dl>
               </section>
-              <aside className="repo-environment" data-ready={environmentReady} aria-label="项目环境">
+              <aside className="repo-environment" aria-label="环境状态">
                 <div className="repo-env-heading">
                   <span className="repo-env-icon" aria-hidden="true"><CodeOutlined /></span>
-                  <h3>项目环境</h3>
+                  <h3>环境状态</h3>
                 </div>
-                <span className="repo-env-status">
-                  {environmentReady ? <CheckCircleOutlined /> : <ClockCircleOutlined />}
-                  {environmentReady ? "依赖已就绪" : "依赖待准备"}
-                </span>
-                {repository.environment?.languages && <span>{repository.environment.languages.join(" / ")}</span>}
-                {repository.environment?.python && (
-                  <dl className="repo-env-facts">
-                    <dt>Python 解释器</dt>
-                    <dd><code>{repository.environment.python}</code></dd>
-                  </dl>
-                )}
-                <button type="button" className="chip repo-button repo-button-secondary" onClick={() => setPrepareRequest(value => value + 1)}>
-                  <ToolOutlined />准备项目环境
-                </button>
+                <dl className="repo-env-facts">
+                  <div>
+                    <dt>开发环境 · 集成工作区</dt>
+                    <dd
+                      className="repo-env-status"
+                      data-status={development?.status || "unavailable"}
+                      title={development ? undefined : "当前后端未返回开发环境状态，请检查服务版本"}
+                    >
+                      {!development ? <ExclamationCircleOutlined /> : development.status === "verified" ? <CheckCircleOutlined /> : development.status === "preparing" ? <LoadingOutlined spin /> : <ClockCircleOutlined />}
+                      {development ? developmentLabels[development.status] : "开发环境状态不可用"}
+                    </dd>
+                    {development?.languages.length ? <dd>{development.languages.join(" / ")}</dd> : null}
+                    {development?.verified_at && <dd><time dateTime={development.verified_at}>{formatTime(development.verified_at)}</time></dd>}
+                  </div>
+                  <div>
+                    <dt>预览环境 · 项目目录</dt>
+                    <dd className="repo-env-status" data-status={repository.environment?.status}>
+                      {repository.environment?.status === "ready" ? <CheckCircleOutlined /> : <ClockCircleOutlined />}
+                      {previewLabels[repository.environment?.status] || "暂无准备记录"}
+                    </dd>
+                    {repository.environment?.languages?.length ? <dd>{repository.environment.languages.join(" / ")}</dd> : null}
+                    {repository.environment?.python && <dd><code>{repository.environment.python}</code></dd>}
+                  </div>
+                </dl>
               </aside>
             </div>
-            <ProjectLocalRunPanel projectId={projectId} prepareRequest={prepareRequest} onChange={() => void load()} />
+            <ProjectLocalRunPanel projectId={projectId} automationActive={development?.automation_active} onChange={() => void load()} />
             {repository.sync?.error && <p className="repo-message repo-message-error" role="alert"><ExclamationCircleOutlined />{repository.sync.error}</p>}
             <section className="repo-history-section" aria-label="项目提交记录">
               <div className="repo-history-heading">

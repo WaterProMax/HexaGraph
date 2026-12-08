@@ -94,7 +94,10 @@ export function DiscussionDesign({
   const epochRef = useRef(0);
   const latestAttemptRef = useRef(0);
   const stateRef = useRef(onStateChange);
+  const approvedRef = useRef(onApproved);
+  const notifiedApprovalRef = useRef(false);
   stateRef.current = onStateChange;
+  approvedRef.current = onApproved;
 
   const acceptSnapshot = (snapshot: DesignRunSnapshot, epoch: number): boolean => {
     if (epoch !== epochRef.current) return false;
@@ -109,6 +112,7 @@ export function DiscussionDesign({
     let active = true;
     const epoch = ++epochRef.current;
     latestAttemptRef.current = 0;
+    notifiedApprovalRef.current = false;
     setRun(null);
     setRunId(runIdHint);
     setRequestError("");
@@ -140,12 +144,13 @@ export function DiscussionDesign({
   const failedGate = [...gates].reverse().find((gate) => gate.status === "pending" && gate.kind === "文档检查失败");
   const otherGate = [...gates].reverse().find((gate) => gate.status === "pending" && gate !== pendingGate && gate !== failedGate);
   const progress = run?.workflow?.design_progress ?? null;
+  const designApproved = run?.workflow?.design_approved === true;
   const status: DesignStatus = progress?.status ?? (
     pendingGate ? "awaiting_confirmation" :
       failedGate || run?.status === "stopped" || run?.status === "terminated" ? "failed" :
         otherGate ? "blocked" : run ? "running" : "unknown"
   );
-  const displayStatus: DesignStatus = busy === "approve" ? "approving" : status;
+  const displayStatus: DesignStatus = busy === "approve" || designApproved ? "approving" : status;
   const states = stepStates(progress, status);
 
   useEffect(() => {
@@ -153,7 +158,16 @@ export function DiscussionDesign({
   }, [sessionId, displayStatus]);
 
   useEffect(() => {
-    if (!runId || status !== "running") return;
+    if (!designApproved || busy === "approve" || notifiedApprovalRef.current) return;
+    notifiedApprovalRef.current = true;
+    approvedRef.current();
+  }, [designApproved, busy]);
+
+  useEffect(() => {
+    if (
+      !runId || designApproved || busy === "approve" ||
+      !["running", "blocked", "awaiting_confirmation"].includes(status)
+    ) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const epoch = epochRef.current;
@@ -175,7 +189,7 @@ export function DiscussionDesign({
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [runId, status, progress?.attempt, readVersion]);
+  }, [runId, status, progress?.attempt, readVersion, designApproved, busy]);
 
   const retry = async () => {
     if (busy) return;
@@ -235,7 +249,7 @@ export function DiscussionDesign({
   };
 
   if (!actorBotId) return <p>请设置项目 Leader。</p>;
-  if (busy === "approve") {
+  if (busy === "approve" || designApproved) {
     return (
       <div className="disc-design-workspace disc-design-workspace--approving" data-testid="disc-design-workspace" data-status="approving">
         <div className="disc-design-approval-progress" role="status" data-testid="disc-design-wait">
@@ -311,7 +325,7 @@ export function DiscussionDesign({
             </button>
           </div>
         )}
-        {pollError && status === "running" && (
+        {pollError && ["running", "blocked", "awaiting_confirmation"].includes(status) && (
           <p role="alert" className="disc-view-error">状态刷新失败：{pollError}；保留最后已知状态并自动重试。</p>
         )}
         {(status === "failed" || status === "blocked") && (

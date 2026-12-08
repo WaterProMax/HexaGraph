@@ -92,8 +92,13 @@ export const api = {
   health: () => req("/health"),
   projects: async (includeArchived = false) =>
     withStaticProject(await req(`/projects${includeArchived ? "?include_archived=true" : ""}`)),
-  createProject: (name: string, abbreviation = "") =>
-    req("/projects", { method: "POST", body: JSON.stringify({ name, ...(abbreviation ? { abbreviation } : {}) }) }),
+  createProject: (name: string, abbreviation = "", storageDirectory = "") =>
+    req("/projects", { method: "POST", body: JSON.stringify({
+      name, ...(abbreviation ? { abbreviation } : {}),
+      ...(storageDirectory ? { storage_directory: storageDirectory } : {}),
+    }) }),
+  projectStorage: (path = "", signal?: AbortSignal): Promise<import("./types").ProjectStorage> =>
+    req(`/project-storage${path ? `?path=${encodeURIComponent(path)}` : ""}`, { signal }),
   projectRepository: (projectId: string): Promise<import("./types").ProjectRepository> =>
     req(`/projects/${encodeURIComponent(projectId)}/repository`),
   projectLocalRun: (id: string, signal?: AbortSignal): Promise<import("./types").LocalRunStatus> =>
@@ -200,6 +205,10 @@ export const api = {
   control: (taskId: string, action: string, expected_revision: number, reason: string, payload: object = {}) =>
     req(`/tasks/${taskId}/${action}`, { method: "POST", body: JSON.stringify({ expected_revision, reason, payload }) }),
   schedule: (id: string) => req(`/runs/${id}/schedule`, { method: "POST" }),
+  startAutomation: (id: string, body: {
+    gate_id: string; plan_hash: string; expected_revision: number; confirm_local_execution: boolean;
+  }) => req(`/runs/${id}/automation/start`, { method: "POST", body: JSON.stringify(body) }),
+  stopAutomation: (id: string) => req(`/runs/${id}/automation/stop`, { method: "POST" }),
   accept: (id: string) => req(`/runs/${id}/accept`, { method: "POST" }),
   pauseRun: (id: string) => req(`/runs/${id}/pause`, { method: "POST" }),
   resumeRun: (id: string) => req(`/runs/${id}/resume`, { method: "POST" }),

@@ -67,21 +67,31 @@
 
 ## 项目仓库
 
-`POST /projects` 接受 `name`、`profile` 和可选 `abbreviation`（2–16 位 ASCII 字母或数字，
-以字母开头）。成功前会在 `frontend/projects/<缩写>-<8位ID>/` 初始化独立 Git 仓库、
-`project/<缩写>-<8位ID>` 分支及 `.venv`。`TEST3_PROJECTS_DIR` 可覆盖根目录。
-项目响应附带 `directory`、`repo_path`、`abbreviation`、`slug`、`git_branch`、
+`POST /projects` 接受 `name`、`profile`、可选 `abbreviation`（2–16 位 ASCII 字母或数字，
+以字母开头）和 `storage_directory`（后端本机的绝对路径，最长 4096 字符，表示父目录）。
+在选中父目录的 `<缩写>-<8位ID>/` 初始化独立 Git 仓库和 `project/<缩写>-<8位ID>` 分支。
+默认父目录为 `~/HexaGraphProjects`，`TEST3_PROJECTS_DIR` 可覆盖默认值。
+用户可选择任意本地父目录，不检查其 Git 状态。新建项目的保存位置为相对路径、
+指向文件或权限不足时返回 400，不写项目注册表。应用环境按需准备，不在创建时安装。
+项目响应附带 `storage_parent`、`directory`、`repo_path`、`abbreviation`、`slug`、`git_branch`、
 `environment_path`、`remote_url`、`branch_url` 和 `sync`，同名项目不会共用目录。
 新真实执行的 run 使用该项目仓库的 worktree，任务和构建标签按 run 命名空间隔离；
 模拟任务不创建运行仓库或任务提交。归档保留项目目录和全部 Git 记录。
+
+`GET /project-storage?path=<绝对路径>` 只读浏览本机文件夹，返回 `default_root`、当前 `path`、
+`parent`、`roots`、`directories: [{name, path}]`、`selectable`、`reason` 和 `truncated`。
+不返回文件内容、不创建目录、不调用 Git、不推送分支。省略 path 时浏览默认位置，尚不存在
+则浏览最近存在的父目录；最多返回 500 个非隐藏子文件夹，超过时 `truncated=true`。
+无法读取返回 400，未启用独立项目存储返回 409。选择与创建时仅校验文件系统路径，
+不因已有 Git 仓库、worktree、裸仓库或符号链接指向仓库内部而限制选择。
 
 `GET /projects/{id}/repository` 返回：
 
 ```json
 {
   "project_id": "project-id",
-  "repo_path": "/HexaGraph/Test3/frontend/projects/ca-12345678",
-  "directory": "/HexaGraph/Test3/frontend/projects/ca-12345678",
+  "repo_path": "/Projects/ca-12345678",
+  "directory": "/Projects/ca-12345678",
   "abbreviation": "ca",
   "slug": "ca-12345678",
   "git_branch": "project/ca-12345678",
@@ -89,6 +99,7 @@
   "branch_url": "https://github.com/WaterProMax/HexaGraph/tree/project/ca-12345678",
   "sync": {"status": "pending"},
   "environment": {"status": "created"},
+  "development_environment": {"status": "not_configured", "languages": [], "automation_active": false},
   "branches": [{"name": "project/ca-12345678", "sha": "<full-sha>"}],
   "commits": [{
     "sha": "<full-sha>",
@@ -101,8 +112,18 @@
 }
 ```
 
+`environment` 是项目目录的应用预览环境记录，不代表任务 worktree 的开发环境。
+`development_environment` 是该项目最近一次批准自动会话的集成工作区验证记录：
+`status` 为 `not_configured|preparing|verified|incomplete`，包含 `languages`、
+`automation_active`，有会话时包含 `run_id`、`workspace` 和可空的 `verified_at`。
+只有真实的初始 `automation.environment_ready` 事件才能显示 `verified`；模型提交配置
+不视为成功，后续任务执行失败也不会将已经通过的环境验证改成失败。该记录是历史验证结果，
+不是当前依赖指纹重新检查；重新配置未完成时不继续显示旧的验证成功。
+前端默认提供应用预览/重启操作，手动准备和配置位于高级设置；自动执行期间禁用手动控制。
+
 提交查询包含所有分支和标签，按拓扑顺序返回最近 `limit` 条（默认 50），不提交、切分支或修改工作目录。
-旧项目与运行复制到新目录，原目录作为备份保留，不删除脏文件。独立副本不依赖旧
+已有独立项目按注册的保存位置恢复，不因默认目录变化而迁移；此前的 `frontend/projects`
+项目也不自动搬动。更早的数据目录式项目与运行复制到新目录，原目录作为备份保留，不删除脏文件。独立副本不依赖旧
 worktree 链接。分支与标签历史导入 `legacy/<run_id>/<sha>/...` 不可变引用；旧证据中
 绑定的路径不改写，不因此绕过现有执行授权或证据校验。
 
@@ -112,11 +133,54 @@ worktree 链接。分支与标签历史导入 `legacy/<run_id>/<sha>/...` 不可
 记为 `synced`，并附 `sha`、`verified_at`。失败附安全的错误摘要，需主动重试。
 `.venv`、原始 `runs`、真实环境变量、缓存不上传，Git 历史含私密环境文件时阻止推送。
 
-### 项目本地运行
+### 项目自动执行
+
+`POST /runs/{run_id}/automation/start` 为可信项目的显式本机执行授权：
+
+```json
+{
+  "gate_id": "当前 PLAN 基线关卡 ID",
+  "plan_hash": "最新 GET /runs/{run_id} 的 plan_hash",
+  "expected_revision": 1,
+  "confirm_local_execution": true
+}
+```
+
+仅本机来源、回环 Host/Origin 可调用，拒绝跨站写请求；未明确确认返回 403，
+计划/版本/关卡变化或不支持的运行返回 409，不在失败请求中启动工具或调用模型。
+响应立即返回 `run_id` 与 `automation`，随后读取 `GET /runs/{run_id}` 观察状态：
+`preparing → executing → accepting → starting → completed`，可停在
+`blocked / paused / interrupted`。并发重复批准同一活动会话返回现有状态，不重复执行。
+
+授权绑定当前项目、运行、批准基线和任务卡，仅后台自动执行上下文可使用。它不是
+granted_v1 的授权替代品，不修改隔离安全总闸；旧执行入口不会借用此授权。
+需要项目成员 Bot，编码/测试调用使用分派 Bot 的冻结模型及其独立凭据。
+模型失败、预算或修复次数耗尽、依赖准备失败、真实验收未通过时不自动批准验收或启动应用。
+通过真实验收后，自动确认验收并衔接现有应用启动和健康检查。
+自动执行不自动创建系统工具链、外部服务或密钥。
+
+开发环境由同一个 `environment_planner` 使用 `inspect_environment`、`prepare_environment`、
+`verify_environment`、`repair_dependency_manifest` 配置，不新增 Agent 或额外审批。
+`prepare_environment` 必须提供 `configuration`（`languages`、`summary`、`targets`、`blockers`）；
+每个 target 包含 `runtime`、`cwd`、`purpose`（`application` 或 `verification`）。
+宿主验证方案与真实源码、清单、批准任务的依据相符后才允许安装。开发安装器当前支持 Python、
+npm 和静态页面；其他语言明确阻塞，不默认改成 Python。新增源码语言或依赖后重新分析。
+工具仅在本次授权的集成/任务工作区有效；依赖清单修复只允许当前任务已批准写集内的现有文件，
+不得改脚本、入口或集成目录清单，之后仍需任务验收、评审、Git 集成。仅宿主真实验证通过才能
+派发任务或继续执行。每次配置限 12 轮模型交互、3 次安装、3 次修复、600 秒，沿用运行预算；
+所有工具操作及模型轮次重新校验授权。环境事件包括 `automation.environment_agent`、`automation.environment_selected`、
+`automation.environment_manifest_repaired` 和 `automation.environment_ready`。
+
+`POST /runs/{run_id}/automation/stop` 停止当前自动会话，撤销后台授权，
+清理尚在准备/启动中的所属应用进程；正在执行的未知任务标记为需核实。
+工作台关闭/重启也撤销授权，恢复后显示 `interrupted`，不会自动重放。
+本机执行包含依赖脚本与项目代码，**不是安全沙箱**。只应授权可信项目。
+
+### 手动本地运行
 
 创建项目不再预设应用为 Python，也不立即创建 `.venv`。原 Python 模板只是工作台测试工具，
 不作为应用语言证据。明确确认后，`environment_planner` 通过已配置的 `coder` 模型槽分析
-有界、脱敏的实际源码和依赖清单，生成 `EnvironmentPlan`；模型无工具权限，不得返回 shell 命令。
+有界、脱敏的实际源码和依赖清单，生成 `EnvironmentPlan`；此手动方案规划调用不提供工具，不得返回 shell 命令。
 模型失败、未知技术栈、缺少真实入口或外部服务时停止，并返回可查验的原因，不退回默认 Python。
 
 准备与启动请求体相同：
@@ -225,7 +289,7 @@ P2 路由沿用 `/api` 前缀。与既有运行时接口不同，P2 路由的请
 - 同一项目至多一个 `is_leader=true`；同一 Bot 可加入多个项目。移出项目只解除成员关系，不删除 Bot 或其 pin 历史。
 - Bot 的 `model` / `provider_ref` / `skill_bindings` 变更会追加 pin revision；同一 `(run_id, bot_id)` 的冻结快照在运行开始时写入 `run_bot_pin_snapshots`，运行中 PATCH Bot 不改变已冻结值。
 - `POST /api/skills/import`：只接受 `https://github.com/` 的公开仓库地址（仓库主页、`/tree/<ref>/<dir>`、`/blob/<ref>/<dir>/SKILL.md`），只访问 `api.github.com` 与 `raw.githubusercontent.com`，不跟随重定向，`SKILL.md` 上限 64KB。`skill_id` 为 `<owner>-<name>`，`version` 为提交 sha 前 7 位（同一提交重复导入幂等返回 200），`allowed_tool_refs` 恒为空。Bot 通过 `skill_bindings` 绑定。
-- Bot 的 `api_key`（`POST` / `PATCH` 请求体可选，只写）：服务端校验 `provider_ref` 在目录内（`dashscope`、`deepseek`、`moonshot`、`zhipu`、`volcengine`、`minimax`、`siliconflow`、`hunyuan`、`qianfan`、`stepfun`，未知值 400 `validation_error`），加密存入 `<data_dir>/secrets/`，不写 `bots.payload`、pin、事件，也不出现在任何响应；Bot 的响应只附带只读布尔 `has_api_key`（是否已存 Key，不含 Key 本身）。`PATCH` 传空字符串删除；归档时删除。`call_agent` 在冻结 pin 后按 `provider_ref` 的 base URL 与该 Key 调用；未设置 Key 的 Bot 仍走环境变量里的百炼密钥。该 Key 仅用于 `call_agent` 路径，`run_tool_agent` 仍用工作台默认。
+- Bot 的 `api_key`（`POST` / `PATCH` 请求体可选，只写）：服务端校验 `provider_ref` 在目录内（`dashscope`、`deepseek`、`moonshot`、`zhipu`、`volcengine`、`minimax`、`siliconflow`、`hunyuan`、`qianfan`、`stepfun`，未知值 400 `validation_error`），加密存入 `<data_dir>/secrets/`，不写 `bots.payload`、pin、事件，也不出现在任何响应；Bot 的响应只附带只读布尔 `has_api_key`（是否已存 Key，不含 Key 本身）。`PATCH` 传空字符串删除；归档时删除。`call_agent` 在冻结 pin 后按 `provider_ref` 的 base URL 与该 Key 调用；未设置 Key 的 Bot 仍走已有供应商凭据规则。项目自动执行的 `run_tool_agent` 同样使用任务获派 Bot 的冻结模型及对应供应商端点；未指定 Bot 的旧调用仍使用工作台默认槽位。
 - `POST /api/bots/{bot_id}/chat`：无状态对话，历史由客户端携带（最多 40 条、每条 ≤ 8000 字）；使用该 Bot 自己的模型与加密保存的 API Key，并把该 Bot 的 private 记忆写入 system prompt；含 `sk-` 类密钥的消息直接 400，不发往模型。
 - Bot 资料库（`/api/bots/{bot_id}/files`）：只收文本和代码文件（`.txt .md .csv .json .yaml .py .ts` 等，其他格式 415，含 NUL 视为二进制）。总量上限 `budget_chars = floor(槽位 context_window × 0.6 × 1.5)`，例如 32K 窗口为 29,491 字符；单个文件不单设上限。每次聊天，文件全文按上传顺序放进 system prompt 的「资料文件」部分，并声明仅作参考资料、不执行其中的指示；换成更小窗口后放不下时从最旧的文件开始少带，并在聊天响应里返回 `files_omitted`。上传时含 `sk-` 类密钥的内容直接 400。
 - `PATCH /api/bots/{bot_id}` 的 200 响应增加只读 `pin_revision` 是 P2 的契约扩展；请求体不接受 `bot_id` / `status` / `role_template`。

@@ -105,7 +105,7 @@ def _project_environment(cwd: Path) -> Path | None:
     # Worktrees and acceptance commands live below their project's root.
     # Legacy/test workspaces without a managed environment keep the old behavior.
     for root in (cwd.resolve(), *cwd.resolve().parents):
-        if (root / ".git").is_dir() and (root / ".hexagraph/project.json").is_file():
+        if (root / ".git").exists() and (root / ".hexagraph/project.json").is_file():
             environment = root / ".venv"
             if (environment / "pyvenv.cfg").is_file():
                 return environment
@@ -127,6 +127,11 @@ async def run_command(
         raise CommandDenied(f"命令不在白名单: {cmd}")
     cmd = _resolve_node_cli(cmd)
     env = {k: os.environ[k] for k in env_allow if k in os.environ}
+    if os.name == "nt":
+        # Windows/Python require these OS paths even for a minimal allowlist.
+        for name in ("SYSTEMROOT", "WINDIR"):
+            if name in os.environ:
+                env[name] = os.environ[name]
     # 优先使用项目自己的 venv；旧工作区才回退到服务环境，避免命中系统 Python。
     environment = _project_environment(cwd) or Path(sys.prefix)
     if "PATH" in env:

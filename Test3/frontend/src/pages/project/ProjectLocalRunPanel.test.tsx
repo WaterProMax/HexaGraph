@@ -40,13 +40,14 @@ describe("ProjectLocalRunPanel", () => {
     }));
     render(<ProjectLocalRunPanel projectId="one" />);
     await screen.findByText("语言待分析");
-    fireEvent.click(await screen.findByRole("button", { name: "一键启动" }));
-    expect(await screen.findByRole("dialog", { name: "启动本地应用" })).toBeTruthy();
+    expect(screen.getByText("高级设置").closest("details")?.open).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: "启动预览" }));
+    expect(await screen.findByRole("dialog", { name: "启动应用预览" })).toBeTruthy();
     expect(calls.every(call => !call.init?.method)).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(calls.every(call => !call.init?.method)).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "一键启动" }));
+    fireEvent.click(screen.getByRole("button", { name: "启动预览" }));
     fireEvent.click(await screen.findByRole("button", { name: "确认并启动" }));
     await waitFor(() => expect(calls.some(call => call.url.endsWith("/start"))).toBe(true));
     const body = JSON.parse(String(calls.find(call => call.url.endsWith("/start"))?.init?.body));
@@ -65,15 +66,20 @@ describe("ProjectLocalRunPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "停止" }));
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.endsWith("/stop"))).toBe(true));
     await waitFor(() => expect(screen.queryByRole("link", { name: /打开应用/ })).toBeNull());
+    expect(screen.getByRole("button", { name: "重新启动" })).toBeTruthy();
   });
 
   it("prepares with explicit consent and can request a fresh model analysis", async () => {
     const fetch = vi.fn(async (_url: string, _init?: RequestInit) => respond(stopped));
     vi.stubGlobal("fetch", fetch);
-    const view = render(<ProjectLocalRunPanel projectId="one" />);
+    render(<ProjectLocalRunPanel projectId="one" />);
     await screen.findByText("语言待分析");
-    view.rerender(<ProjectLocalRunPanel projectId="one" prepareRequest={1} />);
-    expect(await screen.findByRole("dialog", { name: "准备项目环境" })).toBeTruthy();
+    fireEvent.click(screen.getByText("高级设置"));
+    fireEvent.click(screen.getByRole("button", { name: "准备预览环境" }));
+    expect(await screen.findByRole("dialog", { name: "准备预览环境" })).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: "重新分析环境方案" }) as HTMLInputElement).checked).toBe(false);
+    expect(fetch.mock.calls.every(([, init]) => !init?.method)).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "重新分析环境方案" }));
     fireEvent.click(screen.getByRole("button", { name: "确认并准备" }));
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.endsWith("/prepare"))).toBe(true));
     expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith("/prepare"))?.[1]?.body)).reanalyze).toBe(true);
@@ -93,11 +99,38 @@ describe("ProjectLocalRunPanel", () => {
     vi.stubGlobal("fetch", fetch);
     render(<ProjectLocalRunPanel projectId="one" />);
     await screen.findByText("语言待分析");
+    fireEvent.click(screen.getByText("高级设置"));
     fireEvent.click(screen.getByRole("button", { name: "编辑运行配置" }));
     fireEvent.change(await screen.findByLabelText("运行配置 JSON"), { target: { value: "{invalid" } });
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(fetch.mock.calls.every(([_url, init]) => !(init as RequestInit | undefined)?.method)).toBe(true);
+  });
+
+  it("disables manual changes during automation, including an already open confirmation", async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => respond(stopped));
+    vi.stubGlobal("fetch", fetch);
+    const view = render(<ProjectLocalRunPanel projectId="one" />);
+    fireEvent.click(await screen.findByRole("button", { name: "启动预览" }));
+    await screen.findByRole("dialog");
+    view.rerender(<ProjectLocalRunPanel projectId="one" automationActive />);
+    expect((screen.getByRole("button", { name: "确认并启动" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "确认并启动" }));
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((screen.getByRole("button", { name: "启动预览" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText("高级设置"));
+    expect((screen.getByRole("button", { name: "准备预览环境" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "编辑运行配置" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(fetch.mock.calls.every(([, init]) => !init?.method)).toBe(true);
+  });
+
+  it("does not expose stop as a manual action while automation owns the application", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => respond(running)));
+    render(<ProjectLocalRunPanel projectId="one" automationActive />);
+    const stop = await screen.findByRole("button", { name: "停止" });
+    expect((stop as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("link", { name: /打开应用/ })).toBeTruthy();
   });
 
   it("ignores an old project's late response", async () => {

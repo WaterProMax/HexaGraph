@@ -4,7 +4,7 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from pydantic import BaseModel, ValidationError
 
@@ -153,7 +153,7 @@ async def call_agent(
     role = registry.get(name)
     messages = render_prompt(role, inputs)
     schema_cls = SCHEMA_MAP.get(schema_name or role.output_schema)
-    if schema_cls is doc_schemas.DesignDoc:
+    if schema_cls in (doc_schemas.DesignDoc, doc_schemas.SpecDoc):
         # Providers may only support json_object rather than strict json_schema.
         # Put the actual contract in the prompt too, so it reaches every endpoint.
         messages[0]["content"] += (
@@ -225,6 +225,8 @@ async def call_agent(
         if schema_cls and payload is not None:
             if schema_cls is doc_schemas.DesignDoc:
                 payload = normalize_design_output(payload)
+            elif schema_cls is doc_schemas.SpecDoc:
+                payload = normalize_spec_output(payload)
             elif (
                 schema_cls is design_input_schemas.DesignIntake
                 and isinstance(payload, dict)
@@ -242,6 +244,12 @@ async def call_agent(
             elif schema_cls is common_schemas.CodeReview and isinstance(payload, dict):
                 payload = normalize_review_output(payload)
             try:
+                if schema_cls is doc_schemas.SpecDoc and isinstance(payload, dict) and "features" not in payload:
+                    # SpecDoc's defaults support internal drafts, but a model
+                    # acknowledgement must not silently become an empty draft.
+                    raise ValidationError.from_exception_data("SpecDoc", [
+                        {"type": "missing", "loc": ("features",), "input": {}},
+                    ])
                 return schema_cls.model_validate(payload)
             except ValidationError as exc:
                 last_error = "; ".join(
@@ -254,6 +262,12 @@ async def call_agent(
                         '。inputs/outputs 必须是字段对象数组，例如 [{"name":"amount_cents","type":"integer"}]；'
                         'errors 必须是字符串数组，例如 ["invalid_amount"]；无字段时使用 []。'
                         '只修正格式，不删除字段或 SPEC 功能。'
+                    )
+                elif schema_cls is doc_schemas.SpecDoc:
+                    repair_hint = (
+                        '。直接输出 SpecDoc 顶层对象，必须有 features 数组；'
+                        '每个功能必须是包含 code、kind、title、scenario、priority、impact、acceptance、sources 的完整对象，'
+                        '不能只返回功能编号、正文摘要或 {"ok":true}。保留原基线中不受变更影响的功能与优先级。'
                     )
                 messages = messages + [
                     {"role": "assistant", "content": result.text},
@@ -616,6 +630,10 @@ async def run_tool_agent(
     max_steps: int = 30,
     context_block: str = "",
     on_step: Callable[[str, dict[str, Any]], Any] | None = None,
+    bot_id: str | None = None,
+    run_id: str | None = None,
+    project_id: str | None = None,
+    before_step: Callable[[], Awaitable[None]] | None = None,
 ) -> Any:
     role = registry.get(name)
     messages: list[dict[str, Any]] = render_prompt(role, inputs)
@@ -627,7 +645,24 @@ async def run_tool_agent(
             "content": messages[-1]["content"] + "\n\n" + context_block,
         }
     specs = getattr(toolset, "specs", None)
+    pin_kwargs: dict[str, Any] = {}
+    if bot_id is not None:
+        if not run_id:
+            raise BotPinError("run_id_required", "bot_id requires run_id")
+        db_path = gateway.data_dir / "test3.db" if gateway.data_dir is not None else None
+        pin = await get_frozen_pin(run_id, bot_id, db_path=db_path)
+        pin_kwargs = {"model": pin["model"], "provider_ref": pin["provider_ref"]}
+        endpoint = bot_endpoint(gateway, bot_id, pin["provider_ref"])
+        if endpoint is not None:
+            pin_kwargs["endpoint"] = endpoint
+        memory = _render_memory_slot(await build_memory_slot(
+            bot_id, project_id=project_id, run_id=run_id, db_path=db_path,
+        ))
+        if memory:
+            messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + memory}
     for _ in range(max_steps):
+        if before_step:
+            await before_step()
         llm_started = time.perf_counter()
         # 双保险：带工具时显式关闭 JSON 模式，让模型走原生 tool_calls，
         # 而不是把工具写进正文（DashScopeProvider 侧同样保证有 tools 不设 json_object）。
@@ -640,6 +675,7 @@ async def run_tool_agent(
                 messages,
                 role=name,
                 temperature=role.temperature,
+                **pin_kwargs,
                 **complete_kwargs,
             )
         except Exception as exc:
@@ -686,6 +722,12 @@ async def run_tool_agent(
             payload = result.parsed if result.parsed is not None else parse_model_json(getattr(result, "text", None))
             payload = unwrap_completion(payload)
             if is_completion_payload(payload):
+                return payload
+            if (
+                isinstance(payload, dict) and payload.get("done") is False
+                and isinstance(payload.get("summary"), str)
+                and set(payload) <= {"done", "summary", "files"}
+            ):
                 return payload
             # qwen 系常把完成 JSON 包进 ```json 围栏、前后缀着解释文字，
             # 或再包一层 {"CoderDone": {...}}：从正文里直接提取合法完成声明。

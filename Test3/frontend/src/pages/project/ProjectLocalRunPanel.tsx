@@ -1,6 +1,6 @@
 import {
   CheckCircleOutlined, CodeOutlined, ExportOutlined, LoadingOutlined, PlayCircleOutlined,
-  PoweroffOutlined, ReloadOutlined, SettingOutlined, ThunderboltOutlined,
+  PoweroffOutlined, ReloadOutlined, RightOutlined, SettingOutlined, ThunderboltOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { Modal } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,8 +14,8 @@ const labels: Record<string, string> = {
   running: "运行中", stopping: "停止中", prepared: "环境已就绪", failed: "操作失败", interrupted: "上次运行已中断",
 };
 
-export function ProjectLocalRunPanel({ projectId, prepareRequest = 0, onChange }: {
-  projectId: string; prepareRequest?: number; onChange?: () => void;
+export function ProjectLocalRunPanel({ projectId, automationActive = false, onChange }: {
+  projectId: string; automationActive?: boolean; onChange?: () => void;
 }) {
   const [state, setState] = useState<LocalRunStatus | null>(null);
   const [error, setError] = useState("");
@@ -39,7 +39,7 @@ export function ProjectLocalRunPanel({ projectId, prepareRequest = 0, onChange }
       const value = await api.projectLocalRun(projectId, signal);
       if (signal?.aborted || epoch !== generation.current || request !== reads.current) return;
       if (!value || !labels[value.status] || !Array.isArray(value.logs) || !Array.isArray(value.services)) {
-        throw new Error("本地运行信息暂不可用");
+        throw new Error("应用预览信息暂不可用");
       }
       setState(value);
       setError("");
@@ -63,18 +63,11 @@ export function ProjectLocalRunPanel({ projectId, prepareRequest = 0, onChange }
   }, [load]);
 
   useEffect(() => {
-    if (prepareRequest > 0) {
-      if (state && active.has(state.status)) { setError("请先停止应用，再重新准备环境"); return; }
-      setConfirm("prepare"); setReanalyze(true);
-    }
-  }, [prepareRequest]);
-
-  useEffect(() => {
     if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [state?.logs]);
 
   async function start() {
-    if (!state?.source_hash || !confirm) return;
+    if (!state?.source_hash || !confirm || automationActive) return;
     const epoch = generation.current;
     setBusy(true); setError("");
     try {
@@ -91,6 +84,7 @@ export function ProjectLocalRunPanel({ projectId, prepareRequest = 0, onChange }
   }
 
   async function stop() {
+    if (automationActive) return;
     const epoch = generation.current;
     setBusy(true);
     try {
@@ -102,6 +96,7 @@ export function ProjectLocalRunPanel({ projectId, prepareRequest = 0, onChange }
   }
 
   async function save() {
+    if (automationActive) return;
     const epoch = generation.current;
     setBusy(true); setEditError("");
     try {
@@ -115,22 +110,24 @@ export function ProjectLocalRunPanel({ projectId, prepareRequest = 0, onChange }
   const isActive = Boolean(state && active.has(state.status));
   const pending = state && isActive && state.status !== "running";
   const languages = state?.analysis?.languages || [];
+  const restart = Boolean(state && (
+    ["failed", "prepared", "interrupted"].includes(state.status) || state.logs.length || state.services.length
+  ));
+  const startLabel = restart ? "重新启动" : "启动预览";
   return (
-    <section className="project-local-run" aria-label="项目本地运行" data-status={state?.status}>
+    <section className="project-local-run" aria-label="应用预览" data-status={state?.status}>
       <header className="local-run-heading">
-        <h3><ThunderboltOutlined />本地运行</h3>
+        <h3><ThunderboltOutlined />应用预览</h3>
         <span className="local-run-state" role="status">{pending ? <LoadingOutlined spin /> : state?.status === "running" ? <CheckCircleOutlined /> : <CodeOutlined />}
           {state ? labels[state.status] : "未读取"}
         </span>
         <div className="local-run-actions">
           <button type="button" className="repo-button repo-icon-button" aria-label="刷新运行状态" title="刷新运行状态" onClick={() => void load()}><ReloadOutlined /></button>
-          <button type="button" className="repo-button repo-icon-button" aria-label="编辑运行配置" title="编辑运行配置" disabled={busy || isActive || !state}
-            onClick={() => { setDraft(JSON.stringify(state?.config || { version: 1, services: [] }, null, 2)); setEditError(""); setEditing(true); }}><SettingOutlined /></button>
           {isActive ? (
-            <button type="button" className="repo-button local-run-stop" aria-label="停止" disabled={busy || state?.status === "stopping"} onClick={() => void stop()}><PoweroffOutlined />停止</button>
+            <button type="button" className="repo-button local-run-stop" aria-label="停止" title={automationActive ? "自动执行进行中" : "停止预览"} disabled={busy || automationActive || state?.status === "stopping"} onClick={() => void stop()}><PoweroffOutlined />停止</button>
           ) : (
-            <button type="button" className="repo-button repo-button-primary" aria-label={state?.status === "failed" || state?.status === "prepared" ? "重新启动" : "一键启动"} disabled={busy || !state?.source_hash}
-              onClick={() => { setReanalyze(false); setConfirm("run"); }}><PlayCircleOutlined />{state?.status === "failed" || state?.status === "prepared" ? "重新启动" : "一键启动"}</button>
+            <button type="button" className="repo-button repo-button-primary" aria-label={startLabel} title={automationActive ? "自动执行进行中" : startLabel} disabled={busy || automationActive || !state?.source_hash}
+              onClick={() => { setReanalyze(false); setConfirm("run"); }}><PlayCircleOutlined />{startLabel}</button>
           )}
         </div>
       </header>
@@ -142,6 +139,16 @@ export function ProjectLocalRunPanel({ projectId, prepareRequest = 0, onChange }
           <p>{state.analysis?.summary || state.reason || "环境待分析"}</p>
           {state.analysis && <small>{state.analysis.source === "model" ? "模型规划" : "手动配置"}{state.analysis.model_slot ? ` · ${state.analysis.model_slot}` : ""}{state.analysis_stale ? " · 源码已更新，启动时重新分析" : ""}</small>}
         </div>
+        <details className="local-run-advanced">
+          <summary><RightOutlined aria-hidden="true" />高级设置</summary>
+          <div className="local-run-advanced-actions">
+            <button type="button" className="repo-button" aria-label="准备预览环境" disabled={busy || isActive || automationActive || !state.source_hash}
+              title={automationActive ? "自动执行进行中" : "手动准备预览环境"}
+              onClick={() => { setReanalyze(false); setConfirm("prepare"); }}><ToolOutlined />准备预览环境</button>
+            <button type="button" className="repo-button repo-icon-button" aria-label="编辑运行配置" title={automationActive ? "自动执行进行中" : "编辑运行配置"} disabled={busy || isActive || automationActive}
+              onClick={() => { setDraft(JSON.stringify(state.config || { version: 1, services: [] }, null, 2)); setEditError(""); setEditing(true); }}><SettingOutlined /></button>
+          </div>
+        </details>
         {state.error && <p className="repo-message repo-message-error" role="alert">{state.error}</p>}
         {state.missing_env.length > 0 && <p className="repo-message repo-message-error" role="alert">缺少本地配置：{state.missing_env.join("、")}</p>}
         {state.services.length > 0 && <ul className="local-run-services" aria-label="应用服务">
@@ -160,13 +167,13 @@ export function ProjectLocalRunPanel({ projectId, prepareRequest = 0, onChange }
           }}>{state.logs.length ? state.logs.map(item => `[${new Date(item.time).toLocaleTimeString("zh-CN", { hour12: false })}] [${item.service}] ${item.text}`).join("\n") : "暂无运行日志"}</pre>
         </details>
       </>}
-      <Modal title={confirm === "prepare" ? "准备项目环境" : "启动本地应用"} open={confirm !== null} onCancel={() => !busy && setConfirm(null)}
-        onOk={() => void start()} okText={confirm === "prepare" ? "确认并准备" : "确认并启动"} cancelText="取消" cancelButtonProps={{ "aria-label": "取消" }} confirmLoading={busy} okButtonProps={{ disabled: !state?.source_hash || isActive }}>
-        <p>将通过已配置的模型分析项目源码（会产生模型用量），安装依赖，并在本机执行项目代码。请仅运行可信项目。</p>
+      <Modal title={confirm === "prepare" ? "准备预览环境" : restart ? "重新启动应用预览" : "启动应用预览"} open={confirm !== null} onCancel={() => !busy && setConfirm(null)}
+        onOk={() => void start()} okText={confirm === "prepare" ? "确认并准备" : "确认并启动"} cancelText="取消" cancelButtonProps={{ "aria-label": "取消" }} confirmLoading={busy} okButtonProps={{ disabled: !state?.source_hash || isActive || automationActive }}>
+        <p>将在项目目录准备预览依赖{confirm === "prepare" ? "，不启动应用" : "并启动应用"}。复用有效的运行方案；方案缺失、源码更新或选择重新分析时，将调用模型并产生用量。请仅运行可信项目。</p>
         <p>本地 .env 不发送给模型。缺少工具链、密钥或外部服务时会停止并提示；此操作不会部署到公网。</p>
         <label><input type="checkbox" checked={reanalyze} onChange={event => setReanalyze(event.target.checked)} />重新分析环境方案</label>
       </Modal>
-      <Modal className="project-run-modal" title="运行配置" open={editing} onCancel={() => !busy && setEditing(false)} onOk={() => void save()} okText="保存配置" cancelText="取消" cancelButtonProps={{ "aria-label": "取消" }} confirmLoading={busy}>
+      <Modal className="project-run-modal" title="运行配置" open={editing} onCancel={() => !busy && setEditing(false)} onOk={() => void save()} okText="保存配置" cancelText="取消" cancelButtonProps={{ "aria-label": "取消" }} confirmLoading={busy} okButtonProps={{ disabled: automationActive || isActive }}>
         <label className="local-run-editor-label">environment/run.json
           <textarea aria-label="运行配置 JSON" value={draft} onChange={event => setDraft(event.target.value)} rows={16} spellCheck={false} />
         </label>

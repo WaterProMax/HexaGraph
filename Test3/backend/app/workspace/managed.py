@@ -95,6 +95,10 @@ def copy_repository(source: Path, destination: Path) -> None:
 def ensure_managed_project(
     data_dir: Path, root: Path, project: dict[str, Any], files: dict[str, str],
 ) -> Path:
+    # Existing managed projects keep their registered location across default changes.
+    # Moving live Git worktrees requires a separate, explicitly confirmed operation.
+    registered = project.get("repo_path") if project.get("slug") else None
+    root = Path(project.get("storage_parent") or (Path(registered).parent if registered else root))
     root = root.resolve()
     abbr = abbreviation_for(project["name"], project.get("abbreviation") or "")
     slug = project.get("slug") or f"{abbr}-{project['id'].replace('-', '')[:8]}"
@@ -170,6 +174,7 @@ def ensure_managed_project(
     sync = json.loads(sync_path.read_text(encoding="utf-8")) if sync_path.exists() else {"status": "pending"}
     project.update(
         abbreviation=abbr, slug=slug, git_branch=branch, directory=str(path), repo_path=str(path),
+        storage_parent=str(root),
         remote_url=PROJECT_REMOTE, branch_url=f"{PROJECT_WEB}/tree/{quote(branch, safe='/')}",
         environment_path=str(environment), sync=sync,
     )

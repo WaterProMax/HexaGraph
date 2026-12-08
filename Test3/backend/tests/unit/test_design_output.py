@@ -17,8 +17,8 @@ from app.docs.checks import check_design
 from app.errors import AgentOutputError
 from app.llm.gateway import Gateway
 from app.llm.providers import ScriptedProvider
-from app.schemas.design_input import DesignIntake, SpecIntake
 from app.schemas.common import CodeReview
+from app.schemas.design_input import DesignIntake, SpecIntake
 from app.schemas.docs import DesignDoc, SpecDoc, TaskGraph
 from app.settings import load_models, load_roles
 
@@ -216,6 +216,37 @@ def test_spec_title_line_without_a_record_still_fails() -> None:
     raw = {"features": ["F1: 摄氏转华氏"], "scenarios": [], "nonfunc": [], "out_of_scope": []}
     with pytest.raises(ValidationError):
         SpecDoc.model_validate(normalize_spec_output(raw))
+
+
+@pytest.mark.asyncio
+async def test_spec_writer_receives_schema_and_unwraps_complete_document() -> None:
+    doc = {"features": [{
+        "code": "F1", "kind": "功能", "title": "记录", "priority": "P0", "scenario": "S1",
+        "impact": "核心", "acceptance": ["保存成功"], "sources": ["初步做法"],
+    }], "scenarios": [{"code": "S1"}]}
+    wrapped = {"ok": True, "spec_doc": doc}
+    before = copy.deepcopy(wrapped)
+    provider = ScriptedProvider([wrapped])
+    result = await call_agent(
+        "spec_writer", {"baseline": doc}, registry=RoleRegistry(load_roles()), gateway=Gateway(load_models(), provider),
+    )
+    assert wrapped == before
+    assert result.features[0].priority == "P0"
+    assert len(provider.calls) == 1
+    assert '"$defs"' in provider.calls[0]["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", [{"ok": True}, {"ok": True, "spec_doc": {"features": ["F-01"]}}])
+async def test_spec_acknowledgement_and_feature_ids_are_not_accepted_as_empty_spec(bad) -> None:
+    provider = ScriptedProvider([bad, bad])
+    with pytest.raises(AgentOutputError) as caught:
+        await call_agent(
+            "spec_writer", {}, registry=RoleRegistry(load_roles()), gateway=Gateway(load_models(), provider),
+        )
+    assert caught.value.category == "invalid_structure"
+    assert "features" in caught.value.validation_details
+    assert "完整对象" in provider.calls[1]["messages"][-1]["content"]
 
 
 def test_prose_string_list_is_not_rebuilt() -> None:

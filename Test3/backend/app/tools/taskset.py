@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import inspect
 import json
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from app.errors import CommandDenied, WriteDenied
 from app.tools.sandbox import in_write_set, normalize_under, run_command, split_simple_command
@@ -35,6 +36,8 @@ class TaskToolset:
         truncate: int,
         on_denied: Callable[[str, str], None] | None = None,
         forbidden: list[str] | None = None,
+        authorize: Callable[[], Awaitable[None] | None] | None = None,
+        before_command: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.root = root
         self.write_set = write_set
@@ -44,6 +47,8 @@ class TaskToolset:
         self.env_allow = env_allow
         self.truncate = truncate
         self.on_denied = on_denied
+        self.authorize = authorize
+        self.before_command = before_command
         self.written: list[str] = []
         self.denied: list[str] = []
         self.specs = [
@@ -93,12 +98,22 @@ class TaskToolset:
         return split_simple_command([text]) if text else []
 
     async def execute(self, name: str, arguments: dict[str, Any] | None) -> Any:
+        if self.authorize:
+            authorization = self.authorize()
+            if inspect.isawaitable(authorization):
+                await authorization
         args = arguments or {}
         if name == "write_file":
             return self._write_file(str(args.get("path") or ""), str(args.get("content") or ""))
         if name == "run_command":
             cmd = self._command_args(args)
             try:
+                from app.tools.sandbox import command_allowed
+
+                if not command_allowed(cmd, self.whitelist, self.forbidden):
+                    raise CommandDenied(f"命令不在白名单: {cmd}")
+                if self.before_command:
+                    await self.before_command()
                 return await run_command(
                     cmd,
                     cwd=self.root,

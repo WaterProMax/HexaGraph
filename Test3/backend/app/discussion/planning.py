@@ -6,12 +6,13 @@ import asyncio
 import json
 import logging
 import uuid
+from graphlib import CycleError, TopologicalSorter
 
 from pydantic import BaseModel, Field, ValidationError
 
 from app.discussion.driver import _call, _extract_json, _load_bot_context, _system_for
 from app.discussion.models import DiscussionSession
-from app.docs.checks import check_design, check_spec, check_task_graph, check_work_packages
+from app.docs.checks import check_design, check_spec, check_task_acceptance, check_task_graph, check_work_packages
 from app.errors import AgentOutputError, ValidationFailed
 from app.llm.providers import ScriptedProvider
 from app.schemas.docs import DesignDoc, SpecDoc, TaskCard, TaskGraph, WorkPackage
@@ -70,7 +71,7 @@ def _prepare_package_tasks(
     design: DesignDoc,
     allowed_packages: set[str],
 ) -> tuple[list[str], list[TaskCard]]:
-    tasks = list(batch.tasks)
+    tasks = [task.model_copy(deep=True) for task in batch.tasks]
     errors: list[str] = []
     if len(tasks) < target:
         errors.append(f"当前 {len(tasks)} 个任务，至少需要 {target} 个")
@@ -80,14 +81,16 @@ def _prepare_package_tasks(
     modules = {module.code for module in design.modules}
     local = set(codes)
     for task in tasks:
-        if not task.acceptance:
-            errors.append(f"{task.code} 缺少验收命令")
+        errors.extend(check_task_acceptance(task))
         if task.module not in modules or not task.sources:
             errors.append(f"{task.code} 的所属模块无效或缺少来源")
         if len(task.write_set) > 8:
             errors.append(f"{task.code} 写集文件超过 8")
+        # A self-edge cannot express a prerequisite. Keep all other edges and
+        # validate them; do not hide missing references or multi-task cycles.
         if task.code in task.depends_on:
-            errors.append(f"{task.code} 存在自依赖")
+            logger.warning("plan package %s: removed self-dependency from %s", package.code, task.code)
+        task.depends_on = list(dict.fromkeys(dep for dep in task.depends_on if dep != task.code))
         for dep in task.depends_on:
             if dep not in local:
                 errors.append(f"{task.code} 依赖了本包不存在的任务 {dep}")
@@ -96,6 +99,10 @@ def _prepare_package_tasks(
             errors.append(f"{package.code} 引用了不存在或自身的工作包 {dep}")
     if errors:
         return errors, tasks
+    try:
+        TopologicalSorter({task.code: task.depends_on for task in tasks}).prepare()
+    except CycleError as exc:
+        return ["本包任务依赖成环：" + " -> ".join(exc.args[1])], tasks
     mapping = {task.code: f"{package.code}-{index + 1:02d}" for index, task in enumerate(tasks)}
     for task in tasks:
         task.code = mapping[task.code]

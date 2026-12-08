@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
+import ProjectStorageField from "../components/ProjectStorageField";
 
 /** 创建项目弹层：只负责新建，成功后直接进入该项目的工作台。 */
 export default function Projects() {
@@ -9,9 +10,11 @@ export default function Projects() {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [abbreviation, setAbbreviation] = useState("");
+  const [storageDirectory, setStorageDirectory] = useState("");
+  const [browsingStorage, setBrowsingStorage] = useState(false);
   const close = () => nav("/bots");
   const create = useMutation({
-    mutationFn: (projectName: string) => api.createProject(projectName, abbreviation.trim()),
+    mutationFn: (projectName: string) => api.createProject(projectName, abbreviation.trim(), storageDirectory.trim()),
     onSuccess: (project) => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       nav(`/projects/${project.id}`);
@@ -20,11 +23,12 @@ export default function Projects() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (browsingStorage) return;
       if (event.key === "Escape") nav("/bots");
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [nav]);
+  }, [nav, browsingStorage]);
 
   const abbreviationValid = !abbreviation.trim() || /^[A-Za-z][A-Za-z0-9]{1,15}$/.test(abbreviation.trim());
   const canCreate = name.trim() !== "" && abbreviationValid && !create.isPending;
@@ -70,6 +74,7 @@ export default function Projects() {
           />
         </label>
         {!abbreviationValid && <p role="alert">缩写需为 2–16 位英文字母或数字，且以字母开头。</p>}
+        <ProjectStorageField value={storageDirectory} onChange={setStorageDirectory} disabled={create.isPending} onPickerOpenChange={setBrowsingStorage} />
         {create.isError && <p role="alert">{create.error.message || "项目创建失败，请重试。"}</p>}
         <div className="project-create-actions">
           <button type="submit" className="chip primary" disabled={!canCreate}>

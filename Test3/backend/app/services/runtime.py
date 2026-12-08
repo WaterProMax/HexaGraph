@@ -145,10 +145,8 @@ from app.workspace.environment_plan import (
 )
 from app.workspace.gitops import (
     _git_sync,
-    changed_files,
     commit,
     create_worktree,
-    dirty_files,
     merge,
     remove_worktree,
     rollback_merge,
@@ -170,6 +168,7 @@ from app.workspace.projects import (
     import_legacy_history,
     repository_history,
 )
+from app.workspace.storage import storage_parent
 
 logger = logging.getLogger(__name__)
 SHARED_SKILLS_PATH = CONFIG_DIR / "shared-skills.md"
@@ -277,6 +276,10 @@ def key_map_letter(key: str) -> str:
     return {"SPEC": "spec", "DESIGN": "design", "PLAN": "plan"}.get(key, "")
 
 
+def _doc_item_code(item: dict[str, Any]) -> str:
+    return str(item.get("code") or item.get("id") or item.get("name") or "")
+
+
 def _git_head(repo: Path) -> str:
     from app.workspace.gitops import _git_sync
 
@@ -356,6 +359,10 @@ class Workbench:
         # client input may set it.
         self.execution_safety_ready = False
         self.restore_runs()
+        from app.workflow.automation import ProjectAutomation
+
+        self._automation_environment_cache: dict[str, str] = {}
+        self.automation = ProjectAutomation(self)
 
     def start_loop(self) -> None:
         if self._loop_task and not self._loop_task.done():
@@ -403,6 +410,9 @@ class Workbench:
             except TimeoutError:
                 pass
             for run in list(self.runs.values()):
+                if run.artifacts.get("automation"):
+                    # Explicit automation owns scheduling and recovery for this run.
+                    continue
                 if run.paused or run.status in {"done", "terminated"}:
                     continue
                 # Retired DeepSeek-only runs stay readable but must never re-enter a model call
@@ -1385,11 +1395,18 @@ class Workbench:
         self._drain_gateway(run)
         self._emit_budget(run, task)
 
-    def create_project(self, name: str, profile: str = "python-pytest", abbreviation: str = "") -> dict[str, Any]:
+    def create_project(
+        self, name: str, profile: str = "python-pytest", abbreviation: str = "",
+        storage_directory: str = "",
+    ) -> dict[str, Any]:
         pid = str(uuid.uuid4())
         project = {"id": pid, "name": name, "profile": profile}
         if abbreviation:
             project["abbreviation"] = abbreviation
+        if self.projects_root:
+            project["storage_parent"] = str(storage_parent(storage_directory.strip() or self.projects_root))
+        elif storage_directory:
+            raise ValueError("当前工作区未启用独立项目存储")
         self._ensure_project(project)
         # Projects without runs (e.g. discussion-only) never reach a run snapshot,
         # so persist the registry here or they vanish on restart.
@@ -1436,7 +1453,8 @@ class Workbench:
         if project.get("archived") and not allow_archived:
             raise LocalRunError("请先恢复项目，再启动本地应用")
         root = Path(project["repo_path"]).resolve()
-        if root.parent != self.projects_root or not (root / ".hexagraph/project.json").is_file():
+        registered_parent = Path(project.get("storage_parent") or self.projects_root).resolve()
+        if root.parent != registered_parent or root.name != project.get("slug") or not (root / ".hexagraph/project.json").is_file():
             raise LocalRunError("项目目录不属于当前工作区")
         marker = inside(root, ".hexagraph/project.json")
         if (self._read_json_file(marker) or {}).get("id") != project_id:
@@ -1582,6 +1600,41 @@ class Workbench:
             _atomic_write(self.data_dir / "projects.json", json.dumps(self.projects, ensure_ascii=False))
             return project["sync"]
 
+    def _project_development_environment(self, project_id: str) -> dict[str, Any]:
+        runs = [
+            run for run in self.runs.values()
+            if run.project_id == project_id and run.artifacts.get("automation")
+        ]
+        if not runs:
+            return {"status": "not_configured", "languages": [], "automation_active": False}
+        run = max(runs, key=lambda item: item.artifacts["automation"].get("approved_at", 0))
+        automation = run.artifacts["automation"]
+        workspace = f"runs/{run.id}/repo"
+        configuration = run.artifacts.get("environment_configurations", {}).get(workspace) or {}
+        # A selected plan is not evidence of installation; only real ready events are.
+        event = next((
+            event for event in reversed(run.events)
+            if (
+                event["kind"] == "automation.environment_ready"
+                and event["payload"].get("initial")
+            ) or (
+                event["kind"] == "automation.environment_agent"
+                and event["payload"].get("workspace") == workspace
+            )
+        ), None)
+        active = automation.get("status") in {"preparing", "executing", "accepting", "starting", "paused"}
+        status = "not_configured"
+        if event:
+            status = (
+                "verified" if event["kind"] == "automation.environment_ready"
+                else "preparing" if active else "incomplete"
+            )
+        return {
+            "status": status, "languages": configuration.get("languages", []),
+            "run_id": run.id, "workspace": workspace, "automation_active": active,
+            "verified_at": event["ts"] if status == "verified" else None,
+        }
+
     def project_repository(self, project_id: str, limit: int = 50) -> dict[str, Any]:
         if project_id not in self.projects:
             raise KeyError(project_id)
@@ -1591,6 +1644,7 @@ class Workbench:
             "project_id": project_id, **repository_history(self._project_repo(project_id), limit),
             **{key: project.get(key) for key in ("directory", "abbreviation", "slug", "git_branch", "remote_url", "branch_url", "sync")},
             "environment": self._read_json_file(environment) or {"status": "created" if self.projects_root else "legacy"},
+            "development_environment": self._project_development_environment(project_id),
         }
 
     def _ensure_run_repo(self, run: RunState) -> Path:
@@ -1929,6 +1983,39 @@ class Workbench:
             }
         self._persist_snapshot(run)
 
+    def _mark_design_failed_after_cr_rewrite(
+        self, run: RunState, cr: dict[str, Any], *, interrupted: bool = False
+    ) -> None:
+        """Keep approval of a review CR distinct from successful document rewriting."""
+        if not run.artifacts.get("discussion_session_id") or run.artifacts.get("plan"):
+            return
+        progress = run.artifacts.get("design_progress") or {}
+        attempt = int(run.artifacts.get("design_attempt") or progress.get("attempt") or 0)
+        if (
+            progress.get("status") != "blocked"
+            or cr.get("status") not in ({"analyzed", "decided"} if interrupted else {"rewrite_failed"})
+            or cr.get("design_attempt", attempt) != attempt
+        ):
+            return
+        message = (
+            "变更已批准，但上次文档重写未完成或结果未保存，请重试设计生成"
+            if interrupted else "变更已批准，但文档重写未通过检查，请重试设计生成"
+        )
+        errors = [message] if interrupted else [str(item) for item in cr.get("errors") or []]
+        if run.status not in {"terminated", "done"}:
+            run.status = "stopped"
+        run.pending_human = False
+        self._set_design_progress(
+            run,
+            attempt=attempt,
+            step=str(progress.get("step") or "review_arch"),
+            status="failed",
+            message=message,
+            errors=errors,
+            error_category="design_review_cr_interrupted" if interrupted else "design_review_cr_rewrite_failed",
+        )
+        self._persist_snapshot(run)
+
     def _interrupt_stale_discussion_design(self, run: RunState) -> None:
         if not run.artifacts.get("discussion_session_id") or run.artifacts.get("plan"):
             return
@@ -1938,6 +2025,21 @@ class Workbench:
         )
         if design_gate and design_gate.get("status") in {"pending", "approved"}:
             return
+        # Older snapshots recorded CR approval but left a failed rewrite blocked
+        # forever. Reconcile only the latest resolved review gate, without LLM calls.
+        review_gate = next(
+            (gate for gate in reversed(run.gates) if gate.get("kind") == "变更决定"),
+            None,
+        )
+        if (
+            review_gate and review_gate.get("status") == "approved"
+            and not any(gate.get("status") == "pending" for gate in run.gates)
+        ):
+            saved_cr = (review_gate.get("payload") or {}).get("cr") or {}
+            cr = next((item for item in run.crs if item.get("code") == saved_cr.get("code")), saved_cr)
+            self._mark_design_failed_after_cr_rewrite(
+                run, cr, interrupted=cr.get("status") in {"analyzed", "decided"},
+            )
         progress = run.artifacts.get("design_progress") or {}
         if progress.get("status") in {"failed", "blocked"}:
             return
@@ -1980,6 +2082,7 @@ class Workbench:
             yield session
 
     async def close(self) -> None:
+        await self.automation.close()
         await self.local_runner.close()
         if self._db_engine is not None:
             await self._db_engine.dispose()
@@ -3237,7 +3340,7 @@ class Workbench:
             errors = check(doc)
             if not errors:
                 return doc, []
-            payload = {**inputs, "rewrite": {"errors": errors, "attempt": attempt + 1}}
+            payload = {**inputs, "rewrite": {**(inputs.get("rewrite") or {}), "errors": errors, "attempt": attempt + 1}}
         return last_doc, errors
 
     def _max_rewrites(self, run: RunState, section: str) -> int:
@@ -4579,7 +4682,7 @@ class Workbench:
             if blocked is not None:
                 return blocked
         await self._auto_assign_task(run, code)
-        if self.projects_root and run_execution_profile(run) != PROFILE_GRANTED:
+        if self.projects_root and run_execution_profile(run) != PROFILE_GRANTED and not self.automation.authorized(run):
             dependency_root = self.run_directory(run) / "repo"
             await self.prepare_project_environment(run.project_id, dependency_root if dependency_root.exists() else None)
         task["revision"] = int(task.get("revision") or 1) + 1
@@ -4633,7 +4736,17 @@ class Workbench:
             truncate=int(self.profile.get("output_truncate") or 8000),
             on_denied=lambda _kind, rel: self.emit(run, "task.write_denied", code, {"path": rel}),
             forbidden=self._forbidden(),
+            authorize=(lambda: self.automation._wait_unpaused(run, "executing")) if self.automation.authorized(run) else None,
+            before_command=(
+                lambda: self.prepare_automation_environment(run, wt)
+            ) if self.automation.authorized(run) else None,
         )
+        bot_kwargs: dict[str, Any] = {}
+        if self.automation.authorized(run):
+            bot_kwargs = {
+                "bot_id": task["assignment"]["assignee_bot_id"],
+                "run_id": run.id, "project_id": run.project_id,
+            }
         # Legacy tool-agent path: the only path that injects a task context block
         # into the prompt, so ``context_injected`` is true (even when the block
         # renders empty).  Configured only once the worktree exists, right before
@@ -4662,6 +4775,7 @@ class Workbench:
                         max_steps=int(card.budget.max_tool_steps or (run.limits.get("orchestrator") or {}).get("max_tool_steps") or 30),
                         context_block=context_snapshot.render() if context_snapshot else "",
                         on_step=recorder.observe,
+                        **bot_kwargs,
                     )
                     break
                 except Exception as exc:  # noqa: BLE001
@@ -4807,6 +4921,9 @@ class Workbench:
         if not card.acceptance:
             return await self._finish_failure(run, task, card, "任务描述问题", "验收命令为空", {"exit_code": 1})
 
+        if run.artifacts.get("automation"):
+            self.automation.check(run)
+            await self.prepare_automation_environment(run, wt)
         cmd_results: list[dict[str, Any]] = []
         denied = False
         timeout = False
@@ -4842,14 +4959,21 @@ class Workbench:
                 exit_code = code_i
         judged = judge_output(exit_code, output, self._judge_patterns())
 
-        pending = [rel for rel in dirty_files(wt) if not _ignore_write_noise(rel)]
-        produced = list(written or [])
-        if not pending and not produced:
-            return await self._finish_failure(run, task, card, "任务描述问题", "没有真实文件产出", {"exit_code": 1, "zero_tests": True})
+        # Compare the complete task branch with its integration ancestor. HEAD~1
+        # loses earlier repair commits; diffing the working tree after commit
+        # loses every change. Pin the integration SHA before committing so a
+        # parallel integration cannot change the review's baseline.
+        integration_sha = (task.get("attempt") or {}).get("integration_ref_sha") or checked_git(repo, "rev-parse", "HEAD")
+        review_base = checked_git(wt, "merge-base", "HEAD", integration_sha)
         sha = commit(wt, f"{code} attempt")
+        names = [
+            rel for rel in checked_git(wt, "diff", "--no-renames", "--name-only", "-z", review_base, sha, "--").split("\0")
+            if rel and not _ignore_write_noise(rel)
+        ]
+        if not names:
+            return await self._finish_failure(run, task, card, "任务描述问题", "没有真实文件产出", {"exit_code": 1, "zero_tests": True})
         self._sync_project_history(run)
         extras = []
-        names = [rel for rel in (changed_files(wt, "HEAD~1") if pending else produced) if not _ignore_write_noise(rel)]
         for rel in names:
             try:
                 if not in_write_set((wt / rel).resolve() if (wt / rel).exists() else wt / rel, wt, list(card.write_set)):
@@ -4862,10 +4986,14 @@ class Workbench:
 
         if task["state"] == "running":
             self._set_state(run, task, "code_finished")
+        review_diff = checked_git(
+            wt, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+            review_base, sha, "--", *names,
+        )
         try:
             review = await call_agent(
                 "code_reviewer",
-                {"task_card": card.model_dump(), "interfaces": [], "diff": "", "command_output": output},
+                {"task_card": card.model_dump(), "interfaces": [], "diff": review_diff, "command_output": output},
                 registry=self.registry,
                 gateway=self._gateway_for(run),
             )
@@ -4878,6 +5006,8 @@ class Workbench:
         if judged["passed"] and verdict == "pass" and not blocking:
             regression_fail = ""
             async with self._merge_lock_for(run):
+                if run.artifacts.get("automation"):
+                    self.automation.check(run)
                 merged = merge(repo, self._task_branch(run, code))
                 if merged["ok"]:
                     regression = await self._run_regression(run, repo, code)
@@ -5057,20 +5187,22 @@ class Workbench:
                 "granted_v1 runs never use the legacy regression/force-pass path",
                 status_code=409,
             )
-        _ = code
+        automated = self.automation.authorized(run)
+        if automated:
+            await self.prepare_automation_environment(run, repo)
         patterns = self._judge_patterns()
         timeout = int((run.limits.get("orchestrator") or {}).get("attempt_timeout_s") or 600)
         env_allow = list(self.profile.get("env_allowlist") or ["PATH"])
         whitelist = self._whitelist()
         commands: list[list[str]] = []
         for task in run.tasks.values():
-            if task["state"] != "done":
+            if task["state"] != "done" and not (automated and task["code"] == code):
                 continue
             card = TaskCard.model_validate(task["card"])
             for check in card.acceptance:
                 commands.append(list(check.cmd))
         test_cmd = self.profile.get("test_command")
-        if test_cmd:
+        if test_cmd and not automated:
             commands.append(list(test_cmd))
         if not commands:
             return {"ok": True, "reason": ""}
@@ -5091,6 +5223,12 @@ class Workbench:
             if not judged["passed"]:
                 return {"ok": False, "reason": out.get("output") or "regression failed"}
         return {"ok": True, "reason": ""}
+
+    async def prepare_automation_environment(self, run: RunState, root: Path, *, initial: bool = False) -> None:
+        from app.workspace.execution_environment import prepare
+
+        async with self._environment_locks.setdefault(run.project_id, asyncio.Lock()):
+            await prepare(self, run, root, initial=initial)
 
     async def _apply_replan(self, run: RunState, payload: dict[str, Any]) -> dict[str, Any]:
         spec = SpecDoc.model_validate(run.artifacts["spec"])
@@ -5707,6 +5845,8 @@ class Workbench:
             "eval_flags": ev_flags,
             "scores": scores,
         }
+        if design_attempt is not None:
+            cr["design_attempt"] = design_attempt
         run.crs.append(cr)
         return self._gate(run, "变更决定", {"cr": cr})
 
@@ -5744,8 +5884,10 @@ class Workbench:
                 task["paused"] = True
                 self.emit(run, "task.state_changed", code, {"code": code, "to": task["state"], "event": "change_pause"})
         await self._apply_incremental_docs(run, cr)
+        self._mark_design_failed_after_cr_rewrite(run, cr)
         if cr.get("status") not in {"rewrite_failed", "awaiting_baseline_reapproval"}:
             cr["status"] = "applied"
+        self._persist_snapshot(run)
         return cr
 
     def _affected_codes(self, cr: dict[str, Any]) -> set[str]:
@@ -5775,11 +5917,11 @@ class Workbench:
         for section in fields:
             old_items = [item for item in (result.get(section) or []) if isinstance(item, dict)]
             new_items = [item for item in (new.get(section) or []) if isinstance(item, dict)]
-            new_by_code = {str(item.get("code") or ""): item for item in new_items if item.get("code")}
+            new_by_code = {_doc_item_code(item): item for item in new_items if _doc_item_code(item)}
             spliced: list[dict[str, Any]] = []
             seen: set[str] = set()
             for item in old_items:
-                code = str(item.get("code") or "")
+                code = _doc_item_code(item)
                 if code in affected:
                     if code in new_by_code:
                         spliced.append(new_by_code[code])
@@ -5789,7 +5931,7 @@ class Workbench:
                 if code:
                     seen.add(code)
             for item in new_items:
-                code = str(item.get("code") or "")
+                code = _doc_item_code(item)
                 if code and code not in seen:
                     spliced.append(item)
                     seen.add(code)
@@ -5805,8 +5947,8 @@ class Workbench:
         note = {"code": cr["code"], "description": cr.get("description"), "version": version}
         rewrite_payload = {"change_request": cr, "affected": sorted(affected)}
         writers = (
-            ("SPEC", "spec", ("features", "nonfunc"), "spec_writer", SpecDoc),
-            ("DESIGN", "design", ("modules", "interfaces"), "architect", DesignDoc),
+            ("SPEC", "spec", ("features", "nonfunc", "open_questions", "review_followup", "out_of_scope"), "spec_writer", SpecDoc),
+            ("DESIGN", "design", ("modules", "interfaces", "data", "decisions", "contingencies"), "architect", DesignDoc),
             ("PLAN", "plan", ("tasks",), "decomposer", TaskGraph),
         )
         with self._usage_scope(run):
@@ -5829,8 +5971,8 @@ class Workbench:
                     lambda item, _old=before, _kind=kind: self._incremental_check(
                         {
                             "SPEC": lambda doc: self._check_spec_doc(run, doc),
-                            "DESIGN": lambda doc: self._check_design_doc(run, doc),
-                            "PLAN": lambda doc: self._check_plan_doc(run, doc),
+                            "DESIGN": lambda doc: self._check_design_doc(run, doc, documents=work),
+                            "PLAN": lambda doc: self._check_plan_doc(run, doc, documents=work),
                         }[_kind],
                         _old,
                         item,
@@ -5844,8 +5986,8 @@ class Workbench:
                     return
                 checker = {
                     "SPEC": lambda doc: self._check_spec_doc(run, doc),
-                    "DESIGN": lambda doc: self._check_design_doc(run, doc),
-                    "PLAN": lambda doc: self._check_plan_doc(run, doc),
+                    "DESIGN": lambda doc: self._check_design_doc(run, doc, documents=work),
+                    "PLAN": lambda doc: self._check_plan_doc(run, doc, documents=work),
                 }[kind]
                 merged = self._splice_affected(before, rewritten.model_dump(), affected, fields)
                 self._assert_unaffected(before, merged, affected, fields)
@@ -5860,7 +6002,7 @@ class Workbench:
                     return
                 for section in fields:
                     for item in merged.get(section) or []:
-                        if isinstance(item, dict) and item.get("code") in affected:
+                        if isinstance(item, dict) and _doc_item_code(item) in affected:
                             item.setdefault("change_notes", []).append(note)
                 if has_baseline:
                     proposed[key] = merged
@@ -5928,14 +6070,14 @@ class Workbench:
         sheets = [ReviewSheet.model_validate(s) for s in (run.artifacts.get("reviews") or [])]
         return check_spec(doc, issues, sheets or None)
 
-    def _check_design_doc(self, run: RunState, doc: DesignDoc) -> list[str]:
-        spec = SpecDoc.model_validate(run.artifacts["spec"])
+    def _check_design_doc(self, run: RunState, doc: DesignDoc, *, documents: dict[str, Any] | None = None) -> list[str]:
+        spec = SpecDoc.model_validate((documents or run.artifacts)["spec"])
         issues = [Issue.model_validate(i) for i in (run.artifacts.get("issues") or [])]
         return check_design(doc, spec, issues, max_modules=int((run.limits.get("design") or {})["max_modules"]))
 
-    def _check_plan_doc(self, run: RunState, doc: TaskGraph) -> list[str]:
-        spec = SpecDoc.model_validate(run.artifacts["spec"])
-        design = DesignDoc.model_validate(run.artifacts["design"])
+    def _check_plan_doc(self, run: RunState, doc: TaskGraph, *, documents: dict[str, Any] | None = None) -> list[str]:
+        spec = SpecDoc.model_validate((documents or run.artifacts)["spec"])
+        design = DesignDoc.model_validate((documents or run.artifacts)["design"])
         return check_task_graph(doc, spec, design, int((run.limits.get("plan") or {})["capacity_points"]))
 
     def _incremental_check(self, checker: Callable[[Any], list[str]], old_dump: dict[str, Any], new_doc: Any) -> list[str]:
@@ -5954,8 +6096,8 @@ class Workbench:
         fields: tuple[str, ...],
     ) -> None:
         for section in fields:
-            old_items = {item.get("code"): item for item in (before.get(section) or []) if isinstance(item, dict)}
-            new_items = {item.get("code"): item for item in (after.get(section) or []) if isinstance(item, dict)}
+            old_items = {_doc_item_code(item): item for item in (before.get(section) or []) if isinstance(item, dict)}
+            new_items = {_doc_item_code(item): item for item in (after.get(section) or []) if isinstance(item, dict)}
             for code, old in old_items.items():
                 if code in affected:
                     continue

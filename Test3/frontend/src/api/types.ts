@@ -6,6 +6,12 @@
 
 export type GrantStatus = "active" | "stale" | "revoked" | "consumed";
 
+export type ProjectStorage = {
+  default_root: string; path: string; parent: string | null;
+  roots: string[]; directories: { name: string; path: string }[];
+  selectable: boolean; reason: string; truncated: boolean;
+};
+
 export type LocalServiceConfig = {
   name: string;
   runtime: "node" | "fastapi" | "flask" | "streamlit" | "python" | "static" | "go" | "rust" | "dotnet" | "maven" | "php";
@@ -37,6 +43,11 @@ export type ProjectRepository = {
   branch_url: string;
   sync: { status: "pending" | "syncing" | "synced" | "failed"; sha?: string; verified_at?: string; error?: string };
   environment: { status: string; python?: string; languages?: string[] };
+  development_environment?: {
+    status: "not_configured" | "preparing" | "verified" | "incomplete";
+    languages: string[]; automation_active: boolean;
+    run_id?: string; workspace?: string; verified_at?: string | null;
+  };
   branches: { name: string; sha: string }[];
   commits: { sha: string; parents: string[]; authored_at: string; author: string; subject: string; refs: string }[];
 };

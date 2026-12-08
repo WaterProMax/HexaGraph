@@ -21,7 +21,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function snapshot(status: "running" | "failed", attempt: number) {
+function snapshot(status: "running" | "failed" | "blocked" | "awaiting_confirmation", attempt: number) {
   return {
     status: status === "failed" ? "stopped" : "active",
     gates: [],
@@ -38,14 +38,14 @@ function snapshot(status: "running" | "failed", attempt: number) {
   };
 }
 
-function renderDesign() {
+function renderDesign(onApproved = vi.fn()) {
   return render(
     <MemoryRouter>
       <DiscussionDesign
         sessionId="s1"
         actorBotId="leader"
         runIdHint="run-1"
-        onApproved={vi.fn()}
+        onApproved={onApproved}
         onViewFull={vi.fn()}
         onStateChange={vi.fn()}
       />
@@ -71,6 +71,51 @@ afterEach(() => {
 });
 
 describe("DiscussionDesign request ordering", () => {
+  it("refreshes a blocked review after its CR was handled in the workstation", async () => {
+    vi.useFakeTimers();
+    const failed = snapshot("failed", 1);
+    failed.workflow.design_progress.message = "变更已批准，但文档重写未通过检查";
+    apiMock.designDiscussion.mockResolvedValue({ run_id: "run-1", attempt: 1, started: false });
+    apiMock.run.mockResolvedValueOnce(snapshot("blocked", 1)).mockResolvedValue(failed);
+    renderDesign();
+    await flush();
+    expect(screen.getByText("去工作台处理")).toBeTruthy();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(screen.queryByText("去工作台处理")).toBeNull();
+    expect(screen.getByText("变更已批准，但文档重写未通过检查")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "重新生成设计规格" })).toBeTruthy();
+    expect(apiMock.designDiscussion).toHaveBeenCalledTimes(1);
+
+    const reads = apiMock.run.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(apiMock.run).toHaveBeenCalledTimes(reads);
+  });
+
+  it.each(["blocked", "awaiting_confirmation"] as const)(
+    "refreshes the parent once when a %s design is approved elsewhere",
+    async (status) => {
+      vi.useFakeTimers();
+      const onApproved = vi.fn();
+      const approved = snapshot(status, 1);
+      Object.assign(approved.workflow, { design_approved: true, stage: "planning" });
+      apiMock.designDiscussion.mockResolvedValue({ run_id: "run-1", attempt: 1, started: false });
+      apiMock.run.mockResolvedValueOnce(snapshot(status, 1)).mockResolvedValue(approved);
+      renderDesign(onApproved);
+      await flush();
+      expect(onApproved).not.toHaveBeenCalled();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+      expect(onApproved).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId("disc-design-failure")).toBeNull();
+      expect(screen.getByText("设计已确认")).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(onApproved).toHaveBeenCalledTimes(1);
+      expect(apiMock.run).toHaveBeenCalledTimes(2);
+      expect(apiMock.designDiscussion).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("ignores an old failed poll that arrives after the new attempt", async () => {
     vi.useFakeTimers();
     const oldPoll = deferred<ReturnType<typeof snapshot>>();
