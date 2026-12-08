@@ -1,5 +1,8 @@
 {
   "id": "f167ee79-7567-4a51-ac02-92a2b0419624",
   "name": "桌面问候页",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "hi",
+  "slug": "hi-f167ee79",
+  "git_branch": "project/hi-f167ee79"
 }
