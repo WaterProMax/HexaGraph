@@ -5,7 +5,7 @@
 2. 根目录不存在 .db/.sqlite/.sqlite3 数据库文件；
 3. 根目录不存在测试文件与 pytest 配置之外的后端实现文件（.py 服务端脚本）。
 
-仅依赖 pytest 与 Python 标准库。
+仅依赖 pytest 与 Python 标准库（pathlib），不启动服务、不访问网络、不写外部状态。
 """
 
 from pathlib import Path
@@ -18,13 +18,14 @@ DB_SUFFIXES = {".db", ".sqlite", ".sqlite3"}
 ALLOWED_PY_NAMES = {
     "conftest.py",
     "pytest.ini",
-    "tox.ini",
-    "setup.cfg",
     "pyproject.toml",
+    "setup.cfg",
+    "tox.ini",
 }
 
 
 def _root_files():
+    """返回根目录下的普通文件（不递归）。"""
     assert ROOT.is_dir(), "项目根目录不存在: " + str(ROOT)
     return [p for p in ROOT.iterdir() if p.is_file()]
 
