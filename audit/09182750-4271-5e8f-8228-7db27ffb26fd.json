@@ -2706,38 +2706,38 @@
     },
     {
       "code": "T1",
-      "state": "failed",
-      "revision": 65
+      "state": "running",
+      "revision": 68
     },
     {
       "code": "T2",
       "state": "blocked",
-      "revision": 2
+      "revision": 3
     },
     {
       "code": "T3",
       "state": "blocked",
-      "revision": 2
+      "revision": 3
     },
     {
       "code": "T4",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "T5",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "T6",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "T7",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     }
   ]
 }
