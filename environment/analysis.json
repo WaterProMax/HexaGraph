@@ -1,0 +1,12 @@
+{
+  "source": "model",
+  "languages": [],
+  "summary": "资料中仅包含脚手架文件（src/__init__.py、tests/__init__.py、tests/test_smoke.py），无实际源码、依赖声明或入口文件，无法识别应用语言与框架。",
+  "blockers": [
+    "当前项目为纯命令行/函数库，无 HTTP/Web 预览入口"
+  ],
+  "fingerprint": "8b21dfac3bb3920cbacc398a2195a0cc996924fa87a4762ebcb5805ad61d7e10",
+  "config_digest": null,
+  "analyzed_at": "2026-12-09T13:04:54.426281+00:00",
+  "model_slot": "coder"
+}
