@@ -12,7 +12,7 @@
         "M9",
         "C8"
       ],
-      "description": "建立 Python API 骨架、统一错误码表与请求日志中间件，不含业务逻辑。",
+      "description": "建立 Python API 骨架、统一错误码表与请求日志中间件，不含业务逻辑。仅创建/修改 write_set 中列出的源码与测试文件；.venv、.hexagraph 等环境与运行时目录由环境准备阶段生成，不属于本任务产出，不得计入写集。",
       "inputs": [
         "C8"
       ],
