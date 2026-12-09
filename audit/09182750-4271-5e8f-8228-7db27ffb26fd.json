@@ -6,18 +6,18 @@
   "tasks": [
     {
       "code": "T1",
-      "state": "running",
-      "revision": 72
+      "state": "needs_human",
+      "revision": 74
     },
     {
       "code": "T2",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "T3",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "T4",
