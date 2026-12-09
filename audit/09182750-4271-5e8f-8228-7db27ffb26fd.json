@@ -2706,8 +2706,8 @@
     },
     {
       "code": "T1",
-      "state": "ready",
-      "revision": 61
+      "state": "failed",
+      "revision": 65
     },
     {
       "code": "T2",
