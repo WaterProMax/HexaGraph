@@ -699,5 +699,29 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 - 存在 `baseline_reapproval_required` 时 `POST /api/runs/{run_id}/resume` 返回 400，不会靠 resume 重新调度。
 - 证据修正：验收 `pass=false` 后人工批准记为 `verification_status=overridden`（标签“人工覆盖（原验收未通过）”），不再显示测试通过；仅含 skipped/cancelled 的任务不计 execution；模块验收/缺陷响应的 run 级聚合改名为 `run_evidence`，对象结论用 `decision`/`evidence_uris`。
 - 有批准哈希但无法证明来源（无 approval、无已裁决基线门、无 fixture 标记）的 run 返回 409 `baseline_unverifiable`，要求显式再批准。
-- 模块验收 `accepted` 复验会把同任务旧的 open/reopened 缺陷标为 `resolved`，保留原缺陷行并记录 `resolved_by_acceptance_id`。
+- 模块验收 `accepted` **只在请求显式给出 `covers=[problem_id...]`** 时把被覆盖的问题标为 `resolved`，保留原问题行并记录 `resolved_by_acceptance_id`；没有覆盖关系的 accepted 只登记模块验收事实，不再批量关闭同任务全部缺陷（有意修正的旧行为）。
+
+## 退回与返工闭环 API（RW-10，2026-12-10）
+
+统一以 `/api` 开头，错误体沿用 `{error_category, detail}`。写请求要求 `X-Actor`（人工/负责人）或 `X-Bot-Id`（Bot 报告/诊断/复验）；`X-Actor` 与 `X-Bot-Id` 是本地身份声明，服务端不信任请求体自称 `system`/`policy`。Bot 不能批准路线或启动执行。
+
+| 方法 | 路径 | 请求 | 响应 | 主要错误 |
+|---|---|---|---|---|
+| POST | `/api/runs/{run_id}/problems` | `{kind, detail, task_code?, source_refs[], evidence_refs[], signature?, baseline_hashes?}` | 201 `{problem, duplicate}` | 400 validation_error；404 run_not_found；422 invalid_target |
+| POST | `/api/problems/{id}/diagnoses` | `DiagnosisSubmit`（candidate_kind、target_candidates、facts、unknowns…） | 201 `{problem, diagnosis, plan}` | 409 revision_conflict；422 invalid_target/invalid_structure |
+| POST | `/api/problems/{id}/route-preview` | `{route?, target_refs?}` | 200 `{problem, diagnosis, plan, impact, read_only:true}` | 404；422 |
+| POST | `/api/problems/{id}/decisions` | `{decision, route?, target_refs[], reason, expected_revision}` | 201 `{problem, decision, plan}` | 403 仅负责人；409 revision_conflict |
+| POST | `/api/problems/{id}/execute` | `{expected_revision, idempotency_key, decision_id?}`（或 `Idempotency-Key`） | 202 `{problem, execution, plan, results}` | 403 授权缺失；409 revision/baseline/active execution；422 |
+| POST | `/api/problems/{id}/verifications` | `{check_id, task_code, attempt_id, evidence_refs[], result, input_fingerprint, integration_sha, reviewer…}` | 201 `{problem, verification}` | 422 证据不足/自评审；409 基线过期 |
+| GET | `/api/problems/{id}` | — | `{problem, diagnoses, decisions, executions, verifications, blockers}` | 404 |
+| GET | `/api/runs/{run_id}/reworks` | `include_closed?` | `{run_id, items, counts, blockers, projection_pending}` | 404 |
+
+关键语义：
+
+- same idempotency key + same request 返回原回执；同 key 不同请求 409。`execute` 最多一个活动执行（数据库唯一键）。
+- `passed` 复验必须有证据、输入指纹、真实集成提交，且 `attempt_id` 属于该任务；`skipped`/`unknown` 只记录历史，永不关闭问题。
+- 修复目标验证与原发现点复验是两组必需检查；同任务其他问题不会因一次复验被批量关闭。
+- 本问题自己的 blocker 可由 `purpose=repair|reverify` 通道豁免；其他问题、人工暂停、预算和授权仍然阻挡。
+- 基线变更后的 `spec_change`/`design_change`/`plan_rework` 必须先有候选/CR 且批准基线已更新，旧 grant 不跨版本生效。
+- `route-preview`/`GET` 只读：不调模型、不执行、不改状态、不增加修复轮。
 

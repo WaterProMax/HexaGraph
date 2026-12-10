@@ -1,0 +1,127 @@
+# RW-00 基准回归记录
+
+- 基准 SHA：`23bc9cf665609992594025b12576901ef5ce497c`
+- 记录日期：2026-12-10
+- 日志目录：仓库根 `.artifacts/rw00/`（不提交）
+
+## 1. 初始依赖安装
+
+| 命令 | 结果 |
+| --- | --- |
+| `cd Test3/backend && uv sync --group dev --locked` | 成功，使用 `uv.lock` |
+| `cd Test3/frontend && npm ci` | 成功，716 packages；npm audit 报既有漏洞 |
+
+## 2. 前端基准（原始工作树，未改代码）
+
+```bash
+cd Test3/frontend
+npm test
+```
+
+结果：**75 files / 754 tests passed，exit 1**，Vitest 报 1 个 unhandled error：
+
+```text
+TypeError: Cannot read properties of undefined (reading 'includes')
+at src/components/ProjectStorageField.tsx:112
+```
+
+这是基准已有的异步更新竞态（`listing?.roots` 在 `listing` 为 `null` 后仍被读取）。
+本实施做了防御性可选链修复；之后全量结果：
+
+```text
+Test Files  80 passed (80)
+     Tests  785 passed (785)
+```
+
+`npm run build`、`npm run test:e2e:types` 均通过。
+
+## 3. 后端基准
+
+完整命令：
+
+```bash
+cd Test3/backend
+uv run pytest -q -m "not live and not closeout"
+```
+
+原始运行在 `tests/integration/test_discussion_human_intervention.py` 之前挂起（24 分钟无 CPU）；
+该文件单独运行可通过。判断为基准的跨文件事件循环/资源顺序问题，不是本功能引入。
+
+为取得可核对的基线，按收集顺序运行挂起文件之前的 273 个测试（36 个文件），
+`--tb=line`：
+
+```text
+11 failed, 262 passed
+```
+
+11 个失败中，10 个在基准 SHA 的独立 worktree 中用同一虚拟环境复现失败；
+另 1 个（`test_real_test_failure_never_auto_approves_or_starts`）在基准通过，
+是本轮 automation 等待逻辑引入的回归，已修正并通过。
+
+失败清单（均为真实工具 E2E，macOS 环境）：
+
+```text
+tests/e2e/test_auto_dispatch_local_run.py::test_auto_dispatch_generates_accepts_integrates_and_runs
+tests/e2e/test_contract_must.py::test_conflict_roundtrip_reruns_origin
+tests/e2e/test_project_automation.py::test_single_approval_runs_every_stage_and_uses_assigned_bot
+tests/e2e/test_project_automation.py::test_manual_acceptance_never_auto_approves_or_starts[P0]
+tests/e2e/test_project_automation.py::test_manual_acceptance_never_auto_approves_or_starts[P1]
+tests/e2e/test_project_automation.py::test_failed_test_is_repaired_without_another_approval
+tests/e2e/test_project_automation.py::test_environment_planner_repairs_real_dependency_failure_and_continues
+tests/e2e/test_schedule_dependencies.py::test_b_failure_blocks_d_but_does_not_cancel_c
+tests/e2e/test_schedule_dependencies.py::test_d_starts_after_b_retry_success_and_c_done
+tests/e2e/test_schedule_dependencies.py::test_pause_stops_dispatch_and_resume_restores
+```
+
+复现示例（基准 worktree）：
+
+```bash
+cd /tmp/hexa-base-check/Test3/backend
+.venv/bin/python -m pytest -q \
+  tests/e2e/test_schedule_dependencies.py::test_pause_stops_dispatch_and_resume_restores --tb=line
+# AssertionError: assert 'needs_human' == 'done'
+```
+
+## 4. 本轮新增测试
+
+```bash
+cd Test3/backend
+uv run pytest -q \
+  tests/unit/test_rework_policy.py \
+  tests/unit/test_rework_state_guards.py \
+  tests/unit/test_rework_diagnosis.py \
+  tests/unit/test_rework_impact.py \
+  tests/unit/test_rework_projection.py \
+  tests/unit/test_rework_automation.py \
+  tests/integration/test_rework_api.py \
+  tests/integration/test_rework_migration.py \
+  tests/integration/test_rework_legacy_adapter.py \
+  tests/integration/test_rework_event_recovery.py \
+  tests/integration/test_rework_repository.py \
+  tests/integration/test_module_acceptance_and_defects.py
+# 110 passed
+```
+
+迁移与既有回归补充：
+
+```bash
+uv run pytest -q \
+  tests/integration/test_alembic.py \
+  tests/integration/test_alembic_upgrade_downgrade_copy.py \
+  tests/integration/test_alembic_discussion_messages.py \
+  tests/integration/test_rework_migration.py
+# passed
+```
+
+`uv run ruff check app/workflow/rework app/api/routes_rework.py ...`：新增文件通过。
+全仓 ruff 仍有基准已有的 30 个问题（主要 import 顺序），未批量改写用户历史文件；
+新增/修改文件的 lint 已清理。
+
+## 5. 未执行（NOT_RUN）
+
+- `npm run test:e2e:rework`：Playwright 真实浏览器与服务未在本环境执行。
+- 全量后端 `not live and not closeout` 的最终完整结果：受基准跨文件挂起影响，
+  使用 `--with pytest-timeout --timeout=60` 的补充运行见 `.artifacts/rw00/pytest-baseline-timeout.log`；
+  未完成前不填预测通过数。
+- 真实模型（live）测试按约定不跑。
+- 历史 `closeout` 测试按约定不跑。

@@ -159,3 +159,11 @@ UI_PLAYWRIGHT_MODULE=/tmp/hexagraph-e2e/node_modules/playwright \
 - 证据与待办：`Test3/docs/plans/P7-report.md` 的「关闭节」
 
 本指针不改变上面历史验收口径；真实 PR 由父代理在整期独立验收通过且用户授权后幂等创建，再更新记录并重跑关闭校验。
+
+## 10. 退回与返工闭环（RW，2026-12-10）
+
+本轮验收口径以 `docs/plans/rework/acceptance.md` 为准；状态 **PARTIAL**，不能按 G5 结题：
+
+- 已过：同基线实现返工（离线 HTTP）、问题状态/路由守卫、影响分析、旧缺陷兼容、迁移升级、幂等、两问题 blocker、前端 stale/skip 区分与反馈边组件测试。
+- 未过/未执行：真实模型诊断准确率、跨基线的候选生成与应用、真实 Git/命令闭环浏览器 E2E、数百任务性能与截图。
+- 基准 SHA 上同样失败的 10 个真实工具 E2E 已在 `baseline-tests.md` 列出，不把环境失败写成新功能通过。

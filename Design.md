@@ -1309,3 +1309,34 @@ subtitle: 软件工程与项目实践 · 第 7 周作业（含扩展部分）
 - 编排器首版只支持一个项目的一次运行；多个项目并行、多人协作不在本版范围。
 - 外部反馈渠道（问卷平台、代码仓库问题单、群聊）的采集器，首版不做，先验证导入后的提炼与评价是否可用。
 - 验收阶段「P1 通过比例不低于 90%」的阈值是否合适，需要根据第一个项目的情况调整。
+
+## 退回与返工闭环（RW，2026-12-10）
+
+> 本节落实执行方案 `rework-agent-execution-2026-12-10.md` 的契约；旧的执行依赖、产物追溯与返工反馈分开存储。
+
+### 状态与责任
+
+- 问题（`ProblemRecord`）生命周期：`reported → diagnosing → planned → fixing → reverifying → resolved`；证据不足/目标不唯一进入 `needs_triage`，需要基线或人工裁决进入 `needs_decision`，并可 `deferred/rejected/accepted_risk`。`accepted_risk` 是独立结论，不等同测试通过。
+- 发现点、责任目标、执行者、恢复检查点分别记录；不固定“退回上一阶段”。
+- 任务仍只经 `apply_transition()` / `_set_state()` 改状态。新增受守卫事件 `problem_blocked`、`problem_unblocked`、`repair_requested`、`verification_requested`、`verification_failed`。
+- 问题 blocker 是调度硬约束：`_refresh_ready()` 与 `select_tasks()` 同时消费；投影未完成时 `projection_pending` 阻止调度，重启先从 SQLite 补投影。
+- 本问题自己的修复/复验通道只豁免自身 `problem` blocker；其他问题、人工暂停、预算、锁和授权仍然阻挡，避免“复验等问题关闭、关闭又等复验”的死锁。
+
+### 路由与授权
+
+- 诊断只提出候选；`policy.py` 决定合法路线、规则编号和所需审批。`manual_triage` 不会伪造任务目标。
+- `spec_change`/`design_change` 在文档已冻结时需要 CR + 基线批准；未冻结时走原规格/设计关卡。`plan_rework` 只生成局部候选，经 PLAN 关卡批准。
+- `task_repair` 至少要求唯一目标、可验证证据、写集合法、同基线、授权有效、预算未超、无活动冲突；模型置信度和“多数同意”不能替代这些条件。
+- 基线变化后旧 grant stale；新批准和新授权出现前，真实 schedule/repair/reverify 一律拒绝。跨基线无关任务继续执行属于后续 RW-14，不在本期宣称支持。
+
+### 复验与关闭
+
+- 修复目标验证 + 原发现点复验是两组必需检查；修复者自述、全 skip、零执行、旧 attempt、错误 run、过期基线或未进入集成提交都不能证明通过。
+- 一次模块验收只关闭显式 `covers` 覆盖的问题；旧 accepted 不再批量关闭同任务全部缺陷。
+- 已发布 BUILD 后发现问题保留旧 BUILD 与证据，以新一次修复/变更迭代产生新 BUILD，不把旧交付改写成“从未完成”。
+
+### 存储与幂等
+
+- `defects` 是统一问题入口（`task_code` 可空，新增 `workflow_state/kind/revision/schema_version` 等列）；旧 payload 通过 adapter 投影旧三态，不形成第二份权威状态。无来源/attempt/版本的旧记录标记 `legacy_unbound`，待定位前只读。
+- 新表：`rework_diagnoses`、`rework_decisions`、`rework_executions`（唯一活动槽）、`task_blockers`、`rework_verifications`、`command_receipts`、`rework_outbox`。
+- 写命令在单事务提交问题/决定/blocker/复验/回执/outbox；提交后才通过统一 `EventBus` 序号投递，失败可重试且 event key 去重。

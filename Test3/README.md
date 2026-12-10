@@ -220,6 +220,12 @@ cd frontend && npm test   # vitest：控制按钮可用状态
 `TEST3_E2E_API_TARGET=http://127.0.0.1:8771`，运行
 `npx playwright test e2e/project-automation.pw.ts`。默认浏览器回归跳过此专用服务用例。
 
+## 退回与返工闭环（RW）
+
+- 方案与逐卡报告：`docs/plans/rework/`；接口见 `docs/API.md` 的“退回与返工闭环 API”。
+- 当前状态 **PARTIAL**：同基线修复、问题复验、旧缺陷兼容、迁移和前端面板已实现；真实模型诊断、跨基线候选应用、任务级 generation guard、Playwright 真实工具 E2E 未完成。
+- 测试：`cd backend && uv run pytest -q tests/unit/test_rework_*.py tests/integration/test_rework_*.py`；前端 `npm test -- src/pages/project/rework src/ReworkFeedbackEdge.test.tsx`。
+
 ## 常见问题
 
 - **空密钥却选了 dashscope**：进程会打百炼并失败。默认 provider 是 `scripted`，避免误调用。

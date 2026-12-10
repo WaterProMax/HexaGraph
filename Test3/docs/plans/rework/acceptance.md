@@ -1,0 +1,51 @@
+# 退回与返工闭环验收记录（RW-13，进行中）
+
+- 基准 SHA：`23bc9cf665609992594025b12576901ef5ce497c`
+- 实施分支：`codex/rework-closed-loop`
+- 记录日期：2026-12-10
+- 结论：**PARTIAL**。核心后端闭环、迁移、HTTP、前端面板和离线端到端已实现；跨基线的完整候选/CR 自动化、真实模型诊断、任务级 generation guard、Playwright 真实工具 E2E 尚未完成，不能宣称 G5 全部通过。
+
+## AC 覆盖
+
+| 编号 | 状态 | 证据 / 说明 |
+| --- | --- | --- |
+| AC-01 同基线实现返工 | 通过（离线） | `tests/integration/test_rework_api.py::test_full_same_baseline_repair_and_reverification`；模拟执行，非真实 Git 工具 |
+| AC-02 设计缺项 | 部分 | 路由/审批策略与 409 baseline 门已测；完整候选生成未接 |
+| AC-03 需求歧义 | 部分 | `spec_change` 路由、冻结时 CR+基线审批已测；人工澄清 UI/候选链路未完成 |
+| AC-04 PLAN 重排 | 部分 | `plan_rework` 只允许候选批准；未生成/应用局部候选 |
+| AC-05 测试断言错误 | 部分 | `test_repair` 路由 + 独立确认策略；未做真实测试修复 E2E |
+| AC-06 限流 vs 业务500 | 通过 | `test_rework_diagnosis.py` 的分类测试；业务 500 强制人工分诊 |
+| AC-07 source=target | 通过 | `test_rework_state_guards.py` 自身 blocker 豁免；`test_rework_api.py` 端到端 |
+| AC-08 同任务两个问题 | 通过 | `test_second_problem_blocks_first_repair_until_released`：一次复验只释放被覆盖问题 |
+| AC-09 两个问题 + 人工暂停 | 通过 | 两个问题 blocker 各自保留；人工暂停阻断修复 |
+| AC-10 幂等/并发 | 通过 | 回执唯一键、活动执行唯一槽、revision 409 |
+| AC-11 修复期间基线变化 | 部分 | 旧基线/授权检查返回 409/403；完整新基线候选未接 |
+| AC-12 事务/通知/快照失败 | 部分 | 提交前不可见、提交后单一序号、投影 pending 阻止调度；快照写失败的真实注入仅单测级 |
+| AC-13 重启/停止/撤销 | 部分 | 重启加载 blocker，不自动获得内存授权；完整自动会话恢复未接 |
+| AC-14 连续同签名/超限 | 部分 | `repeated_signature` 升级；修复轮次沿用现有限制，未做新增长跑 E2E |
+| AC-15 stale vs skip | 通过 | `reworkProjection.test.ts`、`RunMonitorPanel.test.tsx`；stale 不再并入 skipped |
+| AC-16 共享祖先 | 通过 | `test_rework_impact.py`：只沿出边，不误伤兄弟任务 |
+| AC-17 刷新/SSE/旧响应 | 部分 | 409 刷新、旧 revision 不覆盖由后端保证；SSE 旧响应竞态未做浏览器证据 |
+| AC-18 反馈图/折叠/大量任务 | 部分 | `TaskDependencyGraph` 反馈边、自节点徽标、非任务端点测试；未做 1440/768 截图与数百任务性能实测 |
+| AC-19 交付后缺陷 | 部分 | 旧 BUILD 保留语义未改；无新 E2E |
+| AC-20 旧缺陷/旧验收混用 | 通过 | `test_rework_legacy_adapter.py`、`test_rework_migration.py`、更新后的 `test_module_acceptance_and_defects.py` |
+
+## 三条演示
+
+- 演示 A（同基线实现返工）：离线 HTTP 闭环通过；真实 Git/worktree/测试命令未跑。
+- 演示 B（跨阶段设计返工）：只验证了“批准路线 ≠ 新基线；必须有候选且基线已更新”的拒绝路径，完整链路未完成。
+- 演示 C（多原因与恢复）：两个问题 blocker + 人工暂停 + 重启恢复 blocker 已测；未知执行 reconcile 沿用既有机制。
+
+## 回归
+
+- 前端：`npm test`、`npm run build`、`npm run test:e2e:types` 均通过（见 `baseline-tests.md` 及 `.artifacts/`）。
+- 后端：新增 110+ 测试通过；全量基线存在 10 个**基准 SHA 同样失败**的真实工具 E2E（macOS 环境 Git/Node 相关）以及一个跨文件顺序导致的挂起；完整结果与复现命令见 `baseline-tests.md`。
+- 浏览器：`playwright.rework.config.ts` 与 `e2e/rework/rework-workstation.pw.ts` 已创建；本环境**未执行**（`NOT_RUN`），不能当作已通过。
+
+## 未完成/限制
+
+1. 真实模型诊断调用未接入 Gateway 的 `rework/diagnosis` prompt；当前 API 接受结构化诊断。
+2. 跨基线候选/CR 只做安全门与影响预览，没有自动生成并应用局部 PLAN/DESIGN/SPEC 候选。
+3. 任务级 generation guard / 无关任务继续执行属于 RW-14。
+4. Playwright 真实工具闭环、截图、trace 和数百任务性能未执行。
+5. 自动化会话等待状态已进入 `automation.state`，但未把 `repairing/waiting_*` 持久化为独立 DB 表。
