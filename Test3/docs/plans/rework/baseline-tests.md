@@ -134,8 +134,9 @@ uv run --with pytest-timeout pytest -q --timeout=60 -m "not live and not closeou
 
 结果：**11 failed，其余 passed，exit 1**；11 个失败全部在基准 SHA 或平台条件复现：
 
-- 10 个真实工具 E2E（同一清单见第 3 节；base worktree 已逐项复现 10 个中的 9 个，
-  `test_real_test_failure_never_auto_approves_or_starts` 在基准通过、本轮曾回归，已修复）。
+- 10 个真实工具 E2E（同一清单见第 3 节；base worktree 已复现全部 10 个）。
+  另：`test_real_test_failure_never_auto_approves_or_starts` 在基准通过、本轮曾因 automation
+  等待逻辑回归，已修复并通过，不在最终失败清单。
 - `tests/unit/test_tools_llm_agents.py::test_resolve_node_cli_on_windows`：Windows 专用断言，
   在 macOS 基准 SHA 同样失败。
 
