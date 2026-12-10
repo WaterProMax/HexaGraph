@@ -99,7 +99,7 @@ uv run pytest -q -m live tests/e2e/test_rework_live_tools.py tests/integration/t
 
 使用临时 `pytest-timeout` 跑 `not live/not closeout`：**11 failed，其余 passed**；
 失败仅为基准已有的 10 个真实工具 E2E + 1 个 Windows 专用单测，无新增全量回归失败。
-日志：`.artifacts/rw-p0-full-2.log`。
+日志：`.artifacts/rw-p0-full-3.log`。
 
 ## 未完成 / 后续
 
