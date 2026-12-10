@@ -1,0 +1,1016 @@
+"""Command orchestration for the rework closed loop (RW-03/RW-06/RW-07).
+
+Every command follows the same transaction shape:
+
+1. validate revision / authorization / idempotency;
+2. write problem, decision, execution, blocker, verification, receipt and
+   outbox in **one** DB transaction;
+3. commit;
+4. deliver the outbox through the single ``EventBus`` sequence allocator;
+5. apply the in-memory task projection and persist the snapshot.
+
+If step 5 fails the run is marked ``projection_pending`` and no task in that
+run may be dispatched until the projection is replayed from SQLite.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from app.events.bus import BUS
+from app.schemas.rework import (
+    ArtifactRef,
+    CommandReceipt,
+    DecisionSubmit,
+    DiagnosisRecord,
+    ExecuteSubmit,
+    ImpactSet,
+    ProblemCreate,
+    ProblemRecord,
+    ReworkDecision,
+    ReworkExecution,
+    Route,
+    RoutePreviewRequest,
+    TaskBlocker,
+    VerificationRecord,
+    VerificationSubmit,
+)
+from app.storage.models import DefectRow
+from app.workflow.rework import diagnosis as diagnosis_mod
+from app.workflow.rework import impact as impact_mod
+from app.workflow.rework.events import EventOutbox, deliver_pending
+from app.workflow.rework.policy import (
+    POLICY_VERSION,
+    PolicyContext,
+    PolicyViolation,
+    route_for,
+)
+from app.workflow.rework.repository import (
+    BlockerRepository,
+    DecisionRepository,
+    DiagnosisRepository,
+    ExecutionRepository,
+    ProblemNotFound,
+    ProblemRepository,
+    ReceiptRepository,
+    RevisionMismatch,
+    VerificationRepository,
+    request_fingerprint,
+    utcnow,
+)
+
+_AUTO_REPAIR_DEFAULT = False
+_TERMINAL_PROBLEM_STATES = {"resolved", "rejected", "accepted_risk"}
+_TERMINAL_EXECUTION_STATES = {"succeeded", "failed", "cancelled"}
+
+
+class ReworkConflict(Exception):
+    """409: revision/baseline/idempotency/active execution conflict."""
+
+
+class ReworkForbidden(Exception):
+    """403: caller lacks the required role or execution authorization."""
+
+
+class ReworkInvalid(Exception):
+    """422: evidence or target invalid."""
+
+
+class ReworkNotFound(LookupError):
+    """404."""
+
+
+def _route_to_kind(route: Route) -> str:
+    return {
+        "discussion_revision": "discussion_dispute",
+        "spec_change": "spec_ambiguity",
+        "design_change": "design_gap",
+        "plan_rework": "plan_gap",
+        "task_repair": "implementation_defect",
+        "test_repair": "test_defect",
+        "environment_retry": "environment_failure",
+        "merge_resolution": "merge_conflict",
+        "wait_dependency": "dependency_wait",
+        "manual_triage": "unknown",
+    }[route]
+
+
+def _auto_repair_enabled(run: Any) -> bool:
+    limits = getattr(run, "limits", None) or {}
+    rework = limits.get("workflow_rework") or {}
+    if not isinstance(rework, dict):
+        return _AUTO_REPAIR_DEFAULT
+    return bool(rework.get("auto_same_baseline_repair", _AUTO_REPAIR_DEFAULT))
+
+
+def _baselines(run: Any) -> dict[str, str]:
+    try:
+        from app.execution.run_profile import run_approved_baseline_hashes
+
+        return dict(run_approved_baseline_hashes(run))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _same_baseline(problem: ProblemRecord, run: Any) -> bool:
+    current = _baselines(run)
+    if not problem.baseline_hashes:
+        return True
+    for key, value in problem.baseline_hashes.items():
+        if key in current and current[key] != value:
+            return False
+    return True
+
+
+def _task_attempt_ids(task: dict[str, Any]) -> list[str]:
+    ids = []
+    attempt = task.get("attempt")
+    if isinstance(attempt, dict) and attempt.get("attempt_id"):
+        ids.append(str(attempt["attempt_id"]))
+    for item in task.get("attempt_history") or []:
+        if isinstance(item, dict) and item.get("attempt_id"):
+            ids.append(str(item["attempt_id"]))
+    return list(dict.fromkeys(ids))
+
+
+def _task_state(run: Any, code: str) -> str:
+    return str(((getattr(run, "tasks", None) or {}).get(code) or {}).get("state") or "")
+
+
+def _default_checks(problem: ProblemRecord, refs: list[ArtifactRef]) -> set[str]:
+    checks: set[str] = set()
+    for ref in refs:
+        if ref.kind == "check":
+            checks.add(ref.id)
+        elif ref.kind == "task":
+            checks.add(f"{ref.id}:acceptance")
+    if not checks and problem.task_code:
+        checks.add(f"{problem.task_code}:acceptance")
+    return checks
+
+
+def _check_group(check_id: str, refs: list[ArtifactRef], prefix: str) -> bool:
+    if not check_id:
+        return False
+    if check_id in {f"{prefix}", f"{prefix}:acceptance"}:
+        return True
+    return any(check_id.startswith(f"{ref.id}:") for ref in refs if ref.kind == "task")
+
+
+class ReworkService:
+    def __init__(self, bench: Any) -> None:
+        self.bench = bench
+
+    # --- helpers ---------------------------------------------------------
+
+    def _run(self, run_id: str) -> Any:
+        run = self.bench.runs.get(run_id)
+        if run is None:
+            raise ReworkNotFound(run_id)
+        return run
+
+    async def _problem(self, session: Any, problem_id: str) -> ProblemRecord:
+        try:
+            return await ProblemRepository(session).get(problem_id)
+        except ProblemNotFound as exc:
+            raise ReworkNotFound(problem_id) from exc
+
+    async def _commit_and_deliver(self, run: Any, event_key: str, kind: str, subject: str, payload: dict[str, Any], actor: str) -> None:
+        # The caller commits the domain transaction; the outbox row was written
+        # there.  Delivery runs in its own transaction through the single bus.
+        async with self.bench.db_session() as session:
+            try:
+                await deliver_pending(session, BUS, run_id=run.id)
+                await session.commit()
+            except Exception:  # noqa: BLE001 - delivery retries later, DB facts stand
+                await session.rollback()
+
+    def _event_key(self, prefix: str, problem_id: str, revision: int) -> str:
+        return f"{prefix}:{problem_id}:{revision}:{uuid.uuid4().hex[:8]}"
+
+    async def _authorization_valid(self, run: Any, task_codes: set[str]) -> bool:
+        try:
+            await self.bench._require_execution_authorization(run, "execute")
+            from app.execution.run_profile import PROFILE_LEGACY, run_execution_profile
+
+            if run_execution_profile(run) != PROFILE_LEGACY:
+                await self.bench._granted_scope(run, task_codes or None)
+            return True
+        except Exception:  # noqa: BLE001 - a denied authorization is a normal state
+            return False
+
+    async def _policy_context(
+        self,
+        run: Any,
+        problem: ProblemRecord,
+        *,
+        authorization_valid: bool = False,
+    ) -> PolicyContext:
+        baselines = _baselines(run)
+        spec_frozen = "SPEC" in baselines
+        design_frozen = "DESIGN" in baselines
+        plan_frozen = "PLAN" in baselines
+        active_conflict = any(
+            t.get("conflict_resolve") and t.get("state") in {"ready", "running"}
+            for t in (getattr(run, "tasks", None) or {}).values()
+        )
+        budget_exhausted = False
+        try:
+            budget = self.bench.budget(run)
+            budget_exhausted = int(budget.get("remaining_tokens") or 0) <= 0 if "remaining_tokens" in budget else False
+        except Exception:  # noqa: BLE001
+            budget_exhausted = False
+        return PolicyContext(
+            spec_frozen=spec_frozen,
+            design_frozen=design_frozen,
+            plan_frozen=plan_frozen,
+            authorization_valid=authorization_valid,
+            auto_repair_enabled=_auto_repair_enabled(run),
+            retry_budget_available=int(((getattr(run, "limits", None) or {}).get("workflow_rework") or {}).get("environment_retries_left", 1)) > 0,
+            budget_exhausted=budget_exhausted,
+            active_conflict=active_conflict,
+            target_exists=True,
+            same_baseline=_same_baseline(problem, run),
+            baseline_hashes=baselines or dict(problem.baseline_hashes),
+            generation=str(problem.latest_execution_id or ""),
+        )
+
+    def _impact(self, run: Any, refs: list[ArtifactRef]) -> ImpactSet:
+        trace = getattr(run, "trace", None)
+        links = list(getattr(trace, "matrix", lambda: [])()) if trace is not None else []
+        tasks = getattr(run, "tasks", None) or {}
+        return impact_mod.compute_impact(refs, links, tasks)
+
+    def _plan_for(
+        self,
+        run: Any,
+        problem: ProblemRecord,
+        diagnosis: DiagnosisRecord,
+        context: PolicyContext,
+        *,
+        refs: list[ArtifactRef] | None = None,
+    ) -> Any:
+        working = diagnosis.model_copy(deep=True)
+        if refs is not None:
+            working.target_candidates = list(refs)
+        plan = route_for(working, context)
+        plan.impact = self._impact(run, plan.target_refs)
+        plan.resume_checks = list(problem.source_refs or working.target_candidates)
+        plan.input_revision = problem.revision
+        plan.baseline_hashes = dict(context.baseline_hashes or problem.baseline_hashes)
+        plan.policy_version = POLICY_VERSION
+        return plan
+
+    async def _latest_diagnosis(self, session: Any, problem: ProblemRecord) -> DiagnosisRecord:
+        record = await DiagnosisRepository(session).latest(problem.problem_id)
+        if record is None:
+            record = DiagnosisRecord(
+                problem_id=problem.problem_id,
+                candidate_kind=problem.kind,  # type: ignore[arg-type]
+                target_candidates=list(problem.source_refs),
+                facts=[problem.detail] if problem.detail else [],
+                unknowns=[] if problem.detail else ["缺少诊断事实"],
+            )
+        return record
+
+    # --- commands --------------------------------------------------------
+
+    async def report(self, run_id: str, data: ProblemCreate, *, actor: str) -> dict[str, Any]:
+        run = self._run(run_id)
+        signature = data.signature or diagnosis_mod.signature_for(
+            category=data.kind,
+            check_id=str((data.source_refs[0].id if data.source_refs else "") or ""),
+            detail=data.detail,
+        )
+        async with self.bench.db_session() as session:
+            repo = ProblemRepository(session)
+            duplicate = await repo.find_duplicate(run.id, signature)
+            if duplicate is not None:
+                return {"problem": duplicate.model_dump(mode="json"), "duplicate": True}
+            if data.task_code and data.task_code not in (getattr(run, "tasks", None) or {}):
+                raise ReworkInvalid(f"task not found: {data.task_code}")
+            problem = ProblemRecord(
+                problem_id=str(uuid.uuid4()),
+                run_id=run.id,
+                project_id=str(getattr(run, "project_id", "")),
+                kind=data.kind,
+                workflow_state="reported",
+                severity=data.severity,
+                title=data.title or data.detail[:80],
+                detail=data.detail,
+                source_refs=list(data.source_refs),
+                source_attempt=data.source_attempt,
+                baseline_hashes=dict(data.baseline_hashes or _baselines(run)),
+                observed_commit=data.observed_commit,
+                evidence_refs=list(data.evidence_refs),
+                signature=signature,
+                task_code=data.task_code,
+                module_id=data.module_id,
+                related_requirement_id=data.related_requirement_id,
+            )
+            problem = await repo.create(problem)
+            await EventOutbox(session).enqueue(
+                run.id,
+                self._event_key("problem.reported", problem.problem_id, problem.revision),
+                "rework.problem_reported",
+                subject=problem.problem_id,
+                payload={"problem": problem.model_dump(mode="json")},
+                actor=actor,
+            )
+            await session.commit()
+        await self._commit_and_deliver(run, "", "", "", {}, actor)
+        return {"problem": problem.model_dump(mode="json"), "duplicate": False}
+
+    async def submit_diagnosis(
+        self, problem_id: str, raw: dict[str, Any], *, actor: str
+    ) -> dict[str, Any]:
+        async with self.bench.db_session() as session:
+            repo = ProblemRepository(session)
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            facts = diagnosis_mod.facts_from_run(run)
+            diagnosis = diagnosis_mod.parse_diagnosis(raw, problem=problem, facts=facts)
+            if problem.workflow_state == "reported":
+                problem = await repo.transition(problem_id, "start_diagnosis", expected_revision=problem.revision)
+            elif problem.workflow_state == "reverifying":
+                problem = await repo.transition(problem_id, "verification_failed", expected_revision=problem.revision)
+            elif problem.workflow_state == "needs_triage":
+                problem = await repo.transition(problem_id, "start_diagnosis", expected_revision=problem.revision)
+            if problem.workflow_state not in {"diagnosing", "needs_decision"}:
+                raise ReworkConflict(f"problem is not diagnosable in state {problem.workflow_state}")
+            diagnosis = await DiagnosisRepository(session).add(diagnosis, run_id=run.id)
+            authorization = await self._authorization_valid(run, {ref.id for ref in diagnosis.target_candidates if ref.kind == "task"})
+            context = await self._policy_context(run, problem, authorization_valid=authorization)
+            plan = self._plan_for(run, problem, diagnosis, context)
+            if plan.required_approvals:
+                event = "decision_required"
+            else:
+                event = "diagnosis_accepted"
+            problem = await repo.transition(
+                problem_id,
+                event,
+                expected_revision=problem.revision,
+                patch={
+                    "kind": diagnosis.candidate_kind,
+                    "latest_diagnosis_id": diagnosis.diagnosis_id,
+                    "route_plan": plan.model_dump(mode="json"),
+                },
+            )
+            await EventOutbox(session).enqueue(
+                run.id,
+                self._event_key("problem.diagnosed", problem_id, problem.revision),
+                "rework.problem_diagnosed",
+                subject=problem_id,
+                payload={
+                    "problem": problem.model_dump(mode="json"),
+                    "diagnosis": diagnosis.model_dump(mode="json"),
+                    "plan": plan.model_dump(mode="json"),
+                },
+                actor=actor,
+            )
+            await session.commit()
+        await self._commit_and_deliver(run, "", "", "", {}, actor)
+        return {
+            "problem": problem.model_dump(mode="json"),
+            "diagnosis": diagnosis.model_dump(mode="json"),
+            "plan": plan.model_dump(mode="json"),
+        }
+
+    async def preview(
+        self,
+        problem_id: str,
+        request: RoutePreviewRequest | None = None,
+        *,
+        actor: str = "",
+    ) -> dict[str, Any]:
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            diagnosis = await self._latest_diagnosis(session, problem)
+            authorization = await self._authorization_valid(
+                run, {ref.id for ref in diagnosis.target_candidates if ref.kind == "task"}
+            )
+            context = await self._policy_context(run, problem, authorization_valid=authorization)
+            refs = None
+            if request is not None and request.route is not None:
+                refs = list(request.target_refs or diagnosis.target_candidates)
+                diagnosis = diagnosis.model_copy(update={"candidate_kind": _route_to_kind(request.route)})  # type: ignore[arg-type]
+            elif request is not None and request.target_refs:
+                refs = list(request.target_refs)
+            plan = self._plan_for(run, problem, diagnosis, context, refs=refs)
+            if request is not None and request.route is not None:
+                # Explicit preview still honours policy: a requested route can
+                # only be shown together with its rule id and approvals.
+                if plan.route != request.route:
+                    plan.reason = (
+                        f"请求路线 {request.route} 与规则结果 {plan.route} 不一致；以规则为准。 "
+                        + plan.reason
+                    )
+            return {
+                "problem": problem.model_dump(mode="json"),
+                "diagnosis": diagnosis.model_dump(mode="json"),
+                "plan": plan.model_dump(mode="json"),
+                "impact": plan.impact.model_dump(mode="json"),
+                "read_only": True,
+            }
+
+    async def decide(
+        self,
+        problem_id: str,
+        data: DecisionSubmit,
+        *,
+        actor: str,
+        actor_kind: str = "human",
+    ) -> dict[str, Any]:
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            if not data.reason.strip():
+                raise ReworkInvalid("decision reason is required")
+            if problem.revision != data.expected_revision:
+                raise ReworkConflict(
+                    f"revision mismatch: expected {data.expected_revision}, actual {problem.revision}"
+                )
+            diagnosis = await self._latest_diagnosis(session, problem)
+            authorization = await self._authorization_valid(
+                run, {ref.id for ref in diagnosis.target_candidates if ref.kind == "task"}
+            )
+            context = await self._policy_context(run, problem, authorization_valid=authorization)
+            plan = self._plan_for(run, problem, diagnosis, context)
+            if data.route is not None and data.route != plan.route:
+                raise ReworkConflict(f"route {data.route} is not legal for this diagnosis ({plan.route})")
+            requested_refs = list(data.target_refs or plan.target_refs)
+            legal_targets = {(ref.kind, ref.id) for ref in plan.target_refs}
+            illegal = [f"{ref.kind}:{ref.id}" for ref in requested_refs if (ref.kind, ref.id) not in legal_targets]
+            if illegal:
+                raise ReworkInvalid(f"targets are not part of the current plan: {', '.join(illegal)}")
+            if data.decision == "approve":
+                required = set(plan.required_approvals)
+                satisfied: set[str] = set()
+                if actor_kind == "human":
+                    satisfied = {
+                        item
+                        for item in required
+                        if item
+                        not in {"execution_authorization", "conflict_authorization"}
+                    }
+                    if authorization:
+                        satisfied.add("execution_authorization")
+                        satisfied.add("conflict_authorization")
+                    # A human decision on a test repair is the independent
+                    # confirmation; a Bot cannot confirm its own test change.
+                    if "independent_confirmation" in required:
+                        satisfied.add("independent_confirmation")
+                missing = sorted(required - satisfied)
+                if missing:
+                    raise ReworkForbidden(f"missing approvals: {', '.join(missing)}")
+                event = "decision_approved"
+                if problem.workflow_state == "diagnosing":
+                    event = "diagnosis_accepted"
+                problem = await repo_transition(
+                    session,
+                    problem,
+                    event,
+                    patch={"latest_decision_id": ""},
+                )
+            elif data.decision == "reject":
+                problem = await repo_transition(session, problem, "reject")
+            elif data.decision == "defer":
+                problem = await repo_transition(session, problem, "defer")
+            else:
+                problem = await repo_transition(session, problem, "request_evidence")
+            decision = ReworkDecision(
+                problem_id=problem_id,
+                route=plan.route,
+                target_refs=requested_refs,
+                actor=actor,
+                actor_kind=actor_kind,  # type: ignore[arg-type]
+                reason=data.reason,
+                decision=data.decision,
+                expected_revision=data.expected_revision,
+                approvals=sorted(
+                    set(plan.required_approvals)
+                    if data.decision == "approve"
+                    else set()
+                ),
+                candidate_id=data.candidate_id,
+            )
+            decision = await DecisionRepository(session).add(decision, run_id=run.id)
+            problem = await ProblemRepository(session).update_fields(
+                problem_id, latest_decision_id=decision.decision_id
+            )
+            await EventOutbox(session).enqueue(
+                run.id,
+                self._event_key("problem.decided", problem_id, problem.revision),
+                "rework.problem_decided",
+                subject=problem_id,
+                payload={
+                    "problem": problem.model_dump(mode="json"),
+                    "decision": decision.model_dump(mode="json"),
+                    "plan": plan.model_dump(mode="json"),
+                },
+                actor=actor,
+            )
+            await session.commit()
+        await self._commit_and_deliver(run, "", "", "", {}, actor)
+        return {
+            "problem": problem.model_dump(mode="json"),
+            "decision": decision.model_dump(mode="json"),
+            "plan": plan.model_dump(mode="json"),
+        }
+
+    async def execute(
+        self,
+        problem_id: str,
+        data: ExecuteSubmit,
+        *,
+        actor: str,
+        actor_kind: str = "human",
+    ) -> dict[str, Any]:
+        if not data.idempotency_key:
+            raise ReworkInvalid("idempotency_key is required")
+        fingerprint = request_fingerprint(
+            {"problem_id": problem_id, "expected_revision": data.expected_revision, "decision_id": data.decision_id}
+        )
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            if getattr(run, "paused", False):
+                raise ReworkConflict("run is paused by a human; resume it before executing rework")
+            if getattr(run, "status", "") == "terminated":
+                raise ReworkConflict("run is terminated")
+            receipts = ReceiptRepository(session)
+            existing = await receipts.find(run.id, "rework.execute", data.idempotency_key)
+            if existing is not None:
+                if existing.request_hash != fingerprint:
+                    raise ReworkConflict("same idempotency key was used for a different request")
+                return {**existing.result, "idempotent_replay": True}
+            if problem.revision != data.expected_revision:
+                raise ReworkConflict(
+                    f"revision mismatch: expected {data.expected_revision}, actual {problem.revision}"
+                )
+            if problem.workflow_state in _TERMINAL_PROBLEM_STATES:
+                raise ReworkConflict(f"problem is already {problem.workflow_state}")
+            decisions = await DecisionRepository(session).list(problem_id)
+            decision = next(
+                (item for item in reversed(decisions) if item.decision_id == data.decision_id),
+                decisions[-1] if decisions else None,
+            )
+            if decision is None or decision.decision != "approve":
+                raise ReworkForbidden("an approved decision is required before execute")
+            if problem.workflow_state not in {"planned", "needs_decision"}:
+                raise ReworkConflict(f"problem is not executable in state {problem.workflow_state}")
+            diagnosis = await self._latest_diagnosis(session, problem)
+            authorization = await self._authorization_valid(
+                run, {ref.id for ref in diagnosis.target_candidates if ref.kind == "task"}
+            )
+            context = await self._policy_context(run, problem, authorization_valid=authorization)
+            plan = self._plan_for(run, problem, diagnosis, context)
+            if not _same_baseline(problem, run):
+                raise ReworkConflict("baseline changed since the problem was reported")
+            missing = sorted(set(plan.required_approvals) - set(decision.approvals) - {"execution_authorization", "conflict_authorization"})
+            if missing:
+                raise ReworkForbidden(f"missing approvals: {', '.join(missing)}")
+            if plan.route in {"task_repair", "merge_resolution", "environment_retry"}:
+                if not authorization:
+                    raise ReworkForbidden("execution authorization is missing or stale")
+            executions = ExecutionRepository(session)
+            if await executions.active_for(problem_id) is not None:
+                raise ReworkConflict("another rework execution is already active for this problem")
+            repair_codes = [ref.id for ref in plan.target_refs if ref.kind == "task" and ref.id in (getattr(run, "tasks", None) or {})]
+            if plan.route in {"task_repair", "merge_resolution"} and not repair_codes:
+                raise ReworkInvalid("this route needs at least one task target")
+            for code in repair_codes:
+                state = _task_state(run, code)
+                if state not in {"done", "failed", "needs_human", "blocked", "ready"}:
+                    raise ReworkConflict(
+                        f"task {code} has not produced a repairable result (state={state})"
+                    )
+            if plan.route in {"spec_change", "design_change", "plan_rework"}:
+                # A baseline change must be adopted through the existing CR /
+                # candidate gate first.  Approving the route alone is not an
+                # adopted baseline, and the old grant must not silently apply.
+                if not decision.candidate_id:
+                    raise ReworkConflict("candidate/CR approval is required before executing a baseline route")
+                if _baselines(run) == (problem.baseline_hashes or {}):
+                    raise ReworkConflict("candidate has not updated the approved baseline")
+                repair_codes = [
+                    code
+                    for code in plan.impact.redo
+                    if code in (getattr(run, "tasks", None) or {})
+                ]
+            if plan.route == "wait_dependency":
+                raise ReworkConflict(
+                    "waiting on another problem/task; no duplicate repair execution is started"
+                )
+            if plan.route in {"manual_triage", "discussion_revision"}:
+                raise ReworkConflict(f"{plan.route} requires a human step and cannot be executed")
+            # Another problem's blocker or a human pause still blocks this
+            # repair; only this problem's own blocker is bypassed by its lane.
+            for existing_blocker in await BlockerRepository(session).list(run.id, active_only=True):
+                if existing_blocker.task_code not in {"", *repair_codes}:
+                    continue
+                if (
+                    existing_blocker.owner_kind == "problem"
+                    and existing_blocker.owner_id == problem_id
+                ):
+                    continue
+                raise ReworkConflict(
+                    f"task is blocked by {existing_blocker.owner_kind}:{existing_blocker.owner_id}"
+                )
+            execution = ReworkExecution(
+                problem_id=problem_id,
+                decision_id=decision.decision_id,
+                repair_task_codes=repair_codes,
+                candidate_id=decision.candidate_id,
+                generation=str(uuid.uuid4()),
+                round=len(await executions.list(problem_id)) + 1,
+                status="pending",
+            )
+            if problem.workflow_state == "planned":
+                problem = await repo_transition(session, problem, "execute_started")
+            else:
+                problem = await repo_transition(session, problem, "decision_approved")
+                problem = await repo_transition(session, problem, "execute_started")
+            execution = await executions.add(execution, run_id=run.id)
+            blockers = BlockerRepository(session)
+            for code in repair_codes:
+                await blockers.add(
+                    TaskBlocker(
+                        run_id=run.id,
+                        problem_id=problem_id,
+                        task_code=code,
+                        owner_kind="problem",
+                        owner_id=problem_id,
+                        reason=decision.reason or f"rework {problem_id}",
+                        generation=execution.generation,
+                    )
+                )
+            problem = await ProblemRepository(session).update_fields(
+                problem_id,
+                latest_execution_id=execution.execution_id,
+                route_plan=plan.model_dump(mode="json"),
+            )
+            result = {
+                "problem": problem.model_dump(mode="json"),
+                "execution": execution.model_dump(mode="json"),
+                "plan": plan.model_dump(mode="json"),
+            }
+            receipt = await ReceiptRepository(session).add(
+                CommandReceipt(
+                    run_id=run.id,
+                    command_id="rework.execute",
+                    idempotency_key=data.idempotency_key,
+                    request_hash=fingerprint,
+                    expected_revision=data.expected_revision,
+                    status="accepted",
+                    result=result,
+                    active_execution_id=execution.execution_id,
+                )
+            )
+            await EventOutbox(session).enqueue(
+                run.id,
+                self._event_key("problem.execute", problem_id, problem.revision),
+                "rework.problem_executing",
+                subject=problem_id,
+                payload={"problem": problem.model_dump(mode="json"), "execution": execution.model_dump(mode="json")},
+                actor=actor,
+            )
+            await session.commit()
+
+        await self._commit_and_deliver(run, "", "", "", {}, actor)
+        await self._apply_blockers(run, problem_id, repair_codes)
+        # Run the repair attempt outside the DB transaction.  The attempt is
+        # stamped purpose=repair so verification and review can tell it apart.
+        results: list[dict[str, Any]] = []
+        attempt_ids: list[str] = []
+        for code in repair_codes:
+            task = run.tasks.get(code)
+            if task is None:
+                continue
+            task["rework_purpose"] = "repair"
+            if task["state"] in {"done", "failed", "needs_human", "blocked"}:
+                if task["state"] in {"done", "failed", "needs_human"}:
+                    self.bench._set_state(run, task, "defect_found", reason=decision.reason or "rework", actor=actor) if task["state"] == "done" else None
+                if task["state"] == "failed":
+                    self.bench._set_state(run, task, "repair_requested", reason=decision.reason or "rework", actor=actor)
+                elif task["state"] == "blocked":
+                    self.bench._set_state(run, task, "repair_requested", reason=decision.reason or "rework", actor=actor)
+                elif task["state"] == "needs_human":
+                    self.bench._set_state(run, task, "repair_requested", reason=decision.reason or "rework", actor=actor)
+            elif task["state"] == "ready":
+                pass
+            try:
+                task_result = await self.bench.execute_task(run, code)
+                results.append(task_result)
+            except Exception as exc:  # noqa: BLE001 - execution failure is a recorded outcome
+                results.append({"state": _task_state(run, code), "error": str(exc)})
+            attempt_ids.extend(_task_attempt_ids(task))
+        await self._finish_execution(run, problem_id, execution, results, attempt_ids, actor)
+        await self._persist(run)
+        async with self.bench.db_session() as session:
+            problem_after = await self._problem(session, problem_id)
+            result["problem"] = problem_after.model_dump(mode="json")
+            result["execution"] = execution.model_dump(mode="json")
+            await ReceiptRepository(session).update_result(
+                receipt.receipt_id, result, status=execution.status
+            )
+            await session.commit()
+        return {**result, "results": results, "idempotent_replay": False}
+
+    async def _finish_execution(
+        self,
+        run: Any,
+        problem_id: str,
+        execution: ReworkExecution,
+        results: list[dict[str, Any]],
+        attempt_ids: list[str],
+        actor: str,
+    ) -> None:
+        succeeded = bool(results) and all(
+            _task_state(run, code) in {"done", "verifying"} for code in execution.repair_task_codes
+        )
+        status = "succeeded" if succeeded else "failed"
+        async with self.bench.db_session() as session:
+            execution.status = status  # type: ignore[assignment]
+            execution.attempt_ids = list(dict.fromkeys(attempt_ids))
+            execution.updated_at = utcnow()
+            await ExecutionRepository(session).update(execution)
+            problem = await self._problem(session, problem_id)
+            if not succeeded:
+                problem = await repo_transition(session, problem, "dispatch_failed")
+            await EventOutbox(session).enqueue(
+                run.id,
+                self._event_key("problem.execution_finished", problem_id, problem.revision),
+                "rework.problem_execution_finished",
+                subject=problem_id,
+                payload={"execution": execution.model_dump(mode="json"), "problem": problem.model_dump(mode="json")},
+                actor=actor,
+            )
+            await session.commit()
+        await self._commit_and_deliver(run, "", "", "", {}, actor)
+
+    async def verify(
+        self,
+        problem_id: str,
+        data: VerificationSubmit,
+        *,
+        actor: str,
+        actor_kind: str = "human",
+    ) -> dict[str, Any]:
+        if not data.check_id.strip():
+            raise ReworkInvalid("check_id is required")
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            if problem.workflow_state in {"resolved", "rejected", "accepted_risk"}:
+                raise ReworkConflict(f"problem is already {problem.workflow_state}")
+            if problem.workflow_state not in {"fixing", "reverifying"}:
+                raise ReworkConflict(f"problem is not verifiable in state {problem.workflow_state}")
+            decision = await DecisionRepository(session).latest(problem_id)
+            if data.result == "passed":
+                if not data.evidence_refs:
+                    raise ReworkInvalid("passed verification requires evidence_refs")
+                if not data.input_fingerprint:
+                    raise ReworkInvalid("passed verification requires input_fingerprint")
+                if not data.integration_sha:
+                    raise ReworkInvalid("passed verification requires an integration commit")
+                current = _baselines(run)
+                if data.baseline_hashes:
+                    for key, value in data.baseline_hashes.items():
+                        if key in current and current[key] != value:
+                            raise ReworkConflict(f"stale baseline for {key}")
+                if data.task_code:
+                    task = (getattr(run, "tasks", None) or {}).get(data.task_code)
+                    if task is None:
+                        raise ReworkInvalid(f"task not found: {data.task_code}")
+                    if data.attempt_id and data.attempt_id not in _task_attempt_ids(task):
+                        raise ReworkInvalid("verification points at an attempt outside this task")
+                if data.reviewer_kind == "bot" and decision is not None and data.reviewer == decision.actor:
+                    raise ReworkInvalid("the repairing bot cannot be its own verification reviewer")
+            diagnosis = await self._latest_diagnosis(session, problem)
+            target_refs = list(diagnosis.target_candidates)
+            source_refs = list(problem.source_refs)
+            if data.result == "passed":
+                is_target = _check_group(data.check_id, target_refs, data.task_code or "")
+                is_source = _check_group(data.check_id, source_refs, data.task_code or "")
+                if not (is_target or is_source):
+                    raise ReworkInvalid(
+                        "verification check must cover the repair target or the original finding point"
+                    )
+            record = VerificationRecord(
+                problem_id=problem_id,
+                rework_id=problem.latest_execution_id,
+                check_id=data.check_id,
+                task_code=data.task_code,
+                attempt_id=data.attempt_id,
+                baseline_hashes=dict(data.baseline_hashes or _baselines(run)),
+                input_fingerprint=data.input_fingerprint,
+                integration_sha=data.integration_sha,
+                evidence_refs=list(data.evidence_refs),
+                result=data.result,
+                reviewer=data.reviewer or actor,
+                reviewer_kind=data.reviewer_kind,
+                covers=list(data.covers),
+                detail=data.detail,
+            )
+            record = await VerificationRepository(session).add(record, run_id=run.id)
+            if problem.workflow_state == "fixing":
+                problem = await repo_transition(session, problem, "verification_started")
+            if data.result == "failed":
+                problem = await repo_transition(session, problem, "verification_failed")
+            elif data.result != "passed":
+                # skipped/unknown is recorded but never counts as closure.
+                problem = await repo_transition(session, problem, "verification_partial")
+            else:
+                records = await VerificationRepository(session).list(problem_id)
+                passed = [item for item in records if item.result == "passed"]
+                groups = self._coverage_groups(problem, diagnosis, passed)
+                if all(groups.values()):
+                    problem = await repo_transition(session, problem, "verification_passed")
+                    await BlockerRepository(session).release(problem_id)
+                else:
+                    problem = await repo_transition(session, problem, "verification_partial")
+            await EventOutbox(session).enqueue(
+                run.id,
+                self._event_key("problem.verification", problem_id, problem.revision),
+                "rework.problem_verified",
+                subject=problem_id,
+                payload={"problem": problem.model_dump(mode="json"), "verification": record.model_dump(mode="json")},
+                actor=actor,
+            )
+            await session.commit()
+        await self._commit_and_deliver(run, "", "", "", {}, actor)
+        if problem.workflow_state == "resolved":
+            await self._release_blockers(run, problem_id)
+            await self._mark_legacy_resolved(problem_id, record.verification_id)
+        await self._persist(run)
+        return {"problem": problem.model_dump(mode="json"), "verification": record.model_dump(mode="json")}
+
+    def _coverage_groups(
+        self, problem: ProblemRecord, diagnosis: DiagnosisRecord, records: list[VerificationRecord]
+    ) -> dict[str, bool]:
+        targets = diagnosis.target_candidates or problem.source_refs
+        source = problem.source_refs
+        target_ok = any(
+            _check_group(item.check_id, targets, item.task_code)
+            for item in records
+        )
+        source_ok = any(
+            _check_group(item.check_id, source, item.task_code)
+            for item in records
+        )
+        if not source:
+            source_ok = target_ok
+        return {"target": target_ok, "source": source_ok}
+
+    async def _mark_legacy_resolved(self, problem_id: str, verification_id: str) -> None:
+        async with self.bench.db_session() as session:
+            row = await session.get(DefectRow, problem_id)
+            if row is None:
+                return
+            payload = dict(row.payload or {})
+            payload["status"] = "resolved"
+            payload["resolved_by_verification_id"] = verification_id
+            payload["resolved_at"] = datetime.now(timezone.utc).isoformat()
+            row.payload = payload
+            await session.commit()
+
+    async def _apply_blockers(self, run: Any, problem_id: str, codes: list[str]) -> None:
+        cache = getattr(self.bench, "rework_blockers", None)
+        if cache is None:
+            self.bench.rework_blockers = {}
+            cache = self.bench.rework_blockers
+        per_run = cache.setdefault(run.id, {})
+        for code in codes:
+            per_run.setdefault(code, {})[problem_id] = "rework"
+        self.bench._refresh_ready(run)
+        await self._persist(run)
+
+    async def _release_blockers(self, run: Any, problem_id: str) -> None:
+        cache = getattr(self.bench, "rework_blockers", {}).get(run.id, {})
+        for code in list(cache):
+            cache[code].pop(problem_id, None)
+            if not cache[code]:
+                cache.pop(code, None)
+        for code, task in (getattr(run, "tasks", None) or {}).items():
+            blockers = cache.get(code) or {}
+            if blockers:
+                continue
+            if task.get("state") == "blocked" and task.get("rework_blocked_by"):
+                if self.bench.can_transition(task["state"], "problem_unblocked"):
+                    self.bench._set_state(run, task, "problem_unblocked", reason="rework resolved", actor="system")
+        self.bench._refresh_ready(run)
+
+    async def _persist(self, run: Any) -> None:
+        record = (getattr(run, "artifacts", None) or {}).setdefault("rework", {})
+        try:
+            self.bench._persist_snapshot(run)
+            record["projection_pending"] = False
+        except Exception as exc:  # noqa: BLE001 - dispatch must stop
+            record["projection_pending"] = True
+            record["projection_error"] = str(exc)[:500]
+
+    # --- queries ---------------------------------------------------------
+
+    async def get(self, problem_id: str) -> dict[str, Any]:
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            diagnoses = await DiagnosisRepository(session).list(problem_id)
+            decisions = await DecisionRepository(session).list(problem_id)
+            executions = await ExecutionRepository(session).list(problem_id)
+            verifications = await VerificationRepository(session).list(problem_id)
+            blockers = [
+                item
+                for item in await BlockerRepository(session).list(problem.run_id)
+                if item.problem_id == problem_id
+            ]
+            return {
+                "problem": problem.model_dump(mode="json"),
+                "diagnoses": [item.model_dump(mode="json") for item in diagnoses],
+                "decisions": [item.model_dump(mode="json") for item in decisions],
+                "executions": [item.model_dump(mode="json") for item in executions],
+                "verifications": [item.model_dump(mode="json") for item in verifications],
+                "blockers": [item.model_dump(mode="json") for item in blockers],
+            }
+
+    async def list_for_run(self, run_id: str, *, include_closed: bool = True) -> dict[str, Any]:
+        run = self._run(run_id)
+        async with self.bench.db_session() as session:
+            problems = await ProblemRepository(session).list(run_id, include_closed=include_closed)
+            blockers = await BlockerRepository(session).list(run_id)
+        counts: dict[str, int] = {}
+        for item in problems:
+            counts[item.workflow_state] = counts.get(item.workflow_state, 0) + 1
+        return {
+            "run_id": run_id,
+            "items": [item.model_dump(mode="json") for item in problems],
+            "counts": counts,
+            "blockers": [item.model_dump(mode="json") for item in blockers],
+            "projection_pending": bool(((getattr(run, "artifacts", None) or {}).get("rework") or {}).get("projection_pending")),
+        }
+
+    async def pause_problem(self, problem_id: str, *, actor: str, reason: str) -> dict[str, Any]:
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            blocker = await BlockerRepository(session).add(
+                TaskBlocker(
+                    run_id=run.id,
+                    problem_id=problem_id,
+                    task_code="",
+                    owner_kind="human",
+                    owner_id=actor,
+                    reason=reason or "人工暂停",
+                    generation=problem.latest_execution_id,
+                )
+            )
+            await session.commit()
+        cache = getattr(self.bench, "rework_blockers", {}).setdefault(run.id, {})
+        cache.setdefault("", {})[f"human:{problem_id}"] = blocker.reason
+        await self._persist(run)
+        return {"blocker": blocker.model_dump(mode="json"), "problem": problem.model_dump(mode="json")}
+
+
+async def repo_transition(session: Any, problem: ProblemRecord, event: str, *, patch: dict[str, Any] | None = None) -> ProblemRecord:
+    try:
+        return await ProblemRepository(session).transition(
+            problem.problem_id,
+            event,
+            expected_revision=problem.revision,
+            patch=patch,
+        )
+    except (RevisionMismatch, PolicyViolation) as exc:
+        raise ReworkConflict(str(exc)) from exc
+
+
+async def recover_rework_state(bench: Any) -> None:
+    """Load active blockers and replay pending outbox after restart."""
+    blockers: dict[str, dict[str, dict[str, str]]] = {}
+    run_ids = list(getattr(bench, "runs", {}))
+    if not run_ids:
+        return
+    async with bench.db_session() as session:
+        for run_id in run_ids:
+            for blocker in await BlockerRepository(session).list(run_id, active_only=True):
+                target = "" if blocker.owner_kind == "human" else blocker.task_code
+                blockers.setdefault(run_id, {}).setdefault(target, {})[blocker.problem_id or blocker.owner_id] = blocker.reason
+        await deliver_pending(session, BUS)
+        await session.commit()
+    bench.rework_blockers = blockers
+    for run in bench.runs.values():
+        record = (getattr(run, "artifacts", None) or {}).get("rework") or {}
+        if record.get("projection_pending"):
+            bench._refresh_ready(run)
+
+
+__all__ = [
+    "ReworkConflict",
+    "ReworkForbidden",
+    "ReworkInvalid",
+    "ReworkNotFound",
+    "ReworkService",
+    "recover_rework_state",
+]

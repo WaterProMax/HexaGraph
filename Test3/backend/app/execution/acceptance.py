@@ -27,7 +27,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.execution.dag import SUCCESS_STATES
+from app.schemas.rework import ArtifactRef, ProblemRecord
 from app.storage.models import DefectRow, ModuleAcceptanceRow
+from app.workflow.rework.repository import ProblemRepository
 
 ModuleAcceptanceStatus = Literal["pending", "accepted", "rejected"]
 DefectStatus = Literal["open", "reopened", "resolved"]
@@ -62,6 +64,9 @@ class ModuleAcceptanceCreate(BaseModel):
     evidence_uris: list[str] = Field(default_factory=list)
     reviewer: str = ""
     comment: str = ""
+    # Explicit problem coverage.  An acceptance without coverage records the
+    # module fact but must not bulk-close every problem on the task.
+    covers: list[str] = Field(default_factory=list)
 
 
 class DefectCreate(BaseModel):
@@ -147,7 +152,9 @@ async def record_acceptance(
         )
     )
     if data.status == "accepted":
-        await _resolve_open_defects(session, run, data.task_codes, acceptance.acceptance_id)
+        await _resolve_open_defects(
+            session, run, data.task_codes, acceptance.acceptance_id, covers=set(data.covers)
+        )
     defects: list[DefectRecord] = []
     if data.status == "rejected":
         for code in data.task_codes:
@@ -199,23 +206,40 @@ async def _insert_defect(
     evidence_uris: list[str],
     detail: str,
 ) -> DefectRecord:
-    defect = DefectRecord(
-        defect_id=str(uuid.uuid4()),
+    task = run.tasks.get(task_code) or {}
+    attempt = task.get("attempt") or {}
+    try:
+        from app.execution.run_profile import run_approved_baseline_hashes
+
+        baseline = dict(run_approved_baseline_hashes(run))
+    except Exception:  # noqa: BLE001 - acceptance must remain total offline
+        baseline = {}
+    problem = ProblemRecord(
+        problem_id=str(uuid.uuid4()),
         run_id=str(run.id),
+        project_id=str(getattr(run, "project_id", "") or ""),
+        kind="implementation_defect",
+        workflow_state="reported",
+        title=detail[:80],
+        detail=detail,
+        source_refs=[ArtifactRef(kind="task", id=task_code)],
+        source_attempt=str(attempt.get("attempt_id") or ""),
+        baseline_hashes=baseline,
+        evidence_refs=list(evidence_uris),
+        task_code=task_code,
+        module_id=module_id,
+        related_requirement_id=related_requirement_id,
+    )
+    await ProblemRepository(session).create(problem)
+    defect = DefectRecord(
+        defect_id=problem.problem_id,
+        run_id=problem.run_id,
         task_code=task_code,
         module_id=module_id,
         related_requirement_id=related_requirement_id,
         evidence_uris=list(evidence_uris),
         status="open",
         detail=detail,
-    )
-    session.add(
-        DefectRow(
-            defect_id=defect.defect_id,
-            run_id=defect.run_id,
-            task_code=defect.task_code,
-            payload=defect.model_dump(),
-        )
     )
     return defect
 
@@ -225,16 +249,18 @@ async def _resolve_open_defects(
     run: Any,
     task_codes: list[str],
     acceptance_id: str,
+    *,
+    covers: set[str] | None = None,
 ) -> None:
-    """A later accepted re-verification resolves open defects without deleting them."""
-    if not task_codes:
+    """Resolve only explicitly covered problems, never a whole task's backlog."""
+    if not task_codes or not covers:
         return
     rows = (
         (
             await session.execute(
                 select(DefectRow).where(
                     DefectRow.run_id == str(run.id),
-                    DefectRow.task_code.in_(list(task_codes)),
+                    DefectRow.defect_id.in_(sorted(covers)),
                 )
             )
         )
@@ -243,12 +269,16 @@ async def _resolve_open_defects(
     )
     for row in rows:
         payload = dict(row.payload or {})
-        if payload.get("status") not in {"open", "reopened"}:
+        if payload.get("status") == "resolved" or row.workflow_state in {"resolved", "rejected", "accepted_risk"}:
+            continue
+        if row.task_code and row.task_code not in task_codes:
             continue
         payload["status"] = "resolved"
         payload["resolved_by_acceptance_id"] = acceptance_id
         payload["resolved_at"] = datetime.now(timezone.utc).isoformat()
         row.payload = payload
+        row.workflow_state = "resolved"
+        row.revision = int(row.revision or 1) + 1
     await session.flush()
 
 
@@ -262,10 +292,26 @@ async def list_acceptances(session: AsyncSession, run_id: str) -> list[ModuleAcc
 
 
 async def list_defects(session: AsyncSession, run_id: str) -> list[DefectRecord]:
-    rows = (
-        (await session.execute(select(DefectRow).where(DefectRow.run_id == run_id))).scalars().all()
-    )
-    return [DefectRecord.model_validate(row.payload) for row in rows]
+    """Legacy response projection: only task-bound problems keep their shape."""
+    problems = await ProblemRepository(session).list(run_id)
+    items: list[DefectRecord] = []
+    for problem in problems:
+        if not problem.task_code:
+            continue
+        status: DefectStatus = "resolved" if problem.workflow_state == "resolved" else "open"
+        items.append(
+            DefectRecord(
+                defect_id=problem.problem_id,
+                run_id=problem.run_id,
+                task_code=problem.task_code,
+                module_id=problem.module_id,
+                related_requirement_id=problem.related_requirement_id,
+                evidence_uris=list(problem.evidence_refs),
+                status=status,
+                detail=problem.detail,
+            )
+        )
+    return items
 
 
 __all__ = [

@@ -25,12 +25,33 @@ from app.workflow.invalidation import baseline_drift
 from app.workspace.local_run import ACTIVE, LocalRunError
 
 _DRIVER: ContextVar[str | None] = ContextVar("local_automation_driver", default=None)
-ACTIVE_STATES = {"preparing", "executing", "accepting", "starting", "paused"}
+ACTIVE_STATES = {"preparing", "executing", "accepting", "starting", "paused", "waiting_rework", "waiting_decision"}
 logger = logging.getLogger(__name__)
 
 
 class AutomationError(ValueError):
     pass
+
+
+def automation_wait_state(
+    problem_states: list[str],
+    *,
+    pending_gates: int = 0,
+    task_states: list[str] | None = None,
+) -> str:
+    """Classify a wait without ending the automation session.
+
+    Active repair/verification is ``waiting_rework``; a human decision (problem
+    or gate) is ``waiting_decision``.  A genuinely dead task still raises in
+    the driver, so this function returns ``""`` for it.
+    """
+    if any(state in {"fixing", "reverifying"} for state in problem_states):
+        return "waiting_rework"
+    if any(state not in {"resolved", "rejected", "accepted_risk"} for state in problem_states):
+        return "waiting_decision"
+    if pending_gates:
+        return "waiting_decision"
+    return ""
 
 
 class ProjectAutomation:
@@ -153,6 +174,22 @@ class ProjectAutomation:
             self.tasks[run.id] = asyncio.create_task(self._drive(run))
             return self.state(run)
 
+    async def _rework_waiting(self, run: Any) -> dict[str, Any]:
+        """Active problems are a waiting condition, not an automation failure."""
+        try:
+            from app.workflow.rework.repository import ProblemRepository
+
+            async with self.bench.db_session() as session:
+                problems = await ProblemRepository(session).list(run.id, include_closed=False)
+            return {
+                "problems": [
+                    {"problem_id": item.problem_id, "state": item.workflow_state}
+                    for item in problems
+                ]
+            }
+        except Exception:  # noqa: BLE001 - legacy fixture DBs may not be ready
+            return {"problems": []}
+
     async def _wait_unpaused(self, run: Any, status: str) -> None:
         while run.paused and run.status != "terminated":
             if (run.artifacts["automation"]).get("status") != "paused":
@@ -194,9 +231,35 @@ class ProjectAutomation:
                     if run.paused:
                         await self._wait_unpaused(run, "executing")
                         continue
-                    if any(g["status"] == "pending" for g in run.gates):
+                    waiting = await self._rework_waiting(run)
+                    pending_gates = [g for g in run.gates if g["status"] == "pending"]
+                    wait_state = automation_wait_state(
+                        [str(item["state"]) for item in waiting["problems"]],
+                        task_states=[str(t["state"]) for t in run.tasks.values()],
+                    )
+                    if wait_state:
+                        self.update(
+                            run,
+                            wait_state,
+                            problems=waiting["problems"],
+                            gates=[g["id"] for g in pending_gates],
+                        )
+                        await asyncio.sleep(.2)
+                        continue
+                    if pending_gates:
+                        # No active rework problem owns this gate: the legacy
+                        # semantics remain "blocked, human must look", not an
+                        # indefinitely waiting automation worker.
                         raise AutomationError("任务产生了需要人工确认的问题")
-                    if not started or any(t["state"] in {"needs_human", "budget_or_stuck", "blocked", "failed"} for t in run.tasks.values()):
+                    blocked_by_rework = any(t.get("rework_blocked_by") for t in run.tasks.values())
+                    if blocked_by_rework:
+                        self.update(run, "waiting_rework")
+                        await asyncio.sleep(.2)
+                        continue
+                    if not started or any(
+                        t["state"] in {"needs_human", "budget_or_stuck", "blocked", "failed"}
+                        for t in run.tasks.values()
+                    ):
                         raise AutomationError("任务执行受阻，请查看任务错误与日志")
                 phase = "accepting"
                 self.update(run, "accepting")

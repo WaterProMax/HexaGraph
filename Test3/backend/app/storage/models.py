@@ -405,14 +405,143 @@ class ModuleAcceptanceRow(Base):
 
 
 class DefectRow(Base):
-    """Defect flowing back from a module acceptance (P5, contracts C.6)."""
+    """Unified problem store (RW-02).
+
+    ``defects`` stays the single authoritative entry point: legacy rows are
+    adapted instead of copied into a second lifecycle.  ``task_code`` is
+    nullable because a problem may be reported before any task exists.
+    """
 
     __tablename__ = "defects"
 
     defect_id: Mapped[str] = mapped_column(String, primary_key=True)
     run_id: Mapped[str] = mapped_column(String, nullable=False)
-    task_code: Mapped[str] = mapped_column(String, nullable=False)
+    task_code: Mapped[str | None] = mapped_column(String, nullable=True)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    project_id: Mapped[str] = mapped_column(String, default="")
+    kind: Mapped[str] = mapped_column(String, default="unknown")
+    workflow_state: Mapped[str] = mapped_column(String, default="reported")
+    signature: Mapped[str] = mapped_column(String, default="")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    schema_version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class ReworkDiagnosisRow(Base):
+    __tablename__ = "rework_diagnoses"
+    __table_args__ = (Index("ix_rework_diagnoses_problem", "problem_id"),)
+
+    diagnosis_id: Mapped[str] = mapped_column(String, primary_key=True)
+    problem_id: Mapped[str] = mapped_column(String, nullable=False)
+    run_id: Mapped[str] = mapped_column(String, default="")
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ReworkDecisionRow(Base):
+    __tablename__ = "rework_decisions"
+    __table_args__ = (Index("ix_rework_decisions_problem", "problem_id"),)
+
+    decision_id: Mapped[str] = mapped_column(String, primary_key=True)
+    problem_id: Mapped[str] = mapped_column(String, nullable=False)
+    run_id: Mapped[str] = mapped_column(String, default="")
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ReworkExecutionRow(Base):
+    __tablename__ = "rework_executions"
+    __table_args__ = (
+        Index("ix_rework_executions_problem", "problem_id"),
+        # At most one active execution per problem.  SQLite allows many NULLs
+        # in a UNIQUE column, so ``active_problem_id`` is set only while active.
+        UniqueConstraint("active_problem_id", name="uq_rework_executions_active_problem"),
+    )
+
+    execution_id: Mapped[str] = mapped_column(String, primary_key=True)
+    problem_id: Mapped[str] = mapped_column(String, nullable=False)
+    run_id: Mapped[str] = mapped_column(String, default="")
+    active_problem_id: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
+    status: Mapped[str] = mapped_column(String, default="pending")
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class TaskBlockerRow(Base):
+    __tablename__ = "task_blockers"
+    __table_args__ = (
+        Index("ix_task_blockers_run_task", "run_id", "task_code"),
+        Index("ix_task_blockers_problem", "problem_id"),
+    )
+
+    blocker_id: Mapped[str] = mapped_column(String, primary_key=True)
+    run_id: Mapped[str] = mapped_column(String, nullable=False)
+    problem_id: Mapped[str] = mapped_column(String, default="")
+    task_code: Mapped[str] = mapped_column(String, default="")
+    owner_kind: Mapped[str] = mapped_column(String, default="problem")
+    owner_id: Mapped[str] = mapped_column(String, default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    generation: Mapped[str] = mapped_column(String, default="")
+    active: Mapped[int] = mapped_column(Integer, default=1)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class ReworkVerificationRow(Base):
+    __tablename__ = "rework_verifications"
+    __table_args__ = (Index("ix_rework_verifications_problem", "problem_id"),)
+
+    verification_id: Mapped[str] = mapped_column(String, primary_key=True)
+    problem_id: Mapped[str] = mapped_column(String, nullable=False)
+    run_id: Mapped[str] = mapped_column(String, default="")
+    check_id: Mapped[str] = mapped_column(String, default="")
+    task_code: Mapped[str] = mapped_column(String, default="")
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class CommandReceiptRow(Base):
+    __tablename__ = "command_receipts"
+    __table_args__ = (
+        UniqueConstraint("run_id", "command_id", "idempotency_key", name="uq_command_receipts_key"),
+        Index("ix_command_receipts_run", "run_id"),
+    )
+
+    receipt_id: Mapped[str] = mapped_column(String, primary_key=True)
+    run_id: Mapped[str] = mapped_column(String, nullable=False)
+    command_id: Mapped[str] = mapped_column(String, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String, nullable=False)
+    request_hash: Mapped[str] = mapped_column(String, default="")
+    expected_revision: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String, default="completed")
+    active_execution_id: Mapped[str] = mapped_column(String, default="")
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ReworkOutboxRow(Base):
+    __tablename__ = "rework_outbox"
+    __table_args__ = (
+        UniqueConstraint("run_id", "event_key", name="uq_rework_outbox_event_key"),
+        Index("ix_rework_outbox_pending", "run_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String, nullable=False)
+    event_key: Mapped[str] = mapped_column(String, nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, default=0)
+    kind: Mapped[str] = mapped_column(String, default="")
+    subject: Mapped[str] = mapped_column(String, default="")
+    actor: Mapped[str] = mapped_column(String, default="system")
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class RunExecutionStateRow(Base):

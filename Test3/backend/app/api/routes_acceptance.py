@@ -27,6 +27,7 @@ class ModuleAcceptanceBody(BaseModel):
     reviewer: str = ""
     comment: str = ""
     model_self_review: bool = False
+    covers: list[str] = []
 
 
 class DefectBody(BaseModel):
@@ -89,6 +90,7 @@ async def create_module_acceptance(run_id: str, request: Request) -> Any:
                 "evidence_uris": body.evidence_uris,
                 "reviewer": body.reviewer or actor,
                 "comment": body.comment,
+                "covers": body.covers,
             },
             actor=actor,
         )

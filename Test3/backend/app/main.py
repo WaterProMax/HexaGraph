@@ -16,6 +16,7 @@ from app.api.routes_discussion_events import router as discussion_events_router
 from app.api.routes_local_run import router as local_run_router
 from app.api.routes_memberships import router as memberships_router
 from app.api.routes_memory import router as memory_router
+from app.api.routes_rework import router as rework_router
 from app.api.routes_skills import router as skills_router
 from app.api.routes_task_agent_memory import router as task_agent_memory_router
 from app.discussion.driver import recover_interrupted_sessions
@@ -89,6 +90,7 @@ def create_app(*, execution_policy=None) -> FastAPI:
     app.include_router(discussion_control_router, prefix="/api")
     app.include_router(discussion_events_router, prefix="/api")
     app.include_router(acceptance_router, prefix="/api")
+    app.include_router(rework_router, prefix="/api")
     return app
 
 

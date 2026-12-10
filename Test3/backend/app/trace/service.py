@@ -8,8 +8,25 @@ class TraceGraph:
     def __init__(self) -> None:
         self.links: list[dict[str, str]] = []
 
-    def link(self, frm: str, to: str, kind: str, version: str = "1.0") -> None:
-        self.links.append({"from": frm, "to": to, "kind": kind, "version": version})
+    def link(
+        self,
+        frm: str,
+        to: str,
+        kind: str,
+        version: str = "1.0",
+        content_hash: str = "",
+    ) -> None:
+        # Relation type and version are part of the edge contract: impact
+        # analysis must not infer a relation from a shared ancestor.
+        self.links.append(
+            {
+                "from": frm,
+                "to": to,
+                "kind": kind,
+                "version": version,
+                "content_hash": content_hash,
+            }
+        )
 
     def impact(self, codes: Iterable[str]) -> dict[str, list[str]]:
         codes = list(codes)

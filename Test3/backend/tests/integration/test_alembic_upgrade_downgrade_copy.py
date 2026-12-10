@@ -16,7 +16,7 @@ from app.settings import get_settings
 from app.storage.migrate import alembic_config
 
 P0_HEAD = "0001"
-CURRENT_HEAD = "0013"
+CURRENT_HEAD = "0014"
 
 REQUIRED_TABLES = {
     "bots",

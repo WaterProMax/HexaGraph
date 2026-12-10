@@ -1,0 +1,251 @@
+"""HTTP contract for the rework closed loop (RW-10)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+
+from app.schemas.rework import (
+    DecisionSubmit,
+    DiagnosisSubmit,
+    ExecuteSubmit,
+    ProblemCreate,
+    RoutePreviewRequest,
+    VerificationSubmit,
+)
+from app.workflow.rework.service import (
+    ReworkConflict,
+    ReworkForbidden,
+    ReworkInvalid,
+    ReworkNotFound,
+    ReworkService,
+)
+
+router = APIRouter()
+
+
+class ProblemBody(ProblemCreate):
+    pass
+
+
+class DiagnosisBody(DiagnosisSubmit):
+    pass
+
+
+class DecisionBody(DecisionSubmit):
+    pass
+
+
+class ExecuteBody(ExecuteSubmit):
+    pass
+
+
+class VerificationBody(VerificationSubmit):
+    pass
+
+
+def _error(status_code: int, category: str, detail: str) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content={"error_category": category, "detail": detail})
+
+
+def _actor(request: Request) -> tuple[str, str] | None:
+    """Local identity declaration, not strong authentication.
+
+    ``X-Actor`` is a human/owner action; ``X-Bot-Id`` is a Bot report or review.
+    Servers never trust a request body claiming ``system`` or ``policy``.
+    """
+    human = (request.headers.get("X-Actor") or "").strip()
+    bot = (request.headers.get("X-Bot-Id") or "").strip()
+    if human:
+        return human, "human"
+    if bot:
+        return bot, "bot"
+    return None
+
+
+async def _body(request: Request) -> dict[str, Any] | None:
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _service(request: Request) -> ReworkService:
+    return ReworkService(request.app.state.workbench)
+
+
+def _map_error(exc: Exception) -> JSONResponse:
+    if isinstance(exc, ReworkNotFound):
+        return _error(404, "not_found", str(exc))
+    if isinstance(exc, ReworkForbidden):
+        return _error(403, "forbidden", str(exc))
+    if isinstance(exc, ReworkConflict):
+        return _error(409, "revision_conflict", str(exc))
+    if isinstance(exc, ReworkInvalid):
+        return _error(422, "invalid_target", str(exc))
+    return _error(400, "validation_error", str(exc))
+
+
+@router.post("/runs/{run_id}/problems", status_code=201)
+async def report_problem(run_id: str, request: Request) -> Any:
+    bench = request.app.state.workbench
+    if run_id not in bench.runs:
+        return _error(404, "run_not_found", f"run not found: {run_id}")
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor or X-Bot-Id header is required")
+    actor, _kind = identity
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = ProblemBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        result = await _service(request).report(run_id, body, actor=actor)
+    except Exception as exc:  # noqa: BLE001 - mapped explicitly below
+        return _map_error(exc)
+    return JSONResponse(status_code=201, content=result)
+
+
+@router.post("/problems/{problem_id}/diagnoses", status_code=201)
+async def submit_diagnosis(problem_id: str, request: Request) -> Any:
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor or X-Bot-Id header is required")
+    actor, _kind = identity
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = DiagnosisBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        result = await _service(request).submit_diagnosis(problem_id, body.model_dump(), actor=actor)
+    except ValidationError as exc:
+        return _error(422, "invalid_structure", str(exc))
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    return JSONResponse(status_code=201, content=result)
+
+
+@router.post("/problems/{problem_id}/route-preview")
+async def preview_route(problem_id: str, request: Request) -> Any:
+    payload = await _body(request)
+    if payload is None:
+        payload = {}
+    try:
+        body = RoutePreviewRequest.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    identity = _actor(request)
+    actor = identity[0] if identity else ""
+    try:
+        result = await _service(request).preview(problem_id, body, actor=actor)
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    return result
+
+
+@router.post("/problems/{problem_id}/decisions", status_code=201)
+async def decide(problem_id: str, request: Request) -> Any:
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor or X-Bot-Id header is required")
+    actor, actor_kind = identity
+    # A local human/owner may decide.  A Bot may only report/diagnose, never
+    # approve a baseline change or an execution.
+    if actor_kind != "human":
+        return _error(403, "forbidden", "only a human owner may decide a rework route")
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = DecisionBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        result = await _service(request).decide(
+            problem_id, body, actor=actor, actor_kind="human"
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    return JSONResponse(status_code=201, content=result)
+
+
+@router.post("/problems/{problem_id}/execute", status_code=202)
+async def execute(problem_id: str, request: Request) -> Any:
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor or X-Bot-Id header is required")
+    actor, actor_kind = identity
+    if actor_kind != "human":
+        return _error(403, "forbidden", "execution requires an owner decision and fresh authorization")
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    header_key = (request.headers.get("Idempotency-Key") or "").strip()
+    if header_key and not payload.get("idempotency_key"):
+        payload["idempotency_key"] = header_key
+    try:
+        body = ExecuteBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        result = await _service(request).execute(
+            problem_id, body, actor=actor, actor_kind="human"
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    return JSONResponse(status_code=202, content=result)
+
+
+@router.post("/problems/{problem_id}/verifications", status_code=201)
+async def verify(problem_id: str, request: Request) -> Any:
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor or X-Bot-Id header is required")
+    actor, actor_kind = identity
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = VerificationBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        result = await _service(request).verify(
+            problem_id, body, actor=actor, actor_kind=actor_kind
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    return JSONResponse(status_code=201, content=result)
+
+
+@router.get("/problems/{problem_id}")
+async def get_problem(problem_id: str, request: Request) -> Any:
+    try:
+        return await _service(request).get(problem_id)
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+
+
+@router.get("/runs/{run_id}/reworks")
+async def list_reworks(run_id: str, request: Request, include_closed: bool = True) -> Any:
+    bench = request.app.state.workbench
+    if run_id not in bench.runs:
+        return _error(404, "run_not_found", f"run not found: {run_id}")
+    try:
+        return await _service(request).list_for_run(run_id, include_closed=include_closed)
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+
+
+__all__ = ["router"]

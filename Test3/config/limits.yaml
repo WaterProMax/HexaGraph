@@ -13,6 +13,15 @@ idea:
 rework:
   max_returns: 2
 
+# RW closed loop mechanism settings only.  Repair-round limits stay in
+# orchestrator.max_repair_rounds; do not create a second counter here.
+workflow_rework:
+  enabled: true
+  auto_same_baseline_repair: false
+  diagnosis_timeout_s: 120
+  event_compensation_batch: 100
+  environment_retries_left: 3
+
 spec:
   max_rewrites: 2
 

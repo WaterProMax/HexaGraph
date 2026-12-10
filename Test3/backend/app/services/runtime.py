@@ -325,6 +325,10 @@ class Workbench:
         self._project_sync_revisions: dict[str, int] = {}
         self.projects: dict[str, dict[str, Any]] = {}
         self.runs: dict[str, RunState] = {}
+        # Rework blockers are a hard dispatch guard.  The DB is the authority;
+        # this cache is rebuilt in ``_ensure_db`` and updated after committed
+        # rework commands.
+        self.rework_blockers: dict[str, dict[str, dict[str, str]]] = {}
         self.limits = load_limits()
         self.models = load_models()
         self.roles = load_roles()
@@ -2073,6 +2077,9 @@ class Workbench:
                     repo = GrantRepo(session)
                     for run_id in self.runs:
                         self._grant_cache[run_id] = await repo.list_for_run(run_id)
+                from app.workflow.rework.service import recover_rework_state
+
+                await recover_rework_state(self)
 
     @asynccontextmanager
     async def db_session(self):
@@ -4237,8 +4244,23 @@ class Workbench:
     def _refresh_ready(self, run: RunState) -> None:
         states = {code: "needs_human" if t.get("needs_reconciliation") else t["state"] for code, t in run.tasks.items()}
         failed_deps = {"failed", "cancelled", "needs_human"}
+        rework = (getattr(self, "rework_blockers", {}) or {}).get(run.id, {}) or {}
+        projection_pending = bool(((run.artifacts.get("rework") or {}).get("projection_pending")))
         for code, task in run.tasks.items():
+            active_rework = dict(rework.get(code) or {})
+            active_rework.update(rework.get("") or {})
+            if projection_pending and not active_rework:
+                active_rework = {"projection": "projection_pending"}
+            if active_rework:
+                task["rework_blocked_by"] = sorted(active_rework)
+                if task["state"] in {"pending", "ready"}:
+                    self._set_state(run, task, "problem_blocked", reason="; ".join(active_rework.values()), actor="system")
+                continue
+            was_rework_blocked = bool(task.get("rework_blocked_by"))
+            task["rework_blocked_by"] = []
             was_dependency_blocked = bool(task.get("blocked_by"))
+            if task["state"] == "blocked" and was_rework_blocked and not was_dependency_blocked:
+                self._set_state(run, task, "problem_unblocked", reason="rework blocker released", actor="system")
             if task["state"] not in {"pending", "ready"} and not (task["state"] == "blocked" and was_dependency_blocked):
                 continue
             deps = list(task["card"]["depends_on"])
@@ -4390,6 +4412,7 @@ class Workbench:
                 self._refresh_ready(run)
                 continue
             graph = TaskGraph.model_validate(run.artifacts["plan"])
+            rework_blockers = (getattr(self, "rework_blockers", {}) or {}).get(run.id, {}) or {}
             states = {c: "needs_human" if t.get("needs_reconciliation") else t["state"] for c, t in run.tasks.items()}
             running = [TaskCard.model_validate(t["card"]) for t in run.tasks.values() if t["state"] == "running"]
             picked = [
@@ -4401,7 +4424,10 @@ class Workbench:
                     paused={
                         c
                         for c, t in run.tasks.items()
-                        if t["paused"] or t.get("needs_reconciliation")
+                        if t["paused"]
+                        or t.get("needs_reconciliation")
+                        or (c in (rework_blockers.get(c) or {}) and bool(rework_blockers.get(c)))
+                        or bool(rework_blockers.get(""))
                     },
                     locked={c for c, t in run.tasks.items() if t["locked_by"]},
                     running=running,
@@ -4503,6 +4529,7 @@ class Workbench:
             # I0 trace contract: filled by the execution path before steps are
             # recorded.  ``context_injected`` stays False for simulated/granted,
             # which freeze hashes without ever injecting a prompt block.
+            "purpose": str(task.get("rework_purpose") or context_meta.get("purpose") or "execute"),
             "execution_path": "",
             "context_injected": False,
             "execution_steps": [],

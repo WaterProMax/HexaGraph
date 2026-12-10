@@ -165,6 +165,16 @@
         "422"
       ]
     },
+    "GET /api/problems/{problem_id}": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/project-storage": {
       "body": null,
       "params": [
@@ -369,6 +379,17 @@
       "body": null,
       "params": [
         "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "GET /api/runs/{run_id}/reworks": {
+      "body": null,
+      "params": [
+        "path:run_id*",
+        "query:include_closed"
       ],
       "responses": [
         "200",
@@ -748,6 +769,56 @@
         "422"
       ]
     },
+    "POST /api/problems/{problem_id}/decisions": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "201",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/diagnoses": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "201",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/execute": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "202",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/route-preview": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/verifications": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "201",
+        "422"
+      ]
+    },
     "POST /api/projects": {
       "body": "CreateProject",
       "params": [],
@@ -963,6 +1034,16 @@
       ],
       "responses": [
         "200",
+        "422"
+      ]
+    },
+    "POST /api/runs/{run_id}/problems": {
+      "body": null,
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "201",
         "422"
       ]
     },

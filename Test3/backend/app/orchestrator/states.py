@@ -81,6 +81,26 @@ TASK_TRANSITIONS: dict[tuple[str, str], str] = {
     ("done", "reconcile_failed"): "failed",
     ("running", "interrupted"): "ready",
     ("verifying", "interrupted"): "ready",
+    # Rework closed loop (RW-01): a problem owns its own blocker.  These events
+    # are guarded by app.workflow.rework.policy before they are applied; the
+    # table only records the legal state shapes.
+    ("pending", "problem_blocked"): "blocked",
+    ("ready", "problem_blocked"): "blocked",
+    ("running", "problem_blocked"): "blocked",
+    ("verifying", "problem_blocked"): "blocked",
+    ("blocked", "problem_unblocked"): "pending",
+    # A repair attempt may reopen a task that previously finished or failed.
+    # ``repair_requested`` is deliberately separate from human retry so the
+    # service can stamp purpose=repair and re-check baseline/authorization.
+    ("done", "repair_requested"): "ready",
+    ("failed", "repair_requested"): "ready",
+    ("needs_human", "repair_requested"): "ready",
+    ("blocked", "repair_requested"): "ready",
+    ("ready", "repair_requested"): "ready",
+    # Verification is an attempt purpose, not a terminal shortcut: the task
+    # stays in verifying while the dedicated reverify attempt runs.
+    ("verifying", "verification_requested"): "verifying",
+    ("verifying", "verification_failed"): "failed",
 }
 
 TASK_EVENTS = tuple(sorted({event for _, event in TASK_TRANSITIONS}))
