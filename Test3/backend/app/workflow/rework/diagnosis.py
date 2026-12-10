@@ -243,6 +243,10 @@ def parse_diagnosis(
         submitted = DiagnosisSubmit.model_validate(raw)
     except ValidationError as exc:
         raise DiagnosisInvalid(str(exc)) from exc
+    if problem.run_id and facts.run_id and problem.run_id != facts.run_id:
+        raise DiagnosisInvalid(
+            f"problem run {problem.run_id} does not belong to current run {facts.run_id}"
+        )
     diagnosis = DiagnosisRecord(
         problem_id=problem.problem_id,
         candidate_kind=submitted.candidate_kind,
