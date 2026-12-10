@@ -366,8 +366,8 @@
     },
     {
       "code": "W8-03",
-      "state": "running",
-      "revision": 5
+      "state": "failed",
+      "revision": 6
     },
     {
       "code": "W8-04",
@@ -376,8 +376,8 @@
     },
     {
       "code": "W8-05",
-      "state": "ready",
-      "revision": 3
+      "state": "running",
+      "revision": 5
     },
     {
       "code": "W8-06",
@@ -396,13 +396,13 @@
     },
     {
       "code": "W8-09",
-      "state": "ready",
-      "revision": 3
+      "state": "running",
+      "revision": 5
     },
     {
       "code": "W8-10",
-      "state": "pending",
-      "revision": 2
+      "state": "blocked",
+      "revision": 3
     }
   ]
 }
