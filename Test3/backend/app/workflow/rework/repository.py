@@ -112,6 +112,10 @@ def problem_from_row(row: DefectRow) -> ProblemRecord:
         module_id=str(payload.get("module_id") or ""),
         related_requirement_id=payload.get("related_requirement_id"),
         legacy_unbound=legacy_unbound,
+        latest_diagnosis_id=str(payload.get("latest_diagnosis_id") or ""),
+        latest_decision_id=str(payload.get("latest_decision_id") or ""),
+        latest_execution_id=str(payload.get("latest_execution_id") or ""),
+        route_plan=payload.get("route_plan") if isinstance(payload.get("route_plan"), dict) else None,
         created_at=str(payload.get("created_at") or getattr(row, "created_at", "") or utcnow()),
         updated_at=str(payload.get("updated_at") or getattr(row, "updated_at", "") or utcnow()),
     )
