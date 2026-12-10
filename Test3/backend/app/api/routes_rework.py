@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+from sqlalchemy import select
 
 from app.schemas.rework import (
     DecisionSubmit,
@@ -17,6 +18,7 @@ from app.schemas.rework import (
     RoutePreviewRequest,
     VerificationSubmit,
 )
+from app.storage.models import ProjectMembershipRow
 from app.workflow.rework.service import (
     ReworkConflict,
     ReworkForbidden,
@@ -79,6 +81,32 @@ def _service(request: Request) -> ReworkService:
     return ReworkService(request.app.state.workbench)
 
 
+async def _bot_is_member(bench: Any, project_id: str, bot_id: str) -> bool:
+    """Local Bot membership check.
+
+    Legacy fixture databases have no membership rows at all; in that local mode
+    the declared Bot id is accepted (there is no directory to check against).
+    Once a project has memberships, a Bot outside it is rejected.
+    """
+    async with bench.db_session() as session:
+        rows = (
+            await session.execute(
+                select(ProjectMembershipRow).where(ProjectMembershipRow.project_id == project_id)
+            )
+        ).scalars().all()
+    if not rows:
+        return True
+    return any(row.bot_id == bot_id for row in rows)
+
+
+async def _check_bot_member(bench: Any, run: Any, actor: str, actor_kind: str) -> JSONResponse | None:
+    if actor_kind != "bot":
+        return None
+    if await _bot_is_member(bench, str(getattr(run, "project_id", "")), actor):
+        return None
+    return _error(403, "forbidden", f"bot is not a member of project {getattr(run, 'project_id', '')}")
+
+
 def _map_error(exc: Exception) -> JSONResponse:
     if isinstance(exc, ReworkNotFound):
         return _error(404, "not_found", str(exc))
@@ -99,7 +127,11 @@ async def report_problem(run_id: str, request: Request) -> Any:
     identity = _actor(request)
     if identity is None:
         return _error(400, "validation_error", "X-Actor or X-Bot-Id header is required")
-    actor, _kind = identity
+    actor, actor_kind = identity
+    run = bench.runs[run_id]
+    denied = await _check_bot_member(bench, run, actor, actor_kind)
+    if denied is not None:
+        return denied
     payload = await _body(request)
     if payload is None:
         return _error(400, "validation_error", "request body must be a JSON object")
@@ -119,7 +151,16 @@ async def submit_diagnosis(problem_id: str, request: Request) -> Any:
     identity = _actor(request)
     if identity is None:
         return _error(400, "validation_error", "X-Actor or X-Bot-Id header is required")
-    actor, _kind = identity
+    actor, actor_kind = identity
+    _svc = _service(request)
+    try:
+        detail = await _svc.get(problem_id)
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    run = request.app.state.workbench.runs.get(str(detail["problem"]["run_id"]))
+    denied = await _check_bot_member(request.app.state.workbench, run, actor, actor_kind)
+    if denied is not None:
+        return denied
     payload = await _body(request)
     if payload is None:
         return _error(400, "validation_error", "request body must be a JSON object")
@@ -213,6 +254,15 @@ async def verify(problem_id: str, request: Request) -> Any:
     if identity is None:
         return _error(400, "validation_error", "X-Actor or X-Bot-Id header is required")
     actor, actor_kind = identity
+    _svc = _service(request)
+    try:
+        detail = await _svc.get(problem_id)
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    run = request.app.state.workbench.runs.get(str(detail["problem"]["run_id"]))
+    denied = await _check_bot_member(request.app.state.workbench, run, actor, actor_kind)
+    if denied is not None:
+        return denied
     payload = await _body(request)
     if payload is None:
         return _error(400, "validation_error", "request body must be a JSON object")
