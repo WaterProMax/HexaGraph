@@ -5,7 +5,7 @@
 
 ## 实际修改
 
-证据装配、失败分类、目标存在性校验、重复签名升级和 allowlist 上下文已实现；真实模型调用/prompt 注册未接。
+证据装配、失败分类、目标存在性校验、重复签名升级和 allowlist 上下文已实现；真实模型调用尚未在 service 内自动触发；已注册 `rework_diagnosis` 角色、`DiagnosisSubmit` schema 与 `prompts/execution/rework_diagnosis.md`，供后续网关接入。
 
 ## 契约与迁移
 
@@ -13,7 +13,7 @@
 
 ## 实际验证
 
-test_rework_diagnosis.py
+test_rework_diagnosis.py, test_info_boundary.py, test_error_taxonomy.py, test_bot_pin_snapshot.py
 
 ## 剩余问题
 

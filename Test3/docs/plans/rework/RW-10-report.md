@@ -13,7 +13,7 @@ routes_rework 全部契约、actor 权限、跨项目隔离、统一查询/监�
 
 ## 实际验证
 
-test_rework_api.py, test_rework_projection.py, test_api_contract.py
+test_rework_api.py, test_rework_permissions.py, test_rework_projection.py, test_api_contract.py
 
 ## 剩余问题
 

@@ -191,6 +191,11 @@ def upgrade() -> None:
             sa.Column("updated_at", sa.DateTime(), server_default=sa.func.now()),
         )
     _create_new_tables()
+    indexes = {item["name"] for item in sa.inspect(op.get_bind()).get_indexes("defects")}
+    if "ix_defects_run_state" not in indexes:
+        op.create_index("ix_defects_run_state", "defects", ["run_id", "workflow_state"])
+    if "ix_defects_run_signature" not in indexes:
+        op.create_index("ix_defects_run_signature", "defects", ["run_id", "signature"])
     # Preserve the old resolved fact instead of treating every legacy row as a
     # fresh report.  Adapters still mark rows without source/attempt/version as
     # ``legacy_unbound`` and read-only until they are located.
@@ -212,7 +217,7 @@ def downgrade() -> None:
     """Only an explicitly lossless copy may go back to 0013."""
     tables = _tables()
     for table in _NEW_TABLES:
-        if table in tables and table != "rework_outbox" and _has_data(table):
+        if table in tables and _has_data(table):
             raise RuntimeError(
                 f"downgrade refused: {table} contains rework data; export it before downgrading"
             )
@@ -234,6 +239,12 @@ def downgrade() -> None:
     if "defects" in _tables():
         columns = _columns("defects")
         if "workflow_state" in columns:
+            existing_indexes = {
+                item["name"] for item in sa.inspect(op.get_bind()).get_indexes("defects")
+            }
+            for name in ("ix_defects_run_state", "ix_defects_run_signature"):
+                if name in existing_indexes:
+                    op.drop_index(name, table_name="defects")
             with op.batch_alter_table("defects", recreate="always") as batch:
                 for column in (
                     "updated_at",

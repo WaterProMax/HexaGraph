@@ -413,6 +413,10 @@ class DefectRow(Base):
     """
 
     __tablename__ = "defects"
+    __table_args__ = (
+        Index("ix_defects_run_state", "run_id", "workflow_state"),
+        Index("ix_defects_run_signature", "run_id", "signature"),
+    )
 
     defect_id: Mapped[str] = mapped_column(String, primary_key=True)
     run_id: Mapped[str] = mapped_column(String, nullable=False)
