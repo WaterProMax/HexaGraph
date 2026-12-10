@@ -35,8 +35,16 @@ visible_types:
   - review_feedback
   - peer_question
   - workspace_summary
+  - round_material
 
 roles:
+  round_summary:
+    slot: flagship
+    temperature: 0.2
+    prompt: prompts/discussion_p4/round_summary.md
+    output_schema: RoundSummary
+    visible: [round_material]
+    tools: []
   environment_planner:
     slot: coder
     temperature: 0.1

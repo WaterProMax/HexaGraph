@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     test3_project_auto_push: bool = True
     test3_llm_provider: str = "scripted"
     test3_scripted_fixture: str = "study-room"
+    # json_only = 修改轮只收到本轮 JSON 总结；full = 旧行为（他人方案全文 + 评审票）
+    test3_discussion_input_mode: str = "json_only"
     host: str = "127.0.0.1"
     port: int = 8765
 
@@ -129,3 +131,4 @@ def get_settings() -> Settings:
     if _settings is None:
         _settings = Settings()
     return _settings
+

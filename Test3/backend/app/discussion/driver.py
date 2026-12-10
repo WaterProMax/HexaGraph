@@ -60,6 +60,7 @@ from app.discussion.proposals import (
     submit_proposal,
     unseal_if_complete,
 )
+from app.discussion.round_summary import get_round_summary, input_mode, summary_blocks
 from app.discussion.session_store import (
     DiscussionSessionStore,
     Forbidden,
@@ -1666,7 +1667,7 @@ async def _step_group(bench: Any, session_id: str) -> bool:
 # proposals
 
 
-async def _prior_blocks(bench: Any, record: DiscussionSession) -> list[str]:
+async def _prior_blocks(bench: Any, record: DiscussionSession, *, include_package: bool = True) -> list[str]:
     blocks: list[str] = []
     comment = record.resolution_comment
     previous_package = None
@@ -1679,7 +1680,7 @@ async def _prior_blocks(bench: Any, record: DiscussionSession) -> list[str]:
                     comment = previous.resolution_comment
                 if previous_package is not None and comment:
                     break
-    if previous_package is not None:
+    if previous_package is not None and include_package:
         blocks.append(_material("上一版规格", previous_package.body_md))
     if comment:
         blocks.append(_material("用户意见", comment))
@@ -1761,20 +1762,44 @@ async def _proposal_messages(
     revise: bool,
 ) -> tuple[BotInstance, list[dict[str, Any]]]:
     bot, memory, files_text = await _load_bot_context(bench, record, bot_id)
+    json_only = revise and input_mode() == "json_only"
     filename = "proposal_revise.md" if revise else "proposal.md"
+    if json_only:
+        filename = "proposal_revise_json.md"
     blocks: list[str] = []
     if record.requirement_text:
         blocks.append(_material("需求", record.requirement_text))
-    blocks.extend(await _prior_blocks(bench, record))
+    blocks.extend(await _prior_blocks(bench, record, include_package=not json_only))
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
-    if revise:
+    if json_only:
+        # json_only: the whole previous round reaches this bot as one JSON
+        # summary; other bots' proposal text and review ballots never do.
+        async def _emit_summary(payload: dict[str, Any]) -> None:
+            await _system(
+                bench,
+                record.session_id,
+                "round_summary",
+                "本轮已生成 JSON 总结，下一轮只以该总结作为输入",
+                round_no=int(payload.get("round") or 0),
+                summary=payload,
+            )
+
+        summary = await get_round_summary(bench, record, emit=_emit_summary)
+        blocks.extend(summary_blocks(summary))
+    elif revise:
         async with bench.db_session() as session:
             names = await _bot_name_map(session)
             blocks.extend(
                 await _revise_blocks(session, record, bot_id, names)
             )
-    if revise:
+    if json_only:
+        instruction = (
+            "请只依据上面的《本轮总结 JSON》重写你的完整方案：你看不到其他人的方案原文，"
+            "也看不到原始评审票；逐条落实 JSON 中与你相关的 gaps、unresolved 与 directive，"
+            "输出六段 Markdown。全文不超过 6000 字符。"
+        )
+    elif revise:
         instruction = (
             "请按系统提示修改你的方案：先逐条回应你收到的评审和用户意见，"
             "再输出完整六段 Markdown。全文不超过 6000 字符。"
@@ -2213,7 +2238,19 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
         and (reviewer, proposal.proposal_id) not in existing
     ]
     if not work:
-        return await _converge_round(bench, session_id, record)
+        converged = await _converge_round(bench, session_id, record)
+        if converged:
+            # Convergence and Leader synthesis run in the same driver step: a
+            # background task that exits between the two would leave a
+            # converged session without a decision package until a manual run.
+            latest = await _get(bench, session_id)
+            if (
+                latest.status == "converged_pending_human"
+                and latest.decision_package is None
+                and not is_manual_round_ended(latest)
+            ):
+                return await _step_leader(bench, session_id)
+        return converged
 
     for reviewer, proposal in work:
         generation = _generation(
