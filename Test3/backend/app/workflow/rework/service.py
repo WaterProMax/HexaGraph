@@ -1327,7 +1327,13 @@ class ReworkService:
                         raise ReworkInvalid(
                             "check_id does not belong to the submitted task_code"
                         )
-                if execution is not None and execution.repair_task_codes and not data.task_code:
+                if (
+                    not data.task_code
+                    and (
+                        any(ref.kind == "task" for ref in problem.source_refs)
+                        or (execution is not None and execution.repair_task_codes)
+                    )
+                ):
                     # A task repair cannot be closed by an unbound evidence
                     # record: without task_code there is no attempt to bind and
                     # no assignee to check for self-review.
