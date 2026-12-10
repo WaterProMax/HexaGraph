@@ -39,7 +39,7 @@
 ## 回归
 
 - 前端：`npm test` 80 files / 789 passed、`npm run build`、`npm run test:e2e:types` 均通过（见 `baseline-tests.md` 及 `.artifacts/`）。
-- 后端：新增 160+ 测试通过（含 P0 blocker/verification/outbox/reconcile 回归）；live 模型诊断 1 例通过（qwen-max）；另 `test_rework_live_tools.py` 真实工具闭环 1 passed（真实 coder + pytest + 合并）；全量 `not live/not closeout` 为 11 failed（10 个真实工具 E2E 在基准 SHA 复现 + 1 个 Windows 平台专用单测），无新增全量失败；使用 `pytest-timeout` 规避基准跨文件挂起，详见 `baseline-tests.md`。RW-08 后最新全量日志：`.artifacts/rw-rw08-full-1.log`，仍为同样 11 个基准/平台失败。
+- 后端：新增 160+ 测试通过（含 P0 blocker/verification/outbox/reconcile 回归）；live 模型诊断 1 例通过（qwen-max）；另 `test_rework_live_tools.py` 真实工具闭环 1 passed（真实 coder + pytest + 合并）；全量 `not live/not closeout` 为 11 failed（10 个真实工具 E2E 在基准 SHA 复现 + 1 个 Windows 平台专用单测），无新增全量失败；使用 `pytest-timeout` 规避基准跨文件挂起，详见 `baseline-tests.md`。RW-08 后最新全量日志：`.artifacts/rw-rw08-full-2.log`，仍为同样 11 个基准/平台失败；最后一次 task_code 守卫改动后定向 rework API + baseline 测试 16 passed。
 - 浏览器：`playwright.rework.config.ts` 与 `e2e/rework/rework-workstation.pw.ts` 已实际运行并通过（simulated executor，1 test / 4.5s）；证据在 `frontend/test-results/rework/`。真实工具浏览器闭环仍未执行。
 
 ## 未完成/限制
