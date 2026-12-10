@@ -9,7 +9,7 @@
  *     navigator.sendBeacon / wx.request / wx.uploadFile / wx.downloadFile / wx.connectSocket /
  *     http(s).request / http(s).get）全部替换为“调用即抛错”的桩，并记录调用次数。
  *  2. 用 W8-01 的离线基座（内存存储 + 可复现夹具）跑完整链路。
- *  3. 断言六个动作全部成功、网络桩调用计数为 0、无异常抛出、无错误提示记录。
+ *  3. 断言六个动作全部成功、网络桩调用计数为 0、无异常抛出、无错误提示记录、无阻塞。
  *
  * 关于“不自己实现业务逻辑”的说明：
  *  本仓库当前工作区中尚无 M3~M7 的实现文件（src/ 下只有 __init__.py），因此本测试
