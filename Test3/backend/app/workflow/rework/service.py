@@ -33,6 +33,7 @@ from app.schemas.rework import (
     ImpactSet,
     ProblemCreate,
     ProblemRecord,
+    ReverifySubmit,
     ReworkDecision,
     ReworkExecution,
     Route,
@@ -589,15 +590,6 @@ class ReworkService:
         """
         description = (problem.title or problem.detail or problem.problem_id)[:2000]
         if plan.route == "plan_rework":
-            affected = {
-                str(code)
-                for code in (
-                    list(plan.impact.redo)
-                    + list(plan.impact.reverify)
-                    + [ref.id for ref in plan.target_refs if ref.kind == "task"]
-                )
-                if str(code) in (getattr(run, "tasks", None) or {})
-            }
             cr = {
                 "code": f"RW-{problem.problem_id[:8]}",
                 "description": description,
