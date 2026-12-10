@@ -103,10 +103,11 @@ uv run pytest -q -m live tests/e2e/test_rework_live_tools.py tests/integration/t
 
 ## 未完成 / 后续
 
-- 跨基线候选/CR 的**生成**仍未实现；当前只校验已有候选与基线更新，不会自动创建。
+- 跨基线 PLAN/DESIGN/SPEC 的候选/CR 生成与采纳已实现；仍缺候选 diff UI、被替换任务的 cancelled/替代关系、恢复点 check 变化的显式映射审批、未冻结草稿直接修订、决策时快照失败恢复。
 - `_resolve_open_defects` 仍直接改旧问题行，未统一走 ProblemRepository/outbox（P1 后续）。
-- 诊断/影响仍未覆盖讨论阶段全部目标和向上责任来源；RW-08/RW-14 仍需继续。
+- 诊断/影响仍未覆盖讨论阶段全部目标和向上责任来源；RW-14 仍需继续。
 - 全量后端仍只余基准已知的 10 个真实工具 E2E + 1 个 Windows 单测。
+
 ## 复核三轮（verify/reverify 绕过与 run 切换）
 
 - **task_code 必填**：任务修复的 passed 验证必须有 `task_code`；check_id 形如 `T-02:acceptance` 时其任务前缀必须等于提交的 `task_code`，否则 422。空 `task_code` 不再能借其他任务的 check 关闭问题。
