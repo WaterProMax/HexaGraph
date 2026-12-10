@@ -379,6 +379,13 @@ export default function Workstation() {
       // local storage is optional; selection still works in memory
     }
   }, [reworkSelectionKey, selectedProblemId]);
+  useEffect(() => {
+    try {
+      setSelectedProblemId(sessionStorage.getItem(reworkSelectionKey) || null);
+    } catch {
+      setSelectedProblemId(null);
+    }
+  }, [reworkSelectionKey]);
   // Local human owner identity; never forward a Bot id as X-Actor.
   const reworkActor = "owner";
   const refreshRework = async () => {
