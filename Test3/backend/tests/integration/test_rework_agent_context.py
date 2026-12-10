@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.schemas.rework import ArtifactRef, DiagnosisRecord, ProblemRecord
+from app.schemas.rework import ArtifactRef, ProblemRecord
 from app.workflow.rework.diagnosis import (
     DiagnosisInvalid,
     build_diagnosis_context,
