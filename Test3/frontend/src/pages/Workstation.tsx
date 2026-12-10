@@ -129,6 +129,23 @@ const TASK_ACTIONS = [
 
 const PIPELINE = ["想法", "讨论", "方案", "评审", "SPEC", "DESIGN", "PLAN", "执行", "验收"];
 
+function readRunSelection(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeRunSelection(key: string, problemId: string | null): void {
+  try {
+    if (problemId) sessionStorage.setItem(key, problemId);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // sessionStorage is optional; in-memory selection still works
+  }
+}
+
 export default function Workstation() {
   const { id: routeRunId } = useParams();
   const nav = useNavigate();
@@ -321,13 +338,16 @@ export default function Workstation() {
     [reworkRes],
   );
   const reworkSelectionKey = `hexagraph:rework:selected:${activeRunId || ""}`;
-  const [selectedProblemId, setSelectedProblemId] = useState<string | null>(() => {
-    try {
-      return sessionStorage.getItem(reworkSelectionKey);
-    } catch {
-      return null;
-    }
-  });
+  const [selectedProblemId, setSelectedProblemId] = useState<string | null>(() =>
+    readRunSelection(reworkSelectionKey),
+  );
+  const selectProblem = (problemId: string | null) => {
+    // Persist at the moment of selection.  A separate save effect would run
+    // before the run-key load effect and copy the previous run's selection
+    // into the new run's slot when switching runs.
+    writeRunSelection(reworkSelectionKey, problemId);
+    setSelectedProblemId(problemId);
+  };
   const [reworkError, setReworkError] = useState<string | null>(null);
   const [showFeedback, setShowFeedback] = useState(true);
   const [reworkBusy, setReworkBusy] = useState(false);
@@ -372,19 +392,7 @@ export default function Workstation() {
     [reworkPreview, selectedProblem],
   );
   useEffect(() => {
-    try {
-      if (selectedProblemId) sessionStorage.setItem(reworkSelectionKey, selectedProblemId);
-      else sessionStorage.removeItem(reworkSelectionKey);
-    } catch {
-      // local storage is optional; selection still works in memory
-    }
-  }, [reworkSelectionKey, selectedProblemId]);
-  useEffect(() => {
-    try {
-      setSelectedProblemId(sessionStorage.getItem(reworkSelectionKey) || null);
-    } catch {
-      setSelectedProblemId(null);
-    }
+    setSelectedProblemId(readRunSelection(reworkSelectionKey));
   }, [reworkSelectionKey]);
   // Local human owner identity; never forward a Bot id as X-Actor.
   const reworkActor = "owner";
@@ -1340,7 +1348,7 @@ export default function Workstation() {
                       feedbackEdges={showFeedback ? reworkFeedbackEdges : []}
                       highlightCodes={reworkHighlight}
                       onSelectProblem={(problemId) => {
-                        setSelectedProblemId(problemId);
+                        selectProblem(problemId);
                         setActiveTab("exec");
                       }}
                       kind={mainGraph.kind}
@@ -1595,7 +1603,7 @@ export default function Workstation() {
                         selectedId={selectedProblemId}
                         projectionPending={Boolean((reworkRes as any)?.projection_pending)}
                         onSelect={(problemId) => {
-                          setSelectedProblemId(problemId);
+                          selectProblem(problemId);
                           setReworkError(null);
                         }}
                       />

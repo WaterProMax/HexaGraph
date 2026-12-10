@@ -564,7 +564,24 @@ async def test_source_point_reverify_breaks_the_self_lock(app) -> None:
             headers={"X-Actor": "owner"},
         )
         assert executed.status_code == 202, executed.text
+        execution_id = executed.json()["execution"]["execution_id"]
         assert run.tasks["T-02"]["state"] in {"blocked", "stale"}
+        bench.rework_blockers.setdefault(run.id, {}).setdefault("", {})["human:owner"] = "人工暂停"
+        paused = await client.post(
+            f"/api/problems/{problem_id}/reverify",
+            json={"task_code": "T-02", "reason": "人工暂停期间不得执行"},
+            headers={"X-Actor": "owner"},
+        )
+        assert paused.status_code == 409, paused.text
+        bench.rework_blockers[run.id][""].pop("human:owner")
+        bench.rework_blockers.setdefault(run.id, {}).setdefault("T-02", {})["P-other"] = "rework"
+        other_blocked = await client.post(
+            f"/api/problems/{problem_id}/reverify",
+            json={"task_code": "T-02", "reason": "其他问题阻塞"},
+            headers={"X-Actor": "owner"},
+        )
+        assert other_blocked.status_code == 409, other_blocked.text
+        bench.rework_blockers[run.id]["T-02"].pop("P-other")
         reverified = await client.post(
             f"/api/problems/{problem_id}/reverify",
             json={"task_code": "T-02", "reason": "原发现点复验"},
@@ -575,7 +592,71 @@ async def test_source_point_reverify_breaks_the_self_lock(app) -> None:
         assert source_attempt
         assert run.tasks["T-02"]["state"] == "done"
         assert run.tasks["T-02"]["attempt"]["purpose"] == "reverify"
+        # The problem owns the blocker until verification accepts the evidence;
+        # finishing the source attempt must not silently release it.
+        assert problem_id in bench.rework_blockers[run.id]["T-02"]
         target_attempt = run.tasks["T-01"]["attempt"]["attempt_id"]
+        unbound = await client.post(
+            f"/api/problems/{problem_id}/verifications",
+            json={
+                "check_id": "T-02:acceptance",
+                "evidence_refs": [EVIDENCE],
+                "result": "passed",
+                "input_fingerprint": "unbound-input",
+                "integration_sha": "unbound-sha",
+                "reviewer": "independent-reviewer",
+                "reviewer_kind": "independent_reviewer",
+            },
+            headers={"X-Actor": "owner"},
+        )
+        assert unbound.status_code == 422, unbound.text
+        mismatched = await client.post(
+            f"/api/problems/{problem_id}/verifications",
+            json={
+                "check_id": "T-02:acceptance",
+                "task_code": "T-01",
+                "attempt_id": target_attempt,
+                "evidence_refs": [EVIDENCE],
+                "result": "passed",
+                "input_fingerprint": "mismatched-input",
+                "integration_sha": "mismatched-sha",
+                "reviewer": "independent-reviewer",
+                "reviewer_kind": "independent_reviewer",
+            },
+            headers={"X-Actor": "owner"},
+        )
+        assert mismatched.status_code == 422, mismatched.text
+        run.tasks["T-02"]["assignment"] = {"assignee_bot_id": "reviewer"}
+        self_review = await client.post(
+            f"/api/problems/{problem_id}/verifications",
+            json={
+                "check_id": "T-02:acceptance",
+                "task_code": "T-02",
+                "attempt_id": source_attempt,
+                "evidence_refs": [EVIDENCE],
+                "result": "passed",
+                "input_fingerprint": "self-review-input",
+                "integration_sha": "self-review-sha",
+            },
+            headers={"X-Bot-Id": "reviewer"},
+        )
+        assert self_review.status_code == 403, self_review.text
+        run.tasks["T-02"]["attempt"]["rework_reverify_execution_id"] = "old-execution"
+        stale_reverify = await client.post(
+            f"/api/problems/{problem_id}/verifications",
+            json={
+                "check_id": "T-02:acceptance",
+                "task_code": "T-02",
+                "attempt_id": source_attempt,
+                "evidence_refs": [EVIDENCE],
+                "result": "passed",
+                "input_fingerprint": "stale-reverify-input",
+                "integration_sha": "stale-reverify-sha",
+            },
+            headers={"X-Actor": "owner"},
+        )
+        assert stale_reverify.status_code == 422, stale_reverify.text
+        run.tasks["T-02"]["attempt"]["rework_reverify_execution_id"] = execution_id
         first = await client.post(
             f"/api/problems/{problem_id}/verifications",
             json={
@@ -610,3 +691,4 @@ async def test_source_point_reverify_breaks_the_self_lock(app) -> None:
         )
         assert second.status_code == 201, second.text
         assert second.json()["problem"]["workflow_state"] == "resolved"
+        assert problem_id not in bench.rework_blockers.get(run.id, {}).get("T-02", {})

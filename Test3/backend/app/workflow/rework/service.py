@@ -160,21 +160,21 @@ def _default_checks(problem: ProblemRecord, refs: list[ArtifactRef]) -> set[str]
 def _check_group(check_id: str, refs: list[ArtifactRef], prefix: str) -> bool:
     """Whether a verification check truly covers the given artifact refs.
 
-    ``prefix`` is the task code supplied by the caller.  It must belong to the
-    group being checked; otherwise submitting only the repair target's check
-    would incorrectly satisfy the original finding point too.
+    A task-scoped check (``T-01`` or ``T-01:acceptance``) may only cover the
+    task named by the submitted ``task_code``.  Explicit check refs still cover
+    artifact-level checks, but a check whose prefix is a known task is always
+    treated as task-scoped so an empty or mismatched ``task_code`` cannot
+    borrow another task's evidence.
     """
     if not check_id:
         return False
     task_ids = {ref.id for ref in refs if ref.kind == "task"}
     check_ids = {ref.id for ref in refs if ref.kind == "check"}
+    code = check_id.split(":", 1)[0] if ":" in check_id else check_id
+    if code in task_ids:
+        return bool(prefix) and code == prefix
     if check_id in check_ids:
         return True
-    if check_id in {prefix, f"{prefix}:acceptance"}:
-        return bool(prefix) and prefix in task_ids
-    if ":" in check_id:
-        code = check_id.split(":", 1)[0]
-        return code in task_ids
     return False
 
 
@@ -947,10 +947,34 @@ class ReworkService:
                 )
                 if execution is not None and execution.status != "succeeded":
                     raise ReworkConflict("repair execution must succeed before reverify")
-        task_cache = getattr(self.bench, "rework_blockers", {}).get(run.id, {}).get(data.task_code, {})
-        saved_blocker = task_cache.pop(problem_id, None)
-        try:
-            async with self.bench._run_locks.write_scope(run.id):
+        async with self.bench._run_locks.write_scope(run.id):
+            if run.paused:
+                raise ReworkConflict("run is paused; resume it before reverify")
+            if task.get("paused"):
+                raise ReworkConflict("task is manually paused; resume it before reverify")
+            cache = (getattr(self.bench, "rework_blockers", {}) or {}).get(run.id, {}) or {}
+            global_blockers = cache.get("") or {}
+            if global_blockers:
+                raise ReworkConflict(
+                    "run has an active human/global blocker: "
+                    + "; ".join(sorted(global_blockers.values()))
+                )
+            if ((run.artifacts.get("rework") or {}).get("projection_pending")):
+                raise ReworkConflict("rework projection is pending; retry after it is repaired")
+            task_blockers = cache.get(data.task_code) or {}
+            other_blockers = {
+                key: value for key, value in task_blockers.items() if key != problem_id
+            }
+            if other_blockers:
+                raise ReworkConflict(
+                    "task is blocked by another problem/human pause: "
+                    + "; ".join(sorted(other_blockers.values()))
+                )
+            # The dedicated reverify lane bypasses only this problem's own
+            # blocker.  Mutate and restore the cache under the run lock so a
+            # concurrent scheduler never observes a half-applied block set.
+            saved_blocker = task_blockers.pop(problem_id, None)
+            try:
                 task["rework_purpose"] = "reverify"
                 if task.get("state") in {"done", "failed", "needs_human", "blocked", "stale"}:
                     if can_transition(task["state"], "repair_requested"):
@@ -958,17 +982,23 @@ class ReworkService:
                             run, task, "repair_requested", reason=data.reason or "reverify", actor=actor
                         )
                 self.bench._refresh_ready(run)
-            try:
                 result = await self.bench.execute_task(run, data.task_code)
+                attempt = task.get("attempt") or {}
+                if attempt.get("purpose") == "reverify":
+                    # Bind the source-point attempt to this problem and the
+                    # current repair execution.  A later execution round (or a
+                    # different problem sharing the task) cannot reuse it.
+                    attempt["rework_reverify_problem_id"] = problem_id
+                    attempt["rework_reverify_execution_id"] = problem.latest_execution_id or ""
             finally:
                 task.pop("rework_purpose", None)
-        finally:
-            # The dedicated reverify lane bypasses only this problem's own
-            # blocker.  If the re-verification did not finish the task, restore
-            # the blocker so another problem/human pause remains meaningful.
-            if saved_blocker and task.get("state") != "done":
-                task_cache[problem_id] = saved_blocker
-            self.bench._refresh_ready(run)
+                # The blocker is owned by the problem, not by the attempt.  It
+                # stays until verification closes the problem; dropping it on
+                # a successful task attempt would let the source task look
+                # unguarded before the evidence is actually accepted.
+                if saved_blocker is not None:
+                    cache.setdefault(data.task_code, {})[problem_id] = saved_blocker
+                self.bench._refresh_ready(run)
         await self._persist(run)
         attempt_id = (task.get("attempt") or {}).get("attempt_id")
         return {"task_code": data.task_code, "attempt_id": attempt_id, "result": result}
@@ -1113,6 +1143,22 @@ class ReworkService:
                     for key, value in data.baseline_hashes.items():
                         if key in current and current[key] != value:
                             raise ReworkConflict(f"stale baseline for {key}")
+                check_code = data.check_id.split(":", 1)[0] if ":" in data.check_id else data.check_id
+                if check_code in (getattr(run, "tasks", None) or {}):
+                    # A task-scoped check cannot be credited without the task
+                    # and attempt it belongs to; otherwise it bypasses both the
+                    # reverify lane and the assignee self-review guard.
+                    if not data.task_code:
+                        raise ReworkInvalid("task-scoped verification requires task_code")
+                    if check_code != data.task_code:
+                        raise ReworkInvalid(
+                            "check_id does not belong to the submitted task_code"
+                        )
+                if execution is not None and execution.repair_task_codes and not data.task_code:
+                    # A task repair cannot be closed by an unbound evidence
+                    # record: without task_code there is no attempt to bind and
+                    # no assignee to check for self-review.
+                    raise ReworkInvalid("passed verification for a task repair requires task_code")
                 if data.task_code:
                     task = (getattr(run, "tasks", None) or {}).get(data.task_code)
                     if task is None:
@@ -1125,7 +1171,7 @@ class ReworkService:
                     target_codes = set(execution.repair_task_codes if execution is not None else [])
                     source_codes = {ref.id for ref in problem.source_refs if ref.kind == "task"}
                     if execution is not None and data.task_code in target_codes:
-                        if data.attempt_id and data.attempt_id not in execution.attempt_ids:
+                        if data.attempt_id not in execution.attempt_ids:
                             raise ReworkInvalid("verification points at an attempt outside the current execution")
                     elif execution is not None and data.task_code in source_codes:
                         # A source-point re-verification may use a dedicated
@@ -1133,14 +1179,24 @@ class ReworkService:
                         # the repair target's attempt list.  Require it to be a
                         # current attempt, not arbitrary history.
                         current_attempt = task.get("attempt") or {}
-                        current = current_attempt.get("attempt_id")
-                        if data.attempt_id and current and data.attempt_id != current:
-                            raise ReworkInvalid(
-                                "source-point verification must use the current reverify attempt"
-                            )
+                        current = str(current_attempt.get("attempt_id") or "")
                         if current_attempt.get("purpose") != "reverify":
                             raise ReworkInvalid(
                                 "source-point verification requires a purpose=reverify attempt"
+                            )
+                        if str(current_attempt.get("rework_reverify_problem_id") or "") != problem_id:
+                            raise ReworkInvalid(
+                                "source-point verification requires a reverify attempt for this problem"
+                            )
+                        if str(current_attempt.get("rework_reverify_execution_id") or "") != str(
+                            problem.latest_execution_id or ""
+                        ):
+                            raise ReworkInvalid(
+                                "source-point verification requires a reverify attempt for the current execution"
+                            )
+                        if not current or data.attempt_id != current:
+                            raise ReworkInvalid(
+                                "source-point verification must use the current reverify attempt"
                             )
                     elif execution is not None:
                         raise ReworkInvalid("verification task is not a repair target or source point")

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { message } from "antd";
 import Workstation from "./Workstation";
 import { TaskAssignmentBoard } from "./project/TaskAssignmentBoard";
@@ -36,6 +36,9 @@ const api = vi.hoisted(() => ({
   discussionReviews: vi.fn(),
   executionGrants: vi.fn(),
   defects: vi.fn(),
+  rework: vi.fn(),
+  reworks: vi.fn(),
+  reworkPreview: vi.fn(),
   taskRoleMemory: vi.fn(),
   saveTaskRoleMemory: vi.fn(),
   deleteTaskRoleMemory: vi.fn(),
@@ -235,6 +238,17 @@ beforeEach(() => {
   api.discussionReviews.mockReset().mockResolvedValue({ items: [] });
   api.executionGrants.mockReset().mockResolvedValue({ items: [] });
   api.defects.mockReset().mockResolvedValue({ items: [] });
+  api.rework.mockReset().mockResolvedValue({
+    problem: { problem_id: "P-1", run_id: "run-1", workflow_state: "reported", source_refs: [] },
+    diagnoses: [],
+    decisions: [],
+    executions: [],
+    verifications: [],
+    blockers: [],
+  });
+  api.reworks.mockReset().mockResolvedValue({ items: [], counts: {} });
+  api.reworkPreview.mockReset().mockResolvedValue({ plan: {} });
+  sessionStorage.clear();
   api.taskRoleMemory.mockReset().mockResolvedValue(null);
   api.saveTaskRoleMemory.mockReset().mockResolvedValue({});
   api.deleteTaskRoleMemory.mockReset().mockResolvedValue({});
@@ -1585,5 +1599,71 @@ describe("Workstation stage strip and toolbar legend (v7)", () => {
     const exec = steps.find((s) => s.querySelector(".stage-label")?.textContent === "执行")!;
     expect(exec.querySelector(".stage-state")?.textContent).toBe("待开始");
     expect(exec.querySelector(".stage-state")?.textContent).not.toContain("·");
+  });
+});
+
+function RunSwitcher() {
+  const navigate = useNavigate();
+  return (
+    <button data-testid="goto-run-2" onClick={() => navigate("/workstation/run-2")}>
+      切换运行
+    </button>
+  );
+}
+
+describe("Workstation rework run-scoped selection", () => {
+  it("does not copy the previous run's selected problem into the next run", async () => {
+    const problem = {
+      problem_id: "P-1",
+      run_id: "run-1",
+      project_id: "proj-1",
+      workflow_state: "reported",
+      kind: "unknown",
+      severity: "major",
+      title: "字段错误",
+      detail: "字段错误",
+      source_refs: [{ kind: "task", id: "T-01" }],
+      evidence_refs: [],
+      route_plan: {},
+      revision: 1,
+      legacy_unbound: false,
+    };
+    api.run.mockImplementation((id: string) => Promise.resolve(designRun({ id })));
+    api.reworks.mockImplementation((runId: string) =>
+      Promise.resolve(
+        runId === "run-1"
+          ? { items: [problem], counts: { reported: 1 } }
+          : { items: [], counts: {} },
+      ),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    clients.add(client);
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/workstation/run-1"]}>
+          <Routes>
+            <Route
+              path="/workstation/:id?"
+              element={
+                <>
+                  <RunSwitcher />
+                  <Workstation />
+                </>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    fireEvent.click(await screen.findByTestId("rework-P-1"));
+    await waitFor(() =>
+      expect(sessionStorage.getItem("hexagraph:rework:selected:run-1")).toBe("P-1"),
+    );
+    fireEvent.click(screen.getByTestId("goto-run-2"));
+    await waitFor(() =>
+      expect(sessionStorage.getItem("hexagraph:rework:selected:run-2")).toBeNull(),
+    );
+    expect(sessionStorage.getItem("hexagraph:rework:selected:run-1")).toBe("P-1");
   });
 });
