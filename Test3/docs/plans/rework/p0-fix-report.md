@@ -99,7 +99,7 @@ uv run pytest -q -m live tests/e2e/test_rework_live_tools.py tests/integration/t
 
 使用临时 `pytest-timeout` 跑 `not live/not closeout`：**11 failed，其余 passed**；
 失败仅为基准已有的 10 个真实工具 E2E + 1 个 Windows 专用单测，无新增全量回归失败。
-日志：`.artifacts/rw-p0-full-4.log`。
+日志：`.artifacts/rw-p0-full-4.log`；RW-08 后最新全量 `.artifacts/rw-rw08-full-1.log` 仍为同样 11 个失败。
 
 ## 未完成 / 后续
 
@@ -107,3 +107,22 @@ uv run pytest -q -m live tests/e2e/test_rework_live_tools.py tests/integration/t
 - `_resolve_open_defects` 仍直接改旧问题行，未统一走 ProblemRepository/outbox（P1 后续）。
 - 诊断/影响仍未覆盖讨论阶段全部目标和向上责任来源；RW-08/RW-14 仍需继续。
 - 全量后端仍只余基准已知的 10 个真实工具 E2E + 1 个 Windows 单测。
+## 复核三轮（verify/reverify 绕过与 run 切换）
+
+- **task_code 必填**：任务修复的 passed 验证必须有 `task_code`；check_id 形如 `T-02:acceptance` 时其任务前缀必须等于提交的 `task_code`，否则 422。空 `task_code` 不再能借其他任务的 check 关闭问题。
+- **task-scoped 判定**：`_check_group` 对任务前缀的 check 强制要求提交的 task_code 匹配；旧的不匹配记录也不再计入关闭覆盖。
+- **Bot 自审**：由于 task-scoped passed 验证必须带 task_code，assignee self-review 检查不再能被空 task_code 绕过。
+- **reverify 保护**：执行前检查 `run.paused`、任务人工暂停、全局 human/blocker、`projection_pending` 和其他问题的 blocker；只有本问题自己的 blocker 被临时豁免。
+- **锁与恢复**：reverify 的 blocker 移除/恢复全部在 run write scope 内；任务成功也不会提前丢弃内存 blocker，必须等 verify resolved 后统一 release。
+- **轮次绑定**：reverify attempt 写入 `rework_reverify_problem_id` 与 `rework_reverify_execution_id`；验证时必须匹配当前问题和当前 execution，旧轮次/其他问题的 reverify 不被复用。
+- **旧 attempt**：passed 验证会比较 attempt 记录的 `baseline_hashes` 与当前 approved baseline；不匹配返回 409。
+- **前端**：删除保存 `useEffect`，选择时同步写 sessionStorage；切换 run 只加载新 key，不会把旧 run 的选择写进新 run。
+- **回归**：`test_source_point_reverify_breaks_the_self_lock` 新增空 task_code、check 任务错配、Bot 自审、旧基线 attempt、旧 reverify 轮次、人工暂停、其他问题 blocker、成功后 blocker 仍存在等断言；`Workstation.test.tsx` 新增切 run 的 sessionStorage 回归。
+
+## RW-08 后端跨基线候选
+
+- `plan_rework`：只重写受影响任务卡，保留无关任务卡/角色/负责人；冻结局部 PLAN candidate，PLAN gate 采纳前 execute 被拒绝。
+- `spec_change`/`design_change`：创建关联 CR；CR 批准后仅重写对应文档，保持无关条目不变，再生成 linked candidate。
+- 候选元数据新增非哈希字段 `rework_problem_id` 和 `rework_candidate_links` 映射；旧 candidate hash 校验不变。
+- execute 现在解析该问题已采纳的 candidate，并校验 changed_keys 与路线匹配；采纳后旧 grant 变 stale，未取得新授权前拒绝执行。
+- 新增 `tests/integration/test_rework_baseline_routes.py`：PLAN 漏依赖、SPEC 歧义、DESIGN 缺项、无关条目不变、候选拒绝不污染基线、旧 grant 拒绝、CR 批准但问题未复验仍未关闭。

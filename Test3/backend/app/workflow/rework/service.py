@@ -130,6 +130,28 @@ def _same_baseline(problem: ProblemRecord, run: Any) -> bool:
     return True
 
 
+def _ref_task_codes(refs: list[ArtifactRef], tasks: dict[str, Any]) -> set[str]:
+    """Resolve task refs plus task-prefixed check refs to task codes."""
+    codes = {ref.id for ref in refs if ref.kind == "task"}
+    for ref in refs:
+        if ref.kind != "check" or ":" not in ref.id:
+            continue
+        code = ref.id.split(":", 1)[0]
+        if code in tasks:
+            codes.add(code)
+    return codes
+
+
+def _find_attempt(task: dict[str, Any], attempt_id: str) -> dict[str, Any]:
+    current = task.get("attempt") or {}
+    if str(current.get("attempt_id") or "") == attempt_id:
+        return current
+    for item in task.get("attempt_history") or []:
+        if isinstance(item, dict) and str(item.get("attempt_id") or "") == attempt_id:
+            return item
+    return {}
+
+
 def _task_attempt_ids(task: dict[str, Any]) -> list[str]:
     ids = []
     attempt = task.get("attempt")
@@ -170,8 +192,13 @@ def _check_group(check_id: str, refs: list[ArtifactRef], prefix: str) -> bool:
         return False
     task_ids = {ref.id for ref in refs if ref.kind == "task"}
     check_ids = {ref.id for ref in refs if ref.kind == "check"}
+    check_task_ids = {
+        ref.id.split(":", 1)[0]
+        for ref in refs
+        if ref.kind == "check" and ":" in ref.id
+    }
     code = check_id.split(":", 1)[0] if ":" in check_id else check_id
-    if code in task_ids:
+    if code in task_ids or (prefix and code == prefix and code in check_task_ids):
         return bool(prefix) and code == prefix
     if check_id in check_ids:
         return True
@@ -547,6 +574,79 @@ class ReworkService:
                 "read_only": True,
             }
 
+    async def _prepare_baseline_candidate(
+        self,
+        run: Any,
+        problem: ProblemRecord,
+        plan: Any,
+    ) -> str:
+        """Create the CR/candidate that a baseline route must adopt first.
+
+        ``plan_rework`` rewrites only the affected PLAN task cards and freezes a
+        local candidate.  ``spec_change``/``design_change`` go through the
+        existing change-request gate; its adoption callback creates the linked
+        baseline candidate.  Neither path moves the live baseline by itself.
+        """
+        description = (problem.title or problem.detail or problem.problem_id)[:2000]
+        if plan.route == "plan_rework":
+            affected = {
+                str(code)
+                for code in (
+                    list(plan.impact.redo)
+                    + list(plan.impact.reverify)
+                    + [ref.id for ref in plan.target_refs if ref.kind == "task"]
+                )
+                if str(code) in (getattr(run, "tasks", None) or {})
+            }
+            cr = {
+                "code": f"RW-{problem.problem_id[:8]}",
+                "description": description,
+                "kind": "PLAN",
+                "source": problem.problem_id,
+                "impact": {
+                    **plan.impact.model_dump(mode="json"),
+                    "rework_problem_id": problem.problem_id,
+                },
+            }
+            await self.bench._apply_incremental_docs(run, cr, kinds={"PLAN"})
+            candidate_id = str(
+                (run.artifacts.get("rework_candidate_links") or {}).get(problem.problem_id) or ""
+            )
+            if not candidate_id:
+                raise ReworkConflict(
+                    "plan candidate was not created; check the plan rewrite errors before retrying"
+                )
+            return candidate_id
+        if plan.route in {"spec_change", "design_change"}:
+            kind = "SPEC" if plan.route == "spec_change" else "DESIGN"
+            codes = sorted(
+                {
+                    str(code)
+                    for code in (
+                        list(plan.impact.redo)
+                        + list(plan.impact.reverify)
+                        + [ref.id for ref in plan.target_refs]
+                    )
+                    if str(code)
+                }
+            )
+            result = await self.bench.submit_cr(
+                run,
+                description,
+                codes,
+                kind=kind,
+                source=problem.problem_id,
+                rework_problem_id=problem.problem_id,
+            )
+            if result.get("queued"):
+                raise ReworkConflict("change request queue is full; resolve open CRs first")
+            cr = (((result.get("gate") or {}).get("payload") or {}).get("cr") or {})
+            if not cr.get("code"):
+                raise ReworkConflict("change request was not created for the baseline route")
+            run.artifacts.setdefault("rework_cr_links", {})[problem.problem_id] = str(cr["code"])
+            return ""
+        raise ReworkConflict(f"route {plan.route} does not prepare a baseline candidate")
+
     async def decide(
         self,
         problem_id: str,
@@ -578,6 +678,7 @@ class ReworkService:
             illegal = [f"{ref.kind}:{ref.id}" for ref in requested_refs if (ref.kind, ref.id) not in legal_targets]
             if illegal:
                 raise ReworkInvalid(f"targets are not part of the current plan: {', '.join(illegal)}")
+            prepared_candidate_id = ""
             if data.decision == "approve":
                 required = set(plan.required_approvals)
                 satisfied: set[str] = set()
@@ -598,6 +699,10 @@ class ReworkService:
                 missing = sorted(required - satisfied)
                 if missing:
                     raise ReworkForbidden(f"missing approvals: {', '.join(missing)}")
+                if plan.route in {"spec_change", "design_change", "plan_rework"}:
+                    prepared_candidate_id = await self._prepare_baseline_candidate(
+                        run, problem, plan
+                    )
                 event = "decision_approved"
                 if problem.workflow_state == "diagnosing":
                     event = "diagnosis_accepted"
@@ -627,7 +732,7 @@ class ReworkService:
                     if data.decision == "approve"
                     else set()
                 ),
-                candidate_id=data.candidate_id,
+                candidate_id=data.candidate_id or prepared_candidate_id,
             )
             decision = await DecisionRepository(session).add(decision, run_id=run.id)
             problem = await ProblemRepository(session).update_fields(
@@ -647,11 +752,62 @@ class ReworkService:
             )
             await session.commit()
         await self._commit_and_deliver(run, "", "", "", {}, actor)
+        if data.decision == "approve" and plan.route in {
+            "spec_change",
+            "design_change",
+            "plan_rework",
+        }:
+            # The candidate/CR gate and frozen documents live in the run
+            # snapshot, not only in the rework tables.
+            await self._persist(run)
         return {
             "problem": problem.model_dump(mode="json"),
             "decision": decision.model_dump(mode="json"),
             "plan": plan.model_dump(mode="json"),
         }
+
+    def _adopted_baseline_candidate(
+        self,
+        run: Any,
+        problem_id: str,
+        route: str,
+    ) -> dict[str, Any] | None:
+        """Find the adopted candidate that belongs to this problem/route.
+
+        The linkage is deliberately narrow: a client-supplied candidate id, or
+        a candidate with the same changed baseline key but a different
+        problem/run, must never unlock execution.
+        """
+        expected = {
+            "spec_change": "SPEC",
+            "design_change": "DESIGN",
+            "plan_rework": "PLAN",
+        }.get(route)
+        if not expected:
+            return None
+        candidates = run.artifacts.get("workflow_candidates") or {}
+        linked = str((run.artifacts.get("rework_candidate_links") or {}).get(problem_id) or "")
+        ids: list[str] = [linked]
+        ids.extend(
+            str(candidate_id)
+            for candidate_id, candidate in candidates.items()
+            if isinstance(candidate, dict)
+            and str(candidate.get("rework_problem_id") or "") == problem_id
+        )
+        seen: set[str] = set()
+        for candidate_id in ids:
+            if not candidate_id or candidate_id in seen:
+                continue
+            seen.add(candidate_id)
+            candidate = candidates.get(candidate_id)
+            if not isinstance(candidate, dict):
+                continue
+            if candidate.get("status") != "adopted":
+                continue
+            if expected not in (candidate.get("changed_keys") or []):
+                continue
+            return candidate
+        return None
 
     async def execute(
         self,
@@ -745,17 +901,36 @@ class ReworkService:
                 # A baseline change must be adopted through the existing CR /
                 # candidate gate first.  Approving the route alone is not an
                 # adopted baseline, and the old grant must not silently apply.
-                if not decision.candidate_id:
-                    raise ReworkConflict("candidate/CR approval is required before executing a baseline route")
+                candidate = self._adopted_baseline_candidate(run, problem_id, plan.route)
+                if candidate is None:
+                    raise ReworkConflict(
+                        "candidate/CR approval is required before executing a baseline route"
+                    )
                 if _baselines(run) == (problem.baseline_hashes or {}):
                     raise ReworkConflict("candidate has not updated the approved baseline")
                 if not authorization:
                     raise ReworkForbidden("a fresh execution authorization is required after the baseline change")
+                adopted_id = str(candidate.get("candidate_id") or "")
+                if decision.candidate_id != adopted_id:
+                    await DecisionRepository(session).bind_candidate(
+                        decision.decision_id, adopted_id
+                    )
+                    decision.candidate_id = adopted_id
                 repair_codes = [
                     code
                     for code in plan.impact.redo
                     if code in (getattr(run, "tasks", None) or {})
                 ]
+                # A task whose done output was invalidated by the adopted
+                # baseline is classified as "wait" while stale; after adoption
+                # it is exactly the task the baseline route must redo.
+                repair_codes.extend(
+                    code
+                    for code in plan.impact.wait
+                    if code in (getattr(run, "tasks", None) or {})
+                    and _task_state(run, code) == "stale"
+                )
+                repair_codes = list(dict.fromkeys(repair_codes))
                 if not repair_codes:
                     raise ReworkConflict("baseline route has no affected task to execute")
             if plan.route == "wait_dependency":
@@ -868,7 +1043,7 @@ class ReworkService:
                 task["rework_purpose"] = "repair"
                 if task["state"] == "done":
                     self.bench._set_state(run, task, "defect_found", reason=decision.reason or "rework", actor=actor)
-                if task["state"] in {"failed", "needs_human", "blocked"}:
+                if task["state"] in {"failed", "needs_human", "blocked", "stale"}:
                     self.bench._set_state(run, task, "repair_requested", reason=decision.reason or "rework", actor=actor)
         # Run the repair attempt outside the DB transaction and outside the
         # long-held write lock; the attempt itself records purpose=repair.
@@ -928,7 +1103,9 @@ class ReworkService:
             task = (getattr(run, "tasks", None) or {}).get(data.task_code)
             if task is None:
                 raise ReworkInvalid(f"task not found: {data.task_code}")
-            source_codes = {ref.id for ref in problem.source_refs if ref.kind == "task"}
+            source_codes = _ref_task_codes(
+                list(problem.source_refs), getattr(run, "tasks", None) or {}
+            )
             plan = problem.route_plan or {}
             impact = plan.get("impact") or {}
             allowed = (
@@ -947,6 +1124,10 @@ class ReworkService:
                 )
                 if execution is not None and execution.status != "succeeded":
                     raise ReworkConflict("repair execution must succeed before reverify")
+            if not await self._authorization_valid(run, {data.task_code}):
+                raise ReworkForbidden(
+                    "execution authorization is missing or stale; obtain a fresh grant before reverify"
+                )
         async with self.bench._run_locks.write_scope(run.id):
             if run.paused:
                 raise ReworkConflict("run is paused; resume it before reverify")
@@ -1168,8 +1349,26 @@ class ReworkService:
                     task_attempts = _task_attempt_ids(task)
                     if data.attempt_id not in task_attempts:
                         raise ReworkInvalid("verification points at an attempt outside this task")
+                    attempt_record = _find_attempt(task, data.attempt_id)
+                    attempt_baselines = {
+                        str(key): str(value)
+                        for key, value in (attempt_record.get("baseline_hashes") or {}).items()
+                    }
+                    current_baselines = _baselines(run)
+                    stale_keys = sorted(
+                        key
+                        for key, value in attempt_baselines.items()
+                        if key in current_baselines and current_baselines[key] != value
+                    )
+                    if stale_keys:
+                        raise ReworkConflict(
+                            "attempt was produced against a stale baseline: "
+                            + ", ".join(stale_keys)
+                        )
                     target_codes = set(execution.repair_task_codes if execution is not None else [])
-                    source_codes = {ref.id for ref in problem.source_refs if ref.kind == "task"}
+                    source_codes = _ref_task_codes(
+                        list(problem.source_refs), getattr(run, "tasks", None) or {}
+                    )
                     if execution is not None and data.task_code in target_codes:
                         if data.attempt_id not in execution.attempt_ids:
                             raise ReworkInvalid("verification points at an attempt outside the current execution")

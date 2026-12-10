@@ -330,6 +330,15 @@ class DecisionRepository:
         ).scalars().all()
         return [ReworkDecision.model_validate(row.payload) for row in rows]
 
+    async def bind_candidate(self, decision_id: str, candidate_id: str) -> None:
+        """Attach the adopted candidate/CR to an already-approved decision."""
+        row = await self.session.get(ReworkDecisionRow, decision_id)
+        if row is None:
+            return
+        payload = dict(row.payload or {})
+        payload["candidate_id"] = candidate_id
+        row.payload = payload
+
 
 class ExecutionRepository:
     def __init__(self, session: AsyncSession) -> None:

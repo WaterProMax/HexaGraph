@@ -36,7 +36,7 @@ npm run dev -- --host 127.0.0.1 --port 5173
 ## 已知限制与恢复
 
 1. 真实模型诊断已接 `rework_diagnosis`（空 body 或 `use_model=true`）；live 测试只覆盖一个实现缺陷样例，不证明模型准确率，失败时仍应人工分诊。
-2. 跨基线只做“必须候选 + 新基线”的安全门；未实现候选生成/应用。
+2. 跨基线 PLAN/DESIGN/SPEC 的候选生成、CR、采纳、旧 grant stale 和旧 attempt 失效已实现；仍缺候选 diff UI、被替换任务关系、恢复点 check 映射、未冻结草稿路径和决策时快照失败恢复。
 3. 自动会话的 `waiting_rework/waiting_decision` 在 `run.artifacts.automation`，不是 DB 表；重启后仍按既有 interrupted 语义要求重新授权。
 4. 全量后端有 10 个真实工具 E2E 在基准 SHA 同样失败（macOS），不是本改动引入；本功能的真实工具闭环由 `tests/e2e/test_rework_live_tools.py` 单独证明。
 5. Playwright rework 套件已实际运行通过（`npm run test:e2e:rework`，1 passed）；真实工具闭环由 live E2E 单独证明。

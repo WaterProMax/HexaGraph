@@ -531,7 +531,10 @@ async def test_source_point_reverify_breaks_the_self_lock(app) -> None:
                 "kind": "implementation_defect",
                 "detail": "T-02 集成检查发现 T-01 接口字段错误",
                 "task_code": "T-02",
-                "source_refs": [{"kind": "task", "id": "T-02"}],
+                "source_refs": [
+                    {"kind": "task", "id": "T-02"},
+                    {"kind": "check", "id": "T-02:0"},
+                ],
                 "evidence_refs": [EVIDENCE],
                 "signature": "source-target-sig",
             },
@@ -641,6 +644,24 @@ async def test_source_point_reverify_breaks_the_self_lock(app) -> None:
             headers={"X-Bot-Id": "reviewer"},
         )
         assert self_review.status_code == 403, self_review.text
+        run.approved_baseline_hashes["PLAN"] = "new-plan"
+        run.tasks["T-02"]["attempt"]["baseline_hashes"] = {"PLAN": "old-plan"}
+        stale_attempt = await client.post(
+            f"/api/problems/{problem_id}/verifications",
+            json={
+                "check_id": "T-02:acceptance",
+                "task_code": "T-02",
+                "attempt_id": source_attempt,
+                "evidence_refs": [EVIDENCE],
+                "result": "passed",
+                "input_fingerprint": "stale-baseline-input",
+                "integration_sha": "stale-baseline-sha",
+            },
+            headers={"X-Actor": "owner"},
+        )
+        assert stale_attempt.status_code == 409, stale_attempt.text
+        run.approved_baseline_hashes.pop("PLAN", None)
+        run.tasks["T-02"]["attempt"]["baseline_hashes"] = {}
         run.tasks["T-02"]["attempt"]["rework_reverify_execution_id"] = "old-execution"
         stale_reverify = await client.post(
             f"/api/problems/{problem_id}/verifications",

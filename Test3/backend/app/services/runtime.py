@@ -2614,6 +2614,7 @@ class Workbench:
         source_gate_id: str = "",
         mode: str = "cr",
         affected: set[str] | None = None,
+        rework_problem_id: str = "",
     ) -> dict[str, Any]:
         """Freeze an immutable candidate and supersede older pending ones."""
         from app.execution.baseline import hash_artifact
@@ -2644,6 +2645,13 @@ class Workbench:
             "affected": sorted(affected or []),
         }
         candidate = {**immutable, "candidate_hash": hash_artifact(immutable), "status": "pending"}
+        if rework_problem_id:
+            # Non-hashed linkage metadata: it lets the rework problem find the
+            # adopted candidate without changing the frozen candidate contract.
+            candidate["rework_problem_id"] = str(rework_problem_id)
+            run.artifacts.setdefault("rework_candidate_links", {})[str(rework_problem_id)] = candidate[
+                "candidate_id"
+            ]
         candidates = run.artifacts.setdefault("workflow_candidates", {})
         for old in candidates.values():
             if old.get("status") != "pending":
@@ -5981,7 +5989,19 @@ class Workbench:
     def _affected_codes(self, cr: dict[str, Any]) -> set[str]:
         impact = cr.get("impact") or {}
         codes: set[str] = set()
-        for key in ("codes", "downstream", "upstream", "features", "modules", "tasks"):
+        for key in (
+            "codes",
+            "downstream",
+            "upstream",
+            "features",
+            "modules",
+            "tasks",
+            # Rework impact uses execution buckets; they are still the exact
+            # set of task cards a baseline rewrite may touch.
+            "redo",
+            "reverify",
+            "wait",
+        ):
             for item in impact.get(key) or []:
                 codes.add(str(item))
         return codes
@@ -6026,7 +6046,9 @@ class Workbench:
             result[section] = spliced
         return result
 
-    async def _apply_incremental_docs(self, run: RunState, cr: dict[str, Any]) -> None:
+    async def _apply_incremental_docs(
+        self, run: RunState, cr: dict[str, Any], *, kinds: set[str] | None = None
+    ) -> None:
         version = self._next_doc_version(run)
         affected = self._affected_codes(cr)
         has_baseline = bool(run_approved_baseline_hashes(run) or run.artifacts.get("approvals"))
@@ -6034,13 +6056,24 @@ class Workbench:
         work = dict(run.artifacts)
         note = {"code": cr["code"], "description": cr.get("description"), "version": version}
         rewrite_payload = {"change_request": cr, "affected": sorted(affected)}
+        problem_id = str((cr.get("impact") or {}).get("rework_problem_id") or "")
         writers = (
             ("SPEC", "spec", ("features", "nonfunc", "open_questions", "review_followup", "out_of_scope"), "spec_writer", SpecDoc),
             ("DESIGN", "design", ("modules", "interfaces", "data", "decisions", "contingencies"), "architect", DesignDoc),
             ("PLAN", "plan", ("tasks",), "decomposer", TaskGraph),
         )
+        # Rework baseline routes carry the affected document kind.  Rewriting
+        # only that document preserves unrelated SPEC/DESIGN/PLAN content.  A
+        # legacy change request with an unrecognised kind keeps the old
+        # all-documents behaviour.
+        selected = {str(item).upper() for item in (kinds or [])}
+        kind_flag = str(cr.get("kind") or "").strip().upper()
+        if not selected and kind_flag in {"SPEC", "DESIGN", "PLAN"}:
+            selected = {kind_flag}
         with self._usage_scope(run):
             for kind, key, fields, role, expected in writers:
+                if selected and kind not in selected:
+                    continue
                 doc = run.artifacts.get(key)
                 if not isinstance(doc, dict):
                     continue
@@ -6110,6 +6143,7 @@ class Workbench:
                 source_gate_id=str(cr.get("gate_id") or ""),
                 mode="cr",
                 affected=affected,
+                rework_problem_id=problem_id,
             )
             cr["status"] = "awaiting_baseline_reapproval"
             cr["candidate_id"] = candidate["candidate_id"]

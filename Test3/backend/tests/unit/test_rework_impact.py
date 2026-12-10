@@ -154,3 +154,13 @@ def test_dependency_path_promotes_a_verification_only_node_to_redo() -> None:
     )
     assert "T-05" in impact.redo
     assert "T-05" not in impact.reverify
+
+
+def test_check_group_accepts_task_prefixed_check_ref_for_same_task() -> None:
+    from app.schemas.rework import ArtifactRef
+    from app.workflow.rework.service import _check_group
+
+    refs = [ArtifactRef(kind="check", id="T-02:0")]
+    assert _check_group("T-02:acceptance", refs, "T-02") is True
+    assert _check_group("T-02:acceptance", refs, "") is False
+    assert _check_group("T-01:acceptance", refs, "T-01") is False
