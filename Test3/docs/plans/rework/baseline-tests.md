@@ -123,11 +123,26 @@ uv run pytest -q \
 全仓 ruff 仍有基准已有的 30 个问题（主要 import 顺序），未批量改写用户历史文件；
 新增/修改文件的 lint 已清理。
 
-## 5. 未执行（NOT_RUN）
+## 5. 最终全量回归
+
+为避免基准的跨文件事件循环挂起，使用临时插件（不写入依赖）运行：
+
+```bash
+cd Test3/backend
+uv run --with pytest-timeout pytest -q --timeout=60 -m "not live and not closeout"
+```
+
+结果：**11 failed，其余 passed，exit 1**；11 个失败全部在基准 SHA 或平台条件复现：
+
+- 10 个真实工具 E2E（同一清单见第 3 节；base worktree 已逐项复现 10 个中的 9 个，
+  `test_real_test_failure_never_auto_approves_or_starts` 在基准通过、本轮曾回归，已修复）。
+- `tests/unit/test_tools_llm_agents.py::test_resolve_node_cli_on_windows`：Windows 专用断言，
+  在 macOS 基准 SHA 同样失败。
+
+本轮没有新增的全量回归失败。日志：`.artifacts/rw00/pytest-final.log`。
+
+## 6. 未执行（NOT_RUN）
 
 - `npm run test:e2e:rework`：Playwright 真实浏览器与服务未在本环境执行。
-- 全量后端 `not live and not closeout` 的最终完整结果：受基准跨文件挂起影响，
-  使用 `--with pytest-timeout --timeout=60` 的补充运行见 `.artifacts/rw00/pytest-baseline-timeout.log`；
-  未完成前不填预测通过数。
 - 真实模型（live）测试按约定不跑。
 - 历史 `closeout` 测试按约定不跑。
