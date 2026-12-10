@@ -4264,7 +4264,7 @@ class Workbench:
                 self._set_state(run, task, "problem_unblocked", reason="rework blocker released", actor="system")
             if task["state"] not in {"pending", "ready"} and not (task["state"] == "blocked" and was_dependency_blocked):
                 continue
-            deps = list(task["card"]["depends_on"])
+            deps = list((task.get("card") or {}).get("depends_on") or [])
             blocked_by = [d for d in deps if states.get(d) in failed_deps]
             waiting_on = [
                 d

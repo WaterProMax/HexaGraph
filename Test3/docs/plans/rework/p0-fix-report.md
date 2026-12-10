@@ -1,0 +1,97 @@
+# P0 审查修复记录（2026-12-10）
+
+针对审查报告 `rework-agent-execution-2026-12-10.md` 后的 P0 项，逐项修复如下。
+
+## P0-1 调度器 blocker / stale 守卫
+
+- `_schedule_once_locked` 的 `paused` 集合改为 `bool(rework_blockers.get(c))`。
+- `conflict_ready` 现在检查任务级 blocker、全局人工 blocker 与 `projection_pending`。
+- `stale -> ready` 不再无条件执行，统一走 `stale_to_ready_guard()`：
+  依赖、blocker、锁、预算、授权、人工暂停全部通过才 `change_approved`。
+- 新增回归：
+  - `tests/unit/test_rework_scheduler.py::test_stale_to_ready_respects_blocker_and_dependencies`
+  - `test_conflict_task_is_not_dispatched_while_rework_blocked`
+
+## P0-2 复验覆盖漏洞
+
+- `_check_group()` 现在要求 `check_id` 的前缀任务属于当前检查组；
+  修复目标的 `T-01:acceptance` 不再同时满足原发现点 `T-02`。
+- 支持 `ref.kind == "check"` 的精确匹配。
+- `_coverage_groups()` 不再接受 `rework_id` 为空或旧执行的记录。
+- `verify()` 校验 `attempt_id` 属于当前 `execution.attempt_ids`；
+  有本地仓库时校验 `integration_sha` 是真实 commit。
+- Bot 不能声称 `independent_reviewer/human`，且修复者 Bot 不能自审。
+- 新增测试：`test_rework_verification_coverage.py`（目标不满足原发现点、旧执行证据不关闭）。
+
+## P0-3 跨基线路由矛盾
+
+- `execute()` 的 `_same_baseline` 检查只用于同基线路由
+  （`task_repair/test_repair/environment_retry/merge_resolution`）。
+- `spec_change/design_change/plan_rework` 改为要求：
+  candidate/CR 已批准 + 基线已更新 + 新执行授权有效 + 有实际受影响任务。
+- 不再出现“基线没变死在第 675 行、基线变了死在第 649 行”的矛盾。
+
+## P0-4 执行阻塞、purpose、锁与悬挂执行
+
+- `execute()` 现在为修复目标、源发现点任务和 `impact.redo/reverify/wait` 任务写 blocker；
+  已完成的下游任务由 `done -> stale`，验证关闭后再走受守卫的 `stale -> ready`。
+- `task["rework_purpose"]` 在 `finally` 中清除，不再污染后续普通执行。
+- 任务状态投影在 `_run_locks.write_scope()` 内应用；长模型执行在锁外进行。
+- 重启恢复：
+  - 活动 `pending/running` execution 标记 `unknown`；
+  - 清空活动槽但保留显式阻塞；
+  - `execute` 遇 unknown 返回 409；
+  - 新增 `POST /api/problems/{id}/reconcile`，由人工 `mark_failed/mark_succeeded` 明确收尾，不自动重放副作用。
+- 新增测试：`test_unknown_execution_requires_explicit_reconciliation`。
+
+## P0-5 事件投递与恢复
+
+- `EventBus.emit(..., notify=False)` + `notify_many`：
+  outbox 在事务内只写事件，commit 成功后由调用方广播；回滚时 SSE 不会收到。
+- `EventOutbox.enqueue` 不再 `session.rollback()`，避免回滚外层领域事务。
+- `recover_rework_state` 在快照成功后清除 `projection_pending`，失败则保持冻结。
+- 新增测试：`test_outbox_delivery_does_not_notify_sse_before_commit`。
+
+## 其他同批修复
+
+- `latest()` 按显式微秒 `created_at` + SQLite `rowid` 排序，避免同秒 UUID 乱序。
+- `legacy_unbound` 不允许执行/复验；模块验收即使显式 `covers` 也不会关闭未定位旧记录。
+- `diagnose_with_model` 在模型返回后校验问题 revision/基线未变化。
+- `facts_from_run` 的 `modules` 改为真实模块，`discussion_items` 从 artifact 读取。
+- `policy.py` 的冲突/HTTP 500 子串匹配改为明确短语，减少误判。
+- `compute_impact` 使用版本识别过期边；BFS 允许 dependency 路径把 verification-only 节点提升为 redo。
+- `services/monitor.py` 将 `stale` 从 `skipped` 分离，并返回 `valid`、`attempt_purpose`、
+  `rework_blocked_by`；`monitor_snapshot` 返回 rework blocker 投影。
+- `control_task` 的 retry/takeover/force-pass/submit 和 `accept()` 现在拒绝带活动 rework blocker 的 run。
+- `ProjectAutomation` 在 `waiting_decision` 时保存状态并结束 worker；前端 `waiting_rework/waiting_decision` 标签同步。
+- 前端：SSE `rework.*` 事件触发投影重拉；问题选中写入 sessionStorage；影响高亮接入图节点；
+  反馈线开关；非任务目标以源节点“待诊断”徽标显示。
+- Bot 诊断增加角色检查（成员存在时按 `role_for_kind` 限制；无 membership 的本地 fixture 保持兼容）。
+
+## 验证
+
+```bash
+uv run pytest -q tests/unit/test_rework_*.py tests/integration/test_rework_*.py \
+  tests/e2e/test_rework_closed_loop.py tests/integration/test_module_acceptance_and_defects.py
+# all passed
+
+npm test        # 80 files / 787 passed
+npm run build   # passed
+npm run test:e2e:rework  # 1 passed
+# live (with real key):
+uv run pytest -q -m live tests/e2e/test_rework_live_tools.py tests/integration/test_rework_live_diagnosis.py
+# 2 passed
+```
+
+## 全量回归
+
+使用临时 `pytest-timeout` 跑 `not live/not closeout`：**11 failed，其余 passed**；
+失败仅为基准已有的 10 个真实工具 E2E + 1 个 Windows 专用单测，无新增全量回归失败。
+日志：`.artifacts/rw-p0-full-2.log`。
+
+## 未完成 / 后续
+
+- 跨基线候选/CR 的**生成**仍未实现；当前只校验已有候选与基线更新，不会自动创建。
+- `_resolve_open_defects` 仍直接改旧问题行，未统一走 ProblemRepository/outbox（P1 后续）。
+- 诊断/影响仍未覆盖讨论阶段全部目标和向上责任来源；RW-08/RW-14 仍需继续。
+- 全量后端仍只余基准已知的 10 个真实工具 E2E + 1 个 Windows 单测。

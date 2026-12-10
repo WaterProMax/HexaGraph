@@ -437,11 +437,17 @@ export default function Workstation() {
     reconnect: reconnectEvents,
   } = useRunEvents(activeRunId, refreshAll);
 
+  const reworkEventToken = useMemo(
+    () =>
+      events
+        .filter((event: any) => String(event.kind || "").startsWith("rework."))
+        .map((event: any) => `${event.seq ?? ""}:${event.kind ?? ""}`)
+        .join("|"),
+    [events],
+  );
   useEffect(() => {
-    if (events.some((event: any) => String(event.kind || "").startsWith("rework."))) {
-      void refetchReworks();
-    }
-  }, [events, refetchReworks]);
+    if (reworkEventToken) void refetchReworks();
+  }, [reworkEventToken, refetchReworks]);
   useEffect(() => {
     if (eventConnection === "live") void refetchReworks();
   }, [eventConnection, refetchReworks]);

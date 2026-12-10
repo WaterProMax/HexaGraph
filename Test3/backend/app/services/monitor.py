@@ -98,8 +98,10 @@ def _rollup(tasks: list[dict[str, Any]]) -> dict[str, Any]:
         "skipped": counts.get("skipped", 0),
         "stale": counts.get("stale", 0),
         "progress": round(done * 100 / total) if total else 0,
-        "valid_total": max(0, total - counts.get("skipped", 0)),
-        "valid_progress": round(done * 100 / max(1, total - counts.get("skipped", 0))) if total else 0,
+        "valid_total": max(0, total - counts.get("skipped", 0) - counts.get("stale", 0)),
+        "valid_progress": round(
+            done * 100 / max(1, total - counts.get("skipped", 0) - counts.get("stale", 0))
+        ) if total else 0,
     }
 
 

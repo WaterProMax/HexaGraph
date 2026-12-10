@@ -2,7 +2,7 @@
 
 - 实施分支：`codex/rework-closed-loop`
 - 基准：`23bc9cf665609992594025b12576901ef5ce497c`
-- 当前状态：**PARTIAL**，不得宣称 G5/完整闭环全部完成。
+- 当前状态：**PARTIAL**；P0 审查项已修复，详见 `p0-fix-report.md`。
 
 ## 启动
 

@@ -1307,16 +1307,15 @@ async def recover_rework_state(bench: Any) -> None:
     for run in bench.runs.values():
         record = (getattr(run, "artifacts", None) or {}).get("rework") or {}
         if record.get("projection_pending"):
-            # Replay from SQLite blockers, then clear the marker only if the
-            # snapshot write actually succeeds.  Otherwise keep dispatch frozen.
-            bench._refresh_ready(run)
+            # Clear the projection gate first so _refresh_ready can restore the
+            # tasks; re-freeze immediately if the snapshot write fails.
             record["projection_pending"] = False
+            bench._refresh_ready(run)
             try:
                 bench._persist_snapshot(run)
             except Exception:  # noqa: BLE001 - retry next boot
                 record["projection_pending"] = True
-        else:
-            bench._refresh_ready(run)
+                bench._refresh_ready(run)
 
 
 __all__ = [

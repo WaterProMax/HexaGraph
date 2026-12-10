@@ -25,8 +25,8 @@
 | AC-14 连续同签名/超限 | 部分 | `repeated_signature` 升级；修复轮次沿用现有限制，未做新增长跑 E2E |
 | AC-15 stale vs skip | 通过 | `reworkProjection.test.ts`、`RunMonitorPanel.test.tsx`；stale 不再并入 skipped |
 | AC-16 共享祖先 | 通过 | `test_rework_impact.py`：只沿出边，不误伤兄弟任务 |
-| AC-17 刷新/SSE/旧响应 | 部分 | 409 刷新、旧 revision 不覆盖由后端保证；SSE 旧响应竞态未做浏览器证据 |
-| AC-18 反馈图/折叠/大量任务 | 部分 | `TaskDependencyGraph` 反馈边、自节点徽标、非任务端点测试；未做 1440/768 截图与数百任务性能实测 |
+| AC-17 刷新/SSE/旧响应 | 部分 | SSE `rework.*` 重拉、sessionStorage 恢复选中、409 刷新已实现；旧响应竞态仍缺浏览器证据 |
+| AC-18 反馈图/折叠/大量任务 | 部分 | 反馈边开关、自节点徽标、非任务端点“待诊断”、影响高亮已接入；未做 1440/768 截图与数百任务性能实测 |
 | AC-19 交付后缺陷 | 部分 | 旧 BUILD 保留语义未改；无新 E2E |
 | AC-20 旧缺陷/旧验收混用 | 通过 | `test_rework_legacy_adapter.py`、`test_rework_migration.py`、更新后的 `test_module_acceptance_and_defects.py` |
 
@@ -39,7 +39,7 @@
 ## 回归
 
 - 前端：`npm test`、`npm run build`、`npm run test:e2e:types` 均通过（见 `baseline-tests.md` 及 `.artifacts/`）。
-- 后端：新增 120+ 测试通过（含 permissions、scheduler、execution、acceptance binding）；live 模型诊断 1 例通过（qwen-max）；另 `test_rework_live_tools.py` 真实工具闭环 1 passed（真实 coder + pytest + 合并）；全量 `not live/not closeout` 为 11 failed（10 个真实工具 E2E 在基准 SHA 复现 + 1 个 Windows 平台专用单测），无新增全量失败；使用 `pytest-timeout` 规避基准跨文件挂起，详见 `baseline-tests.md`。
+- 后端：新增 140+ 测试通过（含 P0 blocker/verification/outbox/reconcile 回归）；live 模型诊断 1 例通过（qwen-max）；另 `test_rework_live_tools.py` 真实工具闭环 1 passed（真实 coder + pytest + 合并）；全量 `not live/not closeout` 为 11 failed（10 个真实工具 E2E 在基准 SHA 复现 + 1 个 Windows 平台专用单测），无新增全量失败；使用 `pytest-timeout` 规避基准跨文件挂起，详见 `baseline-tests.md`。
 - 浏览器：`playwright.rework.config.ts` 与 `e2e/rework/rework-workstation.pw.ts` 已实际运行并通过（simulated executor，1 test / 4.5s）；证据在 `frontend/test-results/rework/`。真实工具浏览器闭环仍未执行。
 
 ## 未完成/限制
