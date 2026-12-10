@@ -113,3 +113,14 @@ async def test_conflict_task_is_not_dispatched_while_rework_blocked(bench) -> No
     bench.rework_blockers[run.id] = {"T-01": {"P-1": "rework"}}
     started = await bench._schedule_once_locked(run, allowed=None)
     assert "T-01" not in started
+
+
+@pytest.mark.asyncio
+async def test_release_does_not_remove_human_pause_key(bench) -> None:
+    from app.workflow.rework.service import ReworkService
+
+    run = await _run(bench)
+    bench.rework_blockers[run.id] = {"": {"human:P-1": "人工暂停"}, "T-01": {"P-1": "rework"}}
+    await ReworkService(bench)._release_blockers(run, "P-1")
+    assert bench.rework_blockers[run.id][""] == {"human:P-1": "人工暂停"}
+    assert "T-01" not in bench.rework_blockers[run.id]

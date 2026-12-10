@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReworkDetailResponse, ReworkProblem } from "../../../api/types";
 import { ReworkDetailPanel } from "./ReworkDetailPanel";
@@ -111,5 +111,35 @@ describe("ReworkDetailPanel", () => {
     expect(container.textContent).toContain("第 1 轮");
     expect(container.textContent).toContain("skipped");
     expect(container.textContent).toContain("复验中");
+  });
+});
+describe("ReworkDetailPanel reconciliation", () => {
+  it("offers explicit reconciliation for an unknown execution", () => {
+    const onReconcile = vi.fn();
+    const detail: Partial<ReworkDetailResponse> = {
+      executions: [
+        {
+          execution_id: "E-unknown",
+          problem_id: "P-1",
+          decision_id: "D-1",
+          repair_task_codes: ["T-01"],
+          attempt_ids: [],
+          candidate_id: "",
+          generation: "g",
+          round: 2,
+          status: "unknown",
+          error: "crashed",
+          created_at: "2026-12-10T00:00:00+00:00",
+          updated_at: "2026-12-10T00:00:00+00:00",
+        },
+      ],
+      verifications: [],
+      blockers: [],
+      diagnoses: [],
+      decisions: [],
+    };
+    render(<ReworkDetailPanel problem={problem()} detail={detail} onReconcile={onReconcile} />);
+    fireEvent.click(screen.getByText("标记失败待重试"));
+    expect(onReconcile).toHaveBeenCalledWith("mark_failed");
   });
 });

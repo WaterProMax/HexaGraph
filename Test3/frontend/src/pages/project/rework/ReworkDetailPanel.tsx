@@ -8,6 +8,7 @@ export type ReworkDetailPanelProps = {
   problem: ReworkProblem;
   detail?: DetailData;
   onLocateTask?: (code: string) => void;
+  onReconcile?: (decision: "mark_failed" | "mark_succeeded") => void;
 };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -19,12 +20,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function ReworkDetailPanel({ problem, detail, onLocateTask }: ReworkDetailPanelProps) {
+export function ReworkDetailPanel({ problem, detail, onLocateTask, onReconcile }: ReworkDetailPanelProps) {
   const plan = problem.route_plan;
   const blockers = detail?.blockers || [];
   const executions = detail?.executions || [];
   const verifications = detail?.verifications || [];
   const latestVerification = verifications[verifications.length - 1];
+  const latestExecution = executions[executions.length - 1];
   return (
     <section className="surface rework-detail" data-testid="rework-detail" style={{ padding: 16 }} aria-label="问题详情">
       <div className="section-title">
@@ -83,6 +85,17 @@ export function ReworkDetailPanel({ problem, detail, onLocateTask }: ReworkDetai
           <p className="hint" data-testid="rework-latest-verification">
             最近复验：{latestVerification.check_id} → {latestVerification.result}
           </p>
+        )}
+        {latestExecution?.status === "unknown" && onReconcile && (
+          <div className="well" data-testid="rework-reconcile" style={{ padding: 8 }}>
+            <div className="hint">上次执行结果未知，不会自动重放。请核对后明确处理：</div>
+            <button type="button" className="chip" onClick={() => onReconcile("mark_failed")}>
+              标记失败待重试
+            </button>
+            <button type="button" className="chip" onClick={() => onReconcile("mark_succeeded")}>
+              标记已成功待复验
+            </button>
+          </div>
         )}
       </Section>
     </section>

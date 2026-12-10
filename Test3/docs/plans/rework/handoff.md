@@ -39,7 +39,7 @@ npm run dev -- --host 127.0.0.1 --port 5173
 2. 跨基线只做“必须候选 + 新基线”的安全门；未实现候选生成/应用。
 3. 自动会话的 `waiting_rework/waiting_decision` 在 `run.artifacts.automation`，不是 DB 表；重启后仍按既有 interrupted 语义要求重新授权。
 4. 全量后端有 10 个真实工具 E2E 在基准 SHA 同样失败（macOS），不是本改动引入；本功能的真实工具闭环由 `tests/e2e/test_rework_live_tools.py` 单独证明。
-5. Playwright rework 套件已配置但未运行；运行前需 `npx playwright install chromium`。
+5. Playwright rework 套件已实际运行通过（`npm run test:e2e:rework`，1 passed）；真实工具闭环由 live E2E 单独证明。
 
 ## 回退
 

@@ -164,3 +164,15 @@ def test_stale_is_reported_separately_from_skipped() -> None:
     assert row["rework_blocked_by"] == ["P-1"]
     assert snapshot["run"]["stale"] == 1
     assert snapshot["run"]["skipped"] == 0
+
+
+def test_stale_lowers_effective_progress_instead_of_raising_it() -> None:
+    run = _run()
+    for task in run.tasks.values():
+        task["state"] = "done"
+    run.tasks["W1-01"]["state"] = "stale"
+    snapshot = build_monitor_snapshot(run, None, None)
+    summary = snapshot["run"]
+    assert summary["done"] == max(0, summary["total"] - 1)
+    assert summary["stale"] == 1
+    assert summary["valid_progress"] < 100

@@ -449,6 +449,18 @@ export const api = {
       headers: { "X-Actor": actor },
       body: JSON.stringify(body),
     }),
+  reconcileRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/reconcile`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  reverifyRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/reverify`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
   verifyRework: (problemId: string, body: unknown, actor: string) =>
     req(`/problems/${problemId}/verifications`, {
       method: "POST",

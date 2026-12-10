@@ -320,9 +320,10 @@ export default function Workstation() {
     () => (Array.isArray(reworkRes?.items) ? reworkRes.items : []),
     [reworkRes],
   );
+  const reworkSelectionKey = `hexagraph:rework:selected:${activeRunId || ""}`;
   const [selectedProblemId, setSelectedProblemId] = useState<string | null>(() => {
     try {
-      return sessionStorage.getItem("hexagraph:rework:selected");
+      return sessionStorage.getItem(reworkSelectionKey);
     } catch {
       return null;
     }
@@ -372,12 +373,12 @@ export default function Workstation() {
   );
   useEffect(() => {
     try {
-      if (selectedProblemId) sessionStorage.setItem("hexagraph:rework:selected", selectedProblemId);
-      else sessionStorage.removeItem("hexagraph:rework:selected");
+      if (selectedProblemId) sessionStorage.setItem(reworkSelectionKey, selectedProblemId);
+      else sessionStorage.removeItem(reworkSelectionKey);
     } catch {
       // local storage is optional; selection still works in memory
     }
-  }, [selectedProblemId]);
+  }, [reworkSelectionKey, selectedProblemId]);
   // Local human owner identity; never forward a Bot id as X-Actor.
   const reworkActor = "owner";
   const refreshRework = async () => {
@@ -446,8 +447,10 @@ export default function Workstation() {
     [events],
   );
   useEffect(() => {
-    if (reworkEventToken) void refetchReworks();
-  }, [reworkEventToken, refetchReworks]);
+    if (!reworkEventToken) return;
+    void refetchReworks();
+    if (selectedProblemId) void refetchReworkDetail();
+  }, [reworkEventToken, refetchReworkDetail, refetchReworks, selectedProblemId]);
   useEffect(() => {
     if (eventConnection === "live") void refetchReworks();
   }, [eventConnection, refetchReworks]);
@@ -1598,6 +1601,19 @@ export default function Workstation() {
                               setSelectedId(code);
                               setActiveTab("task");
                             }}
+                            onReconcile={(decision) =>
+                              void runReworkCommand(async () => {
+                                await api.reconcileRework(
+                                  selectedProblem.problem_id,
+                                  {
+                                    decision,
+                                    reason: decision === "mark_failed" ? "人工确认执行失败" : "人工确认执行成功",
+                                    expected_revision: selectedProblem.revision,
+                                  },
+                                  reworkActor,
+                                );
+                              })
+                            }
                           />
                           <ReworkImpactPanel
                             impact={(reworkPreview as any)?.impact || selectedProblem.route_plan?.impact}

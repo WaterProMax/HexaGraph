@@ -96,6 +96,7 @@ TASK_TRANSITIONS: dict[tuple[str, str], str] = {
     ("failed", "repair_requested"): "ready",
     ("needs_human", "repair_requested"): "ready",
     ("blocked", "repair_requested"): "ready",
+    ("stale", "repair_requested"): "ready",
     ("ready", "repair_requested"): "ready",
     # Verification is an attempt purpose, not a terminal shortcut: the task
     # stays in verifying while the dedicated reverify attempt runs.

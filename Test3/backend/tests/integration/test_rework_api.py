@@ -487,6 +487,20 @@ async def test_unknown_execution_requires_explicit_reconciliation(app) -> None:
             headers={"X-Actor": "owner"},
         )
         assert denied.status_code == 409
+        verify_unknown = await client.post(
+            f"/api/problems/{problem['problem_id']}/verifications",
+            json={
+                "check_id": "T-01:acceptance",
+                "task_code": "T-01",
+                "evidence_refs": [EVIDENCE],
+                "result": "passed",
+                "input_fingerprint": "i",
+                "integration_sha": "sha",
+            },
+            headers={"X-Actor": "owner"},
+        )
+        assert verify_unknown.status_code == 409
+        assert "unknown" in verify_unknown.json()["detail"]
         assert "unknown" in denied.json()["detail"]
         reconciled = await client.post(
             f"/api/problems/{problem['problem_id']}/reconcile",
@@ -496,3 +510,101 @@ async def test_unknown_execution_requires_explicit_reconciliation(app) -> None:
         assert reconciled.status_code == 200, reconciled.text
         assert reconciled.json()["execution"]["status"] == "failed"
         assert reconciled.json()["problem"]["workflow_state"] == "planned"
+
+
+@pytest.mark.asyncio
+async def test_source_point_reverify_breaks_the_self_lock(app) -> None:
+    bench = app.state.workbench
+    project = bench.create_project("source-target")
+    run = bench.create_run(project["id"], "idea")
+    cards = [dict(_card("T-01").model_dump()), dict(_card("T-02").model_dump())]
+    cards[1]["depends_on"] = ["T-01"]
+    run.artifacts["plan"] = TaskGraph.model_validate({"tasks": cards}).model_dump()
+    bench._materialize_tasks(run)
+    for code in ("T-01", "T-02"):
+        run.tasks[code]["state"] = "done"
+        run.tasks[code]["evidence"] = [{"kind": "command", "summary": "ok", "path": EVIDENCE}]
+    async with _client(app) as client:
+        created = await client.post(
+            f"/api/runs/{run.id}/problems",
+            json={
+                "kind": "implementation_defect",
+                "detail": "T-02 集成检查发现 T-01 接口字段错误",
+                "task_code": "T-02",
+                "source_refs": [{"kind": "task", "id": "T-02"}],
+                "evidence_refs": [EVIDENCE],
+                "signature": "source-target-sig",
+            },
+            headers={"X-Bot-Id": "reviewer"},
+        )
+        problem_id = created.json()["problem"]["problem_id"]
+        diagnosed = await client.post(
+            f"/api/problems/{problem_id}/diagnoses",
+            json={
+                "candidate_kind": "implementation_defect",
+                "target_candidates": [{"kind": "task", "id": "T-01"}],
+                "facts": ["T-02 integration check says T-01 returns wrong field"],
+            },
+            headers={"X-Bot-Id": "reviewer"},
+        )
+        revision = diagnosed.json()["problem"]["revision"]
+        decided = await client.post(
+            f"/api/problems/{problem_id}/decisions",
+            json={
+                "decision": "approve",
+                "reason": "source/target are different",
+                "expected_revision": revision,
+                "target_refs": [{"kind": "task", "id": "T-01"}],
+            },
+            headers={"X-Actor": "owner"},
+        )
+        executed = await client.post(
+            f"/api/problems/{problem_id}/execute",
+            json={"expected_revision": decided.json()["problem"]["revision"], "idempotency_key": "st-exec"},
+            headers={"X-Actor": "owner"},
+        )
+        assert executed.status_code == 202, executed.text
+        assert run.tasks["T-02"]["state"] in {"blocked", "stale"}
+        reverified = await client.post(
+            f"/api/problems/{problem_id}/reverify",
+            json={"task_code": "T-02", "reason": "原发现点复验"},
+            headers={"X-Actor": "owner"},
+        )
+        assert reverified.status_code == 202, reverified.text
+        source_attempt = reverified.json()["attempt_id"]
+        assert source_attempt
+        target_attempt = run.tasks["T-01"]["attempt"]["attempt_id"]
+        first = await client.post(
+            f"/api/problems/{problem_id}/verifications",
+            json={
+                "check_id": "T-01:acceptance",
+                "task_code": "T-01",
+                "attempt_id": target_attempt,
+                "evidence_refs": [EVIDENCE],
+                "result": "passed",
+                "input_fingerprint": "target-input",
+                "integration_sha": "target-sha",
+                "reviewer": "independent-reviewer",
+                "reviewer_kind": "independent_reviewer",
+            },
+            headers={"X-Actor": "owner"},
+        )
+        assert first.status_code == 201, first.text
+        assert first.json()["problem"]["workflow_state"] == "reverifying"
+        second = await client.post(
+            f"/api/problems/{problem_id}/verifications",
+            json={
+                "check_id": "T-02:acceptance",
+                "task_code": "T-02",
+                "attempt_id": source_attempt,
+                "evidence_refs": [EVIDENCE],
+                "result": "passed",
+                "input_fingerprint": "source-input",
+                "integration_sha": "source-sha",
+                "reviewer": "independent-reviewer",
+                "reviewer_kind": "independent_reviewer",
+            },
+            headers={"X-Actor": "owner"},
+        )
+        assert second.status_code == 201, second.text
+        assert second.json()["problem"]["workflow_state"] == "resolved"

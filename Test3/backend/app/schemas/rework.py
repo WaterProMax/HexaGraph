@@ -299,6 +299,11 @@ class ExecuteSubmit(BaseModel):
     decision_id: str = ""
 
 
+class ReverifySubmit(BaseModel):
+    task_code: str
+    reason: str = ""
+
+
 class ExecutionReconcileSubmit(BaseModel):
     decision: Literal["mark_failed", "mark_succeeded"] = "mark_failed"
     reason: str = ""
@@ -339,6 +344,7 @@ __all__ = [
     "DiagnosisSubmit",
     "ExecuteSubmit",
     "ExecutionReconcileSubmit",
+    "ReverifySubmit",
     "ExecutionStatus",
     "ImpactSet",
     "ProblemCreate",

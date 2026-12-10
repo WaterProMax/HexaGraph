@@ -116,6 +116,16 @@ async def test_restart_restores_blockers_and_does_not_unblock_tasks(tmp_path: Pa
                 reason="rework",
             )
         )
+        await BlockerRepository(session).add(
+            TaskBlocker(
+                run_id=run.id,
+                problem_id="P-human",
+                task_code="",
+                owner_kind="human",
+                owner_id="owner",
+                reason="人工暂停",
+            )
+        )
         await session.commit()
     run_id = run.id
     await bench.close()
@@ -124,6 +134,7 @@ async def test_restart_restores_blockers_and_does_not_unblock_tasks(tmp_path: Pa
     await restarted._ensure_db()
     try:
         assert "T-01" in restarted.rework_blockers[run_id]
+        assert "human:P-human" in restarted.rework_blockers[run_id][""]
         restarted._refresh_ready(restarted.runs[run_id])
         assert restarted.runs[run_id].tasks["T-01"]["state"] == "blocked"
         assert await restarted.schedule_once(restarted.runs[run_id]) == []

@@ -75,7 +75,7 @@ uv run pytest -q tests/unit/test_rework_*.py tests/integration/test_rework_*.py 
   tests/e2e/test_rework_closed_loop.py tests/integration/test_module_acceptance_and_defects.py
 # all passed
 
-npm test        # 80 files / 787 passed
+npm test        # 80 files / 788 passed
 npm run build   # passed
 npm run test:e2e:rework  # 1 passed
 # live (with real key):
@@ -83,7 +83,19 @@ uv run pytest -q -m live tests/e2e/test_rework_live_tools.py tests/integration/t
 # 2 passed
 ```
 
-## 全量回归
+## 复核二轮（source != target / 重启 / monitor）
+
+- **原发现点复验**：`verify()` 区分 repair target 与 source point；source 任务必须提供当前 `purpose=reverify` attempt；
+  新增 `POST /problems/{id}/reverify` 执行专用 reverify attempt，绕过本问题自身 blocker，解决自锁死锁。
+- **execution.attempt_ids**：只记录本次 `execute_task` 新产生的 attempt，不再把旧 history 混入。
+- **execution 状态**：`verify()` 要求当前 execution `succeeded`；`unknown/failed/pending` 必须先 reconcile。
+- **人工暂停**：恢复时保留 `human:<problem>` key；释放问题 blocker 时不会删除 human pause；释放动作在 run 写锁内。
+- **monitor 完成率**：`stale` 不从分母扣除，过期结果会真实降低当前有效完成率。
+- **reconcile**：`mark_succeeded` 补绑当前 attempt；重新执行前释放旧 generation 的 problem blocker。
+- **Git 校验**：`integration_sha` 必须是 commit hash，经 `rev-parse --verify`，且 `merge-base --is-ancestor` 于 attempt 记录的 integration ref。
+- **权限**：`use_model` 也不再跳过 Bot 角色检查。
+- **前端**：sessionStorage 按 run 隔离；SSE 同时刷新列表与详情；新增 unknown execution 的人工 reconcile 按钮。
+- **其他**：影响分析运行时传入 approved versions；清理死代码 `_mark_legacy_resolved`。
 
 使用临时 `pytest-timeout` 跑 `not live/not closeout`：**11 failed，其余 passed**；
 失败仅为基准已有的 10 个真实工具 E2E + 1 个 Windows 专用单测，无新增全量回归失败。

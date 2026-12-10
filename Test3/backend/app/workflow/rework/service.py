@@ -16,6 +16,7 @@ run may be dispatched until the projection is replayed from SQLite.
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -277,7 +278,8 @@ class ReworkService:
                 if key not in seen:
                     seen.add(key)
                     links.append({"from": dep, "to": code, "kind": "dependency", "version": "1.0"})
-        return impact_mod.compute_impact(refs, links, tasks)
+        approved_versions = {ref.id: ref.version for ref in refs if ref.version}
+        return impact_mod.compute_impact(refs, links, tasks, approved_versions=approved_versions)
 
     def _plan_for(
         self,
@@ -798,6 +800,9 @@ class ReworkService:
             ) - set(repair_codes)
             blocker_codes = sorted(set(repair_codes) | affected_codes)
             blockers = BlockerRepository(session)
+            # A new generation replaces the previous generation's problem
+            # blockers instead of stacking duplicate rows forever.
+            await blockers.release(problem_id)
             for code in blocker_codes:
                 await blockers.add(
                     TaskBlocker(
@@ -873,6 +878,7 @@ class ReworkService:
             task = run.tasks.get(code)
             if task is None:
                 continue
+            before_ids = set(_task_attempt_ids(task))
             try:
                 task_result = await self.bench.execute_task(run, code)
                 results.append(task_result)
@@ -880,7 +886,13 @@ class ReworkService:
                 results.append({"state": _task_state(run, code), "error": str(exc)})
             finally:
                 task.pop("rework_purpose", None)
-            attempt_ids.extend(_task_attempt_ids(task))
+            # Only attempts started by this repair execution may prove it;
+            # pre-existing history is not valid evidence for the current round.
+            attempt_ids.extend(
+                attempt_id
+                for attempt_id in _task_attempt_ids(task)
+                if attempt_id not in before_ids
+            )
         await self._finish_execution(run, problem_id, execution, results, attempt_ids, actor)
         await self._persist(run)
         async with self.bench.db_session() as session:
@@ -892,6 +904,64 @@ class ReworkService:
             )
             await session.commit()
         return {**result, "results": results, "idempotent_replay": False}
+
+    async def reverify(
+        self,
+        problem_id: str,
+        data: ReverifySubmit,
+        *,
+        actor: str,
+    ) -> dict[str, Any]:
+        """Run the source-point task as a dedicated ``purpose=reverify`` attempt.
+
+        The task's own problem blocker is intentionally not consulted here; the
+        reverify lane is what breaks the "close waits for reverify, reverify
+        waits for close" cycle.  Every other blocker, pause and authorization
+        check still applies through the normal execute path.
+        """
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            self._bind(problem, run)
+            if problem.workflow_state not in {"fixing", "reverifying"}:
+                raise ReworkConflict(f"problem is not in a reverify state: {problem.workflow_state}")
+            task = (getattr(run, "tasks", None) or {}).get(data.task_code)
+            if task is None:
+                raise ReworkInvalid(f"task not found: {data.task_code}")
+            source_codes = {ref.id for ref in problem.source_refs if ref.kind == "task"}
+            plan = problem.route_plan or {}
+            impact = plan.get("impact") or {}
+            allowed = (
+                data.task_code in source_codes
+                or data.task_code in set(impact.get("reverify") or [])
+                or data.task_code in set(impact.get("redo") or [])
+            )
+            if not allowed:
+                raise ReworkInvalid("reverify task is not the source point or an affected task")
+            execution = None
+            if problem.latest_execution_id:
+                execution = next(
+                    (item for item in await ExecutionRepository(session).list(problem_id)
+                     if item.execution_id == problem.latest_execution_id),
+                    None,
+                )
+                if execution is not None and execution.status != "succeeded":
+                    raise ReworkConflict("repair execution must succeed before reverify")
+        async with self.bench._run_locks.write_scope(run.id):
+            task["rework_purpose"] = "reverify"
+            if task.get("state") in {"done", "failed", "needs_human", "blocked", "stale"}:
+                if can_transition(task["state"], "repair_requested"):
+                    self.bench._set_state(
+                        run, task, "repair_requested", reason=data.reason or "reverify", actor=actor
+                    )
+            self.bench._refresh_ready(run)
+        try:
+            result = await self.bench.execute_task(run, data.task_code)
+        finally:
+            task.pop("rework_purpose", None)
+        await self._persist(run)
+        attempt_id = (task.get("attempt") or {}).get("attempt_id")
+        return {"task_code": data.task_code, "attempt_id": attempt_id, "result": result}
 
     async def reconcile_execution(
         self,
@@ -923,6 +993,14 @@ class ReworkService:
                 raise ReworkConflict("no unknown execution requires reconciliation")
             execution.status = "succeeded" if data.decision == "mark_succeeded" else "failed"
             execution.error = f"reconciled by {actor}: {data.reason}"[:1000]
+            if data.decision == "mark_succeeded" and not execution.attempt_ids:
+                # A crash may have occurred before _finish_execution recorded the
+                # attempt.  Bind the task's current attempt only; never all history.
+                for code in execution.repair_task_codes:
+                    task = (getattr(run, "tasks", None) or {}).get(code) or {}
+                    current = (task.get("attempt") or {}).get("attempt_id")
+                    if current:
+                        execution.attempt_ids.append(str(current))
             execution.updated_at = utcnow()
             await executions.update(execution)
             if data.decision == "mark_failed" and problem.workflow_state == "fixing":
@@ -1009,6 +1087,10 @@ class ReworkService:
                 )
                 if execution is None:
                     raise ReworkConflict("current rework execution is missing; reconcile first")
+                if execution.status != "succeeded":
+                    raise ReworkConflict(
+                        f"current execution is {execution.status}; reconcile it before verification"
+                    )
             if data.result == "passed":
                 if not data.evidence_refs:
                     raise ReworkInvalid("passed verification requires evidence_refs")
@@ -1025,15 +1107,38 @@ class ReworkService:
                     task = (getattr(run, "tasks", None) or {}).get(data.task_code)
                     if task is None:
                         raise ReworkInvalid(f"task not found: {data.task_code}")
-                    if data.attempt_id and data.attempt_id not in _task_attempt_ids(task):
+                    if not data.attempt_id:
+                        raise ReworkInvalid("passed task verification requires attempt_id")
+                    task_attempts = _task_attempt_ids(task)
+                    if data.attempt_id not in task_attempts:
                         raise ReworkInvalid("verification points at an attempt outside this task")
-                    if execution is not None and data.attempt_id and data.attempt_id not in execution.attempt_ids:
-                        raise ReworkInvalid("verification points at an attempt outside the current execution")
+                    target_codes = set(execution.repair_task_codes if execution is not None else [])
+                    source_codes = {ref.id for ref in problem.source_refs if ref.kind == "task"}
+                    if execution is not None and data.task_code in target_codes:
+                        if data.attempt_id and data.attempt_id not in execution.attempt_ids:
+                            raise ReworkInvalid("verification points at an attempt outside the current execution")
+                    elif execution is not None and data.task_code in source_codes:
+                        # A source-point re-verification may use a dedicated
+                        # reverify attempt on the source task; it is not part of
+                        # the repair target's attempt list.  Require it to be a
+                        # current attempt, not arbitrary history.
+                        current_attempt = task.get("attempt") or {}
+                        current = current_attempt.get("attempt_id")
+                        if data.attempt_id and current and data.attempt_id != current:
+                            raise ReworkInvalid(
+                                "source-point verification must use the current reverify attempt"
+                            )
+                        if current_attempt.get("purpose") != "reverify":
+                            raise ReworkInvalid(
+                                "source-point verification requires a purpose=reverify attempt"
+                            )
+                    elif execution is not None:
+                        raise ReworkInvalid("verification task is not a repair target or source point")
                     assignee = str((task.get("assignment") or {}).get("assignee_bot_id") or "")
                     if actor_kind == "bot" and assignee and actor == assignee:
                         raise ReworkForbidden("the repairing bot cannot be its own verification reviewer")
-                if execution is not None and data.attempt_id and data.attempt_id not in execution.attempt_ids:
-                    raise ReworkInvalid("verification points at an attempt outside the current execution")
+                if execution is not None and not data.task_code and data.attempt_id:
+                    raise ReworkInvalid("attempt_id requires task_code")
                 # A claimed integration SHA must be a real commit when the run
                 # has a local repository.  Simulated fixtures without a repo
                 # keep their explicit evidence-only status.
@@ -1041,14 +1146,36 @@ class ReworkService:
                 if (repo / ".git").exists():
                     import subprocess
 
-                    probe = subprocess.run(
-                        ["git", "-C", str(repo), "cat-file", "-e", data.integration_sha],
+                    if not re.fullmatch(r"[0-9a-fA-F]{7,40}", data.integration_sha):
+                        raise ReworkInvalid("integration_sha must be a commit hash")
+                    commit_probe = subprocess.run(
+                        ["git", "-C", str(repo), "rev-parse", "--verify", f"{data.integration_sha}^{{commit}}"],
                         capture_output=True,
                         text=True,
                         check=False,
                     )
-                    if probe.returncode != 0:
+                    if commit_probe.returncode != 0:
                         raise ReworkInvalid("integration_sha is not a commit in the run repository")
+                    # The commit must be reachable from the attempt's recorded
+                    # integration ref; an orphan commit or arbitrary tree/blob
+                    # cannot prove the fix entered integration.
+                    task_for_attempt = (getattr(run, "tasks", None) or {}).get(data.task_code or "") or {}
+                    attempt = task_for_attempt.get("attempt") or {}
+                    history = task_for_attempt.get("attempt_history") or []
+                    if data.attempt_id:
+                        attempt = next(
+                            (item for item in history if item.get("attempt_id") == data.attempt_id),
+                            attempt,
+                        )
+                    integration_ref = str(attempt.get("integration_ref") or "HEAD")
+                    ancestor_probe = subprocess.run(
+                        ["git", "-C", str(repo), "merge-base", "--is-ancestor", data.integration_sha, integration_ref],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    if ancestor_probe.returncode != 0:
+                        raise ReworkInvalid("integration_sha is not in the recorded integration ref")
                 if actor_kind == "bot":
                     if data.reviewer and data.reviewer != actor:
                         raise ReworkForbidden("a bot may only submit its own verification identity")
@@ -1147,18 +1274,6 @@ class ReworkService:
             source_ok = target_ok
         return {"target": target_ok, "source": source_ok}
 
-    async def _mark_legacy_resolved(self, problem_id: str, verification_id: str) -> None:
-        async with self.bench.db_session() as session:
-            row = await session.get(DefectRow, problem_id)
-            if row is None:
-                return
-            payload = dict(row.payload or {})
-            payload["status"] = "resolved"
-            payload["resolved_by_verification_id"] = verification_id
-            payload["resolved_at"] = datetime.now(timezone.utc).isoformat()
-            row.payload = payload
-            await session.commit()
-
     async def _apply_blockers(self, run: Any, problem_id: str, codes: list[str]) -> None:
         cache = getattr(self.bench, "rework_blockers", None)
         if cache is None:
@@ -1172,18 +1287,25 @@ class ReworkService:
 
     async def _release_blockers(self, run: Any, problem_id: str) -> None:
         cache = getattr(self.bench, "rework_blockers", {}).get(run.id, {})
-        for code in list(cache):
-            cache[code].pop(problem_id, None)
-            if not cache[code]:
-                cache.pop(code, None)
-        for code, task in (getattr(run, "tasks", None) or {}).items():
-            blockers = cache.get(code) or {}
-            if blockers:
-                continue
-            if task.get("state") == "blocked" and task.get("rework_blocked_by"):
-                if can_transition(task["state"], "problem_unblocked"):
-                    self.bench._set_state(run, task, "problem_unblocked", reason="rework resolved", actor="system")
-        self.bench._refresh_ready(run)
+        async with self.bench._run_locks.write_scope(run.id):
+            for code in list(cache):
+                # Human pauses are keyed human:<problem> and are independent of
+                # this problem; never release them here.
+                for key in list(cache[code]):
+                    if key.startswith("human:"):
+                        continue
+                    if key == problem_id:
+                        cache[code].pop(key, None)
+                if not cache[code]:
+                    cache.pop(code, None)
+            for code, task in (getattr(run, "tasks", None) or {}).items():
+                blockers = cache.get(code) or {}
+                if blockers:
+                    continue
+                if task.get("state") == "blocked" and task.get("rework_blocked_by"):
+                    if can_transition(task["state"], "problem_unblocked"):
+                        self.bench._set_state(run, task, "problem_unblocked", reason="rework resolved", actor="system")
+            self.bench._refresh_ready(run)
 
     async def _persist(self, run: Any) -> None:
         record = (getattr(run, "artifacts", None) or {}).setdefault("rework", {})
@@ -1289,7 +1411,12 @@ async def recover_rework_state(bench: Any) -> None:
         for run_id in run_ids:
             for blocker in await BlockerRepository(session).list(run_id, active_only=True):
                 target = "" if blocker.owner_kind == "human" else blocker.task_code
-                blockers.setdefault(run_id, {}).setdefault(target, {})[blocker.problem_id or blocker.owner_id] = blocker.reason
+                key = (
+                    f"human:{blocker.problem_id or blocker.owner_id}"
+                    if blocker.owner_kind == "human"
+                    else (blocker.problem_id or blocker.owner_id)
+                )
+                blockers.setdefault(run_id, {}).setdefault(target, {})[key] = blocker.reason
             executions = ExecutionRepository(session)
             for execution in await executions.list_for_run(run_id):
                 if execution.status in {"pending", "running"}:

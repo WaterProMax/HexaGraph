@@ -712,6 +712,7 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 | POST | `/api/problems/{id}/route-preview` | `{route?, target_refs?}` | 200 `{problem, diagnosis, plan, impact, read_only:true}` | 404；422 |
 | POST | `/api/problems/{id}/decisions` | `{decision, route?, target_refs[], reason, expected_revision}` | 201 `{problem, decision, plan}` | 403 仅负责人；409 revision_conflict |
 | POST | `/api/problems/{id}/execute` | `{expected_revision, idempotency_key, decision_id?}`（或 `Idempotency-Key`） | 202 `{problem, execution, plan, results}` | 403 授权缺失；409 revision/baseline/active execution；422 |
+| POST | `/api/problems/{id}/reverify` | `{task_code, reason?}` | 202 `{task_code, attempt_id, result}` | 403 非负责人；409/422 |
 | POST | `/api/problems/{id}/reconcile` | `{decision: mark_failed\|mark_succeeded, reason, expected_revision}` | 200 `{problem, execution}` | 403 非负责人；409 revision/无 unknown 执行 |
 | POST | `/api/problems/{id}/verifications` | `{check_id, task_code, attempt_id, evidence_refs[], result, input_fingerprint, integration_sha, reviewer…}` | 201 `{problem, verification}` | 422 证据不足/自评审；409 基线过期 |
 | GET | `/api/problems/{id}` | — | `{problem, diagnoses, decisions, executions, verifications, blockers}` | 404 |

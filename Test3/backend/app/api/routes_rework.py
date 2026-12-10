@@ -17,6 +17,7 @@ from app.schemas.rework import (
     ExecutionReconcileSubmit,
     ProblemCreate,
     RoutePreviewRequest,
+    ReverifySubmit,
     VerificationSubmit,
 )
 from app.storage.models import ProjectMembershipRow
@@ -52,6 +53,10 @@ class ExecuteBody(ExecuteSubmit):
 
 
 class ReconcileBody(ExecutionReconcileSubmit):
+    pass
+
+
+class ReverifyBody(ReverifySubmit):
     pass
 
 
@@ -139,6 +144,12 @@ async def _check_diagnosis_role(
         # Legacy fixture/project without membership rows: local mode is allowed;
         # once memberships exist an unknown Bot is already rejected above.
         return None
+    if candidate_kind == "unknown":
+        # Model-driven diagnosis does not know the candidate kind yet; still
+        # require a diagnostic-capable project role, not an arbitrary Bot.
+        if role in {"coder", "tester", "architect", "planner", "product_owner", "owner", "leader", "reviewer"}:
+            return None
+        return _error(403, "forbidden", f"bot role {role} cannot run model diagnosis")
     needed = role_for_kind(candidate_kind)
     if role in {needed, "owner", "leader", "reviewer"}:
         return None
@@ -210,12 +221,11 @@ async def submit_diagnosis(problem_id: str, request: Request) -> Any:
         body = DiagnosisBody.model_validate(payload)
     except ValidationError as exc:
         return _error(400, "validation_error", str(exc))
-    if not (body.use_model or not payload):
-        role_denied = await _check_diagnosis_role(
-            request.app.state.workbench, run, actor, actor_kind, body.candidate_kind
-        )
-        if role_denied is not None:
-            return role_denied
+    role_denied = await _check_diagnosis_role(
+        request.app.state.workbench, run, actor, actor_kind, body.candidate_kind
+    )
+    if role_denied is not None:
+        return role_denied
     try:
         if body.use_model or not payload:
             result = await _service(request).diagnose_with_model(problem_id, actor=actor)
@@ -318,6 +328,27 @@ async def reconcile_execution(problem_id: str, request: Request) -> Any:
         return _error(400, "validation_error", str(exc))
     try:
         return await _service(request).reconcile_execution(problem_id, body, actor=actor)
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+
+
+@router.post("/problems/{problem_id}/reverify", status_code=202)
+async def reverify(problem_id: str, request: Request) -> Any:
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor header is required")
+    actor, actor_kind = identity
+    if actor_kind != "human":
+        return _error(403, "forbidden", "reverify execution requires a human owner")
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = ReverifyBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        return await _service(request).reverify(problem_id, body, actor=actor)
     except Exception as exc:  # noqa: BLE001
         return _map_error(exc)
 
