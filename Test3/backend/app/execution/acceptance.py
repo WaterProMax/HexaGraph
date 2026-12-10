@@ -271,6 +271,14 @@ async def _resolve_open_defects(
         payload = dict(row.payload or {})
         if payload.get("status") == "resolved" or row.workflow_state in {"resolved", "rejected", "accepted_risk"}:
             continue
+        # Old payload-only rows have no source/attempt/baseline; they must be
+        # located before any automatic acceptance can close them.
+        if payload.get("legacy_unbound") or (
+            not payload.get("source_refs")
+            and not payload.get("source_attempt")
+            and not payload.get("baseline_hashes")
+        ):
+            continue
         if row.task_code and row.task_code not in task_codes:
             continue
         payload["status"] = "resolved"

@@ -196,15 +196,20 @@ def route_for(diagnosis: DiagnosisRecord, context: PolicyContext | None = None) 
         hits.append("TARGET_UNKNOWN")
 
     # An actual Git conflict is a fact, not an implementation opinion.
-    if route == "task_repair" and any("conflict" in fact.lower() for fact in diagnosis.facts):
+    if route == "task_repair" and any(
+        marker in fact.lower()
+        for fact in diagnosis.facts
+        for marker in ("git conflict", "merge conflict", "rebase conflict", "conflict (content)")
+    ):
         rule_id, route, owner = "R-MERGE", "merge_resolution", "integrator"
         hits.append("GIT_CONFLICT")
 
     # An application HTTP 500 is a business/implementation signal.  It is not
     # a model outage and must not be auto-retried as local environment failure.
     if route == "environment_retry" and any(
-        "http 500" in fact.lower() or "application" in fact.lower()
+        marker in fact.lower()
         for fact in diagnosis.facts
+        for marker in ("http 500", "http status 500", "application returned 500", "application error")
     ):
         rule_id, route, owner = "R-TRIAGE-APP500", "manual_triage", "owner"
         hits.append("APPLICATION_500")

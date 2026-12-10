@@ -330,3 +330,17 @@ describe("TaskDependencyGraph rework feedback overlay", () => {
     ).toHaveLength(0);
   });
 });
+
+describe("TaskDependencyGraph impact highlight", () => {
+  it("renders redo/reverify/wait labels on task nodes without changing edges", () => {
+    render(
+      <TaskDependencyGraph
+        tasks={[task, dependentTask]}
+        highlightCodes={{ "T-01": "redo", "T-02": "reverify" }}
+      />,
+    );
+    expect(screen.getByTestId("graph-impact-T-01").textContent).toContain("需重做");
+    expect(screen.getByTestId("graph-impact-T-02").textContent).toContain("需复验");
+    expect(screen.getAllByTestId("flow-edge")).toHaveLength(1);
+  });
+});

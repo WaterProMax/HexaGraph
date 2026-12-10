@@ -20,7 +20,9 @@ async def bench(tmp_path: Path):
         await bench.close()
 
 
-async def _insert_legacy(bench, defect_id: str, task_code: str | None, status: str = "open") -> None:
+async def _insert_legacy(
+    bench, defect_id: str, task_code: str | None, status: str = "open", *, bound: bool = False
+) -> None:
     async with bench.db_session() as session:
         payload = {
             "defect_id": defect_id,
@@ -31,6 +33,14 @@ async def _insert_legacy(bench, defect_id: str, task_code: str | None, status: s
             "status": status,
             "detail": "legacy detail",
         }
+        if bound:
+            payload.update(
+                {
+                    "source_refs": [{"kind": "task", "id": str(task_code)}],
+                    "source_attempt": "A-1",
+                    "baseline_hashes": {"PLAN": "p1"},
+                }
+            )
         session.add(
             DefectRow(
                 defect_id=defect_id,
@@ -89,9 +99,20 @@ async def test_acceptance_without_covers_does_not_close_anything(bench) -> None:
 
 
 @pytest.mark.asyncio
-async def test_acceptance_with_explicit_cover_closes_only_that_problem(bench) -> None:
+async def test_legacy_unbound_never_closes_even_with_explicit_cover(bench) -> None:
     await _insert_legacy(bench, "D-1", "T-01")
-    await _insert_legacy(bench, "D-2", "T-01")
+    async with bench.db_session() as session:
+        await _resolve_open_defects(session, _Run("R-legacy"), ["T-01"], "A-1", covers={"D-1"})
+        await session.commit()
+    async with bench.db_session() as session:
+        legacy = await list_defects(session, "R-legacy")
+    assert legacy[0].status == "open"
+
+
+@pytest.mark.asyncio
+async def test_acceptance_with_explicit_cover_closes_only_that_problem(bench) -> None:
+    await _insert_legacy(bench, "D-1", "T-01", bound=True)
+    await _insert_legacy(bench, "D-2", "T-01", bound=True)
     async with bench.db_session() as session:
         await _resolve_open_defects(session, _Run("R-legacy"), ["T-01"], "A-1", covers={"D-1"})
         await session.commit()

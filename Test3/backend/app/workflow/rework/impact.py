@@ -143,6 +143,12 @@ def compute_impact(
     approved_versions = approved_versions or {}
     refs = list(targets)
     edges = _normalize_links(links)
+    stale_edges: set[tuple[str, str]] = set()
+    if approved_versions:
+        for edge in edges:
+            known = approved_versions.get(edge.frm) or approved_versions.get(edge.to)
+            if edge.version and known and edge.version != known:
+                stale_edges.add((edge.frm, edge.to))
     outgoing: dict[str, list[_Edge]] = {}
     for edge in edges:
         outgoing.setdefault(edge.frm, []).append(edge)
@@ -169,9 +175,13 @@ def compute_impact(
 
     # BFS from every target; do not traverse through unknown edges.
     queue: deque[_Path] = deque()
-    seen_nodes: set[str] = set()
+    best_priority: dict[str, int] = {}
     for ref in refs:
         for edge in outgoing.get(ref.id, []):
+            if (edge.frm, edge.to) in stale_edges:
+                impact.unknown.append(edge.to)
+                reasons.setdefault(edge.to, "追溯边版本已过期，需重新确认")
+                continue
             if edge.kind not in KNOWN_RELATIONS:
                 impact.unknown.append(edge.to)
                 reasons.setdefault(edge.to, "追溯关系类型未知，不能自动放行")
@@ -182,9 +192,12 @@ def compute_impact(
         node = path.node
         # A node is walked once; cycles therefore terminate.  The first
         # (shortest) path decides whether the change is a redo or reverify.
-        if node in seen_nodes:
+        if node in path.nodes[:-1]:
             continue
-        seen_nodes.add(node)
+        priority = 0 if path.relations and all(item == "verification" for item in path.relations) else 1
+        if node in best_priority and best_priority[node] >= priority:
+            continue
+        best_priority[node] = priority
         task_code = _task_code_for_node(node, tasks)
         if task_code:
             bucket, reason = _classify(task_code, path, tasks)
@@ -205,6 +218,10 @@ def compute_impact(
                 }
             )
         for edge in outgoing.get(node, []):
+            if (edge.frm, edge.to) in stale_edges:
+                impact.unknown.append(edge.to)
+                reasons.setdefault(edge.to, "追溯边版本已过期，需重新确认")
+                continue
             if edge.kind not in KNOWN_RELATIONS:
                 impact.unknown.append(edge.to)
                 reasons.setdefault(edge.to, "追溯关系类型未知，不能自动放行")

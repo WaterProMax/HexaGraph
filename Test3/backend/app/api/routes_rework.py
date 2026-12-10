@@ -14,11 +14,13 @@ from app.schemas.rework import (
     DecisionSubmit,
     DiagnosisSubmit,
     ExecuteSubmit,
+    ExecutionReconcileSubmit,
     ProblemCreate,
     RoutePreviewRequest,
     VerificationSubmit,
 )
 from app.storage.models import ProjectMembershipRow
+from app.workflow.rework.diagnosis import role_for_kind
 from app.workflow.rework.service import (
     ReworkConflict,
     ReworkForbidden,
@@ -46,6 +48,10 @@ class DecisionBody(DecisionSubmit):
 
 
 class ExecuteBody(ExecuteSubmit):
+    pass
+
+
+class ReconcileBody(ExecutionReconcileSubmit):
     pass
 
 
@@ -102,12 +108,45 @@ async def _bot_is_member(bench: Any, project_id: str, bot_id: str) -> bool:
     return any(row.bot_id == bot_id for row in rows)
 
 
+async def _bot_role(bench: Any, project_id: str, bot_id: str) -> str:
+    async with bench.db_session() as session:
+        row = (
+            await session.execute(
+                select(ProjectMembershipRow).where(
+                    ProjectMembershipRow.project_id == project_id,
+                    ProjectMembershipRow.bot_id == bot_id,
+                )
+            )
+        ).scalars().first()
+    return str(getattr(row, "role_in_project", "") or "")
+
+
 async def _check_bot_member(bench: Any, run: Any, actor: str, actor_kind: str) -> JSONResponse | None:
     if actor_kind != "bot":
         return None
     if await _bot_is_member(bench, str(getattr(run, "project_id", "")), actor):
         return None
     return _error(403, "forbidden", f"bot is not a member of project {getattr(run, 'project_id', '')}")
+
+
+async def _check_diagnosis_role(
+    bench: Any, run: Any, actor: str, actor_kind: str, candidate_kind: str
+) -> JSONResponse | None:
+    if actor_kind != "bot":
+        return None
+    role = await _bot_role(bench, str(getattr(run, "project_id", "")), actor)
+    if not role:
+        # Legacy fixture/project without membership rows: local mode is allowed;
+        # once memberships exist an unknown Bot is already rejected above.
+        return None
+    needed = role_for_kind(candidate_kind)
+    if role in {needed, "owner", "leader", "reviewer"}:
+        return None
+    return _error(
+        403,
+        "forbidden",
+        f"bot role {role} cannot diagnose {candidate_kind}; required role {needed}",
+    )
 
 
 def _map_error(exc: Exception) -> JSONResponse:
@@ -171,6 +210,12 @@ async def submit_diagnosis(problem_id: str, request: Request) -> Any:
         body = DiagnosisBody.model_validate(payload)
     except ValidationError as exc:
         return _error(400, "validation_error", str(exc))
+    if not (body.use_model or not payload):
+        role_denied = await _check_diagnosis_role(
+            request.app.state.workbench, run, actor, actor_kind, body.candidate_kind
+        )
+        if role_denied is not None:
+            return role_denied
     try:
         if body.use_model or not payload:
             result = await _service(request).diagnose_with_model(problem_id, actor=actor)
@@ -254,6 +299,27 @@ async def execute(problem_id: str, request: Request) -> Any:
     except Exception as exc:  # noqa: BLE001
         return _map_error(exc)
     return JSONResponse(status_code=202, content=result)
+
+
+@router.post("/problems/{problem_id}/reconcile", status_code=200)
+async def reconcile_execution(problem_id: str, request: Request) -> Any:
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor header is required")
+    actor, actor_kind = identity
+    if actor_kind != "human":
+        return _error(403, "forbidden", "only a human owner may reconcile an unknown execution")
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = ReconcileBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        return await _service(request).reconcile_execution(problem_id, body, actor=actor)
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
 
 
 @router.post("/problems/{problem_id}/verifications", status_code=201)

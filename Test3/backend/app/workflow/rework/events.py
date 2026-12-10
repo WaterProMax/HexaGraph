@@ -13,7 +13,6 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.events.bus import EventBus
@@ -55,12 +54,10 @@ class EventOutbox:
             status="pending",
         )
         self.session.add(row)
-        try:
-            await self.session.flush()
-        except IntegrityError:
-            # Another writer won the race; the unique key makes it harmless.
-            await self.session.rollback()
-            raise
+        # Never roll back the caller's domain transaction here.  A unique-key
+        # collision is surfaced to the caller, which can retry the whole
+        # command; silently rolling back would discard already-flushed facts.
+        await self.session.flush()
         return row
 
 
@@ -70,13 +67,13 @@ async def deliver_pending(
     *,
     run_id: str | None = None,
     limit: int = 100,
-) -> int:
+) -> list[Any]:
     stmt = select(ReworkOutboxRow).where(ReworkOutboxRow.status == "pending")
     if run_id:
         stmt = stmt.where(ReworkOutboxRow.run_id == run_id)
     stmt = stmt.order_by(ReworkOutboxRow.id).limit(limit)
     rows = (await session.execute(stmt)).scalars().all()
-    delivered = 0
+    delivered: list[Any] = []
     for row in rows:
         event = await bus.emit(
             session,
@@ -85,12 +82,15 @@ async def deliver_pending(
             row.subject,
             {**dict(row.payload or {}), "event_key": row.event_key},
             row.actor,
+            notify=False,
         )
         row.status = "delivered"
         row.seq = event.seq
         row.delivered_at = func.now()
-        delivered += 1
+        delivered.append(event)
     await session.flush()
+    # Broadcast only after the caller commits.  A rollback must leave SSE dark
+    # even though the outbox row is still pending for the next retry.
     return delivered
 
 

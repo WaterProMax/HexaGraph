@@ -126,3 +126,23 @@ async def test_non_member_bot_cannot_submit_diagnosis_or_verification(app) -> No
             headers={"X-Bot-Id": outsider},
         )
         assert verification.status_code == 403
+
+@pytest.mark.asyncio
+async def test_bot_member_with_wrong_role_cannot_diagnose(app) -> None:
+    run_id, member, _ = await _run(app)
+    async with _client(app) as client:
+        created = await client.post(
+            f"/api/runs/{run_id}/problems", json=_body(), headers={"X-Bot-Id": member}
+        )
+        problem_id = created.json()["problem"]["problem_id"]
+        denied = await client.post(
+            f"/api/problems/{problem_id}/diagnoses",
+            json={
+                "candidate_kind": "design_gap",
+                "target_candidates": [{"kind": "task", "id": "T-01"}],
+                "facts": ["design missing"],
+            },
+            headers={"X-Bot-Id": member},
+        )
+        assert denied.status_code == 403
+        assert "required role" in denied.json()["detail"]

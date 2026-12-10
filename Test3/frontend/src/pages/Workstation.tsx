@@ -39,7 +39,7 @@ import { ReworkListPanel } from "./project/rework/ReworkListPanel";
 import { ReworkDetailPanel } from "./project/rework/ReworkDetailPanel";
 import { ReworkDecisionPanel } from "./project/rework/ReworkDecisionPanel";
 import { ReworkImpactPanel } from "./project/rework/ReworkImpactPanel";
-import { feedbackEdgesFromProblems } from "./project/rework/reworkProjection";
+import { feedbackEdgesFromProblems, highlightFromImpact } from "./project/rework/reworkProjection";
 import { AgentEvaluationPanel } from "./project/AgentEvaluationPanel";
 import { RequirementTracePanel } from "./project/RequirementTracePanel";
 import { RunEventTimeline } from "./project/RunEventTimeline";
@@ -320,8 +320,15 @@ export default function Workstation() {
     () => (Array.isArray(reworkRes?.items) ? reworkRes.items : []),
     [reworkRes],
   );
-  const [selectedProblemId, setSelectedProblemId] = useState<string | null>(null);
+  const [selectedProblemId, setSelectedProblemId] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem("hexagraph:rework:selected");
+    } catch {
+      return null;
+    }
+  });
   const [reworkError, setReworkError] = useState<string | null>(null);
+  const [showFeedback, setShowFeedback] = useState(true);
   const [reworkBusy, setReworkBusy] = useState(false);
   const selectedProblem = useMemo(
     () => reworkProblems.find((problem: any) => problem.problem_id === selectedProblemId) || null,
@@ -342,17 +349,35 @@ export default function Workstation() {
   const reworkFeedbackEdges = useMemo(
     () =>
       feedbackEdgesFromProblems(reworkProblems)
-        .filter((edge: any) => edge.source_ref.kind === "task" && edge.target_ref.kind === "task")
-        .map((edge: any) => ({
-          id: edge.id,
-          source: edge.source_ref.id,
-          target: edge.target_ref.id,
-          problemId: edge.problem_id,
-          label: edge.label,
-          state: edge.state,
-        })),
+        .filter((edge: any) => edge.source_ref.kind === "task")
+        .map((edge: any) => {
+          const source = edge.source_ref.id as string;
+          const targetKnown = edge.target_ref.kind === "task";
+          return {
+            id: edge.id,
+            source,
+            // A non-task target is shown as a controlled badge on the source
+            // node; no guessed dependency edge is drawn.
+            target: targetKnown ? edge.target_ref.id : source,
+            problemId: edge.problem_id,
+            label: targetKnown ? edge.label : `待诊断 ${edge.target_ref.kind}:${edge.target_ref.id}`,
+            state: edge.state,
+          };
+        }),
     [reworkProblems],
   );
+  const reworkHighlight = useMemo(
+    () => highlightFromImpact((reworkPreview as any)?.impact || selectedProblem?.route_plan?.impact),
+    [reworkPreview, selectedProblem],
+  );
+  useEffect(() => {
+    try {
+      if (selectedProblemId) sessionStorage.setItem("hexagraph:rework:selected", selectedProblemId);
+      else sessionStorage.removeItem("hexagraph:rework:selected");
+    } catch {
+      // local storage is optional; selection still works in memory
+    }
+  }, [selectedProblemId]);
   // Local human owner identity; never forward a Bot id as X-Actor.
   const reworkActor = "owner";
   const refreshRework = async () => {
@@ -411,6 +436,15 @@ export default function Workstation() {
     connectionError: eventConnectionError,
     reconnect: reconnectEvents,
   } = useRunEvents(activeRunId, refreshAll);
+
+  useEffect(() => {
+    if (events.some((event: any) => String(event.kind || "").startsWith("rework."))) {
+      void refetchReworks();
+    }
+  }, [events, refetchReworks]);
+  useEffect(() => {
+    if (eventConnection === "live") void refetchReworks();
+  }, [eventConnection, refetchReworks]);
 
   const startRunMut = useMutation({
     mutationFn: async (opts: { autoToExec?: boolean }) => {
@@ -1287,7 +1321,8 @@ export default function Workstation() {
                     <TaskDependencyGraph
                       tasks={graphItems}
                       edges={mainGraph.edges}
-                      feedbackEdges={reworkFeedbackEdges}
+                      feedbackEdges={showFeedback ? reworkFeedbackEdges : []}
+                      highlightCodes={reworkHighlight}
                       onSelectProblem={(problemId) => {
                         setSelectedProblemId(problemId);
                         setActiveTab("exec");
@@ -1535,6 +1570,10 @@ export default function Workstation() {
                           setActiveTab("task");
                         }}
                       />
+                      <div className="chip" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <Switch size="small" checked={showFeedback} onChange={setShowFeedback} />
+                        反馈线
+                      </div>
                       <ReworkListPanel
                         problems={reworkProblems}
                         selectedId={selectedProblemId}

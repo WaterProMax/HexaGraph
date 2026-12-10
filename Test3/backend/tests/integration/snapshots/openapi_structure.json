@@ -799,6 +799,16 @@
         "422"
       ]
     },
+    "POST /api/problems/{problem_id}/reconcile": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/problems/{problem_id}/route-preview": {
       "body": null,
       "params": [

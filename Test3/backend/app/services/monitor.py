@@ -10,7 +10,8 @@ RUNNING_STATES = {"running", "verifying"}
 FAILED_STATES = {"failed", "needs_human"}
 BLOCKED_STATES = {"blocked"}
 PENDING_STATES = {"pending", "ready"}
-SKIPPED_STATES = {"skipped", "cancelled", "stale"}
+SKIPPED_STATES = {"skipped", "cancelled"}
+STALE_STATES = {"stale"}
 
 
 def _parse_ts(value: Any) -> datetime | None:
@@ -37,6 +38,8 @@ def _status(state: str) -> str:
         return "blocked"
     if state in PENDING_STATES:
         return "pending"
+    if state in STALE_STATES:
+        return "stale"
     if state in SKIPPED_STATES:
         return "skipped"
     return state or "pending"
@@ -93,7 +96,10 @@ def _rollup(tasks: list[dict[str, Any]]) -> dict[str, Any]:
         "blocked": counts.get("blocked", 0),
         "pending": counts.get("pending", 0),
         "skipped": counts.get("skipped", 0),
+        "stale": counts.get("stale", 0),
         "progress": round(done * 100 / total) if total else 0,
+        "valid_total": max(0, total - counts.get("skipped", 0)),
+        "valid_progress": round(done * 100 / max(1, total - counts.get("skipped", 0))) if total else 0,
     }
 
 
@@ -135,6 +141,9 @@ def build_monitor_snapshot(
                 "state": state,
                 "status": "blocked" if task.get("needs_reconciliation") else _status(state),
                 "needs_reconciliation": bool(task.get("needs_reconciliation")),
+                "valid": state != "stale",
+                "rework_blocked_by": list(task.get("rework_blocked_by") or []),
+                "attempt_purpose": str(attempt.get("purpose") or task.get("rework_purpose") or "execute"),
                 "role": role,
                 "slot": slot,
                 "model": model,

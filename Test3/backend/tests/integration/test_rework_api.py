@@ -190,6 +190,22 @@ async def test_full_same_baseline_repair_and_reverification(app) -> None:
     attempt_id = task["attempt"]["attempt_id"]
     assert task["attempt"]["purpose"] == "repair"
     async with _client(app) as client:
+        spoofed = await client.post(
+            f"/api/problems/{problem_id}/verifications",
+            json={
+                "check_id": "T-01:acceptance",
+                "task_code": "T-01",
+                "attempt_id": attempt_id,
+                "evidence_refs": [EVIDENCE],
+                "result": "passed",
+                "input_fingerprint": "input-1",
+                "integration_sha": "abc123",
+                "reviewer": "bot-reviewer",
+                "reviewer_kind": "independent_reviewer",
+            },
+            headers={"X-Bot-Id": "bot-reviewer"},
+        )
+        assert spoofed.status_code == 403
         verification = await client.post(
             f"/api/problems/{problem_id}/verifications",
             json={
@@ -423,3 +439,60 @@ async def test_empty_diagnosis_body_uses_the_registered_model_role(app, monkeypa
         assert body["model"]["role"] == "rework_diagnosis"
         assert body["diagnosis"]["target_candidates"][0]["id"] == "T-01"
         assert body["problem"]["workflow_state"] in {"planned", "needs_decision"}
+
+
+@pytest.mark.asyncio
+async def test_unknown_execution_requires_explicit_reconciliation(app) -> None:
+    run_id = _run(app)
+    async with _client(app) as client:
+        problem = (await _report(client, run_id))["problem"]
+        diagnosed = await _diagnose(client, problem["problem_id"])
+        revision = diagnosed["problem"]["revision"]
+        decided = await client.post(
+            f"/api/problems/{problem['problem_id']}/decisions",
+            json={
+                "decision": "approve",
+                "reason": "ok",
+                "expected_revision": revision,
+                "target_refs": [{"kind": "task", "id": "T-01"}],
+            },
+            headers={"X-Actor": "owner"},
+        )
+        revision = decided.json()["problem"]["revision"]
+        executed = await client.post(
+            f"/api/problems/{problem['problem_id']}/execute",
+            json={"expected_revision": revision, "idempotency_key": "unknown-exec"},
+            headers={"X-Actor": "owner"},
+        )
+        assert executed.status_code == 202, executed.text
+        execution_id = executed.json()["execution"]["execution_id"]
+    # Simulate a restart after commit but before _finish_execution.
+    async with app.state.workbench.db_session() as session:
+        from app.workflow.rework.repository import ExecutionRepository
+
+        executions = ExecutionRepository(session)
+        execution = next(
+            item for item in await executions.list(problem["problem_id"]) if item.execution_id == execution_id
+        )
+        execution.status = "unknown"
+        execution.error = "crashed"
+        await executions.update(execution)
+        await session.commit()
+    async with _client(app) as client:
+        detail = await client.get(f"/api/problems/{problem['problem_id']}")
+        revision = detail.json()["problem"]["revision"]
+        denied = await client.post(
+            f"/api/problems/{problem['problem_id']}/execute",
+            json={"expected_revision": revision, "idempotency_key": "retry-after-unknown"},
+            headers={"X-Actor": "owner"},
+        )
+        assert denied.status_code == 409
+        assert "unknown" in denied.json()["detail"]
+        reconciled = await client.post(
+            f"/api/problems/{problem['problem_id']}/reconcile",
+            json={"decision": "mark_failed", "reason": "进程在收尾前退出", "expected_revision": revision},
+            headers={"X-Actor": "owner"},
+        )
+        assert reconciled.status_code == 200, reconciled.text
+        assert reconciled.json()["execution"]["status"] == "failed"
+        assert reconciled.json()["problem"]["workflow_state"] == "planned"

@@ -133,7 +133,9 @@ async def test_http_closed_loop_and_restart(tmp_path: Path) -> None:
 
         assert bench.runs[run.id].tasks["T-01"]["attempt"]["purpose"] == "repair"
         bench._refresh_ready(bench.runs[run.id])
-        assert bench.runs[run.id].tasks["T-02"]["state"] in {"ready", "pending"}
+        # T-02 consumes T-01; it must stay blocked until the problem is verified,
+        # not become ready as soon as the repair attempt finishes.
+        assert bench.runs[run.id].tasks["T-02"]["state"] == "blocked"
 
         async with AsyncClient(
             transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test"
@@ -155,6 +157,7 @@ async def test_http_closed_loop_and_restart(tmp_path: Path) -> None:
             )
             assert verified.status_code == 201, verified.text
             assert verified.json()["problem"]["workflow_state"] == "resolved"
+            assert bench.runs[run.id].tasks["T-02"]["state"] == "ready"
             listed = await client.get(f"/api/runs/{run.id}/reworks")
             assert listed.json()["items"][0]["workflow_state"] == "resolved"
     finally:

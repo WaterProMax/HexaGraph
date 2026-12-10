@@ -15,7 +15,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -260,6 +260,7 @@ class DiagnosisRepository:
                 problem_id=diagnosis.problem_id,
                 run_id=run_id,
                 payload=diagnosis.model_dump(mode="json"),
+                created_at=datetime.now(timezone.utc),
             )
         )
         await self.session.flush()
@@ -270,7 +271,10 @@ class DiagnosisRepository:
             await self.session.execute(
                 select(ReworkDiagnosisRow)
                 .where(ReworkDiagnosisRow.problem_id == problem_id)
-                .order_by(ReworkDiagnosisRow.created_at.desc(), ReworkDiagnosisRow.diagnosis_id.desc())
+                .order_by(
+                    ReworkDiagnosisRow.created_at.desc(),
+                    text("rowid DESC"),
+                )
             )
         ).scalars().first()
         return DiagnosisRecord.model_validate(row.payload) if row else None
@@ -299,6 +303,7 @@ class DecisionRepository:
                 problem_id=decision.problem_id,
                 run_id=run_id,
                 payload=decision.model_dump(mode="json"),
+                created_at=datetime.now(timezone.utc),
             )
         )
         await self.session.flush()
@@ -309,7 +314,10 @@ class DecisionRepository:
             await self.session.execute(
                 select(ReworkDecisionRow)
                 .where(ReworkDecisionRow.problem_id == problem_id)
-                .order_by(ReworkDecisionRow.created_at.desc(), ReworkDecisionRow.decision_id.desc())
+                .order_by(
+                    ReworkDecisionRow.created_at.desc(),
+                    text("rowid DESC"),
+                )
             )
         ).scalars().first()
         return ReworkDecision.model_validate(row.payload) if row else None
@@ -361,7 +369,7 @@ class ExecutionRepository:
         row = await self.session.get(ReworkExecutionRow, execution.execution_id)
         if row is None:
             raise ProblemNotFound(execution.execution_id)
-        terminal = execution.status in {"succeeded", "failed", "cancelled"}
+        terminal = execution.status in {"succeeded", "failed", "cancelled", "unknown"}
         row.active_problem_id = None if terminal else execution.problem_id
         row.status = execution.status
         row.payload = execution.model_dump(mode="json")
@@ -373,6 +381,14 @@ class ExecutionRepository:
         rows = (
             await self.session.execute(
                 select(ReworkExecutionRow).where(ReworkExecutionRow.problem_id == problem_id)
+            )
+        ).scalars().all()
+        return [ReworkExecution.model_validate(row.payload) for row in rows]
+
+    async def list_for_run(self, run_id: str) -> list[ReworkExecution]:
+        rows = (
+            await self.session.execute(
+                select(ReworkExecutionRow).where(ReworkExecutionRow.run_id == run_id)
             )
         ).scalars().all()
         return [ReworkExecution.model_validate(row.payload) for row in rows]

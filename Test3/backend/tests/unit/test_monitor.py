@@ -151,3 +151,16 @@ def test_unverified_done_task_does_not_count_as_completed() -> None:
     assert row["state"] == "done"
     assert row["status"] == "blocked"
     assert row["needs_reconciliation"] is True
+
+
+def test_stale_is_reported_separately_from_skipped() -> None:
+    run = _run()
+    run.tasks["W1-01"]["state"] = "stale"
+    run.tasks["W1-01"]["rework_blocked_by"] = ["P-1"]
+    snapshot = build_monitor_snapshot(run, None, None)
+    row = next(item for item in snapshot["tasks"] if item["code"] == "W1-01")
+    assert row["status"] == "stale"
+    assert row["valid"] is False
+    assert row["rework_blocked_by"] == ["P-1"]
+    assert snapshot["run"]["stale"] == 1
+    assert snapshot["run"]["skipped"] == 0

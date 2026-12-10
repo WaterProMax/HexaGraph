@@ -25,7 +25,7 @@ from app.workflow.invalidation import baseline_drift
 from app.workspace.local_run import ACTIVE, LocalRunError
 
 _DRIVER: ContextVar[str | None] = ContextVar("local_automation_driver", default=None)
-ACTIVE_STATES = {"preparing", "executing", "accepting", "starting", "paused", "waiting_rework", "waiting_decision"}
+ACTIVE_STATES = {"preparing", "executing", "accepting", "starting", "paused", "waiting_rework"}
 logger = logging.getLogger(__name__)
 
 
@@ -244,6 +244,11 @@ class ProjectAutomation:
                             problems=waiting["problems"],
                             gates=[g["id"] for g in pending_gates],
                         )
+                        if wait_state == "waiting_decision":
+                            # A human decision can take arbitrarily long.  Do not
+                            # keep a background worker/lease alive for an hour;
+                            # persist the result and end this automation session.
+                            return
                         await asyncio.sleep(.2)
                         continue
                     if pending_gates:

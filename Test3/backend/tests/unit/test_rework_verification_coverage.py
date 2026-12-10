@@ -50,3 +50,33 @@ def test_failed_or_skipped_current_evidence_does_not_count() -> None:
         _problem("E-2"), _diagnosis(), [_record("E-2", "failed"), _record("E-2", "skipped")]
     )
     assert groups == {"target": False, "source": False}
+
+
+def test_target_check_does_not_satisfy_a_different_source_task() -> None:
+    service = ReworkService(None)
+    problem = _problem("E-1")
+    problem.source_refs = [ArtifactRef(kind="task", id="T-02")]
+    diagnosis = DiagnosisRecord(
+        problem_id="P-1",
+        candidate_kind="implementation_defect",
+        target_candidates=[ArtifactRef(kind="task", id="T-01")],
+        facts=["x"],
+    )
+    record = VerificationRecord(
+        problem_id="P-1",
+        rework_id="E-1",
+        check_id="T-01:acceptance",
+        task_code="T-01",
+        result="passed",
+    )
+    groups = service._coverage_groups(problem, diagnosis, [record])
+    assert groups == {"target": True, "source": False}
+
+
+def test_unbound_old_evidence_cannot_close_current_round() -> None:
+    service = ReworkService(None)
+    problem = _problem("E-2")
+    record = VerificationRecord(
+        problem_id="P-1", rework_id="", check_id="T-01:acceptance", task_code="T-01", result="passed"
+    )
+    assert service._coverage_groups(problem, _diagnosis(), [record]) == {"target": False, "source": False}

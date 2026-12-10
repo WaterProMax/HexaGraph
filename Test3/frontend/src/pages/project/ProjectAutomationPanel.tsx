@@ -8,8 +8,9 @@ const LABELS: Record<string, string> = {
   preparing: "准备执行环境", executing: "Bot 正在执行任务", accepting: "集成验收中",
   starting: "启动应用中", completed: "自动执行完成", blocked: "自动执行受阻",
   interrupted: "自动执行已中断", paused: "自动执行已暂停",
+  waiting_rework: "等待返工修复", waiting_decision: "等待人工决定",
 };
-const ACTIVE = new Set(["preparing", "executing", "accepting", "starting", "paused"]);
+const ACTIVE = new Set(["preparing", "executing", "accepting", "starting", "paused", "waiting_rework"]);
 
 export function ProjectAutomationPanel({ run, onChange }: { run: any; onChange: () => void }) {
   const [confirm, setConfirm] = useState(false);

@@ -68,13 +68,14 @@ async def test_commit_then_deliver_once_and_replay_is_idempotent(bench) -> None:
         assert len((await session.execute(select(ReworkOutboxRow))).scalars().all()) == 1
         delivered = await deliver_pending(session, BUS, run_id=run.id)
         await session.commit()
-    assert delivered == 1
+        BUS.notify_many(delivered)
+    assert len(delivered) == 1
     async with bench.db_session() as session:
         events = (await session.execute(select(EventRow).order_by(EventRow.seq))).scalars().all()
         replay = await deliver_pending(session, BUS, run_id=run.id)
         await session.commit()
     assert len(events) == 1
-    assert replay == 0
+    assert replay == []
     assert events[0].payload_json.find("event_key") >= 0
 
 
@@ -138,3 +139,20 @@ async def test_projection_pending_blocks_dispatch(bench) -> None:
     bench._refresh_ready(run)
     assert run.tasks["T-01"]["state"] == "blocked"
     assert run.tasks["T-01"]["rework_blocked_by"]
+
+@pytest.mark.asyncio
+async def test_outbox_delivery_does_not_notify_sse_before_commit(bench) -> None:
+    run = await _run(bench)
+    queue = BUS.subscribe(run.id)
+    try:
+        async with bench.db_session() as session:
+            await EventOutbox(session).enqueue(run.id, "k-commit", "rework.problem_reported", subject="P-1")
+            delivered = await deliver_pending(session, BUS, run_id=run.id)
+            # The outbox row is delivered inside the transaction, but subscribers
+            # must stay dark until the caller commits.
+            assert queue.empty()
+            await session.commit()
+            BUS.notify_many(delivered)
+        assert not queue.empty()
+    finally:
+        BUS.unsubscribe(run.id, queue)

@@ -128,3 +128,29 @@ def test_unaffected_lists_all_other_tasks_with_reason() -> None:
     )
     assert impact.unaffected == ["T-02", "T-03"]
     assert impact.reasons["T-02"]
+
+def test_stale_trace_edge_is_unknown() -> None:
+    links = [{"from": "iface:api", "to": "T-05", "kind": "verification", "version": "1.0"}]
+    impact = compute_impact(
+        [ArtifactRef(kind="DESIGN", id="iface:api")],
+        links,
+        _tasks(**{"T-05": "done"}),
+        approved_versions={"iface:api": "2.0"},
+    )
+    assert "T-05" in impact.unknown
+    assert "T-05" not in impact.reverify
+
+
+def test_dependency_path_promotes_a_verification_only_node_to_redo() -> None:
+    links = [
+        {"from": "iface:api", "to": "T-05", "kind": "verification"},
+        {"from": "iface:api", "to": "T-06", "kind": "dependency"},
+        {"from": "T-06", "to": "T-05", "kind": "dependency"},
+    ]
+    impact = compute_impact(
+        [ArtifactRef(kind="DESIGN", id="iface:api")],
+        links,
+        _tasks(**{"T-05": "done", "T-06": "done"}),
+    )
+    assert "T-05" in impact.redo
+    assert "T-05" not in impact.reverify

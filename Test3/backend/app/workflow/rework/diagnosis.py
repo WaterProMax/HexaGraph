@@ -108,11 +108,14 @@ def facts_from_run(run: Any) -> RunFacts:
     }
     files: set[str] = set()
     checks: set[str] = set()
+    modules: set[str] = set()
     active_attempt = ""
     for code, task in tasks.items():
         card = (task or {}).get("card") or {}
         files.update(str(item) for item in (card.get("write_set") or []))
         files.update(str(item) for item in (card.get("outputs") or []))
+        if card.get("module"):
+            modules.add(str(card["module"]))
         for index, check in enumerate(card.get("acceptance") or []):
             checks.add(f"{code}:{index}")
             checks.add(str((check or {}).get("from_criterion") or ""))
@@ -132,9 +135,14 @@ def facts_from_run(run: Any) -> RunFacts:
         design_items=design_items,
         plan_tasks=plan_tasks,
         checks={item for item in checks if item},
-        modules={str(code) for code in tasks},
+        modules=modules or {str(code) for code in tasks},
         files=files,
-        discussion_items=set(),
+        discussion_items={
+            str(item)
+            for item in (artifacts.get("discussion_items") or [])
+            if item
+        }
+        | ({str(artifacts["discussion_session_id"])} if artifacts.get("discussion_session_id") else set()),
         active_attempt=active_attempt,
         baseline_hashes=baselines,
         observed_commit=str(artifacts.get("observed_commit") or ""),

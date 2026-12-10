@@ -101,6 +101,7 @@ async def test_execute_creates_repair_attempt_and_blocker(bench) -> None:
     assert result["execution"]["status"] == "succeeded"
     task = bench.runs[run_id].tasks["T-01"]
     assert task["attempt"]["purpose"] == "repair"
+    assert "rework_purpose" not in task
     async with bench.db_session() as session:
         blockers = await BlockerRepository(session).list(run_id)
     assert [item.problem_id for item in blockers] == [problem_id]

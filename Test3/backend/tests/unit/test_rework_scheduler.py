@@ -86,3 +86,30 @@ async def test_projection_pending_blocks_new_dispatch(bench) -> None:
     bench._refresh_ready(run)
     assert all(task["state"] == "blocked" for task in run.tasks.values())
     assert await bench.schedule_once(run) == []
+
+@pytest.mark.asyncio
+async def test_stale_to_ready_respects_blocker_and_dependencies(bench, monkeypatch) -> None:
+    run = await _run(bench)
+
+    async def fake_execute(run, code):
+        return {"state": run.tasks[code]["state"], "kind": "fake"}
+
+    monkeypatch.setattr(bench, "execute_task", fake_execute)
+    run.tasks["T-01"]["state"] = "stale"
+    run.tasks["T-02"]["state"] = "done"
+    await bench._schedule_once_locked(run, allowed=None)
+    assert run.tasks["T-01"]["state"] == "ready"
+    bench.rework_blockers[run.id] = {"T-01": {"P-1": "rework"}}
+    run.tasks["T-01"]["state"] = "stale"
+    await bench._schedule_once_locked(run, allowed=None)
+    assert run.tasks["T-01"]["state"] == "stale"
+
+
+@pytest.mark.asyncio
+async def test_conflict_task_is_not_dispatched_while_rework_blocked(bench) -> None:
+    run = await _run(bench)
+    run.tasks["T-01"]["state"] = "ready"
+    run.tasks["T-01"]["conflict_resolve"] = True
+    bench.rework_blockers[run.id] = {"T-01": {"P-1": "rework"}}
+    started = await bench._schedule_once_locked(run, allowed=None)
+    assert "T-01" not in started

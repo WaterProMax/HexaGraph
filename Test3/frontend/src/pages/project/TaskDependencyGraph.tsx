@@ -94,6 +94,8 @@ export interface TaskDependencyGraphProps {
   feedbackEdges?: FeedbackGraphEdge[];
   /** Clicking a feedback badge/edge opens the problem detail (when supplied). */
   onSelectProblem?: (problemId: string) => void;
+  /** Impact buckets keyed by task code; visual highlight only, never layout. */
+  highlightCodes?: Record<string, "redo" | "reverify" | "wait">;
   /** Layout affinity; "packages" keeps the wider column/card gaps. */
   kind?: "packages" | "tasks" | "modules" | "empty";
   ariaLabel?: string;
@@ -156,6 +158,15 @@ function TwinTaskNode({ data }: { data: any }) {
           {data.assignee ? `派发：${data.assignee}` : "未派发"}
         </div>
       )}
+      {data.reworkHighlight && (
+        <span
+          className={`rework-impact-badge impact-${data.reworkHighlight}`}
+          data-testid={`graph-impact-${data.code}`}
+          style={{ fontSize: 10.5, color: data.reworkHighlight === "redo" ? "#9b1c27" : data.reworkHighlight === "reverify" ? "#0054b8" : "#718b9f" }}
+        >
+          {data.reworkHighlight === "redo" ? "需重做" : data.reworkHighlight === "reverify" ? "需复验" : "等待"}
+        </span>
+      )}
       {data.feedbackCount > 0 && (
         <button
           type="button"
@@ -197,6 +208,7 @@ export function TaskDependencyGraph({
   onSelect,
   feedbackEdges = [],
   onSelectProblem,
+  highlightCodes = {},
   kind,
   ariaLabel = "任务依赖图",
   emptyText = "还没有任务依赖图。生成任务计划后，节点会按依赖关系显示在这里。",
@@ -310,9 +322,10 @@ export function TaskDependencyGraph({
           feedbackLabel: feedbackByTarget.get(nodeIds[index])?.[0]?.label || "",
           feedbackProblemId: feedbackByTarget.get(nodeIds[index])?.[0]?.problemId || "",
           onSelectProblem,
+          reworkHighlight: highlightCodes[nodeIds[index]] || "",
         },
       })),
-    [feedbackByTarget, layered, nodeIds, onSelectProblem, selected, tasks],
+    [feedbackByTarget, highlightCodes, layered, nodeIds, onSelectProblem, selected, tasks],
   );
 
   const edgePorts = useMemo(() => {

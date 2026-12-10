@@ -134,6 +134,7 @@ from app.storage.models import BotRow, EventRow, ProjectMembershipRow
 from app.tools.sandbox import in_write_set, run_command
 from app.tools.taskset import TaskToolset
 from app.trace.service import TraceGraph
+from app.workflow.rework.policy import stale_to_ready_guard
 from app.workspace.environment_plan import (
     ANALYSIS_FILE,
     cached_config,
@@ -4384,13 +4385,45 @@ class Workbench:
         async with self._run_locks.write_scope(run.id):
             return await self._schedule_once_locked(run, allowed=allowed)
 
+    def _rework_blocker_views(self, run_id: str, code: str) -> list[dict[str, object]]:
+        cache = (getattr(self, "rework_blockers", {}) or {}).get(run_id, {}) or {}
+        views: list[dict[str, object]] = [
+            {"task_code": code, "owner_kind": "problem", "owner_id": problem_id, "active": True}
+            for problem_id in (cache.get(code) or {})
+        ]
+        views.extend(
+            {"task_code": "", "owner_kind": "human", "owner_id": owner_id, "active": True}
+            for owner_id in (cache.get("") or {})
+        )
+        return views
+
     async def _schedule_once_locked(self, run: RunState, *, allowed: set[str] | None = None) -> list[str]:
         if run.paused:
             return []
         if run.status in {"done", "terminated"}:
             return []
-        for task in run.tasks.values():
-            if task["state"] == "stale" and not task.get("paused"):
+        rework_blockers = (getattr(self, "rework_blockers", {}) or {}).get(run.id, {}) or {}
+        projection_pending = bool(((run.artifacts.get("rework") or {}).get("projection_pending")))
+        for code, task in run.tasks.items():
+            if task["state"] != "stale" or task.get("paused"):
+                continue
+            card = task.get("card") or {}
+            deps = list(card.get("depends_on") or [])
+            deps_done = all(
+                (run.tasks.get(dep) or {}).get("state") == "done"
+                or ((run.tasks.get(dep) or {}).get("state") == "skipped" and dep in run.skip_continue)
+                for dep in deps
+            )
+            guard_ok, _reasons = stale_to_ready_guard(
+                dependencies_done=deps_done,
+                blockers=self._rework_blocker_views(run.id, code),
+                locked=bool(task.get("locked_by")),
+                budget_exhausted=self._task_over_budget(run, task),
+                authorization_valid=(allowed is None or code in allowed),
+                manual_paused=run.paused or bool(rework_blockers.get("")),
+                task_code=code,
+            )
+            if guard_ok and not projection_pending:
                 self._set_state(run, task, "change_approved")
         self._refresh_ready(run)
         started: list[str] = []
@@ -4403,6 +4436,9 @@ class Workbench:
                 and not t["paused"]
                 and not t.get("needs_reconciliation")
                 and not t["locked_by"]
+                and not rework_blockers.get(t["code"])
+                and not rework_blockers.get("")
+                and not projection_pending
                 and t["code"] not in started
                 and (allowed is None or t["code"] in allowed)
             ]
@@ -4426,8 +4462,9 @@ class Workbench:
                         for c, t in run.tasks.items()
                         if t["paused"]
                         or t.get("needs_reconciliation")
-                        or (c in (rework_blockers.get(c) or {}) and bool(rework_blockers.get(c)))
+                        or bool(rework_blockers.get(c))
                         or bool(rework_blockers.get(""))
+                        or projection_pending
                     },
                     locked={c for c, t in run.tasks.items() if t["locked_by"]},
                     running=running,
@@ -5312,6 +5349,15 @@ class Workbench:
         if action in {"retry", "resume", "skip", "force-pass", "takeover", "submit-takeover"}:
             self._reject_retired(run)
         task = run.tasks[code]
+        rework = (getattr(self, "rework_blockers", {}) or {}).get(run.id, {}) or {}
+        if action in {"retry", "submit-takeover", "force-pass", "takeover"} and (
+            rework.get(code) or rework.get("")
+        ):
+            raise GrantRejected(
+                "rework_blocked",
+                "task has an active rework problem or human pause; resolve it through the problem route",
+                status_code=409,
+            )
         if action in {"retry", "submit-takeover", "force-pass", "takeover"}:
             # Reject before changing state/revisions or creating a worktree: a
             # granted run must not be half-way through a control action while
@@ -5677,6 +5723,15 @@ class Workbench:
 
     def monitor_snapshot(self, run: RunState, assignee_names: dict[str, str] | None = None) -> dict[str, Any]:
         snapshot = build_monitor_snapshot(run, self.models, self.registry, assignee_names=assignee_names)
+        cache = (getattr(self, "rework_blockers", {}) or {}).get(run.id, {}) or {}
+        snapshot["rework"] = {
+            "blockers": [
+                {"task_code": code, "problem_id": problem_id, "reason": reason}
+                for code, problems in cache.items()
+                for problem_id, reason in problems.items()
+            ],
+            "projection_pending": bool(((run.artifacts.get("rework") or {}).get("projection_pending"))),
+        }
         snapshot["workflow"] = self.workflow_projection(run)
         return snapshot
 
@@ -5707,6 +5762,12 @@ class Workbench:
     async def accept(self, run: RunState) -> dict[str, Any]:
         self._reject_retired(run)
         await self._invalidate_if_drifted(run)
+        if (getattr(self, "rework_blockers", {}) or {}).get(run.id):
+            raise GrantRejected(
+                "rework_active",
+                "run has active rework problems; close or resolve them before whole-run acceptance",
+                status_code=409,
+            )
         await self._require_execution_authorization(run, "accept")
         self._require_execution_safety(run)
         if run_execution_profile(run) == PROFILE_GRANTED:
