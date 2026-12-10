@@ -5,7 +5,7 @@
 
 ## 实际修改
 
-ASGI e2e、Playwright 专用配置/server/spec、验收与交接文档；`npm run test:e2e:rework` 已通过（1 test，simulated executor），真实 Git/命令工具闭环仍未执行；完整回归只剩基准失败。
+ASGI e2e、Playwright 专用配置/server/spec、真实工具 live E2E、验收与交接文档；`npm run test:e2e:rework` 1 passed（simulated）；`test_rework_live_tools.py` 1 passed（真实模型/真实 coder/真实 Git/pytest）；完整回归只剩基准失败。
 
 ## 契约与迁移
 

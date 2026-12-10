@@ -13,7 +13,7 @@
 
 ## 实际验证
 
-test_rework_api.py, test_module_acceptance_and_defects.py
+test_rework_api.py, test_module_acceptance_and_defects.py, test_rework_live_tools.py（真实 pytest/合并/复验）
 
 ## 剩余问题
 

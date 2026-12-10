@@ -176,6 +176,24 @@ uv run pytest -q -m live tests/integration/test_rework_live_diagnosis.py -s
 `candidate_kind`）；修正 prompt 并强制 `DiagnosisSubmit` JSON schema 后通过。live 测试只证明
 机制，不证明模型对所有业务根因都准确。
 
+## 7.1 真实工具闭环（live）
+
+```bash
+set -a; . /Users/cenghuanxiao/Desktop/HexaGraph-Test3-agent-v1/Test3/.env; set +a
+cd Test3/backend
+uv run pytest -q -m live tests/e2e/test_rework_live_tools.py -s
+```
+
+结果：**1 passed**。临时 Python 项目故意让 `add(2,3)` 返回 4：
+
+1. 真实 `rework_diagnosis`（qwen-max）输出 `implementation_defect` / `task:T-01`；
+2. 真实 coder 工具 Agent 在 Git worktree 中把 `src/calc.py` 改成 `return a + b`；
+3. 真实 `python -m pytest -q`：`2 passed`；
+4. 真实代码评审 pass、合并，attempt purpose=`repair`；
+5. 复验后问题状态 `resolved`。
+
+该测试使用临时 data/projects，不触碰用户目录。模型存在波动，live 测试可能因模型输出质量失败；失败按真实失败报告。
+
 ## 8. 未执行（NOT_RUN）
 
 - 历史 `closeout` 测试按约定不跑。
