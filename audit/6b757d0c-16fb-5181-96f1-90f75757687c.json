@@ -56,13 +56,13 @@
     },
     {
       "code": "W2-01",
-      "state": "verifying",
-      "revision": 19
+      "state": "done",
+      "revision": 20
     },
     {
       "code": "W2-02",
-      "state": "pending",
-      "revision": 4
+      "state": "ready",
+      "revision": 5
     },
     {
       "code": "W2-03",
@@ -76,18 +76,18 @@
     },
     {
       "code": "W2-05",
-      "state": "pending",
-      "revision": 4
+      "state": "ready",
+      "revision": 5
     },
     {
       "code": "W2-06",
-      "state": "pending",
-      "revision": 4
+      "state": "ready",
+      "revision": 5
     },
     {
       "code": "W2-07",
-      "state": "pending",
-      "revision": 4
+      "state": "ready",
+      "revision": 5
     },
     {
       "code": "W2-08",
