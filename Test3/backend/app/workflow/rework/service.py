@@ -854,13 +854,22 @@ class ReworkService:
     ) -> dict[str, bool]:
         targets = diagnosis.target_candidates or problem.source_refs
         source = problem.source_refs
+        # Evidence from an older execution/generation cannot close the current
+        # round: only records bound to the latest execution (or unbound legacy
+        # records for compatibility) count.
+        current = problem.latest_execution_id
+        current_records = [
+            item
+            for item in records
+            if item.result == "passed" and (not current or not item.rework_id or item.rework_id == current)
+        ]
         target_ok = any(
             _check_group(item.check_id, targets, item.task_code)
-            for item in records
+            for item in current_records
         )
         source_ok = any(
             _check_group(item.check_id, source, item.task_code)
-            for item in records
+            for item in current_records
         )
         if not source:
             source_ok = target_ok
@@ -997,8 +1006,11 @@ async def recover_rework_state(bench: Any) -> None:
             for blocker in await BlockerRepository(session).list(run_id, active_only=True):
                 target = "" if blocker.owner_kind == "human" else blocker.task_code
                 blockers.setdefault(run_id, {}).setdefault(target, {})[blocker.problem_id or blocker.owner_id] = blocker.reason
-        await deliver_pending(session, BUS)
-        await session.commit()
+        try:
+            await deliver_pending(session, BUS)
+            await session.commit()
+        except Exception:  # noqa: BLE001 - pending outbox retries on the next boot/command
+            await session.rollback()
     bench.rework_blockers = blockers
     for run in bench.runs.values():
         record = (getattr(run, "artifacts", None) or {}).get("rework") or {}
