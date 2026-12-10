@@ -47,6 +47,7 @@ async def _done_run(bench) -> tuple[str, str]:
     run.artifacts["plan"] = TaskGraph(tasks=[_card()]).model_dump()
     bench._materialize_tasks(run)
     run.tasks["T-01"]["state"] = "done"
+    run.tasks["T-01"]["attempt_history"] = [{"attempt_id": "old-attempt", "status": "finished_ok"}]
     service = ReworkService(bench)
     problem = (
         await service.report(
@@ -102,6 +103,7 @@ async def test_execute_creates_repair_attempt_and_blocker(bench) -> None:
     task = bench.runs[run_id].tasks["T-01"]
     assert task["attempt"]["purpose"] == "repair"
     assert "rework_purpose" not in task
+    assert "old-attempt" not in result["execution"]["attempt_ids"]
     async with bench.db_session() as session:
         blockers = await BlockerRepository(session).list(run_id)
     assert [item.problem_id for item in blockers] == [problem_id]
