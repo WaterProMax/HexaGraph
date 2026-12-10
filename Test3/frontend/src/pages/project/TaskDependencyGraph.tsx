@@ -14,6 +14,7 @@ import { readableFlowEdge } from "../../flowEdgeStyle";
 import { useFlowNodeHover } from "../../useFlowNodeHover";
 import { layoutLayered, structureKey } from "../../flowLayout";
 import { layeredEdgeTypes } from "../../LayeredEdge";
+import { reworkEdgeTypes } from "../../ReworkFeedbackEdge";
 import {
   FLOW_MAX_ZOOM,
   FLOW_MIN_ZOOM,
@@ -59,6 +60,20 @@ export interface DependencyGraphEdge {
   target: string;
 }
 
+/**
+ * Feedback edges are a visual overlay only.  They are deliberately a separate
+ * input from `edges`, so they cannot enter the execution DAG layout, structure
+ * hash or transitive reduction.
+ */
+export interface FeedbackGraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  problemId?: string;
+  label?: string;
+  state?: string;
+}
+
 export interface TaskDependencyGraphProps {
   tasks: WorkstationTaskLike[];
   /**
@@ -75,6 +90,10 @@ export interface TaskDependencyGraphProps {
   focusNodeId?: string | null;
   /** Receives the clicked/focused node id (task scenes: the task code). */
   onSelect?: (nodeId: string) => void;
+  /** Visual-only feedback edges; never merged into the execution DAG. */
+  feedbackEdges?: FeedbackGraphEdge[];
+  /** Clicking a feedback badge/edge opens the problem detail (when supplied). */
+  onSelectProblem?: (problemId: string) => void;
   /** Layout affinity; "packages" keeps the wider column/card gaps. */
   kind?: "packages" | "tasks" | "modules" | "empty";
   ariaLabel?: string;
@@ -137,12 +156,28 @@ function TwinTaskNode({ data }: { data: any }) {
           {data.assignee ? `派发：${data.assignee}` : "未派发"}
         </div>
       )}
+      {data.feedbackCount > 0 && (
+        <button
+          type="button"
+          className="rework-badge nodrag"
+          data-testid={`graph-rework-badge-${data.code}`}
+          title={data.feedbackLabel || "存在返工反馈"}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (data.feedbackProblemId) data.onSelectProblem?.(data.feedbackProblemId);
+          }}
+          style={{ borderColor: "#7b4fd6", color: "#5a379e" }}
+        >
+          返工 {data.feedbackCount}
+        </button>
+      )}
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </div>
   );
 }
 
 const nodeTypes = { twinTask: TwinTaskNode };
+const edgeTypes = { ...layeredEdgeTypes, ...reworkEdgeTypes };
 
 /** Quantised so small container changes (splitter drags) do not reshuffle edge-less grids. */
 function aspectBucket(w: number, h: number): number {
@@ -160,6 +195,8 @@ export function TaskDependencyGraph({
   selected,
   focusNodeId,
   onSelect,
+  feedbackEdges = [],
+  onSelectProblem,
   kind,
   ariaLabel = "任务依赖图",
   emptyText = "还没有任务依赖图。生成任务计划后，节点会按依赖关系显示在这里。",
@@ -238,6 +275,21 @@ export function TaskDependencyGraph({
     return { x: point.x + (layered.nodeWidth || 0) / 2, y: point.y + (layered.nodeHeight || 0) / 2 };
   }, [layered, nodeIds, selected]);
 
+  const feedbackSpecs = useMemo(
+    () =>
+      feedbackEdges.filter(
+        (edge) => known.has(edge.source) && known.has(edge.target) && edge.id,
+      ),
+    [feedbackEdges, known],
+  );
+  const feedbackByTarget = useMemo(() => {
+    const map = new Map<string, FeedbackGraphEdge[]>();
+    for (const edge of feedbackSpecs) {
+      map.set(edge.target, [...(map.get(edge.target) || []), edge]);
+    }
+    return map;
+  }, [feedbackSpecs]);
+
   const flowNodes = useMemo<Node[]>(
     () =>
       tasks.map((task, index) => ({
@@ -251,9 +303,16 @@ export function TaskDependencyGraph({
         draggable: false,
         connectable: false,
         ariaLabel: `${task.code} ${task.title}，${STATUS_LABELS[task.status] || STATUS_LABELS.pending}`,
-        data: { ...task, selected: Boolean(selected) && selected === nodeIds[index] },
+        data: {
+          ...task,
+          selected: Boolean(selected) && selected === nodeIds[index],
+          feedbackCount: (feedbackByTarget.get(nodeIds[index]) || []).length,
+          feedbackLabel: feedbackByTarget.get(nodeIds[index])?.[0]?.label || "",
+          feedbackProblemId: feedbackByTarget.get(nodeIds[index])?.[0]?.problemId || "",
+          onSelectProblem,
+        },
       })),
-    [layered, nodeIds, selected, tasks],
+    [feedbackByTarget, layered, nodeIds, onSelectProblem, selected, tasks],
   );
 
   const edgePorts = useMemo(() => {
@@ -286,6 +345,30 @@ export function TaskDependencyGraph({
 
   const statusById = useMemo(() => new Map(tasks.map((task) => [nodeIdOf(task), task.status])), [tasks]);
 
+  const feedbackFlowEdges = useMemo<Edge[]>(
+    () =>
+      feedbackSpecs
+        // A same-node problem shows a badge on the node, never a fake
+        // self-dependency edge.
+        .filter((edge) => edge.source !== edge.target)
+        .map((edge) => ({
+          id: `feedback-flow:${edge.id}`,
+          source: edge.source,
+          target: edge.target,
+          type: "reworkFeedback",
+          selectable: false,
+          focusable: false,
+          data: {
+            problem_id: edge.problemId || edge.id,
+            label: edge.label || "返工",
+            state: edge.state || "",
+          },
+          style: { stroke: "#7b4fd6", strokeWidth: 1.8, strokeDasharray: "6 4" },
+          className: "flow-edge--feedback",
+        })),
+    [feedbackSpecs],
+  );
+
   const flowEdges = useMemo<Edge[]>(
     () =>
       edgeSpecs.map((edge) => ({
@@ -316,6 +399,7 @@ export function TaskDependencyGraph({
     }
   };
 
+  const allFlowEdges = useMemo(() => [...flowEdges, ...feedbackFlowEdges], [feedbackFlowEdges, flowEdges]);
   const rootClass = ["task-dependency-graph", className].filter(Boolean).join(" ");
   // `emptyText === null` keeps the bare canvas (Workstation draws its own notice over it).
   const showCanvas = tasks.length > 0 || emptyText === null;
@@ -363,9 +447,9 @@ export function TaskDependencyGraph({
         <ReactFlow
           aria-label={ariaLabel}
           nodes={flowNodes}
-          edges={flowEdges}
+          edges={allFlowEdges}
           nodeTypes={nodeTypes}
-          edgeTypes={layeredEdgeTypes}
+          edgeTypes={edgeTypes}
           defaultViewport={{ x: 24, y: 24, zoom: 1 }}
           minZoom={FLOW_MIN_ZOOM}
           maxZoom={FLOW_MAX_ZOOM}
@@ -378,6 +462,13 @@ export function TaskDependencyGraph({
           onNodeMouseEnter={(_, node) => hoverNode(node.id)}
           onNodeMouseLeave={(_, node) => leaveNode(node.id)}
         >
+          <svg style={{ position: "absolute", width: 0, height: 0 }} aria-hidden="true">
+            <defs>
+              <marker id="rework-feedback-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#7b4fd6" />
+              </marker>
+            </defs>
+          </svg>
           <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#8abbd0" />
           <Controls
             position="top-right"

@@ -35,6 +35,11 @@ import { ProjectRepositoryPanel } from "./project/ProjectRepositoryPanel";
 import { ProjectAutomationPanel } from "./project/ProjectAutomationPanel";
 import { DiscussionReviewPanel } from "./project/DiscussionReviewPanel";
 import { DefectList } from "./project/DefectList";
+import { ReworkListPanel } from "./project/rework/ReworkListPanel";
+import { ReworkDetailPanel } from "./project/rework/ReworkDetailPanel";
+import { ReworkDecisionPanel } from "./project/rework/ReworkDecisionPanel";
+import { ReworkImpactPanel } from "./project/rework/ReworkImpactPanel";
+import { feedbackEdgesFromProblems } from "./project/rework/reworkProjection";
 import { AgentEvaluationPanel } from "./project/AgentEvaluationPanel";
 import { RequirementTracePanel } from "./project/RequirementTracePanel";
 import { RunEventTimeline } from "./project/RunEventTimeline";
@@ -304,6 +309,68 @@ export default function Workstation() {
     () => (Array.isArray(defectRes?.items) ? defectRes.items : []),
     [defectRes],
   );
+
+  const { data: reworkRes, refetch: refetchReworks } = useQuery({
+    queryKey: ["workstation-reworks", activeRunId],
+    queryFn: () => api.reworks(activeRunId!),
+    enabled: !!activeRunId,
+    retry: false,
+  });
+  const reworkProblems = useMemo(
+    () => (Array.isArray(reworkRes?.items) ? reworkRes.items : []),
+    [reworkRes],
+  );
+  const [selectedProblemId, setSelectedProblemId] = useState<string | null>(null);
+  const [reworkError, setReworkError] = useState<string | null>(null);
+  const [reworkBusy, setReworkBusy] = useState(false);
+  const selectedProblem = useMemo(
+    () => reworkProblems.find((problem: any) => problem.problem_id === selectedProblemId) || null,
+    [reworkProblems, selectedProblemId],
+  );
+  const { data: reworkDetail, refetch: refetchReworkDetail } = useQuery({
+    queryKey: ["workstation-rework-detail", selectedProblemId],
+    queryFn: () => api.rework(selectedProblemId!),
+    enabled: !!selectedProblemId,
+    retry: false,
+  });
+  const { data: reworkPreview } = useQuery({
+    queryKey: ["workstation-rework-preview", selectedProblemId, selectedProblem?.revision],
+    queryFn: () => api.reworkPreview(selectedProblemId!),
+    enabled: !!selectedProblemId && ["reported", "diagnosing", "needs_triage", "needs_decision", "planned"].includes(selectedProblem?.workflow_state || ""),
+    retry: false,
+  });
+  const reworkFeedbackEdges = useMemo(
+    () =>
+      feedbackEdgesFromProblems(reworkProblems)
+        .filter((edge: any) => edge.source_ref.kind === "task" && edge.target_ref.kind === "task")
+        .map((edge: any) => ({
+          id: edge.id,
+          source: edge.source_ref.id,
+          target: edge.target_ref.id,
+          problemId: edge.problem_id,
+          label: edge.label,
+          state: edge.state,
+        })),
+    [reworkProblems],
+  );
+  const reworkActor = actorBotId || "owner";
+  const refreshRework = async () => {
+    await refetchReworks();
+    if (selectedProblemId) await refetchReworkDetail();
+  };
+  const runReworkCommand = async (command: () => Promise<unknown>) => {
+    setReworkBusy(true);
+    setReworkError(null);
+    try {
+      await command();
+      await refreshRework();
+    } catch (error: any) {
+      setReworkError(error?.message || "操作失败");
+      if (error?.status === 409) await refreshRework();
+    } finally {
+      setReworkBusy(false);
+    }
+  };
 
   const reviewSessionId = sessions[0]?.session_id;
   const { data: reviewRes } = useQuery({
@@ -1219,6 +1286,11 @@ export default function Workstation() {
                     <TaskDependencyGraph
                       tasks={graphItems}
                       edges={mainGraph.edges}
+                      feedbackEdges={reworkFeedbackEdges}
+                      onSelectProblem={(problemId) => {
+                        setSelectedProblemId(problemId);
+                        setActiveTab("exec");
+                      }}
                       kind={mainGraph.kind}
                       selected={selectedItem?.id}
                       focusNodeId={selectedId}
@@ -1445,6 +1517,11 @@ export default function Workstation() {
                         connection={eventConnection}
                         connectionError={eventConnectionError}
                         reconnect={reconnectEvents}
+                        rework={{
+                          active: reworkProblems.filter((item: any) => !["resolved", "rejected", "accepted_risk"].includes(item.workflow_state)).length,
+                          counts: (reworkRes as any)?.counts || {},
+                          projection_pending: Boolean((reworkRes as any)?.projection_pending),
+                        }}
                       />
                       {projectId && actorBotId && (
                         <ProjectMemoryPanel projectId={projectId} actorBotId={actorBotId} isLeader={actorIsLeader} />
@@ -1457,6 +1534,68 @@ export default function Workstation() {
                           setActiveTab("task");
                         }}
                       />
+                      <ReworkListPanel
+                        problems={reworkProblems}
+                        selectedId={selectedProblemId}
+                        projectionPending={Boolean((reworkRes as any)?.projection_pending)}
+                        onSelect={(problemId) => {
+                          setSelectedProblemId(problemId);
+                          setReworkError(null);
+                        }}
+                      />
+                      {selectedProblem && (
+                        <>
+                          <ReworkDetailPanel
+                            problem={selectedProblem}
+                            detail={reworkDetail || undefined}
+                            onLocateTask={(code) => {
+                              setSelectedId(code);
+                              setActiveTab("task");
+                            }}
+                          />
+                          <ReworkImpactPanel
+                            impact={(reworkPreview as any)?.impact || selectedProblem.route_plan?.impact}
+                            route={selectedProblem.route_plan?.route}
+                            onLocateTask={(code) => {
+                              setSelectedId(code);
+                              setActiveTab("task");
+                            }}
+                          />
+                          <ReworkDecisionPanel
+                            problem={selectedProblem}
+                            plan={(reworkPreview as any)?.plan || selectedProblem.route_plan}
+                            actorKind="human"
+                            busy={reworkBusy}
+                            error={reworkError}
+                            onRefresh={() => void refreshRework()}
+                            onDecide={(action, reason) =>
+                              void runReworkCommand(async () => {
+                                await api.decideRework(
+                                  selectedProblem.problem_id,
+                                  {
+                                    decision: action,
+                                    reason,
+                                    expected_revision: selectedProblem.revision,
+                                  },
+                                  reworkActor,
+                                );
+                              })
+                            }
+                            onExecute={() =>
+                              void runReworkCommand(async () => {
+                                await api.executeRework(
+                                  selectedProblem.problem_id,
+                                  {
+                                    expected_revision: selectedProblem.revision,
+                                    idempotency_key: `execute-${selectedProblem.problem_id}-${selectedProblem.revision}`,
+                                  },
+                                  reworkActor,
+                                );
+                              })
+                            }
+                          />
+                        </>
+                      )}
                       <section className="surface" data-testid="exec-timeline" style={{ padding: 16 }}>
                         <div className="section-title">
                           <span>事件时间线</span>

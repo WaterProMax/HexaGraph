@@ -418,6 +418,43 @@ export const api = {
     req(`/runs/${runId}/module-acceptances`, { headers: botHeader(botId) }),
   defects: (runId: string, botId: string) =>
     req(`/runs/${runId}/defects`, { headers: botHeader(botId) }),
+
+  // Rework closed loop (RW-10/RW-11). Reads are read-only projections; no
+  // call here schedules, executes or resolves a problem implicitly.
+  reworks: (runId: string) => req(`/runs/${runId}/reworks`),
+  rework: (problemId: string) => req(`/problems/${problemId}`),
+  reworkPreview: (problemId: string) =>
+    req(`/problems/${problemId}/route-preview`, { method: "POST", body: "{}" }),
+  reportRework: (runId: string, body: unknown, botId: string) =>
+    req(`/runs/${runId}/problems`, {
+      method: "POST",
+      headers: botHeader(botId),
+      body: JSON.stringify(body),
+    }),
+  diagnoseRework: (problemId: string, body: unknown, botId: string) =>
+    req(`/problems/${problemId}/diagnoses`, {
+      method: "POST",
+      headers: botHeader(botId),
+      body: JSON.stringify(body),
+    }),
+  decideRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/decisions`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  executeRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/execute`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  verifyRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/verifications`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
 };
 
 export const CONTROL_ENABLED: Record<string, string[]> = {

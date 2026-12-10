@@ -281,3 +281,52 @@ describe("TaskDependencyGraph", () => {
     expect(screen.getByTestId("flow-edge").getAttribute("data-ortho")).toBe("true");
   });
 });
+describe("TaskDependencyGraph rework feedback overlay", () => {
+  it("draws feedback edges separately and does not change normal dependency edges", () => {
+    render(
+      <TaskDependencyGraph
+        tasks={[task, dependentTask]}
+        feedbackEdges={[
+          { id: "feedback:P-1:task:T-01", source: "T-02", target: "T-01", problemId: "P-1", label: "接口返工" },
+        ]}
+      />,
+    );
+    const normal = screen.getAllByTestId("flow-edge").find((edge) => edge.getAttribute("data-source") === "T-01");
+    expect(normal?.getAttribute("data-target")).toBe("T-02");
+    const feedback = screen
+      .getAllByTestId("flow-edge")
+      .find((edge) => edge.className.includes("flow-edge--feedback"));
+    expect(feedback?.getAttribute("data-source")).toBe("T-02");
+    expect(feedback?.getAttribute("data-target")).toBe("T-01");
+  });
+
+  it("shows a badge for a same-node problem without a fake self edge", () => {
+    const onSelectProblem = vi.fn();
+    render(
+      <TaskDependencyGraph
+        tasks={[task]}
+        feedbackEdges={[
+          { id: "feedback:P-2:task:T-01", source: "T-01", target: "T-01", problemId: "P-2", label: "原地修复" },
+        ]}
+        onSelectProblem={onSelectProblem}
+      />,
+    );
+    expect(
+      screen.queryAllByTestId("flow-edge").filter((edge) => edge.className.includes("flow-edge--feedback")),
+    ).toHaveLength(0);
+    fireEvent.click(screen.getByTestId("graph-rework-badge-T-01"));
+    expect(onSelectProblem).toHaveBeenCalledWith("P-2");
+  });
+
+  it("ignores feedback endpoints that are not task nodes", () => {
+    render(
+      <TaskDependencyGraph
+        tasks={[task]}
+        feedbackEdges={[{ id: "f-x", source: "T-404", target: "T-01", problemId: "P-1" }]}
+      />,
+    );
+    expect(
+      screen.queryAllByTestId("flow-edge").filter((edge) => edge.className.includes("flow-edge--feedback")),
+    ).toHaveLength(0);
+  });
+});

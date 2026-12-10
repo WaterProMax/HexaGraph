@@ -320,3 +320,23 @@ describe("RunMonitorPanel assignment visibility (A4)", () => {
     expect(await screen.findByText("任务已派发")).toBeTruthy();
   });
 });
+describe("RunMonitorPanel rework projection", () => {
+  it("shows active rework, decision wait, stale redo and projection pending separately", () => {
+    render(
+      <RunMonitorPanel
+        runId="r-rework"
+        tasks={[
+          { ...task({ code: "T-01" }), state: "stale", status: "stale", progress: 0 },
+          { ...task({ code: "T-02" }), state: "running", status: "running", progress: 1 },
+        ]}
+        rework={{ active: 2, counts: { fixing: 1, needs_decision: 1 }, projection_pending: true }}
+      />,
+    );
+    const banner = screen.getByTestId("rework-monitor");
+    expect(banner.textContent).toContain("返工 2 项活动");
+    expect(banner.textContent).toContain("修复中 1");
+    expect(banner.textContent).toContain("待决定 1");
+    expect(banner.textContent).toContain("过期需重做 1");
+    expect(banner.textContent).toContain("调度已暂停");
+  });
+});

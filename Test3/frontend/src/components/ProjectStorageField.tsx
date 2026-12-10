@@ -109,7 +109,7 @@ export default function ProjectStorageField({
               <Button icon={<ArrowUpOutlined />} aria-label="上一级" disabled={loading || !listing?.parent} onClick={() => void browse(listing!.parent!)} />
             </Tooltip>
             <Select
-              aria-label="磁盘与主目录" value={listing?.roots.includes(address) ? address : undefined}
+              aria-label="磁盘与主目录" value={listing?.roots?.includes(address) ? address : undefined}
               placeholder="磁盘与主目录" disabled={loading} options={(listing?.roots || []).map((path) => ({ value: path, label: path }))}
               onChange={(path) => void browse(path)}
             />
@@ -125,12 +125,12 @@ export default function ProjectStorageField({
           {error && <Alert type="error" message={error} showIcon />}
           {!error && listing?.reason && <Alert type="warning" message={listing.reason} showIcon />}
           <div className="project-storage-folders" aria-label="子文件夹" aria-busy={loading}>
-            {loading ? <Spin /> : !error && listing?.directories.map((directory) => (
+            {loading ? <Spin /> : !error && (listing?.directories || []).map((directory) => (
               <button key={directory.path} type="button" onClick={() => void browse(directory.path)}>
                 <FolderOutlined aria-hidden="true" /><span>{directory.name}</span>
               </button>
             ))}
-            {!loading && !error && listing?.directories.length === 0 && <p>没有子文件夹</p>}
+            {!loading && !error && (listing?.directories || []).length === 0 && <p>没有子文件夹</p>}
           </div>
           {listing?.truncated && <span>仅显示前 500 个文件夹</span>}
         </div>
