@@ -142,8 +142,21 @@ uv run --with pytest-timeout pytest -q --timeout=60 -m "not live and not closeou
 
 本轮没有新增的全量回归失败。日志：`.artifacts/rw00/pytest-final.log`。
 
-## 6. 未执行（NOT_RUN）
+## 6. 浏览器 E2E
 
-- `npm run test:e2e:rework`：Playwright 真实浏览器与服务未在本环境执行。
+`npm run test:e2e:rework` 已实际执行并通过：
+
+```text
+Running 1 test using 1 worker
+  ✓  e2e/rework/rework-workstation.pw.ts:9:1 › rework detail, decision and recovery are visible and authoritative (2.7s)
+1 passed (4.5s)
+```
+
+- 服务：后端 8782、前端 5182，由 `playwright.rework.config.ts` 自行启动/停止；临时 data/projects；关闭自动 push。
+- 执行器：simulated；因此证明的是前端/HTTP/状态/复验机制，不是真实模型准确率或真实 Git 工具链。
+- 证据：`Test3/frontend/test-results/rework/`（截图、trace；不提交大文件）。
+
+## 7. 未执行（NOT_RUN）
+
 - 真实模型（live）测试按约定不跑。
 - 历史 `closeout` 测试按约定不跑。
