@@ -376,8 +376,8 @@
     },
     {
       "code": "W8-05",
-      "state": "running",
-      "revision": 5
+      "state": "failed",
+      "revision": 6
     },
     {
       "code": "W8-06",
