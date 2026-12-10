@@ -29,6 +29,8 @@ visible_types:
   - requirement
   - completed_proposals
   - user_text
+  - rework_problem
+  - rework_evidence
 
 roles:
   environment_planner:
@@ -38,6 +40,13 @@ roles:
     output_schema: EnvironmentPlan
     visible: [project_environment]
     tools: [inspect_environment, prepare_environment, verify_environment, repair_dependency_manifest]
+  rework_diagnosis:
+    slot: flagship
+    temperature: 0.1
+    prompt: prompts/execution/rework_diagnosis.md
+    output_schema: DiagnosisSubmit
+    visible: [rework_problem, rework_evidence, task_card, diff, command_output, baseline]
+    tools: []
   moderator_merge:
     slot: flagship
     temperature: 0.2

@@ -25,10 +25,11 @@ from app.schemas import common as common_schemas
 from app.schemas import design_input as design_input_schemas
 from app.schemas import docs as doc_schemas
 from app.schemas import project_run as project_run_schemas
+from app.schemas import rework as rework_schemas
 from app.settings import ROOT, RolesFile
 
 SCHEMA_MAP: dict[str, type[BaseModel]] = {}
-for module in (doc_schemas, common_schemas, design_input_schemas, project_run_schemas):
+for module in (doc_schemas, common_schemas, design_input_schemas, project_run_schemas, rework_schemas):
     for name in dir(module):
         obj = getattr(module, name)
         if isinstance(obj, type) and issubclass(obj, BaseModel) and obj is not BaseModel:

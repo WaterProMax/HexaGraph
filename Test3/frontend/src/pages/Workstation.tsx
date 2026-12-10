@@ -353,7 +353,8 @@ export default function Workstation() {
         })),
     [reworkProblems],
   );
-  const reworkActor = actorBotId || "owner";
+  // Local human owner identity; never forward a Bot id as X-Actor.
+  const reworkActor = "owner";
   const refreshRework = async () => {
     await refetchReworks();
     if (selectedProblemId) await refetchReworkDetail();
