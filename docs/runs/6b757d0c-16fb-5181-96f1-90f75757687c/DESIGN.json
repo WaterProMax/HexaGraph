@@ -1,0 +1,492 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "记录存储与持久化",
+      "responsibility": "以“分”为整数单位存储全部收支记录，提供新增、修改、删除、按条件查询与整体覆盖恢复能力，保证保存后异常退出不丢数据（F-09、N-03、N-05、N-06）。",
+      "sources": [
+        "F-09",
+        "F-10",
+        "N-03",
+        "N-05",
+        "N-06",
+        "N-02"
+      ],
+      "provides": [
+        "C1",
+        "C2"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "分类与文案配置",
+      "responsibility": "集中配置预设的单层支出分类（不少于 8 个）与收入分类（不少于 4 个）及界面文案，收支分类互不混用，增删分类不改动页面与统计逻辑（F-02、N-09）。",
+      "sources": [
+        "F-02",
+        "N-09"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "记账面板",
+      "responsibility": "提供极速记一笔的输入界面：金额键盘、分类点选、收支切换、日期回选、备注输入（上限 50 字），并调用存储完成保存（F-01、F-03、F-04、F-08）。",
+      "sources": [
+        "F-01",
+        "F-03",
+        "F-04",
+        "F-08"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "月度汇总与概览",
+      "responsibility": "按月份与收支类型计算支出合计、收入合计、结余及各支出分类金额与整数百分比占比，金额以分整数求和保证与逐笔一致（F-04、F-05、N-03、N-04）。",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-03",
+        "N-04"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "记录列表与查找",
+      "responsibility": "按月切换列表、按分类筛选、按备注关键词搜索，返回全部且仅匹配的记录（F-06）。",
+      "sources": [
+        "F-06"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "记录详情编辑与删除",
+      "responsibility": "从列表进入单笔详情，修改金额、分类、日期、备注或删除该笔，修改后列表、搜索与汇总同步更新（F-07）。",
+      "sources": [
+        "F-07"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "导出与恢复",
+      "responsibility": "将全部记录导出为逐行纯文本（每行一笔，字段与列表一致），并支持粘贴文本整体覆盖恢复，恢复后各字段与原数据完全一致（F-10）。",
+      "sources": [
+        "F-10"
+      ],
+      "provides": [
+        "C8"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D1",
+        "D3"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "record",
+          "type": "object",
+          "required": true,
+          "description": "单笔记录：日期、收支类型、金额（分，整数）、分类编号、备注（≤50 字）"
+        },
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": false,
+          "description": "修改或删除时定位记录的唯一编号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "写入是否成功"
+        },
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "查询返回的记录列表，金额为分整数"
+        }
+      ],
+      "errors": [
+        "invalid_amount",
+        "record_not_found",
+        "storage_write_failed"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "整体覆盖恢复的记录列表"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "restored_count",
+          "type": "integer",
+          "required": true,
+          "description": "恢复成功的记录条数"
+        }
+      ],
+      "errors": [
+        "invalid_format",
+        "storage_write_failed"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "expense_categories",
+          "type": "array",
+          "required": true,
+          "description": "支出分类列表，不少于 8 个，含编号与名称"
+        },
+        {
+          "name": "income_categories",
+          "type": "array",
+          "required": true,
+          "description": "收入分类列表，不少于 4 个，与支出分类互不混用"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C4",
+      "provider": "M3",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "amount_cents",
+          "type": "integer",
+          "required": true,
+          "description": "以分计的金额"
+        },
+        {
+          "name": "category_id",
+          "type": "string",
+          "required": true,
+          "description": "所选分类编号"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "支出或收入"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "记录日期，默认今天，可回选"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": false,
+          "description": "备注，最长 50 字"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "saved",
+          "type": "boolean",
+          "required": true,
+          "description": "保存是否成功"
+        }
+      ],
+      "errors": [
+        "invalid_amount",
+        "note_too_long"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M4",
+      "consumers": [
+        "M3",
+        "M5",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": true,
+          "description": "统计月份，格式 YYYY-MM"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "expense_total_cents",
+          "type": "integer",
+          "required": true,
+          "description": "本月支出合计（分）"
+        },
+        {
+          "name": "income_total_cents",
+          "type": "integer",
+          "required": true,
+          "description": "本月收入合计（分）"
+        },
+        {
+          "name": "balance_cents",
+          "type": "integer",
+          "required": true,
+          "description": "结余（分），收入减支出"
+        },
+        {
+          "name": "category_breakdown",
+          "type": "array",
+          "required": true,
+          "description": "各支出分类金额（分）与整数百分比占比"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C6",
+      "provider": "M5",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": false,
+          "description": "按月切换的月份"
+        },
+        {
+          "name": "category_id",
+          "type": "string",
+          "required": false,
+          "description": "分类筛选条件"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "备注关键词"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "全部且仅匹配的记录列表"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C7",
+      "provider": "M6",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": true,
+          "description": "待修改或删除的记录编号"
+        },
+        {
+          "name": "changes",
+          "type": "object",
+          "required": false,
+          "description": "修改后的金额、分类、日期、备注字段"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "updated",
+          "type": "boolean",
+          "required": true,
+          "description": "修改或删除是否成功"
+        }
+      ],
+      "errors": [
+        "record_not_found",
+        "invalid_amount"
+      ]
+    },
+    {
+      "code": "C8",
+      "provider": "M7",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "粘贴的纯文本，每行一笔记录"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "export_text",
+          "type": "string",
+          "required": true,
+          "description": "导出的纯文本，行数等于记录条数"
+        },
+        {
+          "name": "restored_count",
+          "type": "integer",
+          "required": true,
+          "description": "恢复的记录条数"
+        }
+      ],
+      "errors": [
+        "invalid_format"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "D1",
+      "description": "单笔记录：唯一编号、日期、收支类型、金额（分，整数）、分类编号、备注（≤50 字），本地持久化存储"
+    },
+    {
+      "name": "D2",
+      "description": "分类配置：分类编号、名称、收支归属（支出/收入），集中配置，收支互不混用"
+    },
+    {
+      "name": "D3",
+      "description": "导出文本格式：每行一笔，字段顺序与列表一致（日期、收支、金额、分类、备注）"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "金额一律以“分”为整数存储与求和，显示两位小数，不做浮点累加，保证概览合计与逐笔求和在分位完全相等（N-03）。"
+    },
+    {
+      "id": "DEC-02",
+      "text": "分类占比按整数百分比展示，合计允许落在 99%–101%；验收以各分类金额之和等于支出合计为准（N-04、Q-01）。"
+    },
+    {
+      "id": "DEC-03",
+      "text": "本版仅使用预设单层分类，分类与文案集中配置，增删分类不改动页面与统计逻辑（F-02、N-09、OOS-13）。"
+    },
+    {
+      "id": "DEC-04",
+      "text": "数据仅存本地、离线可用，导出与恢复由用户主动触发，导出为复制文本、恢复为粘贴整体覆盖（N-05、N-06、F-10、OOS-14、OOS-15）。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "若最终确认占比验收口径仍存在分歧，按 DEC-02 以分类金额之和等于支出合计为验收依据，百分比仅作展示。"
+    },
+    {
+      "code": "Q-02",
+      "text": "若平台确认支持导出落盘为文件，则在 M7 增加文件写出能力；未确认前本版仅提供复制文本导出与粘贴恢复（OOS-15）。"
+    },
+    {
+      "code": "Q-03",
+      "text": "存储容量上限与冷启动、保存反馈时延目标需真机实测确认；未实测前按 N-01、N-02 拟议目标设计，不作对外承诺，超出 1 万条上限时提示用户先导出备份。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M3；F-02→M2；F-03→M3；F-04→M3、M4；F-05→M4；F-06→M5；F-07→M6；F-08→M3；F-09→M1；F-10→M1、M7。非功能需求：N-01、N-02 见 Q-03 预案；N-03→M1、M4；N-04→M4；N-05、N-06→M1；N-07、N-08 为界面交付约束，由 M3、M5、M6 的界面实现遵循；N-09→M2。"
+}
