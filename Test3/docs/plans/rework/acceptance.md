@@ -3,7 +3,7 @@
 - 基准 SHA：`23bc9cf665609992594025b12576901ef5ce497c`
 - 实施分支：`codex/rework-closed-loop`
 - 记录日期：2026-12-10
-- 结论：**PARTIAL**。核心后端闭环、迁移、HTTP、前端面板、真实模型诊断、真实 coder/Git/pytest 的同基线修复已跑通；跨基线完整候选/CR 自动化、任务级 generation guard、数百任务浏览器性能仍待完成，不能宣称 G5 全部通过。
+- 结论：**PARTIAL**。核心后端闭环、迁移、HTTP、前端面板、真实模型诊断、真实 coder/Git/pytest 的同基线修复已跑通；跨基线后端候选/CR 生成与采纳已跑通；候选 diff UI、被替换任务关系、恢复点 check 映射、任务级 generation guard、数百任务浏览器性能仍待完成，不能宣称 G5 全部通过。
 
 ## AC 覆盖
 
