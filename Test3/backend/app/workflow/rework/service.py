@@ -947,18 +947,28 @@ class ReworkService:
                 )
                 if execution is not None and execution.status != "succeeded":
                     raise ReworkConflict("repair execution must succeed before reverify")
-        async with self.bench._run_locks.write_scope(run.id):
-            task["rework_purpose"] = "reverify"
-            if task.get("state") in {"done", "failed", "needs_human", "blocked", "stale"}:
-                if can_transition(task["state"], "repair_requested"):
-                    self.bench._set_state(
-                        run, task, "repair_requested", reason=data.reason or "reverify", actor=actor
-                    )
-            self.bench._refresh_ready(run)
+        task_cache = getattr(self.bench, "rework_blockers", {}).get(run.id, {}).get(data.task_code, {})
+        saved_blocker = task_cache.pop(problem_id, None)
         try:
-            result = await self.bench.execute_task(run, data.task_code)
+            async with self.bench._run_locks.write_scope(run.id):
+                task["rework_purpose"] = "reverify"
+                if task.get("state") in {"done", "failed", "needs_human", "blocked", "stale"}:
+                    if can_transition(task["state"], "repair_requested"):
+                        self.bench._set_state(
+                            run, task, "repair_requested", reason=data.reason or "reverify", actor=actor
+                        )
+                self.bench._refresh_ready(run)
+            try:
+                result = await self.bench.execute_task(run, data.task_code)
+            finally:
+                task.pop("rework_purpose", None)
         finally:
-            task.pop("rework_purpose", None)
+            # The dedicated reverify lane bypasses only this problem's own
+            # blocker.  If the re-verification did not finish the task, restore
+            # the blocker so another problem/human pause remains meaningful.
+            if saved_blocker and task.get("state") != "done":
+                task_cache[problem_id] = saved_blocker
+            self.bench._refresh_ready(run)
         await self._persist(run)
         attempt_id = (task.get("attempt") or {}).get("attempt_id")
         return {"task_code": data.task_code, "attempt_id": attempt_id, "result": result}

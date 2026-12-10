@@ -573,6 +573,8 @@ async def test_source_point_reverify_breaks_the_self_lock(app) -> None:
         assert reverified.status_code == 202, reverified.text
         source_attempt = reverified.json()["attempt_id"]
         assert source_attempt
+        assert run.tasks["T-02"]["state"] == "done"
+        assert run.tasks["T-02"]["attempt"]["purpose"] == "reverify"
         target_attempt = run.tasks["T-01"]["attempt"]["attempt_id"]
         first = await client.post(
             f"/api/problems/{problem_id}/verifications",
