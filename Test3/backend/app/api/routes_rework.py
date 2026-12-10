@@ -35,7 +35,10 @@ class ProblemBody(ProblemCreate):
 
 
 class DiagnosisBody(DiagnosisSubmit):
-    pass
+    # Explicit opt-in to run the registered diagnosis role.  An empty JSON body
+    # also means "diagnose with the model"; a structured body is still accepted
+    # for scripted/replay tests and external callers.
+    use_model: bool = False
 
 
 class DecisionBody(DecisionSubmit):
@@ -169,7 +172,12 @@ async def submit_diagnosis(problem_id: str, request: Request) -> Any:
     except ValidationError as exc:
         return _error(400, "validation_error", str(exc))
     try:
-        result = await _service(request).submit_diagnosis(problem_id, body.model_dump(), actor=actor)
+        if body.use_model or not payload:
+            result = await _service(request).diagnose_with_model(problem_id, actor=actor)
+        else:
+            result = await _service(request).submit_diagnosis(
+                problem_id, body.model_dump(exclude={"use_model"}), actor=actor
+            )
     except ValidationError as exc:
         return _error(422, "invalid_structure", str(exc))
     except Exception as exc:  # noqa: BLE001

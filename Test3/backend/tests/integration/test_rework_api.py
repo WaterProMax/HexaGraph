@@ -391,3 +391,35 @@ async def test_human_pause_blocks_repair_even_with_approval(app) -> None:
         result = await _approve_and_execute(client, diagnosed, key="paused-exec")
         assert result["status"] == 409
         assert "paused" in result["body"]["detail"]
+
+@pytest.mark.asyncio
+async def test_empty_diagnosis_body_uses_the_registered_model_role(app, monkeypatch) -> None:
+    from app.schemas.rework import ArtifactRef, DiagnosisSubmit
+
+    async def fake_call_agent(role, inputs, *, registry, gateway, **kwargs):
+        assert role == "rework_diagnosis"
+        assert inputs["rework_problem"]["problem_id"]
+        return DiagnosisSubmit(
+            candidate_kind="implementation_defect",
+            violations=["F1"],
+            target_candidates=[ArtifactRef(kind="task", id="T-01")],
+            facts=["check failed: id missing"],
+            unknowns=[],
+            suggested_route="task_repair",
+        )
+
+    monkeypatch.setattr("app.agents.runtime.call_agent", fake_call_agent)
+    run_id = _run(app)
+    async with _client(app) as client:
+        problem_id = (await _report(client, run_id))["problem"]["problem_id"]
+        response = await client.post(
+            f"/api/problems/{problem_id}/diagnoses",
+            json={},
+            headers={"X-Bot-Id": "reviewer"},
+        )
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["model"]["used"] is True
+        assert body["model"]["role"] == "rework_diagnosis"
+        assert body["diagnosis"]["target_candidates"][0]["id"] == "T-01"
+        assert body["problem"]["workflow_state"] in {"planned", "needs_decision"}

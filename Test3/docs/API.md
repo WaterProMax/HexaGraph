@@ -708,7 +708,7 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 | 方法 | 路径 | 请求 | 响应 | 主要错误 |
 |---|---|---|---|---|
 | POST | `/api/runs/{run_id}/problems` | `{kind, detail, task_code?, source_refs[], evidence_refs[], signature?, baseline_hashes?}` | 201 `{problem, duplicate}` | 400 validation_error；404 run_not_found；422 invalid_target |
-| POST | `/api/problems/{id}/diagnoses` | `DiagnosisSubmit`（candidate_kind、target_candidates、facts、unknowns…） | 201 `{problem, diagnosis, plan}` | 409 revision_conflict；422 invalid_target/invalid_structure |
+| POST | `/api/problems/{id}/diagnoses` | `DiagnosisSubmit`（candidate_kind、target_candidates、facts、unknowns…）；空 body 或 `use_model=true` 调用 `rework_diagnosis` 真实模型 | 201 `{problem, diagnosis, plan, model?}` | 409 revision_conflict；422 invalid_target/invalid_structure |
 | POST | `/api/problems/{id}/route-preview` | `{route?, target_refs?}` | 200 `{problem, diagnosis, plan, impact, read_only:true}` | 404；422 |
 | POST | `/api/problems/{id}/decisions` | `{decision, route?, target_refs[], reason, expected_revision}` | 201 `{problem, decision, plan}` | 403 仅负责人；409 revision_conflict |
 | POST | `/api/problems/{id}/execute` | `{expected_revision, idempotency_key, decision_id?}`（或 `Idempotency-Key`） | 202 `{problem, execution, plan, results}` | 403 授权缺失；409 revision/baseline/active execution；422 |

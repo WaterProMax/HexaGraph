@@ -39,12 +39,12 @@
 ## 回归
 
 - 前端：`npm test`、`npm run build`、`npm run test:e2e:types` 均通过（见 `baseline-tests.md` 及 `.artifacts/`）。
-- 后端：新增 120+ 测试通过（含 permissions、scheduler、execution、acceptance binding）；全量 `not live/not closeout` 为 11 failed（10 个真实工具 E2E 在基准 SHA 复现 + 1 个 Windows 平台专用单测），无新增全量失败；使用 `pytest-timeout` 规避基准跨文件挂起，详见 `baseline-tests.md`。
+- 后端：新增 120+ 测试通过（含 permissions、scheduler、execution、acceptance binding）；live 模型诊断 1 例通过（qwen-max，直接角色调用与 HTTP 自动调用各一次）；全量 `not live/not closeout` 为 11 failed（10 个真实工具 E2E 在基准 SHA 复现 + 1 个 Windows 平台专用单测），无新增全量失败；使用 `pytest-timeout` 规避基准跨文件挂起，详见 `baseline-tests.md`。
 - 浏览器：`playwright.rework.config.ts` 与 `e2e/rework/rework-workstation.pw.ts` 已实际运行并通过（simulated executor，1 test / 4.5s）；证据在 `frontend/test-results/rework/`。真实工具浏览器闭环仍未执行。
 
 ## 未完成/限制
 
-1. 真实模型诊断调用未接入 Gateway 的 `rework/diagnosis` prompt；当前 API 接受结构化诊断。
+1. 真实模型诊断已接 `rework_diagnosis` 并实测通过；仍只覆盖少量样例，模型准确率不当作流程正确性保证。
 2. 跨基线候选/CR 只做安全门与影响预览，没有自动生成并应用局部 PLAN/DESIGN/SPEC 候选。
 3. 任务级 generation guard / 无关任务继续执行属于 RW-14。
 4. Playwright 已跑通前端/HTTP 闭环（simulated）；真实 Git/命令工具闭环、1440/768 截图和数百任务性能未执行。

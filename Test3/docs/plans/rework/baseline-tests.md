@@ -156,7 +156,27 @@ Running 1 test using 1 worker
 - 执行器：simulated；因此证明的是前端/HTTP/状态/复验机制，不是真实模型准确率或真实 Git 工具链。
 - 证据：`Test3/frontend/test-results/rework/`（截图、trace；不提交大文件）。
 
-## 7. 未执行（NOT_RUN）
+## 7. 真实模型诊断（live）
 
-- 真实模型（live）测试按约定不跑。
+2026-12-10 使用原工作区 `Test3/.env` 的 `DASHSCOPE_API_KEY`（仅在命令行临时加载，未复制/输出）实际调用：
+
+```bash
+set -a; . /Users/cenghuanxiao/Desktop/HexaGraph-Test3-agent-v1/Test3/.env; set +a
+cd Test3/backend
+uv run pytest -q -m live tests/integration/test_rework_live_diagnosis.py -s
+```
+
+结果：**1 passed**，模型 `qwen-max`，约 6.7s；输出经 `parse_diagnosis` 校验，目标 `task:T-01`。
+
+另通过产品 HTTP 路径实测：`POST /api/problems/{id}/diagnoses` 空 body 自动调用模型，返回 201，
+`plan.route=task_repair`、`rule_id=R-CODE`、`model.used=true`；因该临时 run 未注入执行授权，
+问题停在 `needs_decision`，这是预期的授权边界。
+
+第一次真实调用暴露了 prompt/schema 问题（`facts` 输出对象、文件目标用 `path`、漏
+`candidate_kind`）；修正 prompt 并强制 `DiagnosisSubmit` JSON schema 后通过。live 测试只证明
+机制，不证明模型对所有业务根因都准确。
+
+## 8. 未执行（NOT_RUN）
+
 - 历史 `closeout` 测试按约定不跑。
+- 真实 Git/命令工具的浏览器闭环、1440/768 截图、数百任务性能未跑。

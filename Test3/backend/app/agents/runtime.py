@@ -204,7 +204,9 @@ async def call_agent(
         # interfaces[].inputs 等）。仅对未钉住模型的工作台调用生效；
         # Bot 自带端点保持提示词约束（能力未知，不做假设）。
         enforce_schema = (
-            schema_cls is doc_schemas.DesignDoc and bot_id is None and schema is not None
+            schema_cls in (doc_schemas.DesignDoc, rework_schemas.DiagnosisSubmit)
+            and bot_id is None
+            and schema is not None
         )
         result = await gateway.complete(
             output_slot,
@@ -213,7 +215,11 @@ async def call_agent(
             temperature=role.temperature,
             schema=schema,
             use_json_schema=enforce_schema,
-            schema_name="DesignDoc",
+            schema_name=(
+                "DiagnosisSubmit"
+                if schema_cls is rework_schemas.DiagnosisSubmit
+                else "DesignDoc"
+            ),
             **pin_kwargs,
         )
         truncated = (getattr(result, "finish_reason", "") or "") == "length"

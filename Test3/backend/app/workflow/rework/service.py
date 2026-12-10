@@ -15,6 +15,7 @@ run may be dispatched until the projection is replayed from SQLite.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -322,6 +323,83 @@ class ReworkService:
             await session.commit()
         await self._commit_and_deliver(run, "", "", "", {}, actor)
         return {"problem": problem.model_dump(mode="json"), "duplicate": False}
+
+    async def diagnose_with_model(
+        self, problem_id: str, *, actor: str
+    ) -> dict[str, Any]:
+        """Run the registered diagnosis role against a frozen, allowlisted context.
+
+        The model is a candidate generator: its output still goes through
+        ``submit_diagnosis`` / ``parse_diagnosis`` and may be rejected.  No
+        status, baseline or task is changed by the model call itself.
+        """
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            task_cards = {
+                ref.id: dict((run.tasks.get(ref.id) or {}).get("card") or {})
+                for ref in problem.source_refs
+                if ref.kind == "task" and ref.id in (getattr(run, "tasks", None) or {})
+            }
+            source_task = next(iter(task_cards.values()), {})
+            evidence = {
+                "evidence_refs": list(problem.evidence_refs),
+                "source_attempt": problem.source_attempt,
+                "task_evidence": [
+                    item
+                    for ref in problem.source_refs
+                    if ref.kind == "task"
+                    for item in ((run.tasks.get(ref.id) or {}).get("evidence") or [])
+                ],
+                "last_error": str((run.tasks.get(problem.task_code or "") or {}).get("last_error") or ""),
+            }
+            inputs = {
+                "rework_problem": {
+                    "problem_id": problem.problem_id,
+                    "run_id": problem.run_id,
+                    "kind": problem.kind,
+                    "workflow_state": problem.workflow_state,
+                    "detail": problem.detail,
+                    "signature": problem.signature,
+                    "source_refs": [ref.model_dump(mode="json") for ref in problem.source_refs],
+                },
+                "rework_evidence": evidence,
+                "task_card": task_cards,
+                "diff": str((source_task or {}).get("diff") or ""),
+                "command_output": str((source_task or {}).get("last_error") or evidence["last_error"]),
+                "baseline": dict(problem.baseline_hashes or _baselines(run)),
+            }
+        from app.agents.runtime import SCHEMA_MAP, call_agent
+
+        role = "rework_diagnosis"
+        configured = (getattr(run, "limits", None) or {}).get("workflow_rework") or {}
+        timeout = float(configured.get("diagnosis_timeout_s") or 120)
+        gateway = self.bench._gateway_for(run)
+        try:
+            result = await asyncio.wait_for(
+                call_agent(
+                    role,
+                    inputs,
+                    registry=self.bench.registry,
+                    gateway=gateway,
+                ),
+                timeout=timeout,
+            )
+        except TimeoutError as exc:
+            raise ReworkConflict(f"模型诊断超时（{timeout:.0f}s），请补证据或重试") from exc
+        except Exception as exc:  # noqa: BLE001 - model/network failure is not a silent pass
+            raise ReworkInvalid(f"模型诊断失败：{type(exc).__name__}: {str(exc)[:300]}") from exc
+        payload = result.model_dump(mode="json")
+        payload["model_ref"] = f"role:{role}:{gateway.models.slots['flagship'].model}"
+        payload["bot_id"] = ""
+        response = await self.submit_diagnosis(problem_id, payload, actor=actor)
+        response["model"] = {
+            "used": True,
+            "role": role,
+            "model_ref": payload["model_ref"],
+            "schema": SCHEMA_MAP.get("DiagnosisSubmit").__name__ if SCHEMA_MAP.get("DiagnosisSubmit") else "",
+        }
+        return response
 
     async def submit_diagnosis(
         self, problem_id: str, raw: dict[str, Any], *, actor: str
