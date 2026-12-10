@@ -75,7 +75,7 @@ uv run pytest -q tests/unit/test_rework_*.py tests/integration/test_rework_*.py 
   tests/e2e/test_rework_closed_loop.py tests/integration/test_module_acceptance_and_defects.py
 # all passed
 
-npm test        # 80 files / 788 passed
+npm test        # 80 files / 789 passed
 npm run build   # passed
 npm run test:e2e:rework  # 1 passed
 # live (with real key):
