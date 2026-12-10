@@ -39,7 +39,7 @@
 ## 回归
 
 - 前端：`npm test`、`npm run build`、`npm run test:e2e:types` 均通过（见 `baseline-tests.md` 及 `.artifacts/`）。
-- 后端：新增 110+ 测试通过；全量基线存在 10 个**基准 SHA 同样失败**的真实工具 E2E（macOS 环境 Git/Node 相关）以及一个跨文件顺序导致的挂起；完整结果与复现命令见 `baseline-tests.md`。
+- 后端：新增 120+ 测试通过（含 permissions、scheduler、execution、acceptance binding）；全量基线存在 10 个**基准 SHA 同样失败**的真实工具 E2E（macOS 环境 Git/Node 相关）以及一个跨文件顺序导致的挂起；完整结果与复现命令见 `baseline-tests.md`。
 - 浏览器：`playwright.rework.config.ts` 与 `e2e/rework/rework-workstation.pw.ts` 已创建；本环境**未执行**（`NOT_RUN`），不能当作已通过。
 
 ## 未完成/限制

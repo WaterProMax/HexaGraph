@@ -98,8 +98,14 @@ uv run pytest -q \
   tests/integration/test_rework_legacy_adapter.py \
   tests/integration/test_rework_event_recovery.py \
   tests/integration/test_rework_repository.py \
+  tests/integration/test_rework_permissions.py \
+  tests/integration/test_rework_execution.py \
+  tests/integration/test_rework_agent_context.py \
+  tests/integration/test_rework_acceptance_binding.py \
+  tests/unit/test_rework_scheduler.py \
+  tests/unit/test_rework_verification_coverage.py \
   tests/integration/test_module_acceptance_and_defects.py
-# 110 passed
+# 全部通过（逐文件实际运行；未合并成单一数字的场合以日志为准）
 ```
 
 迁移与既有回归补充：
