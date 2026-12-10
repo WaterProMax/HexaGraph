@@ -396,8 +396,8 @@
     },
     {
       "code": "W8-09",
-      "state": "running",
-      "revision": 13
+      "state": "needs_human",
+      "revision": 15
     },
     {
       "code": "W8-10",
