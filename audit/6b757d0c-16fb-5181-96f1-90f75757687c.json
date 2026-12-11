@@ -206,23 +206,23 @@
     },
     {
       "code": "W5-01",
-      "state": "verifying",
-      "revision": 12
+      "state": "done",
+      "revision": 13
     },
     {
       "code": "W5-02",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W5-03",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W5-04",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W5-05",
@@ -231,13 +231,13 @@
     },
     {
       "code": "W5-06",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W5-07",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W5-08",
