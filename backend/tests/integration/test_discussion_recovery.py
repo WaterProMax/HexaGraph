@@ -83,10 +83,10 @@ def _review() -> dict:
     return {
         "scores": {"value": 4, "feasibility": 4, "testability": 4, "clarity": 4},
         "score_justification": {
-            "value": "痛点明确，范围聚焦。",
-            "feasibility": "依赖座位数据，资料没有说明来源。",
+            "value": "F-01 痛点明确，范围聚焦。",
+            "feasibility": "F-02 依赖座位数据，资料没有说明来源。",
             "testability": "验收要点可判定。",
-            "clarity": "编号连续，结构完整。",
+            "clarity": "F-01 编号连续，结构完整。",
         },
         "hard_gate_results": {
             "coverage": True,
@@ -100,7 +100,9 @@ def _review() -> dict:
 def _leader_reply() -> str:
     spec = (
         "## 概述\n自习座位预约系统，解决期末周抢座问题。\n\n"
-        "## 功能列表\n- F-01 座位查询。\n- F-02 预约。\n\n"
+        "## 功能列表\n"
+        "- F-01 座位查询：来源：方案 Leader 的 F-01、方案 Alice 的 F-01。\n"
+        "- F-02 预约：来源：方案 Leader 的 F-02、方案 Alice 的 F-02。\n\n"
         "## 本版不做\n不做跨校区。\n\n"
         "## 验收标准\n给定空闲座位，当用户预约，则生成一条预约记录。\n\n"
         "## 非功能需求\n本版不承诺额外非功能指标。\n\n"

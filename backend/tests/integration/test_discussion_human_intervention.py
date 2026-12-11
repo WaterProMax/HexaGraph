@@ -111,10 +111,10 @@ def _review(
             "clarity": clarity,
         },
         "score_justification": {
-            "value": "痛点明确，范围聚焦。",
-            "feasibility": "依赖座位数据，资料没有说明来源。",
+            "value": "F-01 痛点明确，范围聚焦。",
+            "feasibility": "F-02 依赖座位数据，资料没有说明来源。",
             "testability": "验收要点可判定。",
-            "clarity": "编号连续，结构完整。",
+            "clarity": "F-01 编号连续，结构完整。",
         },
         "hard_gate_results": {
             "coverage": True,
@@ -128,7 +128,9 @@ def _review(
 def _leader_reply() -> str:
     spec = (
         "## 概述\n自习座位预约系统，解决期末周抢座问题。\n\n"
-        "## 功能列表\n- F-01 座位查询。\n- F-02 预约。\n\n"
+        "## 功能列表\n"
+        "- F-01 座位查询：来源：方案 Leader 的 F-01、方案 Alice 的 F-01。\n"
+        "- F-02 预约：来源：方案 Leader 的 F-02、方案 Alice 的 F-02。\n\n"
         "## 本版不做\n不做跨校区。\n\n"
         "## 验收标准\n给定空闲座位，当用户预约，则生成一条预约记录。\n\n"
         "## 非功能需求\n本版不承诺额外非功能指标。\n\n"
@@ -444,7 +446,7 @@ async def test_pause_cancel_bound_interrupts_inflight_call_as_unknown(
 async def test_manual_end_with_large_spread_blocks_convergence_and_guards(app) -> None:
     bench = app.state.workbench
     provider = app.state.provider
-    client, bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    client, bots, _project_id, session_id = await _setup(app, ["Leader", "Alice", "Bob"])
     # Round 1: proposals+reviews with a huge spread => the driver would start
     # round 2.  Block the first round-2 proposal call so the manual end lands
     # while the driver is in flight.

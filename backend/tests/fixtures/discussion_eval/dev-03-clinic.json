@@ -1,0 +1,101 @@
+{
+  "id": "dev-03-clinic",
+  "split": "dev",
+  "title": "社区诊所预约分诊与病历查询系统",
+  "requirement": "面向社区诊所的预约、分诊与病历查询系统，涉及隐私与并发预约。",
+  "proposals": [
+    {
+      "author_name": "产品经理",
+      "role_template": "pm",
+      "body_md": "## 概述\n面向社区诊所的预约、分诊与病历查询系统，涉及隐私与并发预约。\n\n## 功能列表\n- F-01 预约挂号：患者选择时段并提交预约。验收要点：预约挂号可观察可判定。\n- F-02 分诊排队：按紧急程度与到达时间生成队列。验收要点：分诊排队可观察可判定。\n- F-03 病历查询：授权医生查看患者历史病历。验收要点：病历查询可观察可判定。\n- F-04 隐私审计：每次查看与导出记录访问日志。验收要点：隐私审计可观察可判定。\n\n## 本版不做\n不做跨校区与离线极端场景。\n\n## 验收标准\n给定输入，当用户操作，则返回可观察结果。\n\n## 非功能需求\n本版不承诺额外非功能指标。\n\n## 还没定的问题\n无。\n"
+    },
+    {
+      "author_name": "后端工程师",
+      "role_template": "backend",
+      "body_md": "## 概述\n面向社区诊所的预约、分诊与病历查询系统，涉及隐私与并发预约。\n\n## 功能列表\n- F-01 预约挂号：患者选择时段并提交预约。验收要点：预约挂号可观察可判定。\n- F-02 分诊排队：按紧急程度与到达时间生成队列。验收要点：分诊排队可观察可判定。\n- F-03 病历查询：授权医生查看患者历史病历。验收要点：病历查询可观察可判定。\n- F-04 隐私审计：每次查看与导出记录访问日志。验收要点：隐私审计可观察可判定。\n\n## 本版不做\n不做跨校区与离线极端场景。\n\n## 验收标准\n给定输入，当用户操作，则返回可观察结果。\n\n## 非功能需求\n本版不承诺额外非功能指标。\n\n## 还没定的问题\n无。\n"
+    },
+    {
+      "author_name": "测试工程师",
+      "role_template": "qa",
+      "body_md": "## 概述\n面向社区诊所的预约、分诊与病历查询系统，涉及隐私与并发预约。\n\n## 功能列表\n- F-01 预约挂号：患者选择时段并提交预约。验收要点：预约挂号可观察可判定。\n- F-02 分诊排队：按紧急程度与到达时间生成队列。验收要点：分诊排队可观察可判定。\n- F-03 病历查询：授权医生查看患者历史病历。验收要点：病历查询可观察可判定。\n- F-04 隐私审计：每次查看与导出记录访问日志。验收要点：隐私审计可观察可判定。\n\n## 本版不做\n不做跨校区与离线极端场景。\n\n## 验收标准\n给定输入，当用户操作，则返回可观察结果。\n\n## 非功能需求\n本版不承诺额外非功能指标。\n\n## 还没定的问题\n无。\n"
+    }
+  ],
+  "spec": "## 概述\n面向社区诊所的预约、分诊与病历查询系统，涉及隐私与并发预约。\n\n## 功能列表\n- F-01 预约挂号：患者选择时段并提交预约。来源：方案 产品经理 的 F-01、方案 后端工程师 的 F-01、方案 测试工程师 的 F-01。\n- F-02 分诊排队：按紧急程度与到达时间生成队列。来源：方案 产品经理 的 F-02、方案 后端工程师 的 F-02、方案 测试工程师 的 F-02。\n- F-03 病历查询：授权医生查看患者历史病历。来源：方案 产品经理 的 F-03、方案 后端工程师 的 F-03、方案 测试工程师 的 F-03。\n- F-04 隐私审计：每次查看与导出记录访问日志。来源：方案 产品经理 的 F-04、方案 后端工程师 的 F-04、方案 测试工程师 的 F-04。\n\n## 本版不做\n不做跨校区与离线极端场景。\n\n## 验收标准\n- 给定有效输入，当用户执行预约挂号，则系统返回明确结果（F-01）。\n- 给定有效输入，当用户执行分诊排队，则系统返回明确结果（F-02）。\n- 给定有效输入，当用户执行病历查询，则系统返回明确结果（F-03）。\n- 给定有效输入，当用户执行隐私审计，则系统返回明确结果（F-04）。\n\n## 非功能需求\n隐私：病历仅授权角色可见；导出脱敏；访问日志不含明文。\n并发：预约名额以事务原子扣减，不超卖。\n\n## 还没定的问题\n无。\n",
+  "post_review": [
+    {
+      "reviewer_bot_id": "qa-reviewer",
+      "approved": true,
+      "blocking_issues": [],
+      "non_blocking_notes": [
+        "建议补充边界说明。"
+      ],
+      "dimension_verdicts": {
+        "testability": "pass"
+      },
+      "summary": "通过。"
+    },
+    {
+      "reviewer_bot_id": "backend-reviewer",
+      "approved": true,
+      "blocking_issues": [],
+      "non_blocking_notes": [],
+      "dimension_verdicts": {
+        "feasibility": "pass"
+      },
+      "summary": "可行。"
+    }
+  ],
+  "tokens_by_phase": {
+    "proposal": 18000,
+    "review": 9000,
+    "synthesis": 7000,
+    "post_review": 2500
+  },
+  "elapsed_seconds": 300,
+  "review_metrics": {
+    "hollow_ballots": 1,
+    "hollow_repaired": 1
+  },
+  "review_ballots": [
+    {
+      "reviewer_bot_id": "qa-reviewer",
+      "proposal_id": "p1",
+      "scores": {
+        "value": 4,
+        "feasibility": 3,
+        "testability": 3,
+        "clarity": 4
+      }
+    },
+    {
+      "reviewer_bot_id": "backend-reviewer",
+      "proposal_id": "p1",
+      "scores": {
+        "value": 3,
+        "feasibility": 4,
+        "testability": 3,
+        "clarity": 4
+      }
+    },
+    {
+      "reviewer_bot_id": "qa-reviewer",
+      "proposal_id": "p2",
+      "scores": {
+        "value": 4,
+        "feasibility": 3,
+        "testability": 4,
+        "clarity": 3
+      }
+    },
+    {
+      "reviewer_bot_id": "backend-reviewer",
+      "proposal_id": "p2",
+      "scores": {
+        "value": 5,
+        "feasibility": 4,
+        "testability": 3,
+        "clarity": 4
+      }
+    }
+  ]
+}

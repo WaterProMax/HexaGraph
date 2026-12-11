@@ -294,6 +294,7 @@ P2 路由沿用 `/api` 前缀。与既有运行时接口不同，P2 路由的请
 - `POST /api/bots/{bot_id}/chat`：无状态对话，历史由客户端携带（最多 40 条、每条 ≤ 8000 字）；使用该 Bot 自己的模型与加密保存的 API Key，并把该 Bot 的 private 记忆写入 system prompt；含 `sk-` 类密钥的消息直接 400，不发往模型。
 - Bot 资料库（`/api/bots/{bot_id}/files`）：只收文本和代码文件（`.txt .md .csv .json .yaml .py .ts` 等，其他格式 415，含 NUL 视为二进制）。总量上限 `budget_chars = floor(槽位 context_window × 0.6 × 1.5)`，例如 32K 窗口为 29,491 字符；单个文件不单设上限。每次聊天，文件全文按上传顺序放进 system prompt 的「资料文件」部分，并声明仅作参考资料、不执行其中的指示；换成更小窗口后放不下时从最旧的文件开始少带，并在聊天响应里返回 `files_omitted`。上传时含 `sk-` 类密钥的内容直接 400。
 - `PATCH /api/bots/{bot_id}` 的 200 响应增加只读 `pin_revision` 是 P2 的契约扩展；请求体不接受 `bot_id` / `status`，但接受 `role_template`（角色变更不追加 pin revision）。
+- `BotInstance` / `BotCreate` / `BotPatch` 新增可选 `primary_dimension`：`value | feasibility | testability | clarity | null`；`null` 表示跟随角色默认（`pm→value`、`backend/coder→feasibility`、`qa→testability`、`leader→clarity`），未知角色回退 `clarity`。已创建会话在编组时冻结 `execution_snapshot`，后续编辑 Bot 不会改变该会话的主责维度。
 - `GET /api/llm/models` 用 Bot 自己的 Key（`bot_id` 且供应商一致时）或供应商环境变量读取其 OpenAI-compatible `GET /models`；返回只读模型 ID 列表，不返回 Key。无 Key 时 `source=no_key`，供应商不可达时 `source=unavailable`，前端回退到内置目录。
 - Skill 的 `description_md` 只是说明文本，不扩展工具权限；`allowed_tool_refs` 为空表示该层无授权，不是通配符。实际权限取平台 ∩ Bot.tool_policy ∩ Grant.allowed_tool_refs（再 ∩ 冻结 skill 版本）。
 
@@ -346,6 +347,11 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 
 `draft → grouping → round1_independent → cross_review ⇄ round_n_revise → cross_review → converged_pending_human → approved | rejected`；`budget_exhausted`、`terminated` 为终态。不会自动 approved。
 
+- 编组先判定 `discussion_mode`：
+  - **standard**（参与者 ≥ 3）：`proposer_bot_ids` 为非 Leader 参与者；Leader 不写盲提案、不参与互评，只编组、综合与终稿评审。
+  - **two_bot_advisory**（参与者 = 2）：双方各写 1 份提案并互评，1 轮后直接交 Leader 综合并强制经 Linter + 人工审批；消息流写 `two_bot_advisory_mode`，不假装达成多方独立共识。
+- 编组同时冻结 `execution_snapshot`：每个参与者的 `role_template / primary_dimension / model / provider_ref` 与 `prompts/discussion_p4/*.md` 的 version/sha256；缺失主责维度写 `dimension_coverage_warning`。
+
 - `converged_pending_human` 且尚无决策包时，Leader 可 `rounds/start` 开下一轮（`current_round+1`，计入 `max_rounds`；超限置 `budget_exhausted` 并 409）。
 - `terminated` 来自三种情况：grouping 时项目内可用 Bot 少于 2 个（或 Leader 不在其中）；`resume` 的 `skip_bot_ids` 使剩余参与者少于 2 个或跳过了 Leader；显式 `terminate`。
 - 会话对象新增 `requirement_text`、`previous_session_id`、`resolution_comment`、`paused`；`resolve` 的 `comment` 写入 `resolution_comment`。
@@ -363,7 +369,7 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 | POST | `/api/discussion-sessions/{sid}/reviews` | 201 票 | 400 validation_error；403 forbidden / not_participant；404 proposal_not_found；409 invalid_status / self_review_forbidden / duplicate_review |
 | POST | `/api/discussion-sessions/{sid}/converge` | 200 `{action, reason, session, dissent_items}` | 403 forbidden；409 invalid_status |
 | POST | `/api/discussion-sessions/{sid}/submit-decision` | 201 `DecisionPackage` | 403 forbidden；409 invalid_status |
-| POST | `/api/discussion-sessions/{sid}/resolve` | 200 `DiscussionSession` | 400 validation_error；403 forbidden；404 session_not_found / run_not_found；409 invalid_status |
+| POST | `/api/discussion-sessions/{sid}/resolve` | 200 `DiscussionSession` | 400 validation_error；403 forbidden；404 session_not_found / run_not_found；409 invalid_status / round_extension_limit |
 | POST | `/api/discussion-sessions/{sid}/run` | 200 `{running, session}`（幂等） | 400 validation_error；403 forbidden；404 session_not_found；409 invalid_status |
 | POST | `/api/discussion-sessions/{sid}/pause` | 200 `DiscussionSession` | 400 validation_error；403 forbidden；404 session_not_found；409 invalid_status |
 | POST | `/api/discussion-sessions/{sid}/resume` | 200 `DiscussionSession`（可选 `{skip_bot_ids}`） | 400 validation_error；403 forbidden；404 session_not_found；409 invalid_status |
@@ -392,15 +398,20 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 | 顺序 | 条件 | action |
 |---|---|---|
 | 1 | token 或 wallclock 预算耗尽 | budget_exhausted |
-| 2 | 全部硬门槛通过，且方案平均总分差 ≤ `score_gap_threshold` | submit_human（正常收敛） |
-| 3 | 当前轮 >= max_rounds（仍未达成条件 2） | submit_human（到顶强制交 Leader） |
-| 4 | 其他 | revise |
+| 2 | `discussion_mode=two_bot_advisory`，第 1 轮互评完成 | submit_human（参考模式，强制人工门） |
+| 3 | `review_quorum_met=false` | 未到轮次上限 → revise；到上限 → submit_human 并写 `quorum_unmet` |
+| 4 | 全部硬门槛通过、平均总分差 ≤ `score_gap_threshold`、四维组合红线通过 | submit_human（正常收敛） |
+| 5 | 当前轮 >= 有效 max_rounds（仍未达成条件 4） | submit_human（到顶强制交 Leader） |
+| 6 | 其他 | revise |
 
-阈值模式**不返回** `no_improvement`：未到轮次上限时一律再来一轮，只有满足条件 2 或轮次到顶才交 Leader。
+阈值模式**不返回** `no_improvement`：未到轮次上限时一律再来一轮，只有满足条件 4 或轮次到顶才交 Leader。
 
-- 到顶强制（顺序 3）在消息流里发 system `forced_submit`，文案写明轮次上限、分差 / 阈值、未通过硬门槛数量，不再说“达到收敛条件”。
-- 同时在决策包 `dissent_items` 里写入一条 `未达成一致：第 N 轮上限，分差 x（阈值 y），未通过硬门槛 k 项`，供人工审批时识别。
-- `score_spread is None`（少于 2 个可比较方案）视为不满足条件 2，到顶时文案写“分差无法计算”。
+- **Quorum**：每份有效提案至少收到 1 张非自评选票，且总有效票数 ≥ `ceil(expected_reviews * 2 / 3)`（3 提案者 6 张应评、缺 1 评委收到 4 张即 66.7% 达标）。未达标绝不提前收敛。
+- 提案阶段单个 Bot 失败、剩余提案 ≥ 2 时按 Quorum 降级继续，写 `bot_degraded_quorum` 并把缺席者记入 `checkpoint[round_N_absent]`；不足 2 份则照旧暂停。
+- **四维组合红线**（全部满足才放行）：4 个维度有效均分都 ≥ 3.0；无任何单票 ≤ 2；至少 1 个维度 ≥ 4.0；分维度提案均分极差 ≤ 1.5。同维多主责评委先在维度内取均分，无人主责的维度回退全体评委均值并标记 `fallback_dimensions`。
+- `proposal_spread` 是提案平均总分极差；单提案为 `0.0`，0 提案为 `null`。
+- 到顶强制（顺序 5）在消息流里发 system `forced_submit`，文案写明轮次上限、分差 / 阈值、四维得分与未通过硬门槛数量。
+- 到顶与维度不达标同时在决策包 `dissent_items` 写 `未达成一致：第 N 轮上限，分差 x（阈值 y），未通过硬门槛 k 项`。
 
 `score_gap_threshold=None` 时保持旧规则（硬门槛 + dissent 覆盖分支）：
 
@@ -416,22 +427,27 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 - 可比较方案少于 2 个时 spread 未定义，阈值模式的条件 2 不成立，会落到轮次上限 / revise。
 - 状态映射：budget_exhausted → budget_exhausted；submit_human / no_improvement → converged_pending_human；revise → round_n_revise。
 
-### DecisionPackage 与人工规格门
+### DecisionPackage、Append-Only 历史与人工规格门
 
-- `submit-decision` 仅 leader 可提交；status 必须 converged_pending_human，且尚无 package。
+- `submit-decision` 仅 leader 可提交；status 必须 converged_pending_human，且当前无待审批 package。首次提交写入 `decision_revisions[1]`；同会话重综合后追加 `decision_revisions[N+1]`，旧的正文、sha256、Lint 报告与驳回意见永不删除。
+- `DecisionRevision`：`{revision, package, status: pending|approved|changes_requested|rejected|superseded, comment, created_at, resolved_at, lint_report, post_review_summary}`；`decision_package` 始终等于最新 revision 的 package。
 - `decision_package_digest` 只取 `session_id` / `requirement_snapshot_hash` / `proposal_ids` / `dissent_items` / `hard_gate_summary` / `body_md`，对规范化对象做一次 sha256，不对 sha256 再 hash。
-- `resolve` 接受 `decision=approved|rejected`，可选 `comment`、`run_id`；`comment` 保存到会话的 `resolution_comment`，供打回后的新会话复用。
-- `resolve` 仅会话 Leader（`leader_bot_id`）可批准或打回；非 Leader 参与者返回 403 forbidden。检查顺序：404 session_not_found → 403 forbidden → 409 invalid_status（重复 approve 的幂等返回也在 Leader 校验之后）。
+- `resolve` 接受 `decision=approved|rejected|request_changes`，可选 `comment`、`run_id`、`reopen_mode`。
+  - `request_changes` 必须提供非空 `comment`；最新 revision 标记为 `changes_requested` 并记录意见。
+  - `reopen_mode=resynthesize`：保持 `converged_pending_human`，清空当前 `decision_package`（旧包仍在 revisions），`synthesis_attempts=0`，路由立即重启驱动器走 Leader 综合 → Linter → 终稿评审 → 追加新 revision。
+  - `reopen_mode=revise_round`：若已达有效轮次上限，追加 `human_round_extensions={actor,at,reason,added_rounds:1}`（最多 2 次），然后显式开始下一轮；不改写原 `budget.max_rounds`，有效上限 = `max_rounds + len(human_round_extensions)`，超限返回 409 `round_extension_limit`。
+- `resolve` 仅会话 Leader（`leader_bot_id`）可批准、打回或要求修改；非 Leader 参与者返回 403 forbidden。检查顺序：404 session_not_found → 403 forbidden → 409 invalid_status（重复 approve 的幂等返回也在 Leader 校验之后）。
 - approved 且提供 `run_id`：确认 run 存在后，把 `"DecisionPackage"` 写入基线。已有 `run_execution_state` 行时合并并保持原 profile / plan_hash / allowed_tool_refs；无行时只更新 run 的内存基线。绝不调用 schedule / execute_task，绝不把 execution_safety_ready 置 True。
 - rejected 不写入/不覆盖 DecisionPackage hash。
 - 并发两次 approve 幂等，最终 status=approved，hash 值相同。
-- 扩展：`requirement_snapshot` 同时接受字符串与对象（契约为字符串）；`converge` 返回 `dissent_items`；`resolve` 的 `run_id` 为可选扩展。
+- 扩展：`requirement_snapshot` 同时接受字符串与对象（契约为字符串）；`converge` 返回 `dissent_items`；`resolve` 的 `run_id` / `reopen_mode` 为可选扩展。
 
 ### 创建会话的补充约定
 
 - 请求体：`{leader_bot_id, participant_bot_ids, requirement_snapshot, budget?, previous_session_id?}`；`leader_bot_id` 必须等于 `X-Bot-Id`。
 - `requirement_snapshot` 为字符串或对象都接受；对象会 JSON 序列化后写入 `requirement_text`，原始值仍参与 `requirement_snapshot_hash`。
-- `budget` 缺省为 `{max_rounds: 3, score_gap_threshold: 2.0}`；显式传 `score_gap_threshold: null` 走旧收敛规则。
+- `budget` 缺省时按参与人数动态计算：`N = max(2, participant_count - 1 if participant_count >= 3 else participant_count)`；`max_tokens = (8000*N + 3500*N*(N-1)) * max_rounds + 60000`；`max_wallclock_seconds = max(300, (60 + 25*N + 15*N*(N-1)) * max_rounds + 120)`；`score_gap_threshold=2.0`。显式传入 budget 时完全尊重调用方（包括 `score_gap_threshold: null`）。
+- 会话对象记录 `tokens_by_phase: {proposal, review, synthesis, post_review}`，随 `tokens_used` / `elapsed_seconds` 持久化。
 - `participant_bot_ids` 去重后少于 2 个返回 400 validation_error；`requirement_text` 含 `sk-` 类密钥返回 400 secret_in_body。
 
 ### 多 Bot 群聊（消息流与驱动器）
@@ -462,7 +478,7 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 - SSE 帧：`id: <seq>\nevent: message\ndata: <消息 JSON>\n\n`；连接建立先发一次 `: ping`，空闲 15 秒再发；`Last-Event-ID` 为 seq，只补发更大的 seq（非数字或负数按 0）。
 - 消息 JSON：`{session_id, seq, kind, bot_id, round, payload, created_at}`，`kind ∈ system | proposal | review | leader`。
 - payload 只带元数据，**消息不含方案正文**：
-  - `system`：`{event, text, ...}`，event 如 `session_started` / `round_started` / `proposals_unsealed` / `leader_feature_dedup_retry` / `leader_feature_dedup_unresolved` / `converged` / `budget_exhausted` / `paused` / `resumed` / `terminated` / `bot_failed` / `bot_skipped` / `review_abstained` / `forced_submit` / `restarted_after_rejection`。Leader 去重事件带 `groups`。
+  - `system`：`{event, text, ...}`，event 如 `session_started` / `round_started` / `proposals_unsealed` / `dimension_coverage_warning` / `two_bot_advisory_mode` / `bot_degraded_quorum` / `leader_feature_dedup_retry` / `leader_feature_dedup_unresolved` / `leader_lint_retry` / `leader_lint_failed` / `post_synthesis_review` / `post_synthesis_review_failed` / `converged` / `quorum_unmet` / `budget_exhausted` / `paused` / `resumed` / `terminated` / `bot_failed` / `bot_skipped` / `review_abstained` / `forced_submit` / `restarted_after_rejection`。`leader_lint_failed` 带完整 `lint_report`；`post_synthesis_review` 带 `blocked`、`verdicts`、`issues`、`notes`。
   - `proposal`：`{proposal_id, chars, truncated, round}`。
   - `review`：`{proposal_id, reviewer_bot_id, total, scores, hard_gate_results, summary}`。
   - `leader`：`{action: "submit" | "request_revision", text}`。
@@ -470,7 +486,9 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 
 驱动器流程与失败处理：
 
-- `run` 起一个后台任务，每次只按 SQLite 状态推进一步：`draft` / `grouping` → 自动把项目内 active Bot（Leader 在前）编组并开第 1 轮；`round1_independent` / `round_n_revise` → 每个参与者各写一份方案（上限 6000 字符，超长先让模型压缩，仍超长则截断并标 `truncated`），交齐后解封转 `cross_review`；`cross_review` → 每个参与者评他人方案，随后调 `should_converge`；`converged_pending_human` 且无决策包 → Leader 综合写规格并自查。
+- `run` 起一个后台任务，每次只按 SQLite 状态推进一步：`draft` / `grouping` → 按 standard / two_bot_advisory 编组并开第 1 轮；`round1_independent` / `round_n_revise` → 每位 proposer 各写一份方案（上限 6000 字符），交齐后解封转 `cross_review`；`cross_review` → proposer 互评（Leader 在 standard 模式不投票），随后调 `should_converge`；`converged_pending_human` 且无决策包 → Leader 综合写规格。
+- Leader 综合有全局 `MAX_SYNTHESIS_ATTEMPTS = 3`（记录在 `checkpoint.synthesis_attempts`，JSON 修复、Linter 复检与终稿评审退回共享）。每条 attempt 后执行确定性 Linter：六段齐全、编号连续、精确 `(proposal_id, F-xx)` 来源、反向功能覆盖、去重、过程残留、分歧保真与可判定验收。Linter 有 error 时把完整报告回灌 Leader 重写并**强制复检**；耗尽上限写 `leader_lint_failed` 阻断自动放行。
+- Linter 通过后，以非 Leader 的 qa(testability) + backend/coder(feasibility) 最多 2 名做终稿独立评审；非法 category / 缺 target 确定性降级为非阻塞；2 名评委时只有双票阻塞或单票命中 `missing_user_decision` / `internal_contradiction` 才退回，其他单票转高优提示。状态机用 `checkpoint.synthesis_stage = synthesizing | post_review | post_review_blocked | lint_blocked | ready_for_human` 暴露给前端。
 - 模型调用失败（重试一次仍失败）：置 `paused=true`，写 system `bot_failed`（带 `bot_id`、`category`），不丢已有进度；Leader 用 `resume` 重试或 `skip_bot_ids` 跳过该 Bot。
 - 评分 JSON 两次都不合法：该票弃权（不落票），写 system `review_abstained`，继续其余评审。
 - Leader 自查 `ok=false`（自查 JSON 不可解析也算未通过）：起下一轮（计入 `budget.max_rounds`）；轮次到顶则把当前规格强制提交为决策包，写 system `forced_submit`。

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -17,6 +17,8 @@ DiscussionSessionStatus = Literal[
     "budget_exhausted",
     "terminated",
 ]
+
+DiscussionMode = Literal["standard", "two_bot_advisory"]
 
 
 class ReviewBallot(BaseModel):
@@ -50,6 +52,19 @@ class DecisionPackage(BaseModel):
     sha256: str
 
 
+class DecisionRevision(BaseModel):
+    revision: int
+    package: DecisionPackage
+    status: Literal[
+        "pending", "approved", "changes_requested", "rejected", "superseded"
+    ] = "pending"
+    comment: str | None = None
+    created_at: str = ""
+    resolved_at: str | None = None
+    lint_report: dict | None = None
+    post_review_summary: list[dict] = Field(default_factory=list)
+
+
 class DiscussionBudget(BaseModel):
     max_rounds: int = 3
     max_tokens: int | None = None
@@ -57,6 +72,27 @@ class DiscussionBudget(BaseModel):
     # ``None`` keeps the pre-threshold behaviour (hard gates only). New sessions
     # get the 10% default written by the create route.
     score_gap_threshold: float | None = None
+
+
+def default_budget_for(
+    participant_count: int, *, max_rounds: int = 3
+) -> DiscussionBudget:
+    """Scale the default budget with the number of blind proposers/reviewers."""
+    n = (
+        max(2, participant_count - 1)
+        if participant_count >= 3
+        else max(2, participant_count)
+    )
+    max_tokens = (8_000 * n + 3_500 * n * (n - 1)) * max_rounds + 60_000
+    wallclock = max(
+        300, (60 + 25 * n + 15 * n * (n - 1)) * max_rounds + 120
+    )
+    return DiscussionBudget(
+        max_rounds=max_rounds,
+        max_tokens=max_tokens,
+        max_wallclock_seconds=wallclock,
+        score_gap_threshold=2.0,
+    )
 
 
 def _normalize_dissent_text(text: object) -> str:
@@ -73,6 +109,16 @@ class DiscussionSession(BaseModel):
     budget: DiscussionBudget
     requirement_snapshot_hash: str
     decision_package: DecisionPackage | None = None
+    # Append-only delivery history: request_changes never erases an old body or
+    # sha256, and a new synthesis writes revision + 1.
+    decision_revisions: list[DecisionRevision] = Field(default_factory=list)
+    human_round_extensions: list[dict] = Field(default_factory=list)
+    tokens_by_phase: dict[str, int] = Field(default_factory=dict)
+    # Grouping decides who writes/reviews.  ``standard`` keeps the Leader out
+    # of blind proposals and ballots; ``two_bot_advisory`` lets both bots write
+    # and review once, then always hands the result to a human.
+    discussion_mode: DiscussionMode = "standard"
+    proposer_bot_ids: list[str] = Field(default_factory=list)
     requirement_text: str = ""
     previous_session_id: str | None = None
     resolution_comment: str | None = None
@@ -88,6 +134,11 @@ class DiscussionSession(BaseModel):
     checkpoint: dict = Field(default_factory=dict)
     interventions: list[dict] = Field(default_factory=list)
     round_end_reason: dict | None = None
+    # One entry per independent reviewer for the latest post-synthesis review.
+    post_review_summary: list[dict] = Field(default_factory=list)
+    # Frozen at grouping time: role/default dimension/model/provider plus prompt
+    # versions and hashes, so later bot edits cannot drift a live discussion.
+    execution_snapshot: dict = Field(default_factory=dict)
     # Conductor steering: every accepted user supplement bumps the revision so
     # in-flight model calls captured before it can be marked stale.
     conductor_revision: int = 0
@@ -116,6 +167,9 @@ class DiscussionSession(BaseModel):
         key = _normalize_dissent_text(text)
         return bool(key) and key in self.resolved_dissent_keys()
 
+    def effective_max_rounds(self) -> int:
+        return int(self.budget.max_rounds) + len(self.human_round_extensions)
+
 
 @dataclass
 class DiscussionRoundState:
@@ -127,6 +181,16 @@ class DiscussionRoundState:
     dissent_items: list[str]
     all_required_hard_gates_pass: bool
     score_spread: float | None = None
+    discussion_mode: str = "standard"
+    expected_reviews: int = 0
+    received_reviews: int = 0
+    absent_bot_ids: list[str] = field(default_factory=list)
+    review_quorum_met: bool = True
+    max_dimension_spread: float | None = None
+    dimension_spreads: dict[str, float] = field(default_factory=dict)
+    dimension_scores: dict[str, float] = field(default_factory=dict)
+    fallback_dimensions: list[str] = field(default_factory=list)
+    min_single_dimension_score: float | None = None
 
 
 @dataclass(frozen=True)
@@ -150,10 +214,13 @@ class DiscussionGenerationToken:
 
 __all__ = [
     "DecisionPackage",
+    "DecisionRevision",
     "DiscussionBudget",
     "DiscussionGenerationToken",
+    "DiscussionMode",
     "DiscussionRoundState",
     "DiscussionSession",
     "DiscussionSessionStatus",
     "ReviewBallot",
+    "default_budget_for",
 ]

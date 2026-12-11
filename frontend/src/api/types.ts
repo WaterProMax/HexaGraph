@@ -69,9 +69,13 @@ export type BotInstance = {
   skill_bindings: BotSkillBinding[];
   token_budget: number | null;
   status: "active" | "archived";
+  /** Review responsibility; null follows the role template default. */
+  primary_dimension?: PrimaryDimension | null;
   /** Read-only: a provider key is stored server-side (the key itself is never returned). */
   has_api_key?: boolean;
 };
+
+export type PrimaryDimension = "value" | "feasibility" | "testability" | "clarity";
 
 export type BotCreate = {
   display_name: string;
@@ -83,6 +87,7 @@ export type BotCreate = {
   tool_policy?: string[];
   skill_bindings?: BotSkillBinding[];
   token_budget?: number | null;
+  primary_dimension?: PrimaryDimension | null;
   /** Write-only provider key; the server stores it encrypted and never returns it. */
   api_key?: string;
 };
@@ -97,6 +102,7 @@ export type BotPatch = {
   tool_policy?: string[];
   skill_bindings?: BotSkillBinding[];
   token_budget?: number | null;
+  primary_dimension?: PrimaryDimension | null;
   /** Write-only; omit to keep the stored key, empty string removes it. */
   api_key?: string;
 };
@@ -150,6 +156,24 @@ export type DecisionPackage = {
   hard_gate_summary: Record<string, boolean>;
   body_md: string;
   sha256: string;
+};
+
+export type DecisionRevisionStatus =
+  | "pending"
+  | "approved"
+  | "changes_requested"
+  | "rejected"
+  | "superseded";
+
+export type DecisionRevision = {
+  revision: number;
+  package: DecisionPackage;
+  status: DecisionRevisionStatus;
+  comment: string | null;
+  created_at: string;
+  resolved_at: string | null;
+  lint_report: Record<string, any> | null;
+  post_review_summary: NonNullable<DiscussionSession["post_review_summary"]>;
 };
 
 export type DiscussionSessionStatus =
@@ -232,6 +256,12 @@ export type DiscussionSession = {
   budget: DiscussionBudget;
   requirement_snapshot_hash: string;
   decision_package: DecisionPackage | null;
+  decision_revisions?: DecisionRevision[];
+  human_round_extensions?: Array<Record<string, any>>;
+  tokens_by_phase?: Record<string, number>;
+  discussion_mode?: "standard" | "two_bot_advisory";
+  proposer_bot_ids?: string[];
+  execution_snapshot?: Record<string, any>;
   requirement_text: string;
   previous_session_id: string | null;
   resolution_comment: string | null;
@@ -241,6 +271,14 @@ export type DiscussionSession = {
   pause_requested?: boolean;
   control_epoch?: number;
   checkpoint?: Record<string, unknown>;
+  post_review_summary?: Array<{
+    reviewer_bot_id: string;
+    approved: boolean;
+    blocking_issues: Array<{ category: string; target: string; reason: string }>;
+    non_blocking_notes: string[];
+    dimension_verdicts: Record<string, string>;
+    summary: string;
+  }>;
   interventions?: DiscussionIntervention[];
   round_end_reason?: DiscussionRoundEndReason | null;
   /** Read-only workflow projection; present on session reads from the server. */

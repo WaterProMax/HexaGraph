@@ -118,6 +118,7 @@ export function SpecApprovalDialog({
   const [approving, setApproving] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [showReject, setShowReject] = useState(false);
+  const [changeMode, setChangeMode] = useState<"resynthesize" | "revise_round" | null>(null);
   const [rejectComment, setRejectComment] = useState("");
   const [resolutionOpen, setResolutionOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,6 +130,7 @@ export function SpecApprovalDialog({
     setApproving(false);
     setRejecting(false);
     setShowReject(false);
+    setChangeMode(null);
     setRejectComment("");
     setResolutionOpen(false);
     setError(null);
@@ -177,6 +179,29 @@ export function SpecApprovalDialog({
     typeof session.budget.score_gap_threshold === "number"
       ? session.budget.score_gap_threshold
       : null;
+  const lintReport = (session.checkpoint?.lint_report ?? undefined) as
+    | { ok?: boolean; issues?: Array<{ severity?: string }> }
+    | undefined;
+  const synthesisStage = String(session.checkpoint?.synthesis_stage ?? "");
+  const lintErrors = Array.isArray(lintReport?.issues)
+    ? lintReport!.issues!.filter((issue) => issue.severity === "error").length
+    : 0;
+  const lintState =
+    lintReport?.ok === false || synthesisStage === "lint_blocked"
+      ? "blocked"
+      : lintReport?.ok === true
+        ? "passed"
+        : "unknown";
+  const postReview = session.post_review_summary ?? [];
+  const postBlocked = postReview.some(
+    (verdict) => (verdict.blocking_issues ?? []).length > 0,
+  );
+  const postReviewState =
+    postReview.length === 0 ? "unknown" : postBlocked ? "blocked" : "passed";
+  const postReviewNotes = postReview.reduce(
+    (count, verdict) => count + (verdict.non_blocking_notes ?? []).length,
+    0,
+  );
   const rejectCommentValid = rejectComment.trim().length > 0;
   const rejected = rejectedVersions(session, sessions);
   const unchanged = matchesRejectedSpec(session, rejected);
@@ -220,13 +245,26 @@ export function SpecApprovalDialog({
     onRestarted(created);
   }
 
+  async function requestChanges(comment: string, mode: "resynthesize" | "revise_round") {
+    await api.resolveDiscussion(
+      session.session_id,
+      { decision: "request_changes", comment, reopen_mode: mode },
+      actorBotId,
+    );
+    onSupplemented?.();
+  }
+
   async function rejectAndRestart() {
     const comment = rejectComment.trim();
     if (!comment || busy) return;
     setError(null);
     setRejecting(true);
     try {
-      await performReject(comment);
+      if (changeMode) {
+        await requestChanges(comment, changeMode);
+      } else {
+        await performReject(comment);
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -271,11 +309,78 @@ export function SpecApprovalDialog({
           <span className="disc-summary-chip">未解决分歧 {dissentCount} 条</span>
         </div>
 
+        <div className="disc-quality-gate" data-testid="disc-quality-gate" aria-label="终稿质量门摘要">
+          <span
+            className={`disc-tag ${lintState === "blocked" ? "is-over" : lintState === "passed" ? "is-ok" : "is-muted"}`}
+            data-testid="disc-quality-linter"
+          >
+            Linter{" "}
+            {lintState === "blocked"
+              ? `拦截（${lintErrors} 项错误）`
+              : lintState === "passed"
+                ? "通过"
+                : "未运行"}
+          </span>
+          <span
+            className={`disc-tag ${postReviewState === "blocked" ? "is-over" : postReviewState === "passed" ? "is-ok" : "is-muted"}`}
+            data-testid="disc-quality-post-review"
+          >
+            终稿独立评审{" "}
+            {postReviewState === "blocked"
+              ? "阻塞"
+              : postReviewState === "passed"
+                ? "通过"
+                : "未运行"}
+          </span>
+          {postReviewNotes > 0 && (
+            <span className="disc-tag is-warn" data-testid="disc-quality-notes">
+              非阻塞提示 {postReviewNotes} 条
+            </span>
+          )}
+          {postReview.length > 0 && (
+            <ul className="disc-quality-verdicts">
+              {postReview.map((verdict, index) => (
+                <li key={`${verdict.reviewer_bot_id}-${index}`}>
+                  <strong>{bots.find((bot) => bot.bot_id === verdict.reviewer_bot_id)?.display_name ?? verdict.reviewer_bot_id}</strong>
+                  ：{verdict.approved ? "pass" : "blocked"}
+                  {verdict.summary ? ` · ${verdict.summary}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
         <div className="disc-dialog-body">
           {priorFeedback && <p className="disc-revision-note"><strong>上次驳回意见</strong> {priorFeedback}</p>}
           {unchanged && <p className="disc-view-error" role="alert">本版正文与被打回版本相同，请先修改需求规格。</p>}
           <ReactMarkdown>{packageData.body_md}</ReactMarkdown>
         </div>
+
+        {(session.decision_revisions?.length ?? 0) > 0 && (
+          <details className="disc-dialog-fold disc-revision-history" data-testid="disc-revision-history">
+            <summary>历史版本（{session.decision_revisions!.length}）</summary>
+            <ul className="disc-revision-list">
+              {[...session.decision_revisions!].reverse().map((revision) => (
+                <li key={revision.revision} data-testid={`disc-revision-${revision.revision}`}>
+                  <div className="disc-revision-head">
+                    <strong>rev {revision.revision}</strong>
+                    <span className="disc-tag is-muted">{revision.status}</span>
+                    <span className="mono muted" title={revision.package.sha256}>
+                      {revision.package.sha256.slice(0, 12)}
+                    </span>
+                  </div>
+                  {revision.comment && <p className="disc-revision-comment">{revision.comment}</p>}
+                  <details>
+                    <summary>查看正文</summary>
+                    <div className="disc-dialog-body disc-revision-body">
+                      <ReactMarkdown>{revision.package.body_md}</ReactMarkdown>
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
 
         <details className="disc-dialog-fold" open={dissentCount > 0}>
           <summary>未解决分歧（{dissentCount}）</summary>
@@ -334,7 +439,9 @@ export function SpecApprovalDialog({
         {showReject && (
           <section className="disc-reject">
             <label className="disc-reject-label" htmlFor="disc-reject-comment">
-              打回意见（必填）
+              {changeMode
+                ? "修改意见（必填）"
+                : "打回意见（必填）"}
             </label>
             <textarea
               id="disc-reject-comment"
@@ -353,6 +460,7 @@ export function SpecApprovalDialog({
                 disabled={busy}
                 onClick={() => {
                   setShowReject(false);
+                  setChangeMode(null);
                   setRejectComment("");
                 }}
               >
@@ -364,7 +472,13 @@ export function SpecApprovalDialog({
                 disabled={!rejectCommentValid || busy}
                 onClick={rejectAndRestart}
               >
-                {rejecting ? "处理中…" : "确认打回并重新讨论"}
+                {rejecting
+                  ? "处理中…"
+                  : changeMode === "resynthesize"
+                    ? "确认并同会话重综合"
+                    : changeMode === "revise_round"
+                      ? "确认并开启修改轮"
+                      : "确认打回并重新讨论"}
               </button>
             </div>
           </section>
@@ -391,7 +505,32 @@ export function SpecApprovalDialog({
             type="button"
             className="disc-button-secondary"
             disabled={busy}
-            onClick={() => setShowReject((visible) => !visible)}
+            onClick={() => {
+              setChangeMode("resynthesize");
+              setShowReject(true);
+            }}
+          >
+            要求修改终稿
+          </button>
+          <button
+            type="button"
+            className="disc-button-secondary"
+            disabled={busy}
+            onClick={() => {
+              setChangeMode("revise_round");
+              setShowReject(true);
+            }}
+          >
+            要求大改（开启修改轮）
+          </button>
+          <button
+            type="button"
+            className="disc-button-secondary"
+            disabled={busy}
+            onClick={() => {
+              setChangeMode(null);
+              setShowReject((visible) => !visible);
+            }}
           >
             打回重新讨论
           </button>

@@ -1,5 +1,5 @@
 import type { DesignStatus } from "./DiscussionDesign";
-import type { DiscussionStage } from "./deriveStage";
+import type { DiscussionStage, SynthesisStage } from "./deriveStage";
 
 export type { DiscussionStage };
 
@@ -20,9 +20,19 @@ export type StageBarProps = {
   stage: DiscussionStage;
   /** Current session round, used for the subtitle on the independent / revise / review steps. */
   round?: number;
+  /** Sub-state of the Leader synthesis / lint / post-review gate. */
+  synthesisStage?: SynthesisStage | null;
   planReady?: boolean;
   planFailed?: boolean;
   designStatus?: DesignStatus;
+};
+
+const SYNTHESIS_NOTE: Record<SynthesisStage, string> = {
+  synthesizing: "Leader 综合中",
+  post_review: "终稿独立评审中",
+  lint_blocked: "Linter 拦截，待人工核查",
+  post_review_blocked: "终稿评审未通过，待人工核查",
+  ready_for_human: "质量门已通过，待你审批",
 };
 
 function stageSubtitle(stage: DiscussionStage, round: number): string | null {
@@ -42,7 +52,7 @@ function stageSubtitle(stage: DiscussionStage, round: number): string | null {
  * Discussion progress bar. `deriveStage` decides the stage; this component only
  * maps it to the seven fixed steps and marks done / current / terminated.
  */
-export function StageBar({ stage, round, planReady = false, planFailed = false, designStatus }: StageBarProps) {
+export function StageBar({ stage, round, synthesisStage = null, planReady = false, planFailed = false, designStatus }: StageBarProps) {
   const terminated = stage === "terminated";
   const currentIndex = terminated ? -1 : STAGE_STEP[stage];
   const lastIndex = STEPS.length - 1;
@@ -94,6 +104,19 @@ export function StageBar({ stage, round, planReady = false, planFailed = false, 
               )}
               {stage === "design" && index === 5 && (current || designFailed || designBlocked) && (
                 <span className="disc-stage-note">{designNote}</span>
+              )}
+              {stage === "leader" && index === 3 && synthesisStage && (
+                <span
+                  className={`disc-stage-note ${
+                    synthesisStage === "lint_blocked" ||
+                    synthesisStage === "post_review_blocked"
+                      ? "is-warn"
+                      : ""
+                  }`}
+                  data-testid="disc-synthesis-stage"
+                >
+                  {SYNTHESIS_NOTE[synthesisStage]}
+                </span>
               )}
               {waiting && <span className="disc-stage-note">{planFailed ? "计划未就绪，需处理" : "生成任务与依赖"}</span>}
             </li>

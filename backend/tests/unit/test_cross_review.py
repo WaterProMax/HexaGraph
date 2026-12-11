@@ -16,6 +16,8 @@ from app.discussion.cross_review import (
     DuplicateReview,
     ProposalNotFound,
     SelfReviewForbidden,
+    dimension_spreads,
+    effective_dimension_scores,
     proposal_spread,
     proposal_totals,
     score_spread,
@@ -219,7 +221,84 @@ def test_proposal_totals_averages_ballots_per_proposal() -> None:
 def test_proposal_totals_and_spread_handle_empty_input() -> None:
     assert proposal_totals([]) == {}
     assert proposal_spread([]) is None
-    assert proposal_spread([_ballot("a", "p1")]) is None
+    assert proposal_spread([_ballot("a", "p1")]) == 0.0
+
+
+def _dim_ballot(
+    reviewer: str,
+    proposal_id: str,
+    *,
+    value: int = 3,
+    feasibility: int = 3,
+    testability: int = 3,
+    clarity: int = 3,
+) -> ReviewBallot:
+    return ReviewBallot(
+        reviewer_bot_id=reviewer,
+        proposal_id=proposal_id,
+        scores={
+            "value": value,
+            "feasibility": feasibility,
+            "testability": testability,
+            "clarity": clarity,
+        },
+        score_justification={
+            "value": "ok",
+            "feasibility": "ok",
+            "testability": "ok",
+            "clarity": "ok",
+        },
+        hard_gate_results={
+            "coverage": True,
+            "conflicts_closed_or_recorded": True,
+            "evidence_complete": True,
+        },
+        dissent_items=[],
+    )
+
+
+def test_dimension_spreads_compare_proposal_averages_per_dimension() -> None:
+    ballots = [
+        _dim_ballot("a", "p1", value=3, feasibility=5, testability=4, clarity=4),
+        _dim_ballot("b", "p2", value=4, feasibility=3, testability=4, clarity=5),
+    ]
+    spreads = dimension_spreads(ballots, ["p1", "p2"])
+    assert spreads["value"] == 1.0
+    assert spreads["feasibility"] == 2.0
+    assert spreads["testability"] == 0.0
+    assert spreads["clarity"] == 1.0
+
+
+def test_effective_dimension_scores_use_primary_reviewers_only() -> None:
+    ballots = [
+        _dim_ballot("pm", "p1", value=5, feasibility=3, testability=1, clarity=4),
+        _dim_ballot("dev", "p1", value=2, feasibility=4, testability=5, clarity=3),
+        _dim_ballot("qa", "p1", value=1, feasibility=2, testability=4, clarity=5),
+    ]
+    result = effective_dimension_scores(
+        ballots,
+        {"pm": "value", "dev": "feasibility", "qa": "testability"},
+        ["p1"],
+    )
+    assert result.scores["value"] == 5.0
+    assert result.scores["feasibility"] == 4.0
+    assert result.scores["testability"] == 4.0
+    # clarity has no primary reviewer: mean of all ballots.
+    assert result.scores["clarity"] == 4.0
+    assert result.fallback_dimensions == ["clarity"]
+    assert result.min_single_dimension_score == 1.0
+
+
+def test_effective_dimension_scores_average_duplicate_primary_reviewers() -> None:
+    ballots = [
+        _dim_ballot("dev1", "p1", feasibility=2),
+        _dim_ballot("dev2", "p1", feasibility=4),
+    ]
+    result = effective_dimension_scores(
+        ballots, {"dev1": "feasibility", "dev2": "feasibility"}, ["p1"]
+    )
+    assert result.scores["feasibility"] == 3.0
+    assert "feasibility" not in result.fallback_dimensions
 
 
 def test_proposal_spread_is_zero_for_tied_averages() -> None:
@@ -237,7 +316,7 @@ def test_proposal_spread_respects_proposal_ids_and_skips_unscored() -> None:
     assert proposal_spread(ballots) == 4.0
     assert proposal_spread(ballots, ["p1", "p2"]) == 1.0
     assert proposal_spread(ballots, ["p1", "p3", "p4"]) == 3.0
-    assert proposal_spread(ballots, ["p1"]) is None
+    assert proposal_spread(ballots, ["p1"]) == 0.0
     assert proposal_spread(ballots, ["p4", "p6"]) is None
     assert proposal_spread(ballots, []) is None
 

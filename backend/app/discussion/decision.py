@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,10 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.discussion.converge import current_round_gate_summary
 from app.discussion.models import (
     DecisionPackage,
+    DecisionRevision,
     DiscussionGenerationToken,
     DiscussionSession,
     ReviewBallot,
 )
+from app.discussion.proposals import start_round
 from app.discussion.session_store import (
     DiscussionSessionStore,
     Forbidden,
@@ -49,6 +52,38 @@ class RunNotFound(Exception):
 def decision_package_digest(fields: dict) -> str:
     canonical = {field: fields[field] for field in CANONICAL_FIELDS}
     return hash_artifact(canonical)
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _latest_revision(record: DiscussionSession) -> DecisionRevision | None:
+    if not record.decision_revisions:
+        return None
+    return max(record.decision_revisions, key=lambda revision: revision.revision)
+
+
+def _mark_latest_revision(
+    record: DiscussionSession,
+    status: str,
+    *,
+    comment: str | None = None,
+    resolved: bool = True,
+) -> list[DecisionRevision]:
+    revisions: list[DecisionRevision] = []
+    latest = _latest_revision(record)
+    for revision in record.decision_revisions:
+        if latest is not None and revision.revision == latest.revision:
+            revision = revision.model_copy(
+                update={
+                    "status": status,
+                    "comment": comment if comment is not None else revision.comment,
+                    "resolved_at": _now_iso() if resolved else revision.resolved_at,
+                }
+            )
+        revisions.append(revision)
+    return revisions
 
 
 async def _submit_once(
@@ -124,7 +159,30 @@ async def _submit_once(
     }
     package["sha256"] = decision_package_digest(package)
     package_obj = DecisionPackage.model_validate(package)
-    updated = record.model_copy(update={"decision_package": package_obj})
+    revisions: list[DecisionRevision] = []
+    for revision in record.decision_revisions:
+        if revision.status == "pending":
+            revision = revision.model_copy(
+                update={"status": "superseded", "resolved_at": _now_iso()}
+            )
+        revisions.append(revision)
+    lint_report = record.checkpoint.get("lint_report")
+    revisions.append(
+        DecisionRevision(
+            revision=len(revisions) + 1,
+            package=package_obj,
+            status="pending",
+            created_at=_now_iso(),
+            lint_report=lint_report if isinstance(lint_report, dict) else None,
+            post_review_summary=list(record.post_review_summary),
+        )
+    )
+    updated = record.model_copy(
+        update={
+            "decision_package": package_obj,
+            "decision_revisions": revisions,
+        }
+    )
     await store.save(updated)
     return package_obj
 
@@ -165,6 +223,7 @@ async def resolve_decision(
     comment: str | None = None,
     *,
     run_id: str | None = None,
+    reopen_mode: str | None = None,
     actor_bot_id: str,
     bench,
     session: AsyncSession,
@@ -175,10 +234,83 @@ async def resolve_decision(
             decision,
             comment=comment,
             run_id=run_id,
+            reopen_mode=reopen_mode,
             actor_bot_id=actor_bot_id,
             bench=bench,
             session=session,
         )
+
+
+async def _request_changes(
+    record: DiscussionSession,
+    *,
+    store: DiscussionSessionStore,
+    session: AsyncSession,
+    comment: str | None,
+    reopen_mode: str | None,
+    actor_bot_id: str,
+) -> DiscussionSession:
+    if not (comment or "").strip():
+        raise InvalidDecision("comment_required")
+    mode = reopen_mode or "resynthesize"
+    if mode not in {"resynthesize", "revise_round"}:
+        raise InvalidDecision(mode)
+    if record.status != "converged_pending_human":
+        raise InvalidStatus(record.status)
+    if _latest_revision(record) is None and record.decision_package is None:
+        raise InvalidStatus("decision_package_required")
+    if not record.decision_revisions and record.decision_package is not None:
+        revisions = [
+            DecisionRevision(
+                revision=1,
+                package=record.decision_package,
+                status="changes_requested",
+                comment=comment,
+                created_at=_now_iso(),
+                resolved_at=_now_iso(),
+                post_review_summary=list(record.post_review_summary),
+            )
+        ]
+    else:
+        revisions = _mark_latest_revision(
+            record, "changes_requested", comment=comment
+        )
+    checkpoint = dict(record.checkpoint or {})
+    checkpoint["synthesis_attempts"] = 0
+    checkpoint["synthesis_stage"] = "synthesizing"
+    checkpoint.pop("lint_report", None)
+    fields: dict = {
+        "status": "converged_pending_human",
+        "decision_package": None,
+        "decision_revisions": revisions,
+        "resolution_comment": comment,
+        "checkpoint": checkpoint,
+        "post_review_summary": [],
+    }
+    if mode == "revise_round":
+        extensions = list(record.human_round_extensions)
+        if record.current_round >= record.effective_max_rounds():
+            if len(extensions) >= 2:
+                raise InvalidStatus("round_extension_limit")
+            extensions.append(
+                {
+                    "actor": actor_bot_id,
+                    "at": _now_iso(),
+                    "reason": comment,
+                    "added_rounds": 1,
+                }
+            )
+        fields["human_round_extensions"] = extensions
+    updated = record.model_copy(update=fields)
+    await store.save(updated)
+    if mode == "revise_round":
+        return await start_round(
+            record.session_id,
+            None,
+            actor_bot_id=actor_bot_id,
+            session=session,
+        )
+    return updated
 
 
 async def _resolve_once(
@@ -187,11 +319,12 @@ async def _resolve_once(
     *,
     comment: str | None,
     run_id: str | None,
+    reopen_mode: str | None,
     actor_bot_id: str,
     bench,
     session: AsyncSession,
 ) -> DiscussionSession:
-    if decision not in {"approved", "rejected"}:
+    if decision not in {"approved", "rejected", "request_changes"}:
         raise InvalidDecision(decision)
     store = DiscussionSessionStore(session)
     record = await store.get(session_id)
@@ -201,6 +334,15 @@ async def _resolve_once(
         raise InvalidStatus("manual_round_ended")
     if record.status == "approved" and decision == "approved":
         return record
+    if decision == "request_changes":
+        return await _request_changes(
+            record,
+            store=store,
+            session=session,
+            comment=comment,
+            reopen_mode=reopen_mode,
+            actor_bot_id=actor_bot_id,
+        )
     if record.status != "converged_pending_human" or record.decision_package is None:
         raise InvalidStatus(record.status)
     package = record.decision_package
@@ -237,7 +379,28 @@ async def _resolve_once(
         return record
     if record.status != "converged_pending_human":
         raise InvalidStatus(record.status)
-    fields: dict = {"status": decision}
+    revision_status = "approved" if decision == "approved" else "rejected"
+    revisions = _mark_latest_revision(
+        record,
+        revision_status,
+        comment=comment,
+    )
+    if not revisions and package is not None:
+        revisions = [
+            DecisionRevision(
+                revision=1,
+                package=package,
+                status=revision_status,  # type: ignore[arg-type]
+                comment=comment,
+                created_at=_now_iso(),
+                resolved_at=_now_iso(),
+                post_review_summary=list(record.post_review_summary),
+            )
+        ]
+    fields: dict = {
+        "status": decision,
+        "decision_revisions": revisions,
+    }
     if comment is not None:
         fields["resolution_comment"] = comment
     updated = record.model_copy(update=fields)

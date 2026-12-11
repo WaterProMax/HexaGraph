@@ -1,0 +1,107 @@
+{
+  "id": "holdout-01-hardware",
+  "split": "holdout",
+  "title": "高校硬件实验室设备借用与损坏定责系统",
+  "requirement": "面向实验室的设备借用、归还验收与损坏定责系统。",
+  "proposals": [
+    {
+      "author_name": "产品经理",
+      "role_template": "pm",
+      "body_md": "## 概述\n面向实验室的设备借用、归还验收与损坏定责系统。\n\n## 功能列表\n- F-01 借用申请：学生选择设备与时段提交申请。验收要点：借用申请可观察可判定。\n- F-02 归还验收：管理员逐项检查并记录设备状态。验收要点：归还验收可观察可判定。\n- F-03 损坏定责：依据验收记录与借用历史生成定责单。验收要点：损坏定责可观察可判定。\n- F-04 申诉复核：被定责人提交申诉并进入复核。验收要点：申诉复核可观察可判定。\n\n## 本版不做\n不做跨校区与离线极端场景。\n\n## 验收标准\n给定输入，当用户操作，则返回可观察结果。\n\n## 非功能需求\n本版不承诺额外非功能指标。\n\n## 还没定的问题\n无。\n"
+    },
+    {
+      "author_name": "后端工程师",
+      "role_template": "backend",
+      "body_md": "## 概述\n面向实验室的设备借用、归还验收与损坏定责系统。\n\n## 功能列表\n- F-01 借用申请：学生选择设备与时段提交申请。验收要点：借用申请可观察可判定。\n- F-02 归还验收：管理员逐项检查并记录设备状态。验收要点：归还验收可观察可判定。\n- F-03 损坏定责：依据验收记录与借用历史生成定责单。验收要点：损坏定责可观察可判定。\n- F-04 申诉复核：被定责人提交申诉并进入复核。验收要点：申诉复核可观察可判定。\n\n## 本版不做\n不做跨校区与离线极端场景。\n\n## 验收标准\n给定输入，当用户操作，则返回可观察结果。\n\n## 非功能需求\n本版不承诺额外非功能指标。\n\n## 还没定的问题\n无。\n"
+    },
+    {
+      "author_name": "测试工程师",
+      "role_template": "qa",
+      "body_md": "## 概述\n面向实验室的设备借用、归还验收与损坏定责系统。\n\n## 功能列表\n- F-01 借用申请：学生选择设备与时段提交申请。验收要点：借用申请可观察可判定。\n- F-02 归还验收：管理员逐项检查并记录设备状态。验收要点：归还验收可观察可判定。\n- F-03 损坏定责：依据验收记录与借用历史生成定责单。验收要点：损坏定责可观察可判定。\n- F-04 申诉复核：被定责人提交申诉并进入复核。验收要点：申诉复核可观察可判定。\n\n## 本版不做\n不做跨校区与离线极端场景。\n\n## 验收标准\n给定输入，当用户操作，则返回可观察结果。\n\n## 非功能需求\n本版不承诺额外非功能指标。\n\n## 还没定的问题\n无。\n"
+    }
+  ],
+  "spec": "## 概述\n面向实验室的设备借用、归还验收与损坏定责系统。\n\n## 功能列表\n- F-01 借用申请：学生选择设备与时段提交申请。来源：方案 产品经理 的 F-01、方案 后端工程师 的 F-01、方案 测试工程师 的 F-01。\n- F-02 归还验收：管理员逐项检查并记录设备状态。来源：方案 产品经理 的 F-02、方案 后端工程师 的 F-02、方案 测试工程师 的 F-02。\n- F-03 损坏定责：依据验收记录与借用历史生成定责单。来源：方案 产品经理 的 F-03、方案 后端工程师 的 F-03、方案 测试工程师 的 F-03。\n- F-04 申诉复核：被定责人提交申诉并进入复核。来源：方案 产品经理 的 F-04、方案 后端工程师 的 F-04、方案 测试工程师 的 F-04。\n\n## 本版不做\n不做跨校区与离线极端场景。\n\n## 验收标准\n- 给定有效输入，当用户执行借用申请，则系统返回明确结果（F-01）。\n- 给定有效输入，当用户执行归还验收，则系统返回明确结果（F-02）。\n- 给定有效输入，当用户执行损坏定责，则系统返回明确结果（F-03）。\n- 给定有效输入，当用户执行申诉复核，则系统返回明确结果（F-04）。\n\n## 非功能需求\n本版不承诺额外非功能指标。\n\n## 还没定的问题\n无。\n",
+  "post_review": [
+    {
+      "reviewer_bot_id": "qa-reviewer",
+      "approved": false,
+      "blocking_issues": [
+        {
+          "category": "untestable_or_infeasible",
+          "target": "F-01",
+          "reason": "主责维度存在不可判定验收。"
+        }
+      ],
+      "non_blocking_notes": [
+        "建议补充边界说明。"
+      ],
+      "dimension_verdicts": {
+        "testability": "blocked"
+      },
+      "summary": "存在不可判定风险。"
+    },
+    {
+      "reviewer_bot_id": "backend-reviewer",
+      "approved": true,
+      "blocking_issues": [],
+      "non_blocking_notes": [],
+      "dimension_verdicts": {
+        "feasibility": "pass"
+      },
+      "summary": "可行。"
+    }
+  ],
+  "tokens_by_phase": {
+    "proposal": 18000,
+    "review": 9000,
+    "synthesis": 7000,
+    "post_review": 2500
+  },
+  "elapsed_seconds": 300,
+  "review_metrics": {
+    "hollow_ballots": 1,
+    "hollow_repaired": 1
+  },
+  "review_ballots": [
+    {
+      "reviewer_bot_id": "qa-reviewer",
+      "proposal_id": "p1",
+      "scores": {
+        "value": 4,
+        "feasibility": 3,
+        "testability": 3,
+        "clarity": 4
+      }
+    },
+    {
+      "reviewer_bot_id": "backend-reviewer",
+      "proposal_id": "p1",
+      "scores": {
+        "value": 3,
+        "feasibility": 4,
+        "testability": 3,
+        "clarity": 4
+      }
+    },
+    {
+      "reviewer_bot_id": "qa-reviewer",
+      "proposal_id": "p2",
+      "scores": {
+        "value": 4,
+        "feasibility": 3,
+        "testability": 4,
+        "clarity": 3
+      }
+    },
+    {
+      "reviewer_bot_id": "backend-reviewer",
+      "proposal_id": "p2",
+      "scores": {
+        "value": 5,
+        "feasibility": 4,
+        "testability": 3,
+        "clarity": 4
+      }
+    }
+  ]
+}

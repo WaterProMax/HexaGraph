@@ -139,6 +139,32 @@ export function ScorePanel({
       ? session.budget.score_gap_threshold
       : null;
 
+  const proposerIds =
+    session.proposer_bot_ids && session.proposer_bot_ids.length > 0
+      ? session.proposer_bot_ids
+      : session.participant_bot_ids;
+  const roundProposalIds = new Set(roundOrder);
+  const expectedReviews =
+    Math.max(0, proposerIds.length - 1) * roundProposalIds.size;
+  const receivedReviews = reviews.filter((ballot) =>
+    roundProposalIds.has(ballot.proposal_id),
+  ).length;
+  const latestQuorumMessage = [...messages]
+    .reverse()
+    .find(
+      (message) =>
+        message.kind === "system" &&
+        message.payload?.event === "bot_degraded_quorum" &&
+        Number(message.round || 0) === session.current_round,
+    );
+  const absentBotIds = Array.isArray(latestQuorumMessage?.payload?.absent_bot_ids)
+    ? (latestQuorumMessage!.payload.absent_bot_ids as string[])
+    : [];
+  const quorumMet =
+    expectedReviews === 0 ||
+    (rows.every((row) => row.totals.size > 0) &&
+      receivedReviews >= Math.ceil((expectedReviews * 2) / 3));
+
   let gapClass = "is-muted";
   if (gap !== null && threshold !== null) {
     gapClass = gap <= threshold ? "is-ok" : "is-over";
@@ -183,6 +209,31 @@ export function ScorePanel({
         <span className="disc-round">
           第 {session.current_round} / {maxRounds ?? "—"} 轮
         </span>
+        {session.discussion_mode === "two_bot_advisory" && (
+          <span className="disc-tag is-warn" data-testid="disc-advisory-mode">
+            2 人参考模式
+          </span>
+        )}
+      </div>
+
+      {session.discussion_mode === "two_bot_advisory" && (
+        <p className="disc-advisory-note" role="note" data-testid="disc-advisory-note">
+          当前仅 2 名 Bot：1 轮互评后直接交 Leader 综合，并强制经 Linter 与人工审批。
+        </p>
+      )}
+
+      <div className="disc-quorum" data-testid="disc-quorum">
+        <span>
+          已收票数 {receivedReviews} / 应评票数 {expectedReviews}
+        </span>
+        <span className={`disc-tag ${quorumMet ? "is-muted" : "is-over"}`}>
+          Quorum {quorumMet ? "达标" : "未达标"}
+        </span>
+        {absentBotIds.length > 0 && (
+          <span className="disc-tag is-warn" data-testid="disc-absent-reviewers">
+            缺席评委：{absentBotIds.map((botId) => botName(botId)).join("、")}
+          </span>
+        )}
       </div>
 
       {rows.length === 0 ? (

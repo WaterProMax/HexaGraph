@@ -185,6 +185,93 @@ describe("SpecApprovalDialog", () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
+  it("requests a same-session resynthesis with the comment", async () => {
+    const props = renderDialog();
+    apiMock.resolveDiscussion.mockResolvedValue(
+      makeSession({ decision_package: null, status: "converged_pending_human" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "要求修改终稿" }));
+    fireEvent.change(screen.getByLabelText("修改意见（必填）"), {
+      target: { value: "补充隐私保留期限" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "确认并同会话重综合" }));
+    await waitFor(() =>
+      expect(apiMock.resolveDiscussion).toHaveBeenCalledWith(
+        "session-1",
+        {
+          decision: "request_changes",
+          comment: "补充隐私保留期限",
+          reopen_mode: "resynthesize",
+        },
+        "bot-leader",
+      ),
+    );
+    expect(props.onSupplemented).toHaveBeenCalled();
+    expect(apiMock.createDiscussionSession).not.toHaveBeenCalled();
+  });
+
+  it("requests a new revision round with an extended round budget", async () => {
+    renderDialog();
+    apiMock.resolveDiscussion.mockResolvedValue(makeSession({ status: "round_n_revise" }));
+    fireEvent.click(screen.getByRole("button", { name: "要求大改（开启修改轮）" }));
+    fireEvent.change(screen.getByLabelText("修改意见（必填）"), {
+      target: { value: "整体范围重做" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "确认并开启修改轮" }));
+    await waitFor(() =>
+      expect(apiMock.resolveDiscussion).toHaveBeenCalledWith(
+        "session-1",
+        {
+          decision: "request_changes",
+          comment: "整体范围重做",
+          reopen_mode: "revise_round",
+        },
+        "bot-leader",
+      ),
+    );
+  });
+
+  it("shows the quality gate and historical revisions", () => {
+    renderDialog({
+      session: makeSession({
+        checkpoint: {
+          synthesis_stage: "post_review_blocked",
+          lint_report: { ok: false, issues: [{ severity: "error", code: "feature_coverage" }] },
+        },
+        post_review_summary: [
+          {
+            reviewer_bot_id: "bot-a",
+            approved: false,
+            blocking_issues: [
+              { category: "missing_user_decision", target: "F-02", reason: "未落实" },
+            ],
+            non_blocking_notes: ["提示一"],
+            dimension_verdicts: { testability: "blocked" },
+            summary: "阻塞",
+          },
+        ],
+        decision_revisions: [
+          {
+            revision: 1,
+            package: baseSession.decision_package!,
+            status: "changes_requested",
+            comment: "上一版意见",
+            created_at: "2026-11-20T10:00:00Z",
+            resolved_at: "2026-11-20T10:10:00Z",
+            lint_report: null,
+            post_review_summary: [],
+          },
+        ],
+      }),
+    });
+    expect(screen.getByTestId("disc-quality-gate")).toBeTruthy();
+    expect(screen.getByTestId("disc-quality-linter").textContent).toContain("拦截");
+    expect(screen.getByTestId("disc-quality-post-review").textContent).toContain("阻塞");
+    expect(screen.getByTestId("disc-quality-notes").textContent).toContain("1");
+    expect(screen.getByTestId("disc-revision-history")).toBeTruthy();
+    expect(screen.getByTestId("disc-revision-1").textContent).toContain("上一版意见");
+  });
+
   it("requires a non-blank reject comment, then resolves, recreates and runs the next round", async () => {
     const created = makeSession({
       session_id: "session-2",

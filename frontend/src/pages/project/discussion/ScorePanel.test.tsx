@@ -317,4 +317,32 @@ describe("ScorePanel controls", () => {
     expect((screen.getByRole("button", { name: "暂停" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "终止" }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("shows the two-bot advisory mode and quorum counters", () => {
+    const degraded: DiscussionMessage = {
+      session_id: "s1",
+      seq: 9,
+      kind: "system",
+      bot_id: null,
+      round: 2,
+      payload: {
+        event: "bot_degraded_quorum",
+        absent_bot_ids: ["bot-c"],
+        text: "缺席",
+      },
+      created_at: "2026-11-20T10:01:00Z",
+    } as DiscussionMessage;
+    renderPanel({
+      session: makeSession({
+        discussion_mode: "two_bot_advisory",
+        proposer_bot_ids: ["bot-a", "bot-b"],
+        participant_bot_ids: ["bot-a", "bot-b"],
+      }),
+      messages: [...MESSAGES, degraded],
+    });
+    expect(screen.getByTestId("disc-advisory-mode").textContent).toContain("2 人参考模式");
+    expect(screen.getByTestId("disc-advisory-note")).toBeTruthy();
+    expect(screen.getByTestId("disc-quorum").textContent).toContain("已收票数");
+    expect(screen.getByTestId("disc-absent-reviewers").textContent).toContain("郑一");
+  });
 });

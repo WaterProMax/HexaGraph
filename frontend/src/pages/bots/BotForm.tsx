@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "antd";
-import type { BotCreate, BotInstance, BotPatch, BotSkillBinding, SkillDefinition } from "../../api/types";
+import type { BotCreate, BotInstance, BotPatch, BotSkillBinding, PrimaryDimension, SkillDefinition } from "../../api/types";
 import { BotAvatar } from "../../components/BotAvatar";
 import type { LoadState } from "../../components/AppShell";
 import { AVATAR_EMOJI_CHOICES, AVATAR_PALETTE, fileToAvatarDataUrl, type BotAvatarPreset } from "../../lib/botAvatar";
@@ -32,6 +32,29 @@ const ROLE_PRESETS = [
   { key: "qa", label: "测试运维", role: "qa", slot: "coder", duty: "用例、回归验证与发布检查" },
   { key: "coder", label: "通用工程师", role: "coder", slot: "coder", duty: "通用实现与日常改动" },
 ];
+
+const DIMENSION_LABELS: Record<PrimaryDimension, string> = {
+  value: "用户价值",
+  feasibility: "可行性",
+  testability: "可测性",
+  clarity: "清晰度",
+};
+
+const ROLE_DIMENSION_DEFAULT: Record<string, PrimaryDimension> = {
+  pm: "value",
+  backend: "feasibility",
+  coder: "feasibility",
+  qa: "testability",
+  leader: "clarity",
+};
+
+const ROLE_LABELS: Record<string, string> = Object.fromEntries(
+  ROLE_PRESETS.map((preset) => [preset.role, preset.label]),
+);
+
+export function defaultDimensionForRole(role: string): PrimaryDimension {
+  return ROLE_DIMENSION_DEFAULT[role] ?? "clarity";
+}
 
 export type ProviderCatalogEntry = {
   id: string;
@@ -104,6 +127,10 @@ export function BotForm({
 }: BotFormProps) {
   const [displayName, setDisplayName] = useState(initial?.display_name ?? "");
   const [roleTemplate, setRoleTemplate] = useState(initial?.role_template ?? "coder");
+  const [primaryDimension, setPrimaryDimension] = useState<PrimaryDimension | "">(
+    initial?.primary_dimension ?? "",
+  );
+  const [dimensionPinned, setDimensionPinned] = useState(false);
   const [providerRef, setProviderRef] = useState(initial?.provider_ref ?? "");
   const [model, setModel] = useState(initial?.model ?? "");
   const [slot, setSlot] = useState(initial?.slot ?? "");
@@ -152,6 +179,8 @@ export function BotForm({
   const modelIsListed = modelChoices.includes(effectiveModel);
   const showCustomModel = customModel || !modelIsListed;
   const effectiveSecret = secretRef || providerEntry.secretEnv;
+  const dimensionDefault = defaultDimensionForRole(roleTemplate);
+  const dimensionDefaultLabel = DIMENSION_LABELS[dimensionDefault];
 
   const pickProvider = (id: string) => {
     setProviderRef(id);
@@ -200,6 +229,7 @@ export function BotForm({
       tool_policy: initial?.tool_policy ?? [],
       skill_bindings: bindings,
       token_budget: initial?.token_budget ?? 40000,
+      primary_dimension: primaryDimension || null,
     };
     const key = apiKey === KEY_MASK ? "" : apiKey.trim();
     const keyField = key ? { api_key: key } : {};
@@ -223,8 +253,25 @@ export function BotForm({
     }
   };
 
+  const changeRoleTemplate = (nextRole: string) => {
+    const oldDefault = defaultDimensionForRole(roleTemplate);
+    if (!primaryDimension) {
+      // "Follow role default" stays follow: the new role's default is applied
+      // by the backend when the bot is saved.
+      setDimensionPinned(false);
+    } else if (primaryDimension === oldDefault) {
+      // A value that was only the previous role's default follows the role.
+      setPrimaryDimension("");
+      setDimensionPinned(false);
+    } else {
+      // A manually pinned dimension is never silently overwritten.
+      setDimensionPinned(true);
+    }
+    setRoleTemplate(nextRole);
+  };
+
   const applyRole = (preset: (typeof ROLE_PRESETS)[number]) => {
-    setRoleTemplate(preset.role);
+    changeRoleTemplate(preset.role);
     const match = providerOptions.find(
       (option) => option.slot === preset.role || option.slot === preset.slot,
     );
@@ -300,6 +347,43 @@ export function BotForm({
         {providerEntry.id === "dashscope" && modelChoices.length > 0 && (
           <span className="hint">
             已加载百炼 {modelChoices.length} 个可用模型；未列出的模型可选「自定义模型…」直接填 ID
+          </span>
+        )}
+      </label>
+      <label>
+        <span>讨论主责维度</span>
+        <select
+          aria-label="讨论主责维度"
+          data-testid="primary-dimension-select"
+          value={primaryDimension}
+          onChange={(event) => {
+            const next = event.target.value as PrimaryDimension | "";
+            setPrimaryDimension(next);
+            setDimensionPinned(false);
+          }}
+        >
+          <option value="">
+            跟随角色默认（{ROLE_LABELS[roleTemplate] ?? roleTemplate} → {dimensionDefaultLabel}）
+          </option>
+          {(Object.keys(DIMENSION_LABELS) as PrimaryDimension[]).map((dimension) => (
+            <option key={dimension} value={dimension}>
+              {DIMENSION_LABELS[dimension]}
+            </option>
+          ))}
+        </select>
+        {dimensionPinned && (
+          <span className="hint" role="status" data-testid="dimension-pinned-hint">
+            已手动固定为{DIMENSION_LABELS[primaryDimension as PrimaryDimension]}，切换角色不会覆盖。
+            <button
+              type="button"
+              className="chip"
+              onClick={() => {
+                setPrimaryDimension("");
+                setDimensionPinned(false);
+              }}
+            >
+              恢复跟随角色默认
+            </button>
           </span>
         )}
       </label>
@@ -555,7 +639,7 @@ export function BotForm({
           <span>角色</span>
           <select
             value={roleTemplate}
-            onChange={(event) => setRoleTemplate(event.target.value)}
+            onChange={(event) => changeRoleTemplate(event.target.value)}
             aria-label="角色模板"
             data-testid="role-template-select"
           >

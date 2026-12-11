@@ -91,10 +91,10 @@ def _review() -> dict:
             "clarity": 4,
         },
         "score_justification": {
-            "value": "痛点明确，范围聚焦。",
-            "feasibility": "依赖座位数据，资料没有说明来源。",
+            "value": "F-01 痛点明确，范围聚焦。",
+            "feasibility": "F-02 依赖座位数据，资料没有说明来源。",
             "testability": "验收要点可判定。",
-            "clarity": "编号连续，结构完整。",
+            "clarity": "F-01 编号连续，结构完整。",
         },
         "hard_gate_results": {
             "coverage": True,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiscussionSession, DiscussionSessionStatus } from "../../../api/types";
-import { deriveStage, type DiscussionStage } from "./deriveStage";
+import { deriveStage, deriveSynthesisStage, type DiscussionStage } from "./deriveStage";
 
 function session(status: DiscussionSessionStatus, overrides: Partial<DiscussionSession> = {}): DiscussionSession {
   return {
@@ -107,5 +107,34 @@ describe("deriveStage", () => {
 
   it("maps budget_exhausted to terminated", () => {
     expect(deriveStage(session("budget_exhausted"))).toBe("terminated");
+  });
+});
+
+describe("deriveSynthesisStage", () => {
+  it("returns null outside the pending-human status", () => {
+    expect(deriveSynthesisStage(session("cross_review"))).toBeNull();
+  });
+
+  it("reads the checkpoint stage and defaults to synthesizing/ready", () => {
+    expect(deriveSynthesisStage(session("converged_pending_human"))).toBe("synthesizing");
+    expect(
+      deriveSynthesisStage(
+        session("converged_pending_human", {
+          checkpoint: { synthesis_stage: "post_review" },
+        }),
+      ),
+    ).toBe("post_review");
+    expect(
+      deriveSynthesisStage(
+        session("converged_pending_human", {
+          checkpoint: { synthesis_stage: "lint_blocked" },
+        }),
+      ),
+    ).toBe("lint_blocked");
+    expect(
+      deriveSynthesisStage(
+        session("converged_pending_human", { decision_package: decisionPackage }),
+      ),
+    ).toBe("ready_for_human");
   });
 });

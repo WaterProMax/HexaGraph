@@ -59,6 +59,14 @@ async def _active_authors(session: AsyncSession, session_id: str, round_no: int)
     }
 
 
+def _proposer_ids(
+    record: DiscussionSession, override: list[str] | None = None
+) -> list[str]:
+    if override is not None:
+        return list(dict.fromkeys(override))
+    return list(record.proposer_bot_ids or record.participant_bot_ids)
+
+
 def _next_round(
     record: DiscussionSession,
     round_no: int | None,
@@ -113,7 +121,7 @@ async def _start_once(
         # persisted before the status flips to converged_pending_human.
         if expected_revision is None:
             raise InvalidStatus("manual_round_ended")
-    if next_round > record.budget.max_rounds:
+    if next_round > record.effective_max_rounds():
         await store.save(record.model_copy(update={"status": "budget_exhausted"}))
         raise BudgetExhausted("discussion budget is exhausted")
     fields: dict = {
@@ -172,7 +180,7 @@ async def _submit_once(
         assert_generation_current(record, generation)
     if record.status not in {"round1_independent", "round_n_revise"}:
         raise InvalidStatus(record.status)
-    if author_bot_id not in record.participant_bot_ids:
+    if author_bot_id not in _proposer_ids(record):
         raise NotParticipant(author_bot_id)
     # A superseded (stale) proposal does not block the author's rewritten one.
     for row in await _round_rows(session, session_id, record.current_round):
@@ -246,14 +254,18 @@ async def mark_round_stale(
     return marked
 
 
-async def _unseal_once(session: AsyncSession, session_id: str) -> bool:
+async def _unseal_once(
+    session: AsyncSession,
+    session_id: str,
+    effective_proposer_ids: list[str] | None = None,
+) -> bool:
     store = DiscussionSessionStore(session)
     record = await store.get_locked(session_id)
     if record.status not in {"round1_independent", "round_n_revise"}:
         return False
     rows = await _round_rows(session, session_id, record.current_round)
     authors = {row.author_bot_id for row in rows if not _is_stale(row)}
-    if not set(record.participant_bot_ids) <= authors:
+    if not set(_proposer_ids(record, effective_proposer_ids)) <= authors:
         return False
     await session.execute(
         update(DiscussionProposalRow)
@@ -264,15 +276,27 @@ async def _unseal_once(session: AsyncSession, session_id: str) -> bool:
         .values(sealed=0)
     )
     await session.flush()
-    await _open_once(session, session_id)
+    await _open_once(session, session_id, effective_proposer_ids)
     return True
 
 
-async def unseal_if_complete(session_id: str, *, session: AsyncSession) -> bool:
-    return await retry_locked(session, lambda: _unseal_once(session, session_id))
+async def unseal_if_complete(
+    session_id: str,
+    *,
+    session: AsyncSession,
+    effective_proposer_ids: list[str] | None = None,
+) -> bool:
+    return await retry_locked(
+        session,
+        lambda: _unseal_once(session, session_id, effective_proposer_ids),
+    )
 
 
-async def _open_once(session: AsyncSession, session_id: str) -> DiscussionSession:
+async def _open_once(
+    session: AsyncSession,
+    session_id: str,
+    effective_proposer_ids: list[str] | None = None,
+) -> DiscussionSession:
     store = DiscussionSessionStore(session)
     record = await store.get_locked(session_id)
     if record.status == "cross_review":
@@ -284,7 +308,7 @@ async def _open_once(session: AsyncSession, session_id: str) -> DiscussionSessio
     if not rows:
         raise InvalidStatus("no proposals for the current round")
     authors = {row.author_bot_id for row in active}
-    if not set(record.participant_bot_ids) <= authors:
+    if not set(_proposer_ids(record, effective_proposer_ids)) <= authors:
         raise InvalidStatus("not every participant has submitted")
     if any(row.sealed != 0 for row in active):
         raise InvalidStatus("proposals are still sealed")
@@ -293,8 +317,16 @@ async def _open_once(session: AsyncSession, session_id: str) -> DiscussionSessio
     return updated
 
 
-async def open_cross_review(session_id: str, *, session: AsyncSession) -> DiscussionSession:
-    return await retry_locked(session, lambda: _open_once(session, session_id))
+async def open_cross_review(
+    session_id: str,
+    *,
+    session: AsyncSession,
+    effective_proposer_ids: list[str] | None = None,
+) -> DiscussionSession:
+    return await retry_locked(
+        session,
+        lambda: _open_once(session, session_id, effective_proposer_ids),
+    )
 
 
 async def list_proposals(

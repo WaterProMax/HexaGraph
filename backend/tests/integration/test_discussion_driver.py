@@ -22,10 +22,10 @@ LEADER_BODY = "LEADER-BODY-MARKER 目标用户是期末周找不到座位的学�
 ALICE_BODY = "ALICE-BODY-MARKER 目标用户是图书馆管理员。"
 
 
-def _bot_body(name: str) -> dict:
+def _bot_body(name: str, role_template: str = "developer") -> dict:
     return {
         "display_name": name,
-        "role_template": "developer",
+        "role_template": role_template,
         "provider_ref": "dashscope",
         "model": "qwen-plus",
         "slot": "coder",
@@ -76,10 +76,10 @@ def _review(
             "clarity": clarity,
         },
         "score_justification": {
-            "value": "痛点明确，范围聚焦。",
-            "feasibility": "依赖座位数据，资料没有说明来源。",
+            "value": "F-01 痛点明确，范围聚焦。",
+            "feasibility": "F-02 依赖座位数据，资料没有说明来源。",
             "testability": "验收要点可判定。",
-            "clarity": "编号连续，结构完整。",
+            "clarity": "F-01 编号连续，结构完整。",
         },
         "hard_gate_results": {
             "coverage": gates,
@@ -98,17 +98,43 @@ def _uneven_review(score: int) -> dict:
     return review
 
 
+def _post_review(
+    *,
+    approved: bool = True,
+    issues: list[dict] | None = None,
+    notes: list[str] | None = None,
+    summary: str = "终稿可交付。",
+) -> dict:
+    return {
+        "approved": approved,
+        "blocking_issues": issues or [],
+        "non_blocking_notes": notes or [],
+        "dimension_verdicts": {"feasibility": "pass", "testability": "pass"},
+        "summary": summary,
+    }
+
+
 def _leader_reply(
-    *, ok: bool = True, reason: str = "六个部分齐全。", dissent: list[str] | None = None
+    *,
+    ok: bool = True,
+    reason: str = "六个部分齐全。",
+    dissent: list[str] | None = None,
+    authors: list[str] | None = None,
 ) -> str:
+    sources = authors or ["Leader", "Alice"]
+    feature_sources = "、".join(f"方案 {name} 的 F-01" for name in sources)
+    second_sources = "、".join(f"方案 {name} 的 F-02" for name in sources)
+    open_items = dissent or ["座位数据来源待定。"]
+    open_section = "\n".join(f"- {item}" for item in open_items)
     spec = (
         "## 概述\n自习座位预约系统，解决期末周抢座问题。\n\n"
-        "## 功能列表\n- F-01 座位查询：来源：方案 Leader 的 F-01。\n"
-        "- F-02 预约：来源：方案 Alice 的 F-02。\n\n"
+        "## 功能列表\n"
+        f"- F-01 座位查询：来源：{feature_sources}。\n"
+        f"- F-02 预约：来源：{second_sources}。\n\n"
         "## 本版不做\n不做跨校区。\n\n"
         "## 验收标准\n给定空闲座位，当用户预约，则生成预约记录。\n\n"
         "## 非功能需求\n本版不承诺额外非功能指标。\n\n"
-        "## 还没定的问题\n座位数据来源待定。\n"
+        f"## 还没定的问题\n{open_section}\n"
     )
     verdict = {
         "ok": ok,
@@ -137,8 +163,10 @@ def _client(app) -> AsyncClient:
     )
 
 
-async def _create_bot(client: AsyncClient, name: str) -> str:
-    res = await client.post("/api/bots", json=_bot_body(name))
+async def _create_bot(
+    client: AsyncClient, name: str, role_template: str = "developer"
+) -> str:
+    res = await client.post("/api/bots", json=_bot_body(name, role_template))
     assert res.status_code == 201, res.text
     return res.json()["bot_id"]
 
@@ -171,11 +199,21 @@ async def _create_session(
     )
 
 
-async def _setup(app, names: list[str], *, budget: dict | None = None):
+async def _setup(
+    app,
+    names: list[str],
+    *,
+    budget: dict | None = None,
+    roles: list[str] | None = None,
+):
     bench = app.state.workbench
     project_id = bench.create_project("P1")["id"]
     client = _client(app)
-    bots = [await _create_bot(client, name) for name in names]
+    role_list = roles or ["developer"] * len(names)
+    bots = [
+        await _create_bot(client, name, role_list[index])
+        for index, name in enumerate(names)
+    ]
     await _add_member(client, project_id, bots[0], leader=True)
     for bot_id in bots[1:]:
         await _add_member(client, project_id, bot_id)
@@ -264,11 +302,11 @@ async def test_one_round_converges_and_leader_submits(app) -> None:
 async def test_wide_spread_revises_then_converges_in_second_round(app) -> None:
     bench = app.state.workbench
     provider = app.state.provider
-    client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice", "Bob"])
     try:
         provider.push(_proposal(LEADER_BODY))
         provider.push(_proposal(ALICE_BODY))
-        # Round 1: leader 19, Alice 12 -> spread 7 > 2, so another round.
+        # Round 1: average total 12 vs 19 -> spread 7 > 2, so another round.
         provider.push(_review(value=3, feasibility=3, testability=3, clarity=3))
         provider.push(_review(value=5, feasibility=5, testability=5, clarity=4))
         # Round 2 revised proposals.
@@ -276,7 +314,7 @@ async def test_wide_spread_revises_then_converges_in_second_round(app) -> None:
         provider.push(_proposal(ALICE_BODY + " 第二版"))
         provider.push(_review(value=4, feasibility=4, testability=4, clarity=3))
         provider.push(_review(value=4, feasibility=4, testability=4, clarity=4))
-        provider.push(_leader_reply())
+        provider.push(_leader_reply(authors=["Alice", "Bob"]))
 
         await driver.run_session(bench, session_id)
         await _wait(bench, session_id)
@@ -312,8 +350,542 @@ async def test_wide_spread_revises_then_converges_in_second_round(app) -> None:
         assert "你收到的评审" in user
 
 
+@pytest.mark.asyncio
+async def test_request_changes_resynthesizes_in_same_session_with_prior_revision(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        provider.push(_leader_reply())
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+        first = await _get(bench, session_id)
+        assert first.decision_package is not None
+        old_body = first.decision_package.body_md
+
+        second = _leader_reply().replace(
+            "自习座位预约系统，解决期末周抢座问题。",
+            "自习座位预约系统 v2：补充隐私保留说明。",
+        )
+        provider.push(second)
+        resolved = await client.post(
+            f"/api/discussion-sessions/{session_id}/resolve",
+            json={
+                "decision": "request_changes",
+                "comment": "补充隐私保留期限",
+                "reopen_mode": "resynthesize",
+            },
+            headers=_headers(bots[0]),
+        )
+        assert resolved.status_code == 200, resolved.text
+        assert resolved.json()["decision_package"] is None
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    assert [item.revision for item in record.decision_revisions] == [1, 2]
+    assert record.decision_revisions[0].package.body_md == old_body
+    assert record.decision_revisions[0].status == "changes_requested"
+    assert "v2" in record.decision_package.body_md
+    assert record.checkpoint["synthesis_attempts"] == 1
+
+    leader_calls = [
+        call
+        for call in provider.calls
+        if "需求规格综合与自查" in call["messages"][0]["content"]
+    ]
+    assert len(leader_calls) == 2
+    last_user = leader_calls[-1]["messages"][-1]["content"]
+    assert "上一版规格" in last_user
+    assert "补充隐私保留期限" in last_user
+    assert "自习座位预约系统" in last_user
+
+
+@pytest.mark.asyncio
+async def test_request_changes_revise_round_starts_extended_round(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, bots, _project_id, session_id = await _setup(
+        app, ["Leader", "Alice"], budget={"max_rounds": 1, "score_gap_threshold": 2.0}
+    )
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        provider.push(_leader_reply())
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+
+        resolved = await client.post(
+            f"/api/discussion-sessions/{session_id}/resolve",
+            json={
+                "decision": "request_changes",
+                "comment": "整体重做一轮",
+                "reopen_mode": "revise_round",
+            },
+            headers=_headers(bots[0]),
+        )
+        assert resolved.status_code == 200, resolved.text
+        payload = resolved.json()
+        assert payload["status"] == "round_n_revise"
+        assert payload["current_round"] == 2
+        assert len(payload["human_round_extensions"]) == 1
+        assert payload["budget"]["max_rounds"] == 1
+        # Stop the freshly started round; the next proposal call has no script.
+        await driver.pause_session(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.effective_max_rounds() == 2
+    assert record.decision_revisions[0].status == "changes_requested"
+
+
+@pytest.mark.asyncio
+async def test_post_synthesis_review_runs_with_qa_and_backend(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, bots, _project_id, session_id = await _setup(
+        app, ["Leader", "Bob", "Alice"], roles=["leader", "backend", "qa"]
+    )
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        provider.push(_leader_reply(authors=["Bob", "Alice"]))
+        provider.push(_post_review())
+        provider.push(_post_review())
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    assert len(record.post_review_summary) == 2
+    assert record.decision_revisions[0].lint_report is not None
+    assert record.decision_revisions[0].lint_report["ok"] is True
+    assert {item["reviewer_bot_id"] for item in record.post_review_summary} == {
+        bots[1],
+        bots[2],
+    }
+    messages = await _messages(bench, session_id)
+    reviews = [
+        m for m in messages if m["payload"].get("event") == "post_synthesis_review"
+    ]
+    assert len(reviews) == 1
+    assert reviews[0]["payload"]["blocked"] is False
+    post_calls = [
+        call
+        for call in provider.calls
+        if "终稿独立评审" in call["messages"][0]["content"]
+    ]
+    assert len(post_calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_post_review_high_risk_block_resynthesizes_then_passes(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, _bots, _project_id, session_id = await _setup(
+        app, ["Leader", "Bob", "Alice"], roles=["leader", "backend", "qa"]
+    )
+    blocking = _post_review(
+        approved=False,
+        issues=[
+            {
+                "category": "missing_user_decision",
+                "target": "F-02",
+                "reason": "用户明确要求预约冲突拒绝，但终稿验收未体现。",
+            }
+        ],
+        summary="阻塞",
+    )
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        provider.push(_leader_reply(authors=["Bob", "Alice"]))
+        provider.push(blocking)  # qa blocks
+        provider.push(_post_review())  # backend passes
+        provider.push(_leader_reply(authors=["Bob", "Alice"]))
+        provider.push(_post_review())  # qa passes after repair
+        provider.push(_post_review())  # backend passes
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    assert record.checkpoint["synthesis_attempts"] == 2
+    messages = await _messages(bench, session_id)
+    reviews = [
+        m for m in messages if m["payload"].get("event") == "post_synthesis_review"
+    ]
+    assert [m["payload"]["blocked"] for m in reviews] == [True, False]
+    assert reviews[0]["payload"]["issues"][0]["category"] == "missing_user_decision"
+
+
+@pytest.mark.asyncio
+async def test_post_review_blocks_share_global_attempt_cap(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, _bots, _project_id, session_id = await _setup(
+        app, ["Leader", "Bob", "Alice"], roles=["leader", "backend", "qa"]
+    )
+    blocking = _post_review(
+        approved=False,
+        issues=[
+            {
+                "category": "internal_contradiction",
+                "target": "验收标准",
+                "reason": "验收与功能描述互相矛盾。",
+            }
+        ],
+        summary="阻塞",
+    )
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        for _ in range(3):
+            provider.push(_leader_reply(authors=["Bob", "Alice"]))
+            provider.push(blocking)
+            provider.push(_post_review())
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    assert record.checkpoint["synthesis_attempts"] == 3
+    assert record.checkpoint["synthesis_stage"] == "post_review_blocked"
+    assert any(
+        "终稿独立评审未通过" in item
+        for item in record.decision_package.dissent_items
+    )
+    post_calls = [
+        call
+        for call in provider.calls
+        if "终稿独立评审" in call["messages"][0]["content"]
+    ]
+    assert len(post_calls) == 6
+
+
+@pytest.mark.asyncio
+async def test_hollow_safe_ballot_is_rechecked_with_concrete_evidence(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    hollow = _review()
+    hollow["score_justification"]["clarity"] = "结构清楚，内容完整。"
+    concrete = _review()
+    concrete["score_justification"]["clarity"] = "F-01 缺少失败路径边界，无法验证拒绝场景。"
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(hollow)
+        provider.push(concrete)
+        provider.push(_review())
+        provider.push(_leader_reply())
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    review_calls = [
+        call
+        for call in provider.calls
+        if "互评评委" in call["messages"][0]["content"]
+    ]
+    assert len(review_calls) == 3
+    assert any(
+        "空洞安全票检查未通过" in call["messages"][-1]["content"]
+        for call in review_calls
+    )
+    messages = await _messages(bench, session_id)
+    reviews = [m for m in messages if m["kind"] == "review"]
+    assert len(reviews) == 2
+    assert any(
+        "F-01" in (m["payload"].get("summary") or "") for m in reviews
+    )
+
+
+@pytest.mark.asyncio
+async def test_hollow_ballot_quality_retry_falls_back_to_first_valid_ballot(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    hollow = _review()
+    hollow["score_justification"]["clarity"] = "结构清楚，内容完整。"
+    hollow["score_justification"]["value"] = "结构清楚安全票。"
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(hollow)
+        provider.push("不是 JSON")
+        provider.push(_review())
+        provider.push(_leader_reply())
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    messages = await _messages(bench, session_id)
+    reviews = [m for m in messages if m["kind"] == "review"]
+    assert len(reviews) == 2
+    # The first hollow ballot is retained rather than losing the vote.
+    assert any(
+        "结构清楚" in (m["payload"].get("summary") or "") for m in reviews
+    )
+
+
+@pytest.mark.asyncio
+async def test_standard_mode_excludes_leader_from_proposals_and_reviews(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, bots, _project_id, session_id = await _setup(
+        app, ["Leader", "Alice", "Bob"]
+    )
+    try:
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        provider.push(_leader_reply(authors=["Alice", "Bob"]))
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.discussion_mode == "standard"
+    assert record.proposer_bot_ids == bots[1:]
+    assert record.status == "converged_pending_human"
+
+    messages = await _messages(bench, session_id)
+    proposal_authors = [m["bot_id"] for m in messages if m["kind"] == "proposal"]
+    review_authors = [
+        m["payload"]["reviewer_bot_id"] for m in messages if m["kind"] == "review"
+    ]
+    assert proposal_authors == bots[1:]
+    assert set(review_authors) == set(bots[1:])
+    assert bots[0] not in proposal_authors
+    assert bots[0] not in review_authors
+    assert len(review_authors) == 2
+
+
+@pytest.mark.asyncio
+async def test_two_bot_advisory_marks_mode_and_submits_after_one_round(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        # Deliberately extreme spread: advisory mode still submits to a human.
+        provider.push(_review(value=1, feasibility=1, testability=1, clarity=1))
+        provider.push(_review(value=5, feasibility=5, testability=5, clarity=5))
+        provider.push(_leader_reply())
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.discussion_mode == "two_bot_advisory"
+    assert record.current_round == 1
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+
+    messages = await _messages(bench, session_id)
+    assert any(
+        m["payload"].get("event") == "two_bot_advisory_mode"
+        for m in messages
+    )
+    proposal_authors = [m["bot_id"] for m in messages if m["kind"] == "proposal"]
+    assert set(proposal_authors) == set(bots)
+    review_by_proposal: dict[str, int] = {}
+    for message in messages:
+        if message["kind"] != "review":
+            continue
+        proposal_id = message["payload"]["proposal_id"]
+        review_by_proposal[proposal_id] = review_by_proposal.get(proposal_id, 0) + 1
+    assert len(review_by_proposal) == 2
+    assert all(count == 1 for count in review_by_proposal.values())
+    assert not any(
+        m["payload"].get("event") == "forced_submit" for m in messages
+    )
+
+
+@pytest.mark.asyncio
+async def test_grouping_freezes_execution_snapshot_and_warns_dimension_gaps(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        provider.push(_leader_reply())
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+
+        record = await _get(bench, session_id)
+        snapshot = record.execution_snapshot
+        assert set(snapshot["participants"]) == set(bots)
+        assert snapshot["participants"][bots[0]]["role_template"] == "developer"
+        assert snapshot["participants"][bots[0]]["primary_dimension"] == "clarity"
+        assert snapshot["prompts"]["leader_synthesis.md"]["version"] == 2
+        assert len(snapshot["prompts"]["leader_synthesis.md"]["sha256"]) == 64
+        assert set(record.tokens_by_phase) >= {
+            "proposal",
+            "review",
+            "synthesis",
+        }
+        assert all(value >= 0 for value in record.tokens_by_phase.values())
+        frozen = snapshot["participants"][bots[1]]
+
+        patched = await client.patch(
+            f"/api/bots/{bots[1]}",
+            json={"role_template": "qa", "primary_dimension": "testability"},
+        )
+        assert patched.status_code == 200, patched.text
+        reread = await _get(bench, session_id)
+        assert reread.execution_snapshot["participants"][bots[1]] == frozen
+
+        messages = await _messages(bench, session_id)
+        warnings = [
+            message
+            for message in messages
+            if message["payload"].get("event") == "dimension_coverage_warning"
+        ]
+        assert len(warnings) == 1
+        assert "value" in warnings[0]["payload"]["missing"]
+        assert warnings[0]["payload"]["fallback"]
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_leader_lint_retry_repairs_and_rechecks_before_submit(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    broken = _leader_reply_with_features(
+        [
+            "- F-01 查看空位：学生可查看空位。来源：方案 Leader 的 F-01、方案 Alice 的 F-01。",
+            "- F-02 上报空位：学生可上报空位。来源：方案 Leader 的 F-02、方案 Alice 的 F-02。",
+        ]
+    ).replace("## 概述\n自习座位预约系统。\n\n", "")
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        provider.push(broken)
+        provider.push(_leader_reply())
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    assert record.checkpoint["synthesis_attempts"] == 2
+    messages = await _messages(bench, session_id)
+    retries = [
+        message
+        for message in messages
+        if message["payload"].get("event") == "leader_lint_retry"
+    ]
+    assert len(retries) == 1
+    report = retries[0]["payload"]["lint_report"]
+    assert any(issue["code"] == "missing_section" for issue in report["issues"])
+    synthesis_calls = [
+        call
+        for call in provider.calls
+        if "需求规格综合与自查" in call["messages"][0]["content"]
+    ]
+    assert len(synthesis_calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_leader_lint_failure_blocks_after_global_attempt_cap(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    broken = _leader_reply_with_features(
+        [
+            "- F-01 查看空位：学生可查看空位。来源：方案 Leader 的 F-01、方案 Alice 的 F-01。",
+            "- F-02 上报空位：学生可上报空位。来源：方案 Leader 的 F-02、方案 Alice 的 F-02。",
+        ]
+    ).replace("## 概述\n自习座位预约系统。\n\n", "")
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        for _ in range(3):
+            provider.push(broken)
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    assert record.checkpoint["synthesis_attempts"] == 3
+    assert record.checkpoint["synthesis_stage"] == "lint_blocked"
+    messages = await _messages(bench, session_id)
+    failed = [
+        message
+        for message in messages
+        if message["payload"].get("event") == "leader_lint_failed"
+    ]
+    assert len(failed) == 1
+    assert failed[0]["payload"]["lint_report"]["ok"] is False
+    assert any(
+        issue["code"] == "missing_section"
+        for issue in failed[0]["payload"]["lint_report"]["issues"]
+    )
+    assert any(
+        "终稿 Linter 未通过" in item
+        for item in record.decision_package.dissent_items
+    )
+    synthesis_calls = [
+        call
+        for call in provider.calls
+        if "需求规格综合与自查" in call["messages"][0]["content"]
+    ]
+    assert len(synthesis_calls) == 3
+
+
 def _leader_reply_with_features(features: list[str], *, ok: bool = True) -> str:
-    spec = "## 功能列表\n" + "\n".join(features) + "\n\n## 本版不做\n不做跨校区。\n\n"
+    spec = "## 概述\n自习座位预约系统。\n\n## 功能列表\n" + "\n".join(features) + "\n\n## 本版不做\n不做跨校区。\n\n"
     spec += "## 验收标准\n给定空位，当用户查看，则显示可用座位。\n\n"
     spec += "## 非功能需求\n本版不承诺额外非功能指标。\n\n"
     spec += "## 还没定的问题\n座位数据来源待定。\n"
@@ -328,15 +900,15 @@ async def test_leader_dedup_retry_merges_duplicate_features(app) -> None:
     client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
     duplicate = _leader_reply_with_features(
         [
-            "- F-01 查看空位：学生可查看空位。来源：方案 A 的 F-01。",
-            "- F-02 查看座位状态：学生可查看座位状态。来源：方案 B 的 F-01。",
-            "- F-03 上报空位：学生可上报空位。来源：方案 A 的 F-02。",
+            "- F-01 查看空位：学生可查看空位。来源：方案 Leader 的 F-01。",
+            "- F-02 查看座位状态：学生可查看座位状态。来源：方案 Alice 的 F-01。",
+            "- F-03 上报空位：学生可上报空位。来源：方案 Leader 的 F-02、方案 Alice 的 F-02。",
         ]
     )
     deduped = _leader_reply_with_features(
         [
-            "- F-01 查看空位：学生可查看空位。来源：方案 A / B 的 F-01。",
-            "- F-02 上报空位：学生可上报空位。来源：方案 A 的 F-02。",
+            "- F-01 查看空位：学生可查看空位。来源：方案 Leader 的 F-01、方案 Alice 的 F-01。",
+            "- F-02 上报空位：学生可上报空位。来源：方案 Leader 的 F-02、方案 Alice 的 F-02。",
         ]
     )
     try:
@@ -377,14 +949,15 @@ async def test_revisions_receive_only_reviews_of_their_own_previous_proposal(app
     bench = app.state.workbench
     provider = app.state.provider
     names = ["Leader", "Alice", "Bob"]
+    proposers = names[1:]
     client, bots, _project_id, session_id = await _setup(app, names)
     pending = "F-02 数据来源需用户确认；确认前不承诺预约交付。"
     try:
         for round_no in range(1, 4):
-            for name in names:
+            for name in proposers:
                 provider.push(_proposal(f"{name}-round-{round_no}"))
-            for reviewer in names:
-                for author in names:
+            for reviewer in proposers:
+                for author in proposers:
                     if reviewer == author:
                         continue
                     review = _review(dissent=[pending])
@@ -393,7 +966,7 @@ async def test_revisions_receive_only_reviews_of_their_own_previous_proposal(app
                         f"{reviewer}-to-{author}-round-{round_no}"
                     )
                     provider.push(review)
-        provider.push(_leader_reply(dissent=[pending]))
+        provider.push(_leader_reply(dissent=[pending], authors=proposers))
         await driver.run_session(bench, session_id)
         await _wait(bench, session_id)
     finally:
@@ -414,22 +987,22 @@ async def test_revisions_receive_only_reviews_of_their_own_previous_proposal(app
         call for call in provider.calls
         if "（修改轮）" in call["messages"][0]["content"]
     ]
-    assert len(revise_calls) == 6
+    assert len(revise_calls) == 4
     for round_no in (2, 3):
-        for index, author in enumerate(names):
-            user = revise_calls[(round_no - 2) * len(names) + index]["messages"][-1]["content"]
+        for index, author in enumerate(proposers):
+            user = revise_calls[(round_no - 2) * len(proposers) + index]["messages"][-1]["content"]
             own_proposal = user.split('<资料 name="你的上一版方案">\n', 1)[1].split("\n</资料>", 1)[0]
             assert f"{author}-round-{round_no - 1}" in own_proposal
             received = json.loads(
                 user.split('<资料 name="你收到的评审">\n', 1)[1].split("\n</资料>", 1)[0]
             )
-            assert len(received) == len(names) - 1
-            assert {review["reviewer"] for review in received} == set(names) - {author}
+            assert len(received) == len(proposers) - 1
+            assert {review["reviewer"] for review in received} == set(proposers) - {author}
             assert {review["proposal_author"] for review in received} == {author}
-            assert {review["reviewer_bot_id"] for review in received} == set(bots) - {bots[index]}
+            assert {review["reviewer_bot_id"] for review in received} == set(bots[1:]) - {bots[1:][index]}
             assert {review["score_justification"]["clarity"] for review in received} == {
                 f"{reviewer}-to-{author}-round-{round_no - 1}"
-                for reviewer in names if reviewer != author
+                for reviewer in proposers if reviewer != author
             }
 
     review_calls = [
@@ -442,7 +1015,7 @@ async def test_revisions_receive_only_reviews_of_their_own_previous_proposal(app
         for call in review_calls
         if '<资料 name="上一轮评审要点">' in call["messages"][-1]["content"]
     ]
-    assert len(memory_calls) == 12
+    assert len(memory_calls) == 4
     for call in memory_calls:
         user = call["messages"][-1]["content"]
         material = json.loads(
@@ -458,15 +1031,15 @@ async def test_revisions_receive_only_reviews_of_their_own_previous_proposal(app
 async def test_stalled_threshold_mode_forces_submit_only_at_round_limit(app) -> None:
     bench = app.state.workbench
     provider = app.state.provider
-    client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice", "Bob"])
     try:
         for index in range(3):
             provider.push(_proposal(f"{LEADER_BODY} 第 {index + 1} 版"))
             provider.push(_proposal(f"{ALICE_BODY} 第 {index + 1} 版"))
-            # Work order: Leader reviews Alice (low), Alice reviews Leader (high).
+            # Work order: Alice reviews Bob (low), Bob reviews Alice (high).
             provider.push(_uneven_review(2))
             provider.push(_uneven_review(5))
-        provider.push(_leader_reply())
+        provider.push(_leader_reply(authors=["Alice", "Bob"]))
 
         await driver.run_session(bench, session_id)
         await _wait(bench, session_id)
@@ -648,61 +1221,88 @@ async def test_rejected_session_feeds_previous_spec_and_comment_to_new_session(a
 
 
 @pytest.mark.asyncio
-async def test_bot_failure_pauses_then_resume_skips_the_bot(app) -> None:
+async def test_proposal_failure_degrades_quorum_and_continues(app, monkeypatch) -> None:
     bench = app.state.workbench
     provider = app.state.provider
     client, bots, _project_id, session_id = await _setup(
-        app, ["Leader", "Bob", "Alice"]
+        app, ["Leader", "Bob", "Alice", "Carol"]
     )
+    replies = {
+        "Bob": iter([_proposal(LEADER_BODY)]),
+        "Alice": iter([_proposal(ALICE_BODY)]),
+        "Carol": iter([RuntimeError("upstream boom"), RuntimeError("upstream boom")]),
+    }
+
+    def reply_to_bot(_slot, messages, **_kwargs):
+        name = messages[0]["content"].split("，", 1)[0].removeprefix("你是 ")
+        item = next(replies[name])
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(provider, "next_item", reply_to_bot)
     try:
-        provider.push(_proposal(LEADER_BODY))
-        provider.push(_proposal(ALICE_BODY))
-        provider.push(RuntimeError("upstream boom"))
-        provider.push(RuntimeError("upstream boom"))
+        for _ in range(4):
+            record = await _get(bench, session_id)
+            if record.status == "cross_review":
+                break
+            await driver.step(bench, session_id)
+    finally:
+        await client.aclose()
 
+    record = await _get(bench, session_id)
+    assert record.paused is False
+    assert record.discussion_mode == "standard"
+    assert record.proposer_bot_ids == bots[1:]
+    assert record.status == "cross_review"
+    assert record.checkpoint["round_1_absent"] == [bots[3]]
+
+    messages = await _messages(bench, session_id)
+    degraded = [
+        m for m in messages if m["payload"].get("event") == "bot_degraded_quorum"
+    ]
+    assert len(degraded) == 1
+    assert degraded[0]["payload"]["bot_id"] == bots[3]
+    assert degraded[0]["payload"]["absent_bot_ids"] == [bots[3]]
+    proposal_authors = [
+        m["bot_id"] for m in messages if m["kind"] == "proposal"
+    ]
+    assert proposal_authors == [bots[1], bots[2]]
+    assert bots[0] not in proposal_authors
+
+
+@pytest.mark.asyncio
+async def test_bot_failure_pauses_when_too_few_proposals(app, monkeypatch) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    replies = {
+        "Leader": iter([_proposal(LEADER_BODY)]),
+        "Alice": iter([RuntimeError("upstream boom"), RuntimeError("upstream boom")]),
+    }
+
+    def reply_to_bot(_slot, messages, **_kwargs):
+        name = messages[0]["content"].split("，", 1)[0].removeprefix("你是 ")
+        item = next(replies[name])
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(provider, "next_item", reply_to_bot)
+    try:
         await driver.run_session(bench, session_id)
-        await _wait(bench, session_id)
-
-        paused = await _get(bench, session_id)
-        assert paused is not None
-        assert paused.paused is True
-        assert paused.status == "round1_independent"
-        messages = await _messages(bench, session_id)
-        failed = [
-            m for m in messages if m["payload"].get("event") == "bot_failed"
-        ]
-        assert len(failed) == 1
-        assert failed[0]["payload"]["bot_id"] == bots[2]
-        assert failed[0]["payload"]["category"]
-
-        provider.push(_review())
-        provider.push(_review())
-        provider.push(_leader_reply())
-        resumed = await driver.resume_session(
-            bench, session_id, skip_bot_ids=[bots[2]]
-        )
         await _wait(bench, session_id)
     finally:
         await client.aclose()
 
-    assert resumed.status in {"round1_independent", "cross_review", "converged_pending_human"}
-    assert bots[2] not in resumed.participant_bot_ids
-    assert len(resumed.participant_bot_ids) == 2
-
-    record = await _get(bench, session_id)
-    assert record is not None
-    assert record.status == "converged_pending_human"
-    assert record.participant_bot_ids == [bots[0], bots[1]]
-    assert record.decision_package is not None
-
+    paused = await _get(bench, session_id)
+    assert paused.paused is True
+    assert paused.status == "round1_independent"
     messages = await _messages(bench, session_id)
-    skipped = [m for m in messages if m["payload"].get("event") == "bot_skipped"]
-    assert len(skipped) == 1
-    assert skipped[0]["payload"]["bot_id"] == bots[2]
-    proposal_authors = [
-        m["bot_id"] for m in messages if m["kind"] == "proposal"
-    ]
-    assert proposal_authors == [bots[0], bots[1]]
+    failed = [m for m in messages if m["payload"].get("event") == "bot_failed"]
+    assert len(failed) == 1
+    assert failed[0]["payload"]["bot_id"] == bots[1]
+    assert failed[0]["payload"]["category"]
 
 
 @pytest.mark.asyncio
@@ -769,9 +1369,8 @@ async def test_overlong_proposals_are_rewritten_then_truncated(app, monkeypatch)
     compressed = _proposal(LEADER_BODY + " 压缩版")
     too_long = _proposal(ALICE_BODY) + "x" * 6100
     replies = {
-        "Leader": iter([_proposal(LEADER_BODY) + "y" * 6100, compressed]),
-        "Bob": iter([too_long, too_long]),
-        "Alice": iter([_proposal(ALICE_BODY + " 正常版")]),
+        "Bob": iter([_proposal(LEADER_BODY) + "y" * 6100, compressed]),
+        "Alice": iter([too_long, too_long]),
     }
 
     def reply_to_bot(_slot, messages, **_kwargs):
@@ -795,10 +1394,11 @@ async def test_overlong_proposals_are_rewritten_then_truncated(app, monkeypatch)
         for message in messages
         if message["kind"] == "proposal"
     }
-    assert by_author[bots[0]]["payload"]["truncated"] is False
-    assert by_author[bots[0]]["payload"]["chars"] == len(compressed.strip())
-    assert by_author[bots[1]]["payload"]["truncated"] is True
-    assert by_author[bots[1]]["payload"]["chars"] == 6000
+    assert by_author[bots[1]]["payload"]["truncated"] is False
+    assert by_author[bots[1]]["payload"]["chars"] == len(compressed.strip())
+    assert by_author[bots[2]]["payload"]["truncated"] is True
+    assert by_author[bots[2]]["payload"]["chars"] == 6000
+    assert bots[0] not in by_author
     payload_text = _payload_text(messages)
     assert "y" * 100 not in payload_text
     assert "LEADER-BODY-MARKER" not in payload_text

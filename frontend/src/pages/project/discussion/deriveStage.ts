@@ -1,5 +1,29 @@
 import type { DiscussionSession } from "../../../api/types";
 
+export type SynthesisStage =
+  | "synthesizing"
+  | "post_review"
+  | "lint_blocked"
+  | "post_review_blocked"
+  | "ready_for_human";
+
+export function deriveSynthesisStage(
+  session: DiscussionSession | null,
+): SynthesisStage | null {
+  if (!session || session.status !== "converged_pending_human") return null;
+  const raw = session.checkpoint?.synthesis_stage;
+  if (
+    raw === "synthesizing" ||
+    raw === "post_review" ||
+    raw === "lint_blocked" ||
+    raw === "post_review_blocked" ||
+    raw === "ready_for_human"
+  ) {
+    return raw;
+  }
+  return session.decision_package ? "ready_for_human" : "synthesizing";
+}
+
 export type DiscussionStage =
   | "idea"
   | "independent"

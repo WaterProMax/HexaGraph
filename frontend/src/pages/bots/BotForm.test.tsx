@@ -394,4 +394,61 @@ describe("role presets", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
     expect(onSubmit.mock.calls[0][0].role_template).toBe("qa");
   });
+
+  it("follows the new role default when the dimension was not pinned", () => {
+    const onSubmit = vi.fn();
+    render(
+      <BotForm
+        mode="edit"
+        initial={{ ...botA, role_template: "backend", primary_dimension: null }}
+        providerOptions={providers}
+        loadState="ready"
+        onSubmit={onSubmit}
+      />,
+    );
+    const dimension = screen.getByLabelText("讨论主责维度") as HTMLSelectElement;
+    expect(dimension.value).toBe("");
+    expect(dimension.options[0].textContent).toContain("后端工程师 → 可行性");
+    fireEvent.change(screen.getByLabelText("角色模板"), { target: { value: "qa" } });
+    expect(dimension.options[0].textContent).toContain("测试运维 → 可测性");
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(onSubmit.mock.calls[0][0].primary_dimension).toBeNull();
+  });
+
+  it("keeps a manually pinned dimension and offers an explicit reset", () => {
+    const onSubmit = vi.fn();
+    render(
+      <BotForm
+        mode="edit"
+        initial={{ ...botA, role_template: "qa", primary_dimension: "feasibility" }}
+        providerOptions={providers}
+        loadState="ready"
+        onSubmit={onSubmit}
+      />,
+    );
+    expect((screen.getByLabelText("讨论主责维度") as HTMLSelectElement).value).toBe("feasibility");
+    fireEvent.change(screen.getByLabelText("角色模板"), { target: { value: "pm" } });
+    expect((screen.getByLabelText("讨论主责维度") as HTMLSelectElement).value).toBe("feasibility");
+    expect(screen.getByTestId("dimension-pinned-hint").textContent).toContain("可行性");
+    fireEvent.click(screen.getByRole("button", { name: "恢复跟随角色默认" }));
+    expect((screen.getByLabelText("讨论主责维度") as HTMLSelectElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(onSubmit.mock.calls[0][0].primary_dimension).toBeNull();
+  });
+
+  it("sends an explicitly chosen review dimension", () => {
+    const onSubmit = vi.fn();
+    render(
+      <BotForm
+        mode="edit"
+        initial={botA}
+        providerOptions={providers}
+        loadState="ready"
+        onSubmit={onSubmit}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("讨论主责维度"), { target: { value: "testability" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(onSubmit.mock.calls[0][0].primary_dimension).toBe("testability");
+  });
 });

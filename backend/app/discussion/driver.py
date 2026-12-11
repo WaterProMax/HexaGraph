@@ -15,6 +15,7 @@ one background task per session on the bench object.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -34,6 +35,7 @@ from app.bots.files import BotFileStore, budget_chars, context_window, render_fi
 from app.bots.registry import BotRegistry
 from app.discussion.converge import (
     REQUIRED_HARD_GATE_COUNT,
+    REQUIRED_HARD_GATES,
     build_round_state,
     should_converge,
 )
@@ -51,6 +53,14 @@ from app.discussion.models import (
     DiscussionSession,
     ReviewBallot,
 )
+from app.discussion.post_review import (
+    ArbitrationResult,
+    arbitrate,
+    format_blocking_feedback,
+    normalize_verdict,
+    post_review_payload,
+    select_reviewers,
+)
 from app.discussion.proposals import (
     BudgetExhausted,
     DuplicateProposal,
@@ -59,6 +69,12 @@ from app.discussion.proposals import (
     start_round,
     submit_proposal,
     unseal_if_complete,
+)
+from app.discussion.role_profiles import (
+    check_dimension_coverage,
+    dimension_coverage_payload,
+    resolve_primary_dimension,
+    role_responsibility,
 )
 from app.discussion.session_store import (
     DiscussionSessionStore,
@@ -70,6 +86,18 @@ from app.discussion.session_store import (
     check_control_revision,
     manual_round_ended,
     retry_locked,
+)
+from app.discussion.spec_linter import (
+    ProposalFeature,
+    SpecLintResult,
+    duplicate_feature_groups,
+    extract_proposal_features,
+    feature_entries,
+    feature_signature,
+    format_lint_feedback,
+    leader_dedup_hint,
+    lint_report_payload,
+    lint_synthesized_spec,
 )
 from app.errors import AgentOutputError, classify_llm_error
 from app.leader.steward import DiscussionSteward, InvalidParticipant
@@ -92,28 +120,10 @@ TERMINAL_STATUSES = frozenset(
 MAX_PROPOSAL_CHARS = 6000
 BOT_TIMEOUT_SECONDS = 120.0
 REVIEW_DIMENSIONS = ("value", "feasibility", "testability", "clarity")
-# Leader synthesis dedup: map feature-title keywords to a coarse action/object
-# signature so "查看空位", "查询座位", "查看座位状态" collapse into one feature.
-_FEATURE_ACTIONS = (
-    ("review", ("审核", "核对", "批准", "驳回", "确认")),
-    ("handle", ("处理", "识别", "记录", "拦截", "防止")),
-    ("auth", ("登录", "认证", "权限", "身份")),
-    ("limit", ("限制", "控制", "频率", "防刷", "限频")),
-    ("view", ("查看", "查询", "浏览", "显示", "获取")),
-    ("report", ("上报", "提交", "反馈", "录入")),
-    ("sync", ("同步", "刷新", "更新", "实时")),
-    ("manage", ("管理", "添加", "删除", "配置", "维护")),
-    ("stats", ("统计", "报表", "分析", "趋势")),
-    ("visual", ("可视化", "图表", "图形")),
-)
-_FEATURE_OBJECTS = (
-    ("detail", ("详情", "具体", "单个")),
-    ("seat", ("空位", "座位", "余位", "占座", "状态")),
-    ("building", ("教学楼", "楼层", "教室", "楼宇")),
-    ("report", ("上报", "报告", "反馈")),
-    ("data", ("数据", "统计", "报表")),
-)
-_FEATURE_HEADING = re.compile(r"(?m)^(#{2,4})\s*功能列表\s*$")
+# One global synthesis budget shared by the JSON-format retry, lint-driven
+# rewrites and the post-synthesis review bounce.  It is persisted in
+# ``checkpoint["synthesis_attempts"]`` so a restart cannot reset the cap.
+MAX_SYNTHESIS_ATTEMPTS = 3
 # Cooperative pause: the HTTP route waits this long for the driver to reach a
 # safe checkpoint before returning the "pausing" snapshot to the UI.  A model
 # call that outlives the cancel bound is interrupted and marked unknown.
@@ -145,6 +155,13 @@ LEADER_RETRY_HINT = (
     "上面的回复缺少可解析的自查 JSON。请重新输出完整回复：先输出规格 Markdown，"
     "然后空一行，最后输出一个 ```json 围栏块，块内只有 "
     '{"ok": true/false, "reason": "...", "dissent_items": ["..."]}。'
+)
+
+QUALITY_RETRY_HINT = (
+    "这一票的空洞安全票检查未通过：未解决分歧为空、三个硬门槛全为 true，"
+    "但主责维度的理由没有引用任何 F-xx、具体章节或边界验证点。"
+    "请重新评分（仍只输出同一个 JSON 对象）：在主责维度理由中引用至少一个 F-xx 或"
+    "具体章节，并指出至少一处具体缺口、假设或边界验证点；其他维度可保持。"
 )
 
 
@@ -227,6 +244,20 @@ def _metric(bench: Any, session_id: str) -> dict[str, float]:
     return entry
 
 
+def _phase_tokens(bench: Any) -> dict[str, dict[str, int]]:
+    phase = getattr(bench, "_discussion_phase_tokens", None)
+    if phase is None:
+        phase = {}
+        setattr(bench, "_discussion_phase_tokens", phase)
+    return phase
+
+
+def _seed_phase_tokens(bench: Any, session_id: str, record: DiscussionSession) -> None:
+    _phase_tokens(bench)[session_id] = {
+        str(key): int(value) for key, value in (record.tokens_by_phase or {}).items()
+    }
+
+
 def _seed_metric(
     bench: Any,
     session_id: str,
@@ -242,6 +273,7 @@ def _seed_metric(
     metrics = _metrics(bench)
     if not force and session_id in metrics:
         return metrics[session_id]
+    _seed_phase_tokens(bench, session_id, record)
     entry = {
         "tokens": float(record.tokens_used),
         "elapsed_base": float(record.elapsed_seconds),
@@ -264,17 +296,23 @@ async def _persist_usage(bench: Any, session_id: str) -> None:
         return
     tokens = int(entry.get("tokens", 0.0))
     elapsed = _elapsed(entry)
+    phase_tokens = dict(_phase_tokens(bench).get(session_id, {}))
     try:
         async with bench.db_session() as session:
             store = DiscussionSessionStore(session)
 
             async def operation() -> None:
                 locked = await store.get_locked(session_id)
+                merged_phases = {
+                    **dict(locked.tokens_by_phase or {}),
+                    **phase_tokens,
+                }
                 await store.save(
                     locked.model_copy(
                         update={
                             "tokens_used": tokens,
                             "elapsed_seconds": elapsed,
+                            "tokens_by_phase": merged_phases,
                         }
                     )
                 )
@@ -1195,7 +1233,6 @@ async def accept_supplement(
     record = await _get(bench, session_id)
     if record.status in TERMINAL_STATUSES:
         raise InvalidStatus(record.status)
-    running = is_running(bench, session_id)
     action = "append"
     instruction = cleaned
     reason = "讨论尚未开始，直接采用用户原话。"
@@ -1528,10 +1565,25 @@ async def _call(
                 last_error = exc
                 continue
             if track_discussion_usage:
-                entry = _metric(bench, session_id)
-                entry["tokens"] = float(entry.get("tokens", 0)) + int(
+                token_delta = int(
                     getattr(result, "tokens_in", 0) or 0
                 ) + int(getattr(result, "tokens_out", 0) or 0)
+                entry = _metric(bench, session_id)
+                entry["tokens"] = float(entry.get("tokens", 0)) + token_delta
+                phase = (
+                    "synthesis"
+                    if operation == "synthesis"
+                    else "post_review"
+                    if operation == "post_review"
+                    else "proposal"
+                    if operation == "proposal"
+                    else "review"
+                    if operation == "review"
+                    else ""
+                )
+                if phase:
+                    phases = _phase_tokens(bench).setdefault(session_id, {})
+                    phases[phase] = phases.get(phase, 0) + token_delta
             # Re-read control state after the response and before the caller
             # persists it: a pause/manual end (or a newer generation) that
             # arrived during the call wins and this result is discarded.
@@ -1631,6 +1683,42 @@ async def _active_bot_ids(
     return ids
 
 
+def _prompt_snapshot() -> dict[str, dict[str, object]]:
+    prompt_dir = Path(PROMPTS_DIR) / "discussion_p4"
+    snapshot: dict[str, dict[str, object]] = {}
+    for path in sorted(prompt_dir.glob("*.md")):
+        data = path.read_bytes()
+        match = re.search(r"<!--\s*version:\s*(\d+)\s*-->", data.decode("utf-8"))
+        snapshot[path.name] = {
+            "version": int(match.group(1)) if match else None,
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+    return snapshot
+
+
+async def _execution_snapshot(
+    session: AsyncSession, participant_ids: list[str]
+) -> dict:
+    bots = {bot.bot_id: bot for bot in await BotRegistry(session).list_all()}
+    participants: dict[str, dict[str, object]] = {}
+    for bot_id in participant_ids:
+        bot = bots.get(bot_id)
+        if bot is None:
+            continue
+        participants[bot_id] = {
+            "role_template": bot.role_template,
+            "primary_dimension": resolve_primary_dimension(bot),
+            "model": bot.model,
+            "provider_ref": bot.provider_ref,
+            "display_name": bot.display_name,
+        }
+    return {
+        "created_at": _now_iso(),
+        "participants": participants,
+        "prompts": _prompt_snapshot(),
+    }
+
+
 async def _step_group(bench: Any, session_id: str) -> bool:
     await _checkpoint(bench, session_id, phase="group")
     record = await _get(bench, session_id)
@@ -1638,9 +1726,24 @@ async def _step_group(bench: Any, session_id: str) -> bool:
     insufficient = False
     started: DiscussionSession | None = None
     budget_hit = False
+    coverage_payload: dict[str, object] | None = None
+    discussion_mode = "standard"
+    proposer_ids: list[str] = []
     async with bench.db_session() as session:
         ids = await _active_bot_ids(session, record.project_id, record.leader_bot_id)
         store = DiscussionSessionStore(session)
+        bots = {bot.bot_id: bot for bot in await BotRegistry(session).list_all()}
+        mode = "standard" if len(ids) >= 3 else "two_bot_advisory"
+        discussion_mode = mode
+        proposer_ids = (
+            [bot_id for bot_id in ids if bot_id != record.leader_bot_id]
+            if mode == "standard"
+            else list(ids)
+        )
+        reviewers = [bots[bot_id] for bot_id in proposer_ids if bot_id in bots]
+        coverage = check_dimension_coverage(reviewers)
+        if coverage.missing:
+            coverage_payload = dimension_coverage_payload(coverage)
         if len(ids) < 2 or record.leader_bot_id not in ids:
             locked = await store.get_locked(session_id)
             await store.save(locked.model_copy(update={"status": "terminated"}))
@@ -1655,6 +1758,25 @@ async def _step_group(bench: Any, session_id: str) -> bool:
                     session_id,
                     actor_bot_id=record.leader_bot_id,
                     participant_bot_ids=ids,
+                )
+                locked = await store.get_locked(session_id)
+                snapshot = (
+                    locked.execution_snapshot
+                    or await _execution_snapshot(session, ids)
+                )
+                snapshot = {
+                    **snapshot,
+                    "discussion_mode": mode,
+                    "proposer_bot_ids": proposer_ids,
+                }
+                await store.save(
+                    locked.model_copy(
+                        update={
+                            "execution_snapshot": snapshot,
+                            "discussion_mode": mode,
+                            "proposer_bot_ids": proposer_ids,
+                        }
+                    )
                 )
                 started = await start_round(
                     session_id,
@@ -1704,6 +1826,29 @@ async def _step_group(bench: Any, session_id: str) -> bool:
     assert started is not None
     if first:
         await _system(bench, session_id, "session_started", "讨论已开始。")
+    if discussion_mode == "two_bot_advisory":
+        await _system(
+            bench,
+            session_id,
+            "two_bot_advisory_mode",
+            "当前仅 2 名 Bot（含 Leader），进入参考模式：1 轮互评后直接交 Leader 综合，"
+            "并强制经 Linter 与人工审批；如需完整多方博弈，建议再加入至少 1 名 Bot。",
+            round_no=started.current_round,
+            mode=discussion_mode,
+            proposer_bot_ids=proposer_ids,
+        )
+    if coverage_payload is not None:
+        missing = list(coverage_payload.get("missing") or [])
+        labels = dict(coverage_payload.get("labels") or {})
+        missing_text = "、".join(str(labels.get(item, item)) for item in missing)
+        await _system(
+            bench,
+            session_id,
+            "dimension_coverage_warning",
+            f"主责维度覆盖不完整：缺少 {missing_text}。缺失维度将回退为全体评委均值。",
+            round_no=started.current_round,
+            **coverage_payload,
+        )
     if record.previous_session_id:
         await _system(
             bench,
@@ -1741,6 +1886,11 @@ async def _prior_blocks(bench: Any, record: DiscussionSession) -> list[str]:
                     break
     if previous_package is not None:
         blocks.append(_material("上一版规格", previous_package.body_md))
+    elif record.decision_revisions:
+        latest = max(
+            record.decision_revisions, key=lambda revision: revision.revision
+        )
+        blocks.append(_material("上一版规格", latest.package.body_md))
     if comment:
         blocks.append(_material("用户意见", comment))
     return blocks
@@ -1829,6 +1979,7 @@ async def _proposal_messages(
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
     blocks.extend(_resolved_dissent_block(record))
+    blocks.append(_material("你的角色职责", role_responsibility(bot)))
     if revise:
         async with bench.db_session() as session:
             names = await _bot_name_map(session)
@@ -1963,18 +2114,31 @@ async def _submit_generated(
     return True
 
 
-async def _settle_round_completion(bench: Any, session_id: str) -> bool:
+async def _settle_round_completion(
+    bench: Any,
+    session_id: str,
+    *,
+    effective_proposer_ids: list[str] | None = None,
+) -> bool:
     await _checkpoint(bench, session_id, phase="settle_round_completion")
     async with bench.db_session() as session:
         store = DiscussionSessionStore(session)
         try:
-            await unseal_if_complete(session_id, session=session)
+            await unseal_if_complete(
+                session_id,
+                session=session,
+                effective_proposer_ids=effective_proposer_ids,
+            )
         except (InvalidStatus, SessionNotFound):
             await session.rollback()
         record = await store.get(session_id)
         if record.status in {"round1_independent", "round_n_revise"}:
             try:
-                await open_cross_review(session_id, session=session)
+                await open_cross_review(
+                    session_id,
+                    session=session,
+                    effective_proposer_ids=effective_proposer_ids,
+                )
             except InvalidStatus:
                 await session.rollback()
                 return False
@@ -1992,6 +2156,21 @@ async def _settle_round_completion(bench: Any, session_id: str) -> bool:
         )
         return True
     return False
+
+
+async def _record_absent_bot(
+    bench: Any, session_id: str, round_no: int, bot_id: str
+) -> list[str]:
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(session_id)
+        checkpoint = dict(locked.checkpoint or {})
+        key = f"round_{round_no}_absent"
+        absent = list(dict.fromkeys([*(checkpoint.get(key) or []), bot_id]))
+        checkpoint[key] = absent
+        await store.save(locked.model_copy(update={"checkpoint": checkpoint}))
+        await session.commit()
+    return absent
 
 
 async def _step_proposals(bench: Any, session_id: str) -> bool:
@@ -2014,9 +2193,12 @@ async def _step_proposals(bench: Any, session_id: str) -> bool:
     existing = {
         row.author_bot_id for row in rows if not (row.payload or {}).get("stale")
     }
-    missing = [bot_id for bot_id in record.participant_bot_ids if bot_id not in existing]
+    proposer_ids = record.proposer_bot_ids or record.participant_bot_ids
+    missing = [bot_id for bot_id in proposer_ids if bot_id not in existing]
     if not missing:
-        return await _settle_round_completion(bench, session_id)
+        return await _settle_round_completion(
+            bench, session_id, effective_proposer_ids=proposer_ids
+        )
 
     # A same-round rerun (conductor ``rerun_round``) has no previous round to
     # revise against, so the prompt stays an independent rewrite.
@@ -2095,6 +2277,34 @@ async def _step_proposals(bench: Any, session_id: str) -> bool:
         raise
 
     if failures:
+        valid_proposals = len(existing) + len(successes)
+        if (
+            len(proposer_ids) >= 3
+            and len(failures) == 1
+            and valid_proposals >= 2
+        ):
+            absent_id = failures[0].bot_id
+            absent = await _record_absent_bot(
+                bench, session_id, round_no, absent_id
+            )
+            effective = [
+                bot_id for bot_id in proposer_ids if bot_id not in absent
+            ]
+            await _system(
+                bench,
+                session_id,
+                "bot_degraded_quorum",
+                f"{absent_id} 本轮未能提交方案，讨论按 Quorum 降级继续；"
+                f"缺席 Bot 已记录，剩余 {valid_proposals} 份有效方案进入互评。",
+                round_no=round_no,
+                bot_id=absent_id,
+                category=failures[0].category,
+                absent_bot_ids=absent,
+                effective_proposer_ids=effective,
+            )
+            return await _settle_round_completion(
+                bench, session_id, effective_proposer_ids=effective
+            )
         for failure in failures:
             await _pause_after_failure(
                 bench,
@@ -2104,7 +2314,9 @@ async def _step_proposals(bench: Any, session_id: str) -> bool:
                 round_no=round_no,
             )
         return False
-    return await _settle_round_completion(bench, session_id)
+    return await _settle_round_completion(
+        bench, session_id, effective_proposer_ids=proposer_ids
+    )
 
 
 async def _bot_for(bench: Any, bot_id: str) -> BotInstance:
@@ -2181,6 +2393,35 @@ def _summary(justification: dict[str, str]) -> str:
     return ""
 
 
+_HOLLOW_BOUNDARY = re.compile(
+    r"F-\d{2,}|边界|失败|异常|并发|幂等|降级|权限|冲突|回滚|超时|校验|"
+    r"空值|空|无|至少|不超过|不少于|章节|验收"
+)
+
+
+def _is_hollow_ballot(ballot: ReviewBallot, primary_dim: str) -> bool:
+    """A safe ballot with no concrete reason in the reviewer's own dimension.
+
+    Applies to every round, so "all 3s" and "all 4/5" rubber stamps are both
+    caught: no dissent, all gates true, and the primary justification lacks an
+    F-xx/section/boundary word or is shorter than 18 characters.
+    """
+    if ballot.dissent_items:
+        return False
+    if not all(ballot.hard_gate_results.get(gate, False) for gate in REQUIRED_HARD_GATES):
+        return False
+    justification = str(
+        (ballot.score_justification or {}).get(primary_dim, "")
+    ).strip()
+    if not justification:
+        return True
+    if _HOLLOW_BOUNDARY.search(justification):
+        return False
+    # No concrete id/section/boundary word: a long generic compliment is still
+    # a hollow safe ballot, not evidence of review.
+    return True
+
+
 async def _review_ballot(
     bench: Any,
     session_id: str,
@@ -2188,10 +2429,14 @@ async def _review_ballot(
     messages: list[dict[str, Any]],
     proposal_id: str,
     *,
+    primary_dim: str = "clarity",
     generation: DiscussionGenerationToken | None = None,
 ) -> ReviewBallot | None:
     current = messages
-    for _attempt in range(2):
+    first_valid: ReviewBallot | None = None
+    quality_retried = False
+    format_retries = 0
+    while True:
         result = await _call(
             bench,
             session_id,
@@ -2203,14 +2448,31 @@ async def _review_ballot(
         )
         payload = result.parsed if isinstance(result.parsed, dict) else _extract_json(result.text)
         ballot = _ballot_from(payload, bot.bot_id, proposal_id)
-        if ballot is not None:
-            return ballot
-        current = [
-            *current,
-            {"role": "assistant", "content": result.text or ""},
-            {"role": "user", "content": REVIEW_RETRY_HINT},
-        ]
-    return None
+        if ballot is None:
+            if quality_retried:
+                # A failed quality re-evaluation never loses the first parsed
+                # ballot; it is the safety fallback required by the plan.
+                return first_valid
+            format_retries += 1
+            if format_retries > 1:
+                return first_valid
+            current = [
+                *current,
+                {"role": "assistant", "content": result.text or ""},
+                {"role": "user", "content": REVIEW_RETRY_HINT},
+            ]
+            continue
+        if first_valid is None:
+            first_valid = ballot
+        if not quality_retried and _is_hollow_ballot(ballot, primary_dim):
+            quality_retried = True
+            current = [
+                *current,
+                {"role": "assistant", "content": result.text or ""},
+                {"role": "user", "content": QUALITY_RETRY_HINT},
+            ]
+            continue
+        return ballot
 
 
 def _review_materials(
@@ -2263,11 +2525,21 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
                 )
             ).all()
         }
-    order = {bot_id: index for index, bot_id in enumerate(record.participant_bot_ids)}
+    order = {
+        bot_id: index for index, bot_id in enumerate(record.proposer_bot_ids or record.participant_bot_ids)
+    }
+    reviewers = [
+        bot_id
+        for bot_id in (record.proposer_bot_ids or record.participant_bot_ids)
+        if bot_id not in {
+            str(item)
+            for item in (record.checkpoint.get(f"round_{round_no}_absent") or [])
+        }
+    ]
     proposals.sort(key=lambda row: order.get(row.author_bot_id, len(order)))
     work = [
         (reviewer, proposal)
-        for reviewer in record.participant_bot_ids
+        for reviewer in reviewers
         for proposal in proposals
         if proposal.author_bot_id != reviewer
         and (reviewer, proposal.proposal_id) not in existing
@@ -2288,6 +2560,7 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
                 bot,
                 messages,
                 proposal.proposal_id,
+                primary_dim=resolve_primary_dimension(bot),
                 generation=generation,
             )
         except BotFailed as failure:
@@ -2421,6 +2694,7 @@ async def _review_messages(
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
     blocks.extend(_resolved_dissent_block(record))
+    blocks.append(_material("你的角色职责", role_responsibility(bot)))
     async with bench.db_session() as session:
         blocks.extend(
             await _previous_review_material(session, record, reviewer, proposal)
@@ -2469,10 +2743,26 @@ async def _converge_round(
     round_no = locked.current_round
     threshold = state.budget.score_gap_threshold
     conditions_met = (
-        state.all_required_hard_gates_pass
+        state.review_quorum_met
+        and state.all_required_hard_gates_pass
         and state.score_spread is not None
         and threshold is not None
         and state.score_spread <= threshold
+        and (
+            state.max_dimension_spread is None
+            or state.max_dimension_spread <= 1.5
+        )
+        and (
+            not state.dimension_scores
+            or (
+                all(score >= 3.0 for score in state.dimension_scores.values())
+                and (
+                    state.min_single_dimension_score is None
+                    or state.min_single_dimension_score > 2.0
+                )
+                and any(score >= 4.0 for score in state.dimension_scores.values())
+            )
+        )
     )
 
     if action == "budget_exhausted":
@@ -2485,6 +2775,30 @@ async def _converge_round(
             reason=reason,
         )
         return False
+    if state.discussion_mode == "two_bot_advisory":
+        await _system(
+            bench,
+            session_id,
+            "converged",
+            "参考模式完成第 1 轮互评，交 Leader 综合并经 Linter 与人工审批。",
+            round_no=round_no,
+            action=action,
+            reason=reason,
+            discussion_mode="two_bot_advisory",
+        )
+        return True
+    if action == "submit_human" and not state.review_quorum_met:
+        await _system(
+            bench,
+            session_id,
+            "quorum_unmet",
+            f"互评 Quorum 未达标（{state.received_reviews}/{state.expected_reviews} 票），"
+            "未提前收敛，已记录告警。",
+            round_no=round_no,
+            expected_reviews=state.expected_reviews,
+            received_reviews=state.received_reviews,
+            absent_bot_ids=state.absent_bot_ids,
+        )
     if action == "submit_human" and threshold is not None and not conditions_met:
         # 聊天文案只留结论；分差、阈值与硬门槛细节保留在消息 payload 里供活动与排查使用。
         await _system(
@@ -2587,91 +2901,50 @@ def _parse_leader_output(text: str) -> tuple[str, dict[str, Any] | None]:
 
 
 def _feature_entries(text: str) -> list[dict[str, str]]:
-    match = _FEATURE_HEADING.search(text or "")
-    if match is None:
-        return []
-    rest = (text or "")[match.end() :]
-    next_heading = re.search(
-        r"(?m)^#{2,4}\s*(本版不做|验收标准|非功能需求|还没定的问题|风险与待定|概述)\s*$",
-        rest,
-    )
-    section = rest[: next_heading.start()] if next_heading else rest
-    entries: list[dict[str, str]] = []
-    for line in section.splitlines():
-        parsed = re.match(
-            r"\s*-\s*(F-\d{2,})\s*([^：:\n]+)[：:]\s*(.*)", line
-        )
-        if parsed is None:
-            continue
-        entries.append(
-            {
-                "code": parsed.group(1),
-                "title": parsed.group(2).strip(),
-                "desc": parsed.group(3).strip(),
-                "line": line.strip(),
-            }
-        )
-    return entries
+    return feature_entries(text)
 
 
 def _feature_signature(title: str) -> str:
-    compact = re.sub(r"\s+", "", title or "")
-    action = next(
-        (
-            name
-            for name, words in _FEATURE_ACTIONS
-            if any(word in compact for word in words)
-        ),
-        "",
-    )
-    obj = next(
-        (
-            name
-            for name, words in _FEATURE_OBJECTS
-            if any(word in compact for word in words)
-        ),
-        "",
-    )
-    if not action and not obj:
-        return f"title:{compact[:24]}"
-    return f"{action or 'other'}:{obj or 'general'}"
+    return feature_signature(title)
 
 
 def _duplicate_feature_groups(text: str) -> list[dict[str, Any]]:
-    groups: dict[str, list[dict[str, str]]] = {}
-    for entry in _feature_entries(text):
-        groups.setdefault(_feature_signature(entry["title"]), []).append(entry)
-    return [
-        {"signature": signature, "entries": entries}
-        for signature, entries in groups.items()
-        if len(entries) > 1
-    ]
+    return duplicate_feature_groups(text)
 
 
 def _leader_dedup_hint(groups: list[dict[str, Any]]) -> str:
-    lines = []
-    for group in groups:
-        entries = group["entries"]
-        codes = " / ".join(entry["code"] for entry in entries)
-        titles = " / ".join(entry["title"] for entry in entries)
-        lines.append(f"- {codes}：{titles}")
-    return (
-        "当前功能列表存在重复功能（同一功能被按来源重复编号）：\n"
-        + "\n".join(lines)
-        + "\n请按功能语义合并：每个功能只保留一条 F 编号，来源合并写多个方案；"
-        "如果某组实际上不是同一功能，请保留并在名称或验收要点中写清区别；"
-        "不要删除真实功能或新增功能；保持功能编号连续。"
-        "重新输出完整需求规格 Markdown，并在最后附上 JSON 自查块。"
-    )
+    return leader_dedup_hint(groups)
 
 
-async def _leader_materials(
+def _proposal_labels(
+    names: dict[str, str], proposals: list[DiscussionProposalRow]
+) -> dict[str, str]:
+    """Author label used in Leader materials and Linter provenance.
+
+    Duplicate display names get a stable ``#<short_id>`` suffix so a source
+    such as ``方案 Alice#1a2b3c4d 的 F-03`` resolves to exactly one proposal.
+    """
+    counts: dict[str, int] = {}
+    for proposal in proposals:
+        name = names.get(proposal.author_bot_id, proposal.author_bot_id)
+        counts[name] = counts.get(name, 0) + 1
+    labels: dict[str, str] = {}
+    for proposal in proposals:
+        name = names.get(proposal.author_bot_id, proposal.author_bot_id)
+        labels[proposal.proposal_id] = (
+            f"{name}#{proposal.proposal_id[:8]}" if counts[name] > 1 else name
+        )
+    return labels
+
+
+async def _proposal_features_for_round(
     bench: Any, record: DiscussionSession
-) -> tuple[list[str], list[str]]:
+) -> list[ProposalFeature]:
     async with bench.db_session() as session:
         names = await _bot_name_map(session)
-        proposals = list(
-            (
+        proposals = [
+            row
+            for row in (
                 await session.execute(
                     select(DiscussionProposalRow)
                     .where(
@@ -2681,7 +2954,67 @@ async def _leader_materials(
                     .order_by(DiscussionProposalRow.author_bot_id)
                 )
             ).scalars()
+            if not (row.payload or {}).get("stale")
+        ]
+    labels = _proposal_labels(names, proposals)
+    features: list[ProposalFeature] = []
+    for proposal in proposals:
+        features.extend(
+            extract_proposal_features(
+                proposal.proposal_id,
+                proposal.proposal_id[:8],
+                labels[proposal.proposal_id],
+                proposal.body_md,
+            )
         )
+    return features
+
+
+async def _synthesis_checkpoint(
+    bench: Any,
+    session_id: str,
+    *,
+    stage: str | None = None,
+    increment_attempt: bool = False,
+    lint_report: dict | None = None,
+) -> int:
+    """Persist synthesis progress (stage, global attempt count, lint report)."""
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(session_id)
+        checkpoint = dict(locked.checkpoint or {})
+        attempts = int(checkpoint.get("synthesis_attempts", 0))
+        if increment_attempt:
+            attempts += 1
+            checkpoint["synthesis_attempts"] = attempts
+        if stage is not None:
+            checkpoint["synthesis_stage"] = stage
+        if lint_report is not None:
+            checkpoint["lint_report"] = lint_report
+        await store.save(locked.model_copy(update={"checkpoint": checkpoint}))
+        await session.commit()
+    return attempts
+
+
+async def _leader_materials(
+    bench: Any, record: DiscussionSession
+) -> tuple[list[str], list[str]]:
+    async with bench.db_session() as session:
+        names = await _bot_name_map(session)
+        proposals = [
+            proposal
+            for proposal in (
+                await session.execute(
+                    select(DiscussionProposalRow)
+                    .where(
+                        DiscussionProposalRow.session_id == record.session_id,
+                        DiscussionProposalRow.round == record.current_round,
+                    )
+                    .order_by(DiscussionProposalRow.author_bot_id)
+                )
+            ).scalars()
+            if not (proposal.payload or {}).get("stale")
+        ]
         proposal_ids = [row.proposal_id for row in proposals]
         review_rows = (
             list(
@@ -2700,6 +3033,7 @@ async def _leader_materials(
         ballots = [ReviewBallot.model_validate(row.payload) for row in review_rows]
         totals = proposal_totals(ballots)
         state = await build_round_state(session, record)
+    labels = _proposal_labels(names, proposals)
     blocks: list[str] = []
     if record.requirement_text:
         blocks.append(_material("需求", record.requirement_text))
@@ -2707,16 +3041,36 @@ async def _leader_materials(
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
     blocks.extend(_resolved_dissent_block(record))
+    inventory: list[dict[str, Any]] = []
     for proposal in proposals:
-        name = names.get(proposal.author_bot_id, proposal.author_bot_id)
-        blocks.append(_material(f"方案-{_safe_name(name)}", proposal.body_md))
+        label = labels[proposal.proposal_id]
+        blocks.append(_material(f"方案-{_safe_name(label)}", proposal.body_md))
+        inventory.append(
+            {
+                "proposal_id": proposal.proposal_id,
+                "short_id": proposal.proposal_id[:8],
+                "author_name": label,
+                "features": [
+                    {
+                        "code": entry["code"],
+                        "title": entry["title"],
+                        "desc": entry["desc"],
+                    }
+                    for entry in feature_entries(proposal.body_md)
+                ],
+            }
+        )
+    if inventory:
+        blocks.append(
+            _material(
+                "当前轮提案功能清单（Feature Inventory）",
+                json.dumps(inventory, ensure_ascii=False, indent=2),
+            )
+        )
     review_view = []
-    author_by_id = {row.proposal_id: row.author_bot_id for row in proposals}
     for row in review_rows:
         payload = dict(row.payload)
-        payload["proposal_author"] = names.get(
-            author_by_id.get(row.proposal_id, ""), row.proposal_id
-        )
+        payload["proposal_author"] = labels.get(row.proposal_id, row.proposal_id)
         payload["reviewer"] = names.get(row.reviewer_bot_id, row.reviewer_bot_id)
         payload["dissent_items"] = [
             item
@@ -2726,7 +3080,7 @@ async def _leader_materials(
         review_view.append(payload)
     summary = {
         "proposal_totals": {
-            names.get(author_by_id.get(pid, ""), pid): total
+            labels.get(pid, pid): total
             for pid, total in totals.items()
         },
         "reviews": review_view,
@@ -2759,6 +3113,21 @@ async def _forced_convergence_note(
         state.all_required_hard_gates_pass
         and state.score_spread is not None
         and state.score_spread <= threshold
+        and (
+            state.max_dimension_spread is None
+            or state.max_dimension_spread <= 1.5
+        )
+        and (
+            not state.dimension_scores
+            or (
+                all(score >= 3.0 for score in state.dimension_scores.values())
+                and (
+                    state.min_single_dimension_score is None
+                    or state.min_single_dimension_score > 2.0
+                )
+                and any(score >= 4.0 for score in state.dimension_scores.values())
+            )
+        )
     )
     if conditions_met:
         return None
@@ -2775,6 +3144,165 @@ async def _forced_convergence_note(
     )
 
 
+async def _post_review_materials(
+    bench: Any,
+    record: DiscussionSession,
+    spec: str,
+    lint_report: dict | None,
+) -> list[str]:
+    features = await _proposal_features_for_round(bench, record)
+    inventory: dict[str, dict] = {}
+    for feature in features:
+        entry = inventory.setdefault(
+            feature.proposal_id,
+            {
+                "proposal_id": feature.proposal_id,
+                "short_id": feature.short_id,
+                "author_name": feature.author_name,
+                "features": [],
+            },
+        )
+        entry["features"].append(
+            {"code": feature.code, "title": feature.title, "desc": feature.desc}
+        )
+    decisions = [
+        {
+            "round_no": steer.get("round_no"),
+            "user_text": steer.get("user_text"),
+            "instruction": steer.get("instruction"),
+            "resolved_dissent_items": steer.get("resolved_dissent_items") or [],
+        }
+        for steer in record.steers
+        if isinstance(steer, dict)
+    ]
+    blocks = [
+        _material("Leader 终稿", spec),
+        _material(
+            "当前轮提案功能清单（Feature Inventory）",
+            json.dumps(list(inventory.values()), ensure_ascii=False, indent=2),
+        ),
+        _material(
+            "Linter 覆盖映射",
+            json.dumps(lint_report or {}, ensure_ascii=False, indent=2),
+        ),
+        _material(
+            "用户补充与裁决原文",
+            json.dumps(decisions, ensure_ascii=False, indent=2),
+        ),
+        "请只评审这份终稿，输出严格 JSON（approved / blocking_issues / "
+        "non_blocking_notes / dimension_verdicts / summary）。",
+    ]
+    return blocks
+
+
+async def _run_post_review(
+    bench: Any,
+    session_id: str,
+    record: DiscussionSession,
+    spec: str,
+    *,
+    lint_report: dict | None,
+    generation: DiscussionGenerationToken,
+) -> ArbitrationResult | None:
+    async with bench.db_session() as session:
+        bots = await BotRegistry(session).list_all()
+    proposers = record.proposer_bot_ids or record.participant_bot_ids
+    reviewers = select_reviewers(
+        bots,
+        leader_bot_id=record.leader_bot_id,
+        proposer_bot_ids=proposers,
+    )
+    if not reviewers:
+        return None
+    blocks = await _post_review_materials(bench, record, spec, lint_report)
+    verdicts = []
+    failed: list[dict] = []
+    for reviewer in reviewers:
+        await _synthesis_checkpoint(bench, session_id, stage="post_review")
+        try:
+            bot, memory, files_text = await _load_bot_context(
+                bench, record, reviewer.bot_id
+            )
+        except BotFailed as failure:
+            failed.append(
+                {"reviewer_bot_id": reviewer.bot_id, "category": failure.category}
+            )
+            continue
+        messages = [
+            {
+                "role": "system",
+                "content": _system_for(
+                    bot, memory, files_text, "post_synthesis_review.md"
+                ),
+            },
+            {"role": "user", "content": "\n\n".join(blocks)},
+        ]
+        try:
+            result = await _call(
+                bench,
+                session_id,
+                bot,
+                messages,
+                operation="post_review",
+                json_mode=True,
+                generation=generation,
+            )
+        except BotFailed as failure:
+            failed.append(
+                {"reviewer_bot_id": reviewer.bot_id, "category": failure.category}
+            )
+            continue
+        payload = (
+            result.parsed
+            if isinstance(result.parsed, dict)
+            else _extract_json(result.text or "")
+        )
+        verdict = normalize_verdict(payload, reviewer.bot_id)
+        verdicts.append(verdict)
+    if failed:
+        await _system(
+            bench,
+            session_id,
+            "post_synthesis_review_failed",
+            f"{len(failed)} 名终稿评委调用失败，已按降级处理，不阻塞人工审批。",
+            round_no=record.current_round,
+            failures=failed,
+        )
+    decision = arbitrate(verdicts)
+    summary_payload = post_review_payload(decision)
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(session_id)
+        await store.save(
+            locked.model_copy(update={"post_review_summary": summary_payload})
+        )
+        await session.commit()
+    await _system(
+        bench,
+        session_id,
+        "post_synthesis_review",
+        (
+            "终稿独立评审判定阻塞，已退回 Leader 重新综合。"
+            if decision.blocked
+            else "终稿独立评审通过（或仅有非阻塞提示）。"
+        ),
+        round_no=record.current_round,
+        blocked=decision.blocked,
+        reviewers=[verdict.reviewer_bot_id for verdict in decision.verdicts],
+        verdicts=summary_payload,
+        issues=[issue.model_dump() for issue in decision.issues],
+        notes=decision.notes,
+        high_priority_notes=decision.high_priority_notes,
+        summary=decision.summary,
+    )
+    await _synthesis_checkpoint(
+        bench,
+        session_id,
+        stage="post_review_blocked" if decision.blocked else "ready_for_human",
+    )
+    return decision
+
+
 async def _step_leader(bench: Any, session_id: str) -> bool:
     record = await _get(bench, session_id)
     round_no = record.current_round
@@ -2782,6 +3310,8 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
     generation = _generation(record, "synthesis", f"synthesis:{round_no}")
     bot, memory, files_text = await _load_bot_context(bench, record, leader_bot_id)
     blocks, review_dissent = await _leader_materials(bench, record)
+    proposal_features = await _proposal_features_for_round(bench, record)
+    resolved_dissent = record.resolved_dissent_items()
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
@@ -2793,16 +3323,27 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
                 [
                     *blocks,
                     "请综合资料写出完整需求规格 Markdown，并在最后用一个 json 围栏块"
-                    "输出自查结果。若有用户驳回意见，请把每条修改落实到相关章节和验收标准，"
-                    "并指出对应的修改。保持原规格正文不变的版本无法获批。",
+                    "输出自查结果。每条功能必须写明「来源：方案 <作者>[#<short_id>] 的 F-xx」，"
+                    "不得遗漏 Feature Inventory 中的任何提案功能。若有用户驳回意见，"
+                    "请把每条修改落实到相关章节和验收标准，并指出对应的修改。"
+                    "保持原规格正文不变的版本无法获批。",
                 ]
             ),
         },
     ]
     spec = ""
     verdict: dict[str, Any] | None = None
+    lint_result: SpecLintResult | None = None
+    lint_exhausted = False
+    post_review: ArbitrationResult | None = None
+    post_review_exhausted = False
+    attempts = int(record.checkpoint.get("synthesis_attempts", 0))
+    last_text = ""
     try:
-        for _attempt in range(2):
+        while attempts < MAX_SYNTHESIS_ATTEMPTS:
+            attempts = await _synthesis_checkpoint(
+                bench, session_id, stage="synthesizing", increment_attempt=True
+            )
             result = await _call(
                 bench,
                 session_id,
@@ -2811,13 +3352,85 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
                 operation="synthesis",
                 generation=generation,
             )
-            spec, verdict = _parse_leader_output(result.text or "")
-            if verdict is not None:
+            last_text = result.text or ""
+            spec, verdict = _parse_leader_output(last_text)
+            if verdict is None:
+                if attempts < MAX_SYNTHESIS_ATTEMPTS:
+                    messages = [
+                        *messages,
+                        {"role": "assistant", "content": last_text},
+                        {"role": "user", "content": LEADER_RETRY_HINT},
+                    ]
+                    continue
+                break
+            if not verdict.get("ok"):
+                # A failed self-check is a content decision, not a lint error:
+                # keep the existing "request another round" behaviour.
+                break
+            lint_result = lint_synthesized_spec(
+                spec,
+                proposal_features=proposal_features,
+                unresolved_dissent=review_dissent,
+                resolved_dissent=resolved_dissent,
+                declared_dissent=list(verdict.get("dissent_items") or []),
+            )
+            if not lint_result.ok:
+                if attempts >= MAX_SYNTHESIS_ATTEMPTS:
+                    lint_exhausted = True
+                    break
+                duplicates = [
+                    issue for issue in lint_result.issues
+                    if issue.code == "duplicate_feature"
+                ]
+                if duplicates:
+                    await _system(
+                        bench,
+                        session_id,
+                        "leader_feature_dedup_retry",
+                        f"Leader 规格存在 {len(duplicates)} 组重复功能，已要求合并后复检。",
+                        round_no=round_no,
+                        groups=[issue.model_dump() for issue in duplicates],
+                    )
+                await _system(
+                    bench,
+                    session_id,
+                    "leader_lint_retry",
+                    f"终稿 Linter 发现 {sum(1 for issue in lint_result.issues if issue.severity == 'error')} "
+                    "项错误，已要求 Leader 定向修复并强制复检。",
+                    round_no=round_no,
+                    attempt=attempts,
+                    lint_report=lint_report_payload(lint_result),
+                )
+                messages = [
+                    *messages,
+                    {"role": "assistant", "content": last_text},
+                    {"role": "user", "content": format_lint_feedback(lint_result)},
+                ]
+                continue
+            # Linter passed: persist the report, then run the independent review.
+            await _synthesis_checkpoint(
+                bench,
+                session_id,
+                stage="post_review",
+                lint_report=lint_report_payload(lint_result),
+            )
+            post_review = await _run_post_review(
+                bench,
+                session_id,
+                record,
+                spec,
+                lint_report=lint_report_payload(lint_result),
+                generation=generation,
+            )
+            if post_review is None or not post_review.blocked:
+                break
+            if attempts >= MAX_SYNTHESIS_ATTEMPTS:
+                post_review_exhausted = True
                 break
             messages = [
                 *messages,
-                {"role": "assistant", "content": result.text or ""},
-                {"role": "user", "content": LEADER_RETRY_HINT},
+                {"role": "assistant", "content": last_text},
+                {"role": "user", "content": format_blocking_feedback(post_review)},
             ]
     except BotFailed as failure:
         await _pause_after_failure(
@@ -2829,51 +3442,6 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
         )
         return False
 
-    if verdict is not None and verdict.get("ok"):
-        duplicates = _duplicate_feature_groups(spec)
-        if duplicates:
-            await _system(
-                bench,
-                session_id,
-                "leader_feature_dedup_retry",
-                f"Leader 规格存在 {len(duplicates)} 组重复功能，已触发一次合并重试。",
-                round_no=round_no,
-                groups=duplicates,
-            )
-            dedup_messages = [
-                *messages,
-                {"role": "assistant", "content": result.text or ""},
-                {"role": "user", "content": _leader_dedup_hint(duplicates)},
-            ]
-            try:
-                retried = await _call(
-                    bench,
-                    session_id,
-                    bot,
-                    dedup_messages,
-                    operation="synthesis",
-                    generation=generation,
-                )
-                retried_spec, retried_verdict = _parse_leader_output(
-                    retried.text or ""
-                )
-                if retried_verdict is not None and retried_verdict.get("ok"):
-                    spec, verdict = retried_spec, retried_verdict
-            except CooperativeStop:
-                raise
-            except BotFailed:
-                pass
-            remaining = _duplicate_feature_groups(spec)
-            if remaining:
-                await _system(
-                    bench,
-                    session_id,
-                    "leader_feature_dedup_unresolved",
-                    f"Leader 合并重试后仍有 {len(remaining)} 组重复功能。",
-                    round_no=round_no,
-                    groups=remaining,
-                )
-
     if verdict is None:
         verdict = {
             "ok": False,
@@ -2881,17 +3449,79 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
             "dissent_items": [],
         }
         spec = spec or "（Leader 未输出可解析的规格）"
+    if lint_result is not None and not lint_result.ok:
+        lint_exhausted = True
+        report = lint_report_payload(lint_result)
+        duplicates = [
+            issue for issue in lint_result.issues if issue.code == "duplicate_feature"
+        ]
+        await _system(
+            bench,
+            session_id,
+            "leader_lint_failed",
+            "终稿未通过确定性 Linter，已阻断自动放行并附完整报告，等待人工裁决。",
+            round_no=round_no,
+            attempts=attempts,
+            lint_report=report,
+        )
+        if duplicates:
+            await _system(
+                bench,
+                session_id,
+                "leader_feature_dedup_unresolved",
+                f"Leader 合并重试后仍有 {len(duplicates)} 组重复功能。",
+                round_no=round_no,
+                groups=[issue.model_dump() for issue in duplicates],
+            )
+        await _synthesis_checkpoint(
+            bench,
+            session_id,
+            stage="lint_blocked",
+            lint_report=report,
+        )
+    if post_review_exhausted and post_review is not None:
+        await _synthesis_checkpoint(
+            bench,
+            session_id,
+            stage="post_review_blocked",
+            lint_report=lint_report_payload(lint_result) if lint_result else None,
+        )
     forced_note = await _forced_convergence_note(bench, record)
+    post_review_dissent = (
+        [
+            f"终稿独立评审未通过：{issue.category} / {issue.target} / {issue.reason}"
+            for issue in (post_review.issues if post_review else [])
+        ]
+        if post_review_exhausted
+        else []
+    )
     dissent = list(
         dict.fromkeys(
             [
-                *verdict["dissent_items"],
+                *verdict.get("dissent_items", []),
                 *review_dissent,
                 *([forced_note] if forced_note else []),
+                *post_review_dissent,
+                *(post_review.high_priority_notes if post_review else []),
+                *(
+                    [
+                        f"终稿 Linter 未通过：{issue.section} / {issue.message}"
+                        for issue in (lint_result.issues if lint_result else [])
+                        if issue.severity == "error"
+                    ]
+                    if lint_exhausted
+                    else []
+                ),
             ]
         )
     )
-    if verdict["ok"]:
+    if verdict.get("ok") or lint_exhausted or post_review_exhausted:
+        if not lint_exhausted and not post_review_exhausted:
+            await _synthesis_checkpoint(
+                bench,
+                session_id,
+                stage="ready_for_human",
+            )
         return await _leader_submit(
             bench,
             session_id,
@@ -3392,6 +4022,12 @@ async def resume_session(
             if bot_id in participants
         ]
         remaining = [bot_id for bot_id in participants if bot_id not in skipped]
+        mode = "standard" if len(remaining) >= 3 else "two_bot_advisory"
+        proposers = (
+            [bot_id for bot_id in remaining if bot_id != record.leader_bot_id]
+            if mode == "standard"
+            else list(remaining)
+        )
         terminated = (
             len(remaining) < 2 or record.leader_bot_id not in remaining
         )
@@ -3402,6 +4038,8 @@ async def resume_session(
             "paused": False,
             "pause_requested": False,
             "participant_bot_ids": remaining,
+            "discussion_mode": mode,
+            "proposer_bot_ids": proposers,
             "control_revision": record.control_revision + 1,
             # Resuming is a new generation: no token captured before the pause
             # may write into it.

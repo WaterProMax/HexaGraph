@@ -22,7 +22,7 @@ from app.discussion.decision import (
     resolve_decision,
     submit_decision,
 )
-from app.discussion.models import DiscussionBudget, ReviewBallot
+from app.discussion.models import DiscussionBudget, ReviewBallot, default_budget_for
 from app.discussion.proposals import (
     BudgetExhausted,
     DuplicateProposal,
@@ -87,6 +87,7 @@ class ResolveBody(BaseModel):
     decision: str
     comment: str | None = None
     run_id: str | None = None
+    reopen_mode: str | None = None
 
 
 def _json_error(status_code: int, category: str, detail: str) -> JSONResponse:
@@ -145,7 +146,7 @@ async def create_session(project_id: str, request: Request) -> Any:
     if contains_secret(requirement_text):
         return _json_error(400, "secret_in_body", "requirement contains a secret-like value")
     budget = (
-        DiscussionBudget(max_rounds=3, score_gap_threshold=2.0)
+        default_budget_for(len(dict.fromkeys(body.participant_bot_ids)))
         if body.budget is None
         else body.budget
     )
@@ -492,6 +493,7 @@ async def resolve_session_decision(session_id: str, request: Request) -> Any:
                 body.decision,
                 body.comment,
                 run_id=body.run_id,
+                reopen_mode=body.reopen_mode,
                 actor_bot_id=actor,
                 bench=bench,
                 session=session,
@@ -512,6 +514,8 @@ async def resolve_session_decision(session_id: str, request: Request) -> Any:
         except RunNotFound as exc:
             await session.rollback()
             return _json_error(404, "run_not_found", str(exc))
+    if body.decision == "request_changes":
+        await discussion_driver.run_session(bench, session_id)
     return record.model_dump()
 
 

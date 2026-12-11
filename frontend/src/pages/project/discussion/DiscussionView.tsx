@@ -13,7 +13,7 @@ import { DiscussionControls, ScorePanel, type DiscussionPendingAction } from "./
 import { SpecApprovalDialog } from "./SpecApprovalDialog";
 import { SpecViewer } from "./SpecViewer";
 import { StageBar } from "./StageBar";
-import { deriveStage, discussionControlFlags, type DiscussionStage } from "./deriveStage";
+import { deriveStage, deriveSynthesisStage, discussionControlFlags, type DiscussionStage } from "./deriveStage";
 import { useDiscussionSession } from "./useDiscussionSession";
 
 export type DiscussionViewProps = {
@@ -203,6 +203,7 @@ export function DiscussionView({
   const { loading, error, session, sessions, messages, timeline, reviews, connection, refresh } =
     useDiscussionSession(projectId, actorBotId);
   const stage = deriveStage(session);
+  const synthesisStage = deriveSynthesisStage(session);
   const controlFlags = discussionControlFlags(session, actorBotId);
   const activeSessionId = session?.session_id ?? "";
 
@@ -588,6 +589,7 @@ export function DiscussionView({
           <StageBar
             stage={stage}
             round={session?.current_round}
+            synthesisStage={synthesisStage}
             planReady={planState?.sessionId === sessionId && planState.status === "ready"}
             planFailed={planState?.sessionId === sessionId && planState.status === "failed"}
             designStatus={designStatus}

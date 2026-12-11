@@ -118,6 +118,22 @@ describe("StageBar", () => {
     expect(items[5].textContent).toContain("评审需要处理");
   });
 
+  it("shows Leader synthesis, post review, lint blocking and ready states", () => {
+    const { rerender } = render(
+      <StageBar stage="leader" synthesisStage="synthesizing" />,
+    );
+    expect(screen.getByTestId("disc-synthesis-stage").textContent).toContain("Leader 综合中");
+
+    rerender(<StageBar stage="leader" synthesisStage="post_review" />);
+    expect(screen.getByTestId("disc-synthesis-stage").textContent).toContain("终稿独立评审中");
+
+    rerender(<StageBar stage="leader" synthesisStage="lint_blocked" />);
+    expect(screen.getByTestId("disc-synthesis-stage").textContent).toContain("Linter 拦截");
+
+    rerender(<StageBar stage="leader" synthesisStage="ready_for_human" />);
+    expect(screen.getByTestId("disc-synthesis-stage").textContent).toContain("待你审批");
+  });
+
   it("keeps the steps and marks the discussion terminated", () => {
     const bar = setup("terminated");
     const items = steps(bar);

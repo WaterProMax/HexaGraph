@@ -268,7 +268,12 @@ export const api = {
     req(`/discussion-sessions/${sessionId}/reviews`, { headers: botHeader(botId) }),
   resolveDiscussion: (
     sessionId: string,
-    body: { decision: "approved" | "rejected"; comment?: string; run_id?: string },
+    body: {
+      decision: "approved" | "rejected" | "request_changes";
+      comment?: string;
+      run_id?: string;
+      reopen_mode?: "resynthesize" | "revise_round";
+    },
     botId: string,
   ): Promise<import("./types").DiscussionSession> =>
     req(`/discussion-sessions/${sessionId}/resolve`, {

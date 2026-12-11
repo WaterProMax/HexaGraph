@@ -46,6 +46,13 @@ const SYSTEM_EVENT_LABELS: Record<string, string> = {
   budget_exhausted: "已用尽预算",
   supplement_user: "你补充",
   supplement_conductor: "协调结果",
+  dimension_coverage_warning: "主责维度告警",
+  two_bot_advisory_mode: "2 人参考模式",
+  bot_degraded_quorum: "Quorum 降级",
+  leader_lint_retry: "Linter 复检",
+  leader_lint_failed: "Linter 拦截",
+  leader_feature_dedup_retry: "功能去重",
+  post_synthesis_review: "终稿独立评审",
 };
 
 /**
@@ -105,12 +112,43 @@ function SystemBubble({ message }: { message: DiscussionMessage }) {
     event === "supplement_conductor"
       ? `${conductorLabel || "已收到补充"}${instruction ? `：${instruction}` : ""}`
       : readString(message.payload, "text") || label || "系统提示";
+  const rawMissing = message.payload?.missing;
+  const labels = (message.payload?.labels ?? {}) as Record<string, string>;
+  const missing = Array.isArray(rawMissing)
+    ? rawMissing.map((item) => labels[String(item)] || String(item))
+    : [];
+  const lintIssues =
+    event === "leader_lint_failed" && Array.isArray(message.payload?.lint_report?.issues)
+      ? (message.payload.lint_report.issues as Array<Record<string, unknown>>)
+          .filter((issue) => issue.severity === "error")
+          .slice(0, 3)
+      : [];
   return (
     <div className="disc-system" data-testid="disc-bubble-system" data-event={event || undefined}>
       {label && (
-        <span className={`disc-tag ${event === "bot_failed" ? "is-over" : "is-muted"}`}>{label}</span>
+        <span className={`disc-tag ${event === "bot_failed" || event === "leader_lint_failed" ? "is-over" : "is-muted"}`}>
+          {label}
+        </span>
       )}
       <span className="disc-system-text">{text}</span>
+      {missing.length > 0 && (
+        <span className="disc-dimension-missing" data-testid="disc-dimension-missing">
+          {missing.map((item) => (
+            <span className="disc-tag is-warn" key={item}>
+              缺 {item}
+            </span>
+          ))}
+        </span>
+      )}
+      {lintIssues.length > 0 && (
+        <ul className="disc-lint-issues" data-testid="disc-lint-issues">
+          {lintIssues.map((issue, index) => (
+            <li key={`${String(issue.code)}-${index}`}>
+              {String(issue.code)} · {String(issue.section)}：{String(issue.message)}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

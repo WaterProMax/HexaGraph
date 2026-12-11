@@ -591,6 +591,8 @@ async def test_create_session_default_budget_uses_score_threshold(app) -> None:
     budget = created.json()["budget"]
     assert budget["max_rounds"] == 3
     assert budget["score_gap_threshold"] == 2.0
+    assert budget["max_tokens"] == 129_000
+    assert budget["max_wallclock_seconds"] == 540
 
 
 @pytest.mark.asyncio

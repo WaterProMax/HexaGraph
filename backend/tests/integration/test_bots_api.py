@@ -86,6 +86,35 @@ async def test_create_and_get_bot(app) -> None:
 
 
 @pytest.mark.asyncio
+async def test_primary_dimension_roundtrip_and_validation(app) -> None:
+    async with _client(app) as client:
+        created = await client.post(
+            "/api/bots", json=_body(primary_dimension="testability")
+        )
+        assert created.status_code == 201, created.text
+        bot_id = created.json()["bot_id"]
+        assert created.json()["primary_dimension"] == "testability"
+
+        patched = await client.patch(
+            f"/api/bots/{bot_id}", json={"primary_dimension": "value"}
+        )
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["primary_dimension"] == "value"
+
+        reset = await client.patch(
+            f"/api/bots/{bot_id}", json={"primary_dimension": None}
+        )
+        assert reset.status_code == 200, reset.text
+        assert reset.json()["primary_dimension"] is None
+
+        invalid = await client.patch(
+            f"/api/bots/{bot_id}", json={"primary_dimension": "speed"}
+        )
+        assert invalid.status_code == 400
+        assert invalid.json()["error_category"] == "validation_error"
+
+
+@pytest.mark.asyncio
 async def test_duplicate_display_name_is_409(app) -> None:
     async with _client(app) as client:
         first = await client.post("/api/bots", json=_body(display_name="alice"))
