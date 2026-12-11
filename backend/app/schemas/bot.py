@@ -42,6 +42,9 @@ class BotCreate(BaseModel):
 
 class BotPatch(BaseModel):
     display_name: str | None = None
+    # Role is editable; changing it does not append a pin revision because the
+    # pin only freezes model / provider / skill bindings.
+    role_template: str | None = None
     provider_ref: str | None = None
     model: str | None = None
     slot: str | None = None
@@ -51,8 +54,8 @@ class BotPatch(BaseModel):
     token_budget: int | None = None
     # Write-only; empty string removes the stored key.
     api_key: SecretStr | None = Field(default=None, exclude=True, repr=False)
-    # role_template / status / bot_id are intentionally absent; archiving has
-    # its own endpoint and identity fields are server-owned.
+    # status / bot_id are intentionally absent; archiving has its own endpoint
+    # and the server owns the bot id.
 
 
 __all__ = [

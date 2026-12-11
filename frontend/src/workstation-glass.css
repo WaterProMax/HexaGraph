@@ -2250,28 +2250,18 @@
 
 :is(.ws, .ws-page) .disc-score-author {
   display: block;
+  max-inline-size: 92px;
+  overflow: hidden;
   color: var(--glass-ink);
   font-size: 11.5px;
   font-weight: 600;
+  text-overflow: ellipsis;
 }
 :is(.ws, .ws-page) .disc-score-reviewer {
   display: block;
   max-inline-size: 8ch;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-:is(.ws, .ws-page) .disc-score-author,
-:is(.ws, .ws-page) .disc-score-proposal {
-  max-inline-size: 92px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-:is(.ws, .ws-page) .disc-score-proposal {
-  display: block;
-  color: var(--glass-muted);
-  font-size: 9.5px;
 }
 :is(.ws, .ws-page) .disc-score-cell {
   color: var(--glass-muted);
@@ -2412,6 +2402,8 @@
   padding: 22px 24px;
   gap: 12px;
 }
+
+
 
 :is(.ws, .ws-page) .disc-dialog-head {
   display: flex;
@@ -2633,6 +2625,18 @@
   border-radius: 6px;
 }
 :is(.ws, .ws-page) .disc-dialog-fold[open] > summary { margin-bottom: 8px; }
+
+/* 审批弹窗要读完整个规格，给出比通用弹窗更大的阅读区域。 */
+:is(.ws, .ws-page) .disc-approval-dialog {
+  width: min(1060px, calc(100vw - 48px));
+}
+:is(.ws, .ws-page) .disc-approval-dialog .disc-dialog-body {
+  max-height: 52vh;
+}
+:is(.ws, .ws-page) .disc-approval-dialog:has(.disc-dialog-fold[open]) .disc-dialog-body {
+  max-height: 46vh;
+}
+
 :is(.ws, .ws-page) .disc-dialog-empty { margin: 0; color: var(--glass-muted); font-size: 12px; line-height: 1.7; }
 :is(.ws, .ws-page) .disc-dissent-list {
   margin: 0;
@@ -2640,6 +2644,300 @@
   color: var(--glass-secondary);
   font-size: 12px;
   line-height: 1.75;
+}
+
+:is(.ws, .ws-page) .disc-dissent-resolve-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-dialog {
+  width: min(640px, calc(100vw - 32px));
+  gap: 12px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-head h2 {
+  font-size: 20px;
+  letter-spacing: -0.4px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-head .disc-dialog-text {
+  margin-top: 4px;
+  line-height: 1.6;
+}
+
+:is(.ws, .ws-page) .disc-dissent-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-progress-track {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e4eff8;
+}
+
+:is(.ws, .ws-page) .disc-dissent-progress-bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #3b82f6, #0ea5e9);
+  transition: width 200ms ease;
+}
+
+:is(.ws, .ws-page) .disc-dissent-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--glass-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.ws, .ws-page) .disc-dissent-steps {
+  display: flex;
+  gap: 5px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-step {
+  width: 18px;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #d8e6f1;
+  cursor: pointer;
+}
+
+:is(.ws, .ws-page) .disc-dissent-step:hover { background: #a9c9e2; }
+:is(.ws, .ws-page) .disc-dissent-step.is-done { background: #a9c9e2; }
+:is(.ws, .ws-page) .disc-dissent-step.is-current { background: var(--glass-accent); }
+:is(.ws, .ws-page) .disc-dissent-step:focus-visible {
+  outline: 2px solid var(--glass-accent);
+  outline-offset: 2px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-question-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 280px;
+  padding: 18px;
+  border: 1px solid #e1ecf5;
+  border-radius: 16px;
+  background: #f8fcff;
+}
+
+:is(.ws, .ws-page) .disc-dissent-question-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-index {
+  color: var(--glass-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+:is(.ws, .ws-page) .disc-dissent-question-hint {
+  color: var(--glass-muted);
+  font-size: 10.5px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-question {
+  max-height: 24vh;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--glass-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+:is(.ws, .ws-page) .disc-dissent-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #dbe8f2;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--glass-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.65;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+
+:is(.ws, .ws-page) .disc-dissent-option:hover {
+  border-color: #b9d7ee;
+  background: #f4faff;
+}
+
+:is(.ws, .ws-page) .disc-dissent-option:focus-visible {
+  outline: 2px solid var(--glass-accent);
+  outline-offset: 2px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-option.is-selected {
+  border-color: #8fbde2;
+  background: #eef7ff;
+  color: var(--glass-ink);
+  box-shadow: inset 0 0 0 1px #b9d9f2;
+}
+
+:is(.ws, .ws-page) .disc-dissent-radio {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 2px solid #b9cfe0;
+  border-radius: 50%;
+  background: #fff;
+  transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+
+:is(.ws, .ws-page) .disc-dissent-option.is-selected .disc-dissent-radio {
+  border-color: var(--glass-accent);
+  background: var(--glass-accent);
+  box-shadow: inset 0 0 0 3px #fff;
+}
+
+:is(.ws, .ws-page) .disc-dissent-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+:is(.ws, .ws-page) .disc-dissent-option-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-badge {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e6f1fa;
+  color: var(--glass-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+:is(.ws, .ws-page) .disc-dissent-badge.is-recommended {
+  background: #e3f5ec;
+  color: #137a4b;
+}
+
+:is(.ws, .ws-page) .disc-dissent-option-label {
+  color: var(--glass-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+:is(.ws, .ws-page) .disc-dissent-option-text {
+  color: inherit;
+}
+
+:is(.ws, .ws-page) .disc-dissent-other-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100px;
+  padding: 12px 14px;
+  border: 1px solid #dbe8f2;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--glass-ink);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+:is(.ws, .ws-page) .disc-dissent-other-input:focus-visible {
+  outline: none;
+  border-color: var(--glass-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+:is(.ws, .ws-page) .disc-dissent-preview {
+  padding-top: 10px;
+  border-top: 1px solid #e3edf5;
+}
+
+:is(.ws, .ws-page) .disc-dissent-preview > summary {
+  color: var(--glass-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:is(.ws, .ws-page) .disc-dissent-preview > summary:hover { color: #004dbb; }
+:is(.ws, .ws-page) .disc-dissent-preview > summary:focus-visible {
+  outline: 2px solid var(--glass-accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+:is(.ws, .ws-page) .disc-dissent-preview pre {
+  max-height: 160px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: #f2f8fd;
+  color: var(--glass-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+:is(.ws, .ws-page) .disc-dissent-count {
+  margin: 0;
+  color: var(--glass-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.ws, .ws-page) .disc-dissent-count.is-over {
+  color: #b4233a;
+  font-weight: 600;
+}
+
+:is(.ws, .ws-page) .disc-dissent-footer {
+  align-items: center;
+}
+
+:is(.ws, .ws-page) .disc-dissent-actions-gap {
+  flex: 1 1 auto;
 }
 
 :is(.ws, .ws-page) .disc-reject {
@@ -3269,6 +3567,7 @@
   :is(.ws, .ws-page) .disc-stage-step::before { display: none; }
   :is(.ws, .ws-page) .disc-stage-mark { width: 20px; height: 20px; font-size: 10px; }
   :is(.ws, .ws-page) .disc-dialog { padding: 18px 16px; gap: 12px; }
+  :is(.ws, .ws-page) .disc-approval-dialog { width: calc(100vw - 24px); }
   :is(.ws, .ws-page) .disc-conversation .disc-chat { margin-inline: 12px; padding-inline: 10px; }
   :is(.ws, .ws-page) .disc-bubble { max-inline-size: min(92%, 500px); }
   :is(.ws, .ws-page) .disc-bubble-review { inline-size: min(92%, 480px); }

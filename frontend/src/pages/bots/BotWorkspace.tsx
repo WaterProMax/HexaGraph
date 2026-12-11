@@ -12,6 +12,7 @@ export type BotTab = "config" | "memory";
 export type BotWorkspaceProps = {
   bot: BotInstance;
   providerOptions: ProviderOption[];
+  modelCatalog?: string[];
   onImportSkill?: (url: string) => Promise<SkillDefinition>;
   loadState: LoadState;
   onSave: (draft: BotPatch) => void | Promise<void>;
@@ -132,7 +133,15 @@ function BotMemoryTab({ bot }: { bot: BotInstance }) {
   );
 }
 
-export function BotWorkspace({ bot, providerOptions, onImportSkill, loadState, onSave, onArchive }: BotWorkspaceProps) {
+export function BotWorkspace({
+  bot,
+  providerOptions,
+  modelCatalog,
+  onImportSkill,
+  loadState,
+  onSave,
+  onArchive,
+}: BotWorkspaceProps) {
   const [tab, setTab] = useState<BotTab>("config");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [, setAvatarVersion] = useState(0);
@@ -144,7 +153,7 @@ export function BotWorkspace({ bot, providerOptions, onImportSkill, loadState, o
         <div className="bot-workspace-title">
           <h1>{bot.display_name}</h1>
           <p className="mono muted">
-            {bot.role_template} · {bot.model} · {bot.slot}
+            {bot.role_template} · {bot.model || "未选模型"} · {bot.slot || "未选槽位"}
           </p>
         </div>
         <span className={`chip status-${bot.status}`}>{bot.status}</span>
@@ -186,6 +195,7 @@ export function BotWorkspace({ bot, providerOptions, onImportSkill, loadState, o
             mode="edit"
             initial={bot}
             providerOptions={providerOptions}
+            modelCatalog={modelCatalog}
             onImportSkill={onImportSkill}
             loadState={loadState}
             onSubmit={onSave}

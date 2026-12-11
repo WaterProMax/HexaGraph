@@ -89,6 +89,7 @@ export type BotCreate = {
 
 export type BotPatch = {
   display_name?: string;
+  role_template?: string;
   provider_ref?: string;
   model?: string;
   slot?: string;

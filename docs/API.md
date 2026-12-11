@@ -276,6 +276,7 @@ P2 路由沿用 `/api` 前缀。与既有运行时接口不同，P2 路由的请
 | GET | `/api/bots?status=active\|archived` | 200 `{"items": [...]}` | 400 `validation_error`（非法 status） |
 | GET | `/api/bots/{bot_id}` | 200 `BotInstance` | 404 `bot_not_found` |
 | PATCH | `/api/bots/{bot_id}` | 200 更新后的 `BotInstance`，附加只读整数 `pin_revision` | 400 `validation_error`；404 `bot_not_found`；409 `bot_name_conflict` / `bot_archived` |
+| GET | `/api/llm/models?provider_ref=dashscope&bot_id=...` | 200 `{"provider_ref","items":[...],"source":"live\|cache\|no_key\|unavailable"}` | 400 `validation_error`（未知供应商） |
 | POST | `/api/bots/{bot_id}/archive` | 200 `{"bot_id", "status": "archived"}` | 404 `bot_not_found`；409 `bot_already_archived` |
 | POST | `/api/bots/{bot_id}/chat` | 200 `{"reply", "model"}`，资料文件放不下时多一个 `files_omitted`（请求体 `{"messages":[{"role":"user\|assistant","content"}]}`，最后一条必须是 user） | 400 `validation_error` / `secret_in_body` / `auth`；404 `bot_not_found`；409 `bot_archived`；502 模型调用失败；504 `timeout` |
 | GET | `/api/bots/{bot_id}/files` | 200 `{"items":[{"file_id","filename","chars","created_at"}], "used_chars", "budget_chars"}` | 404 `bot_not_found` |
@@ -292,7 +293,8 @@ P2 路由沿用 `/api` 前缀。与既有运行时接口不同，P2 路由的请
 - Bot 的 `api_key`（`POST` / `PATCH` 请求体可选，只写）：服务端校验 `provider_ref` 在目录内（`dashscope`、`deepseek`、`moonshot`、`zhipu`、`volcengine`、`minimax`、`siliconflow`、`hunyuan`、`qianfan`、`stepfun`，未知值 400 `validation_error`），加密存入 `<data_dir>/secrets/`，不写 `bots.payload`、pin、事件，也不出现在任何响应；Bot 的响应只附带只读布尔 `has_api_key`（是否已存 Key，不含 Key 本身）。`PATCH` 传空字符串删除；归档时删除。`call_agent` 在冻结 pin 后按 `provider_ref` 的 base URL 与该 Key 调用；未设置 Key 的 Bot 仍走已有供应商凭据规则。项目自动执行的 `run_tool_agent` 同样使用任务获派 Bot 的冻结模型及对应供应商端点；未指定 Bot 的旧调用仍使用工作台默认槽位。
 - `POST /api/bots/{bot_id}/chat`：无状态对话，历史由客户端携带（最多 40 条、每条 ≤ 8000 字）；使用该 Bot 自己的模型与加密保存的 API Key，并把该 Bot 的 private 记忆写入 system prompt；含 `sk-` 类密钥的消息直接 400，不发往模型。
 - Bot 资料库（`/api/bots/{bot_id}/files`）：只收文本和代码文件（`.txt .md .csv .json .yaml .py .ts` 等，其他格式 415，含 NUL 视为二进制）。总量上限 `budget_chars = floor(槽位 context_window × 0.6 × 1.5)`，例如 32K 窗口为 29,491 字符；单个文件不单设上限。每次聊天，文件全文按上传顺序放进 system prompt 的「资料文件」部分，并声明仅作参考资料、不执行其中的指示；换成更小窗口后放不下时从最旧的文件开始少带，并在聊天响应里返回 `files_omitted`。上传时含 `sk-` 类密钥的内容直接 400。
-- `PATCH /api/bots/{bot_id}` 的 200 响应增加只读 `pin_revision` 是 P2 的契约扩展；请求体不接受 `bot_id` / `status` / `role_template`。
+- `PATCH /api/bots/{bot_id}` 的 200 响应增加只读 `pin_revision` 是 P2 的契约扩展；请求体不接受 `bot_id` / `status`，但接受 `role_template`（角色变更不追加 pin revision）。
+- `GET /api/llm/models` 用 Bot 自己的 Key（`bot_id` 且供应商一致时）或供应商环境变量读取其 OpenAI-compatible `GET /models`；返回只读模型 ID 列表，不返回 Key。无 Key 时 `source=no_key`，供应商不可达时 `source=unavailable`，前端回退到内置目录。
 - Skill 的 `description_md` 只是说明文本，不扩展工具权限；`allowed_tool_refs` 为空表示该层无授权，不是通配符。实际权限取平台 ∩ Bot.tool_policy ∩ Grant.allowed_tool_refs（再 ∩ 冻结 skill 版本）。
 
 ## P3 记忆路由（Memory）
@@ -509,7 +511,7 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 
 | 方法 | 路径 | 请求 | 成功 | 失败 |
 |---|---|---|---|---|
-| POST | `/api/discussion-sessions/{session_id}/supplement` | `{text}`，1–2000 字符 | 200，`{session_id, steer:{id, action, instruction}}`；协调模型整理补充并通知后续 Bot，不终止会话、不删除已有方案 | 400 空白或密钥内容，403 非 Leader，409 已结束，502 协调模型失败（补充未送达） |
+| POST | `/api/discussion-sessions/{session_id}/supplement` | `{text, resolve_dissent?}`，`text` 1–2000 字符；`resolve_dissent=true` 表示逐条确认向导已回答当前全部分歧 | 200，`{session_id, steer:{id, action, instruction}}`；协调模型整理补充并通知后续 Bot，不终止会话、不删除已有方案；已回答的分歧不再进入下一版决策包 | 400 空白或密钥内容，403 非 Leader，409 已结束，502 协调模型失败（补充未送达） |
 | POST | `/api/discussion-sessions/{session_id}/design` | 空或 `{retry:boolean}`（OpenAPI `DesignBody`） | 新 attempt 返回 202 `{run_id,status,attempt,started:true}`；复用/读取现有状态返回 200 且 `started:false` | 403 非项目 Leader，409 需求未批准，422 请求体或同步设计校验失败，502 同步模型失败 |
 | POST | `/api/discussion-sessions/{session_id}/plan` | 无请求体 | 200 `{run_id}`，进入 PLAN 确认 | 403 非项目 Leader，409 需求未批准或 DESIGN 基线未确认（`design_not_approved`），422 计划校验失败，502 模型失败 |
 

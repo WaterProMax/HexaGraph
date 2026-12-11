@@ -8,6 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.agents.runtime import RoleRegistry
+from app.api import routes_bots
 from app.llm.gateway import Gateway
 from app.llm.providers import ScriptedProvider
 from app.main import create_app
@@ -124,6 +125,40 @@ async def test_patch_model_updates_and_adds_pin_revision(app) -> None:
     assert patched.json()["model"] == "gpt-4o-compatible"
     assert patched.json()["pin_revision"] == 2
     assert fetched.json()["model"] == "gpt-4o-compatible"
+
+
+@pytest.mark.asyncio
+async def test_patch_role_template_does_not_add_pin_revision(app) -> None:
+    async with _client(app) as client:
+        created = await client.post("/api/bots", json=_body())
+        bot_id = created.json()["bot_id"]
+        patched = await client.patch(f"/api/bots/{bot_id}", json={"role_template": "qa"})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["role_template"] == "qa"
+    assert patched.json()["pin_revision"] == 1
+
+
+@pytest.mark.asyncio
+async def test_live_model_catalog_uses_provider_key(app, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake_fetch(base_url: str, api_key: str) -> list[str]:
+        assert base_url == "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        assert api_key == "sk-live"
+        return ["qwen-max", "qwen-plus"]
+
+    monkeypatch.setattr(routes_bots, "_fetch_provider_models", fake_fetch)
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-live")
+    routes_bots._MODEL_CACHE.clear()
+    async with _client(app) as client:
+        res = await client.get("/api/llm/models?provider_ref=dashscope")
+        unknown = await client.get("/api/llm/models?provider_ref=nope")
+    assert res.status_code == 200, res.text
+    assert res.json() == {
+        "provider_ref": "dashscope",
+        "items": ["qwen-max", "qwen-plus"],
+        "source": "live",
+    }
+    assert unknown.status_code == 400
+    assert unknown.json()["error_category"] == "validation_error"
 
 
 @pytest.mark.asyncio

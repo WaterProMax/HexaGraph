@@ -107,7 +107,11 @@ async def _submit_once(
         review_dissent.extend(
             ReviewBallot.model_validate(row.payload).dissent_items
         )
-    combined_dissent = list(dict.fromkeys([*dissent_items, *review_dissent]))
+    combined_dissent = [
+        item
+        for item in dict.fromkeys([*dissent_items, *review_dissent])
+        if not record.is_dissent_resolved(item)
+    ]
     hard_gate_summary = await current_round_gate_summary(session, record)
     package = {
         "decision_id": str(uuid.uuid4()),

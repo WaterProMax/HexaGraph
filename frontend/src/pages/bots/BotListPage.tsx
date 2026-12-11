@@ -29,6 +29,7 @@ export default function BotListPage({ mode = "list" }: BotListPageProps) {
   const [providers, setProviders] = useState<ProviderOption[]>([]);
   const [initial, setInitial] = useState<BotInstance | undefined>();
   const [avatarDraft, setAvatarDraft] = useState<BotAvatarPreset>({});
+  const [modelCatalog, setModelCatalog] = useState<string[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(async () => {
@@ -62,6 +63,22 @@ export default function BotListPage({ mode = "list" }: BotListPageProps) {
   useEffect(() => {
     void load();
   }, [load, reloadKey]);
+
+  useEffect(() => {
+    if (mode === "list") return;
+    let active = true;
+    void api
+      .llmModels("dashscope", mode === "edit" ? botId || undefined : undefined)
+      .then((result) => {
+        if (active) setModelCatalog(Array.isArray(result?.items) ? result.items : []);
+      })
+      .catch(() => {
+        if (active) setModelCatalog([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, botId]);
 
   const importSkill = async (url: string): Promise<SkillDefinition> =>
     (await api.importSkill(url)) as SkillDefinition;
@@ -143,7 +160,7 @@ export default function BotListPage({ mode = "list" }: BotListPageProps) {
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="bot-list-name">{bot.display_name}</div>
                   <div className="mono muted">
-                    {bot.role_template} · {bot.model} · {bot.slot}
+                    {bot.role_template} · {bot.model || "未选模型"} · {bot.slot || "未选槽位"}
                   </div>
                   <div className="mono muted">
                     {bot.skill_bindings.map((binding) => `${binding.skill_id}@${binding.pinned_version}`).join(", ") ||
@@ -162,6 +179,7 @@ export default function BotListPage({ mode = "list" }: BotListPageProps) {
           <BotForm
             mode="create"
             providerOptions={providers}
+            modelCatalog={modelCatalog}
             loadState={loadState}
             onSubmit={submit}
             onImportSkill={importSkill}
@@ -175,6 +193,7 @@ export default function BotListPage({ mode = "list" }: BotListPageProps) {
         <BotWorkspace
           bot={initial}
           providerOptions={providers}
+          modelCatalog={modelCatalog}
           onImportSkill={importSkill}
           loadState={loadState}
           onSave={submit}

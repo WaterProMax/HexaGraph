@@ -210,6 +210,24 @@ describe("useDiscussionSession", () => {
     await waitFor(() => expect(result.current.reviews).toHaveLength(2));
   });
 
+  it("refreshes session meta when the first round starts", async () => {
+    const { result } = renderHook(() => useDiscussionSession("p-1", "leader-1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const stream = FakeEventSource.instances[0];
+    act(() => stream.open());
+
+    apiMock.discussionSession.mockResolvedValue({
+      ...s2,
+      status: "round1_independent" as DiscussionSessionStatus,
+    });
+
+    act(() =>
+      stream.message(makeMessage("s2", 3, "system", { event: "round_started", text: "第 1 轮讨论开始" })),
+    );
+
+    await waitFor(() => expect(result.current.session?.status).toBe("round1_independent"));
+  });
+
   it("refreshes session meta from a user intervention event", async () => {
     const { result } = renderHook(() => useDiscussionSession("p-1", "leader-1"));
     await waitFor(() => expect(result.current.loading).toBe(false));

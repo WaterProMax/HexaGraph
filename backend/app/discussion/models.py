@@ -59,6 +59,10 @@ class DiscussionBudget(BaseModel):
     score_gap_threshold: float | None = None
 
 
+def _normalize_dissent_text(text: object) -> str:
+    return " ".join(str(text or "").split()).strip()
+
+
 class DiscussionSession(BaseModel):
     session_id: str
     project_id: str
@@ -88,6 +92,29 @@ class DiscussionSession(BaseModel):
     # in-flight model calls captured before it can be marked stale.
     conductor_revision: int = 0
     steers: list[dict] = Field(default_factory=list)
+
+    def resolved_dissent_items(self) -> list[str]:
+        """Dissent items the user explicitly answered through the wizard."""
+        items: list[str] = []
+        seen: set[str] = set()
+        for steer in self.steers:
+            if not isinstance(steer, dict):
+                continue
+            for raw in steer.get("resolved_dissent_items") or []:
+                text = str(raw or "").strip()
+                key = _normalize_dissent_text(text)
+                if not key or key in seen:
+                    continue
+                seen.add(key)
+                items.append(text)
+        return items
+
+    def resolved_dissent_keys(self) -> set[str]:
+        return {_normalize_dissent_text(item) for item in self.resolved_dissent_items()}
+
+    def is_dissent_resolved(self, text: object) -> bool:
+        key = _normalize_dissent_text(text)
+        return bool(key) and key in self.resolved_dissent_keys()
 
 
 @dataclass

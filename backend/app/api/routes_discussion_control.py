@@ -39,6 +39,9 @@ class PauseBody(BaseModel):
 
 class SupplementBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+    # Set by the per-item resolution wizard: the supplement answers every
+    # currently open dissent item, so they must not reappear in the next package.
+    resolve_dissent: bool = False
 
 
 class DesignBody(BaseModel):
@@ -316,7 +319,11 @@ async def supplement_discussion(session_id: str, body: SupplementBody, request: 
     # session is never terminated and existing proposals are never deleted.
     try:
         steer = await driver.accept_supplement(
-            bench, session_id, text=text, actor=actor or "user"
+            bench,
+            session_id,
+            text=text,
+            actor=actor or "user",
+            resolve_dissent=body.resolve_dissent,
         )
     except driver.ConductorFailed as exc:
         return _json_error(

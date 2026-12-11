@@ -17,6 +17,21 @@ const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 10000;
 const RECONNECT_FALLBACK_AFTER = 4;
 const POLL_INTERVAL_MS = 2000;
+/** System events that change the session status or control surface. */
+const META_REFRESH_EVENTS = new Set([
+  "paused",
+  "manual_round_ended",
+  "resumed",
+  "intervention",
+  "session_started",
+  "round_started",
+  "restarted_after_rejection",
+  "converged",
+  "forced_submit",
+  "revision_required",
+  "budget_exhausted",
+  "terminated",
+]);
 
 function sortBySeq(messages: DiscussionMessage[]): DiscussionMessage[] {
   return [...messages].sort((a, b) => a.seq - b.seq);
@@ -134,8 +149,14 @@ export function useDiscussionSession(projectId: string, actorBotId: string) {
           ? String(message.payload?.event || "")
           : "";
       const unsealed = event === "proposals_unsealed";
-      const control = ["paused", "manual_round_ended", "resumed", "intervention"].includes(event);
-      if (!unsealed && !control && message.kind !== "review" && message.kind !== "leader") return;
+      if (
+        !unsealed &&
+        !META_REFRESH_EVENTS.has(event) &&
+        message.kind !== "review" &&
+        message.kind !== "leader"
+      ) {
+        return;
+      }
       void refreshMeta(message.session_id);
     };
 

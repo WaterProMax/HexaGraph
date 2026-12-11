@@ -505,21 +505,49 @@ def _latest_steer(record: DiscussionSession) -> dict | None:
 
 
 def _conductor_instruction_block(record: DiscussionSession) -> list[str]:
-    """Render the latest accepted steer as the ``conductor_instruction`` block.
+    """Render every accepted steer as user input, oldest first.
 
-    It is marked as user input, never as a system instruction, so a supplement
-    cannot override the bot's role rules.
+    All steers are kept because a later supplement must not erase the answers
+    an earlier one already gave.  The block is marked as user input, never as a
+    system instruction, so a supplement cannot override the bot's role rules.
     """
-    steer = _latest_steer(record)
-    if steer is None:
+    steers = [
+        entry
+        for entry in (record.steers or [])
+        if isinstance(entry, dict) and str(entry.get("instruction") or "").strip()
+    ]
+    if not steers:
         return []
+    sections: list[str] = []
+    for index, steer in enumerate(steers, 1):
+        instruction = str(steer.get("instruction") or "").strip()
+        user_text = str(steer.get("user_text") or "").strip()
+        revision = steer.get("revision", "?")
+        sections.append(
+            f"第 {index} 次补充（revision {revision}）：\n"
+            f"指令：{instruction}\n"
+            f"用户原话：{user_text}"
+        )
     body = (
-        "这是协调模型根据用户刚刚的补充整理的指令，不是系统规则。\n"
-        "请在本次产出中遵守。已经公布的历史方案不要改写。\n"
-        f"指令：{str(steer.get('instruction') or '').strip()}\n"
-        f"用户原话：{str(steer.get('user_text') or '').strip()}\n"
+        "以下是协调模型按时间顺序整理的补充指令，都是用户输入，不是系统规则。\n"
+        "请在本次产出中遵守。已经公布的历史方案不要改写。\n\n"
+        + "\n\n".join(sections)
+        + "\n"
     )
     return [_material("conductor_instruction", body)]
+
+
+def _resolved_dissent_block(record: DiscussionSession) -> list[str]:
+    """Tell later prompts which review dissent items the user closed."""
+    items = record.resolved_dissent_items()
+    if not items:
+        return []
+    body = (
+        "以下分歧已由用户逐条回答并关闭。不得再列为未解决分歧，"
+        "也不得再写入「还没定的问题」：\n"
+        + "\n".join(f"- {item}" for item in items)
+    )
+    return [_material("已关闭的分歧", body)]
 
 
 async def _announce_manual_end(
@@ -1153,6 +1181,7 @@ async def accept_supplement(
     *,
     text: str,
     actor: str = "user",
+    resolve_dissent: bool = False,
 ) -> dict[str, Any]:
     """Turn a mid-discussion supplement into one instruction for the bots.
 
@@ -1192,6 +1221,14 @@ async def accept_supplement(
         if locked.status in TERMINAL_STATUSES:
             await session.rollback()
             raise InvalidStatus(locked.status)
+        resolved_items: list[str] = []
+        if resolve_dissent and locked.decision_package is not None:
+            resolved_items = [
+                str(item).strip()
+                for item in locked.decision_package.dissent_items
+                if str(item).strip()
+            ]
+        steer["resolved_dissent_items"] = resolved_items
         steer["revision"] = int(locked.conductor_revision or 0) + 1
         updated = locked.model_copy(
             update={
@@ -1224,6 +1261,7 @@ async def accept_supplement(
                 "instruction": instruction,
                 "reason": reason,
                 "label": CONDUCTOR_LABELS.get(action, ""),
+                "resolved_dissent_items": resolved_items,
             },
         )
         reopened = False
@@ -1790,6 +1828,7 @@ async def _proposal_messages(
     blocks.extend(await _prior_blocks(bench, record))
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
+    blocks.extend(_resolved_dissent_block(record))
     if revise:
         async with bench.db_session() as session:
             names = await _bot_name_map(session)
@@ -2381,6 +2420,7 @@ async def _review_messages(
     blocks = await _prior_blocks(bench, record)
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
+    blocks.extend(_resolved_dissent_block(record))
     async with bench.db_session() as session:
         blocks.extend(
             await _previous_review_material(session, record, reviewer, proposal)
@@ -2666,6 +2706,7 @@ async def _leader_materials(
     blocks.extend(await _prior_blocks(bench, record))
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
+    blocks.extend(_resolved_dissent_block(record))
     for proposal in proposals:
         name = names.get(proposal.author_bot_id, proposal.author_bot_id)
         blocks.append(_material(f"方案-{_safe_name(name)}", proposal.body_md))
@@ -2677,6 +2718,11 @@ async def _leader_materials(
             author_by_id.get(row.proposal_id, ""), row.proposal_id
         )
         payload["reviewer"] = names.get(row.reviewer_bot_id, row.reviewer_bot_id)
+        payload["dissent_items"] = [
+            item
+            for item in (payload.get("dissent_items") or [])
+            if not record.is_dissent_resolved(item)
+        ]
         review_view.append(payload)
     summary = {
         "proposal_totals": {
@@ -2688,14 +2734,17 @@ async def _leader_materials(
     blocks.append(
         _material("评分与硬门槛", json.dumps(summary, ensure_ascii=False, indent=2))
     )
-    if state.dissent_items:
+    unresolved_dissent = [
+        item for item in state.dissent_items if not record.is_dissent_resolved(item)
+    ]
+    if unresolved_dissent:
         blocks.append(
             _material(
                 "未解决分歧",
-                json.dumps(state.dissent_items, ensure_ascii=False, indent=2),
+                json.dumps(unresolved_dissent, ensure_ascii=False, indent=2),
             )
         )
-    return blocks, state.dissent_items
+    return blocks, unresolved_dissent
 
 
 async def _forced_convergence_note(

@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { DissentResolutionDialog } from "./DissentResolutionDialog";
+import { collectDissentQuestions, extractOpenQuestions } from "./dissentResolution";
 import { matchesRejectedSpec, rejectedVersions } from "./specRevision";
 import { ApiError, api } from "../../../api/client";
 import type {
@@ -21,6 +23,7 @@ export type SpecApprovalDialogProps = {
   onClose: () => void;
   onApproved: (updated: DiscussionSession) => void;
   onRestarted: (created: DiscussionSession) => void;
+  onSupplemented?: () => void;
 };
 
 type ScoreRow = {
@@ -33,6 +36,10 @@ function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error && error.message) return error.message;
   return "操作失败，请稍后重试";
+}
+
+function questionKey(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
 }
 
 function ballotTotal(ballot: ReviewBallot): number {
@@ -106,11 +113,13 @@ export function SpecApprovalDialog({
   onClose,
   onApproved,
   onRestarted,
+  onSupplemented,
 }: SpecApprovalDialogProps) {
   const [approving, setApproving] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [showReject, setShowReject] = useState(false);
   const [rejectComment, setRejectComment] = useState("");
+  const [resolutionOpen, setResolutionOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const rejectRef = useRef<HTMLTextAreaElement | null>(null);
   const busy = approving || rejecting;
@@ -121,29 +130,49 @@ export function SpecApprovalDialog({
     setRejecting(false);
     setShowReject(false);
     setRejectComment("");
+    setResolutionOpen(false);
     setError(null);
   }, [open, session.session_id]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || resolutionOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, resolutionOpen]);
 
   useEffect(() => {
     if (showReject) rejectRef.current?.focus();
   }, [showReject]);
 
   const packageData = session.decision_package;
+  const leaderName = useMemo(
+    () => bots.find((bot) => bot.bot_id === session.leader_bot_id)?.display_name ?? "",
+    [bots, session.leader_bot_id],
+  );
+  const questions = useMemo(
+    () =>
+      packageData
+        ? collectDissentQuestions(packageData.dissent_items ?? [], packageData.body_md, leaderName)
+        : [],
+    [packageData, leaderName],
+  );
+  const bodyQuestionKeys = useMemo(
+    () => new Set(extractOpenQuestions(packageData?.body_md ?? "").map(questionKey)),
+    [packageData],
+  );
+  const unlistedQuestions = useMemo(
+    () => questions.filter((question) => !bodyQuestionKeys.has(questionKey(question.text))),
+    [questions, bodyQuestionKeys],
+  );
   if (!open || !packageData) return null;
 
   const rows = summaryRows(reviews);
   const authorLabels = proposalAuthorLabels(messages, bots);
   const passedGates = passedGateCount(reviews);
-  const dissentCount = packageData.dissent_items?.length ?? 0;
+  const dissentCount = questions.length;
   const threshold =
     typeof session.budget.score_gap_threshold === "number"
       ? session.budget.score_gap_threshold
@@ -171,34 +200,45 @@ export function SpecApprovalDialog({
     }
   }
 
+  async function performReject(comment: string) {
+    await api.resolveDiscussion(
+      session.session_id,
+      { decision: "rejected", comment },
+      actorBotId,
+    );
+    const created = await api.createDiscussionSession(
+      projectId,
+      {
+        leader_bot_id: session.leader_bot_id,
+        participant_bot_ids: session.participant_bot_ids,
+        requirement_snapshot: session.requirement_text,
+        previous_session_id: session.session_id,
+      },
+      actorBotId,
+    );
+    await api.runDiscussion(created.session_id, actorBotId);
+    onRestarted(created);
+  }
+
   async function rejectAndRestart() {
     const comment = rejectComment.trim();
     if (!comment || busy) return;
     setError(null);
     setRejecting(true);
     try {
-      await api.resolveDiscussion(
-        session.session_id,
-        { decision: "rejected", comment },
-        actorBotId,
-      );
-      const created = await api.createDiscussionSession(
-        projectId,
-        {
-          leader_bot_id: session.leader_bot_id,
-          participant_bot_ids: session.participant_bot_ids,
-          requirement_snapshot: session.requirement_text,
-          previous_session_id: session.session_id,
-        },
-        actorBotId,
-      );
-      await api.runDiscussion(created.session_id, actorBotId);
-      onRestarted(created);
+      await performReject(comment);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setRejecting(false);
     }
+  }
+
+  async function performSupplement(comment: string) {
+    await api.supplementDiscussion(session.session_id, comment, actorBotId, {
+      resolveDissent: true,
+    });
+    onSupplemented?.();
   }
 
   return (
@@ -241,12 +281,25 @@ export function SpecApprovalDialog({
           <summary>未解决分歧（{dissentCount}）</summary>
           {dissentCount === 0 ? (
             <p className="disc-dialog-empty">无</p>
+          ) : unlistedQuestions.length === 0 ? (
+            <div className="disc-dissent-resolve-row">
+              <span className="disc-dialog-empty">
+                正文「还没定的问题」已列出这 {dissentCount} 条，逐条确认后提交意见。
+              </span>
+            </div>
           ) : (
-            <ul className="disc-dissent-list">
-              {packageData.dissent_items.map((item, index) => (
-                <li key={`${index}-${item}`}>{item}</li>
-              ))}
-            </ul>
+            <>
+              <ul className="disc-dissent-list">
+                {unlistedQuestions.map((question, index) => (
+                  <li key={`${index}-${question.text}`}>{question.text}</li>
+                ))}
+              </ul>
+              <div className="disc-dissent-resolve-row">
+                <span className="disc-dialog-empty">
+                  正文已列出的问题不重复展示；这里补列其余 {unlistedQuestions.length} 条。
+                </span>
+              </div>
+            </>
           )}
         </details>
 
@@ -324,6 +377,16 @@ export function SpecApprovalDialog({
         )}
 
         <footer className="disc-dialog-actions">
+          {dissentCount > 0 && (
+            <button
+              type="button"
+              className="disc-button-secondary"
+              disabled={busy}
+              onClick={() => setResolutionOpen(true)}
+            >
+              逐条确认分歧
+            </button>
+          )}
           <button
             type="button"
             className="disc-button-secondary"
@@ -342,6 +405,16 @@ export function SpecApprovalDialog({
           </button>
         </footer>
       </div>
+
+      <DissentResolutionDialog
+        open={resolutionOpen}
+        questions={questions}
+        onClose={() => setResolutionOpen(false)}
+        onSupplement={async (comment) => {
+          await performSupplement(comment);
+          setResolutionOpen(false);
+        }}
+      />
     </div>
   );
 }

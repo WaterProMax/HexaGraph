@@ -115,6 +115,24 @@ describe("BotForm", () => {
     });
   });
 
+  it("merges the live DashScope catalogue and hides non-chat models", () => {
+    render(
+      <BotForm
+        mode="edit"
+        initial={botA}
+        providerOptions={[{ slot: "flagship", model: "qwen-max" }]}
+        modelCatalog={["qwen3.6-plus", "text-embedding-v4", "qwen3-tts-flash"]}
+        loadState="ready"
+        onSubmit={vi.fn()}
+      />,
+    );
+    const models = Array.from((screen.getByLabelText("模型") as HTMLSelectElement).options).map((o) => o.value);
+    expect(models).toContain("qwen3.6-plus");
+    expect(models).toContain("qwen-max");
+    expect(models).not.toContain("text-embedding-v4");
+    expect(models).not.toContain("qwen3-tts-flash");
+  });
+
   it("shows a masked stand-in for a stored key and only sends a replacement", () => {
     const onSubmit = vi.fn();
     render(
@@ -358,18 +376,22 @@ describe("role presets", () => {
     expect(draft.model).toBe("m1");
   });
 
-  it("locks the role template select when editing", () => {
+  it("can change the role template when editing and sends it in the patch", () => {
+    const onSubmit = vi.fn();
     render(
       <BotForm
         mode="edit"
         initial={botA}
         providerOptions={providers}
         loadState="ready"
-        onSubmit={vi.fn()}
+        onSubmit={onSubmit}
       />,
     );
     const select = screen.getByLabelText("角色模板") as HTMLSelectElement;
-    expect(select.disabled).toBe(true);
+    expect(select.disabled).toBe(false);
     expect(select.value).toBe("coder");
+    fireEvent.change(select, { target: { value: "qa" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(onSubmit.mock.calls[0][0].role_template).toBe("qa");
   });
 });

@@ -209,9 +209,8 @@ export function ScorePanel({
                 const author = row.authorId ? botName(row.authorId) : "未知作者";
                 return (
                   <tr key={row.proposalId} data-proposal-id={row.proposalId}>
-                    <th scope="row">
+                    <th scope="row" title={row.proposalId}>
                       <span className="disc-score-author" title={author}>{author}</span>
-                      <span className="disc-score-proposal mono" title={row.proposalId}>{row.proposalId}</span>
                     </th>
                     {reviewers.map((reviewerId) => {
                       const total = row.totals.get(reviewerId);

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
@@ -25,14 +28,17 @@ from app.bots.registry import (
 )
 from app.errors import AgentOutputError
 from app.llm.bot_secrets import BotSecretStore
-from app.llm.catalog import is_known_provider
+from app.llm.catalog import PROVIDER_KEY_ENVS, endpoint_for, is_known_provider
 from app.memory.injection import build_memory_slot
 from app.memory.organizer import contains_secret
 from app.schemas.bot import BotCreate, BotPatch
+from app.settings import get_settings
 
 router = APIRouter()
 
 _VALID_STATUS = {"active", "archived"}
+_MODEL_CACHE: dict[tuple[str, str], tuple[float, list[str]]] = {}
+_MODEL_CACHE_TTL_SECONDS = 300.0
 
 
 def _secret_store(request: Request) -> BotSecretStore | None:
@@ -63,6 +69,79 @@ async def _body(request: Request) -> dict[str, Any] | None:
     except (json.JSONDecodeError, UnicodeDecodeError):
         return None
     return payload if isinstance(payload, dict) else None
+
+
+async def _models_api_key(request: Request, provider_ref: str, bot_id: str | None) -> str | None:
+    """Prefer the bot's own key, then the provider's environment variable."""
+    store = _secret_store(request)
+    if bot_id and store is not None:
+        bench = request.app.state.workbench
+        async with bench.db_session() as session:
+            try:
+                bot = await BotRegistry(session).get(bot_id)
+            except BotNotFound:
+                bot = None
+        if bot is not None and bot.provider_ref == provider_ref:
+            key = store.get(bot_id)
+            if key:
+                return key
+    env_name = PROVIDER_KEY_ENVS.get(provider_ref, "")
+    key = os.environ.get(env_name, "").strip() if env_name else ""
+    if not key and provider_ref == "dashscope":
+        key = get_settings().dashscope_api_key.strip()
+    return key or None
+
+
+async def _fetch_provider_models(base_url: str, api_key: str) -> list[str]:
+    """Read the provider's OpenAI-compatible ``GET /models`` catalog."""
+    async with httpx.AsyncClient(
+        timeout=15.0,
+        trust_env=get_settings().test3_http_trust_env,
+    ) as client:
+        response = await client.get(
+            f"{base_url.rstrip('/')}/models",
+            headers={"Authorization": f"Bearer {api_key}"},
+        )
+        response.raise_for_status()
+        payload = response.json()
+    rows = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        return []
+    ids = {
+        str(row["id"]).strip()
+        for row in rows
+        if isinstance(row, dict) and row.get("id")
+    }
+    return sorted(ids, key=str.casefold)
+
+
+@router.get("/llm/models")
+async def list_llm_models(
+    request: Request,
+    provider_ref: str = "dashscope",
+    bot_id: str | None = None,
+) -> Any:
+    """Live model ids for the bot form; never returns the API key itself."""
+    if not is_known_provider(provider_ref):
+        return _json_error(400, "validation_error", f"unknown provider: {provider_ref}")
+    bench = request.app.state.workbench
+    base_url = endpoint_for(provider_ref, bench.models.base_url)
+    if not base_url:
+        return _json_error(400, "validation_error", f"provider has no endpoint: {provider_ref}")
+    api_key = await _models_api_key(request, provider_ref, bot_id)
+    if not api_key:
+        return {"provider_ref": provider_ref, "items": [], "source": "no_key"}
+    cache_key = (provider_ref, bot_id or "")
+    cached = _MODEL_CACHE.get(cache_key)
+    now = time.monotonic()
+    if cached is not None and now - cached[0] < _MODEL_CACHE_TTL_SECONDS:
+        return {"provider_ref": provider_ref, "items": cached[1], "source": "cache"}
+    try:
+        items = await _fetch_provider_models(base_url, api_key)
+    except (httpx.HTTPError, ValueError):
+        return {"provider_ref": provider_ref, "items": [], "source": "unavailable"}
+    _MODEL_CACHE[cache_key] = (now, items)
+    return {"provider_ref": provider_ref, "items": items, "source": "live"}
 
 
 @router.post("/bots", status_code=201)

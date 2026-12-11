@@ -175,7 +175,8 @@ describe("ScorePanel scoring table", () => {
       'tr[data-proposal-id="prop-1"] th[scope="row"]',
     ) as HTMLElement;
     expect(rowHeader.textContent).toContain("林可");
-    expect(rowHeader.textContent).toContain("prop-1");
+    expect(rowHeader.textContent).not.toContain("prop-1");
+    expect(rowHeader.getAttribute("title")).toBe("prop-1");
   });
 
   it("marks a score gap inside the threshold as ok", () => {

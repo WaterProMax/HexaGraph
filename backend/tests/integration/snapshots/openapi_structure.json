@@ -142,6 +142,17 @@
         "200"
       ]
     },
+    "GET /api/llm/models": {
+      "body": null,
+      "params": [
+        "query:bot_id",
+        "query:provider_ref"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/memory/records": {
       "body": null,
       "params": [
@@ -1335,6 +1346,7 @@
     },
     "SupplementBody": {
       "properties": {
+        "resolve_dissent": "boolean",
         "text": "string"
       },
       "required": [

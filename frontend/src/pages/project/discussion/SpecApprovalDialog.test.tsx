@@ -14,6 +14,7 @@ const apiMock = vi.hoisted(() => ({
   resolveDiscussion: vi.fn(),
   createDiscussionSession: vi.fn(),
   runDiscussion: vi.fn(),
+  supplementDiscussion: vi.fn(),
 }));
 
 vi.mock("../../../api/client", async (importOriginal) => {
@@ -152,6 +153,7 @@ function renderDialog(overrides: Partial<ComponentProps<typeof SpecApprovalDialo
     onClose: vi.fn(),
     onApproved: vi.fn(),
     onRestarted: vi.fn(),
+    onSupplemented: vi.fn(),
     ...overrides,
   };
   render(<SpecApprovalDialog {...props} />);
@@ -232,6 +234,34 @@ describe("SpecApprovalDialog", () => {
     expect(createOrder).toBeLessThan(runOrder);
   });
 
+  it("opens the per-dissent resolver and submits supplement opinions", async () => {
+    apiMock.supplementDiscussion.mockResolvedValue({
+      session_id: "session-1",
+      steer: { id: "steer-1", action: "append", instruction: "按用户意见修订" },
+    });
+    const props = renderDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "逐条确认分歧" }));
+    const dialog = await screen.findByTestId("disc-dissent-dialog");
+    expect(within(dialog).getByText("风险 X 未闭环")).toBeTruthy();
+    expect(within(dialog).queryByText("边界条件待确认")).toBeNull();
+    expect(within(dialog).getAllByText("推荐")).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
+    expect(within(dialog).getByText("边界条件待确认")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: /提交意见，继续讨论/ }));
+
+    await waitFor(() => expect(apiMock.supplementDiscussion).toHaveBeenCalledTimes(1));
+    const [sessionId, comment, actor, options] = apiMock.supplementDiscussion.mock.calls[0];
+    expect(sessionId).toBe("session-1");
+    expect(actor).toBe("bot-leader");
+    expect(options).toEqual({ resolveDissent: true });
+    expect(comment).toContain("未解决分歧处理意见");
+    expect(comment).toContain("风险 X 未闭环");
+    expect(comment).toContain("边界条件待确认");
+    await waitFor(() => expect(props.onSupplemented).toHaveBeenCalledTimes(1));
+  });
+
   it("closes without deciding when the close button is used", () => {
     const props = renderDialog();
     fireEvent.click(screen.getByRole("button", { name: "关闭" }));
@@ -302,6 +332,20 @@ describe("SpecApprovalDialog", () => {
     expect(p2Author.getAttribute("title")).toBe("p2");
     expect(within(table).queryByText("p2")).toBeNull();
     expect(within(table).getByText("4.0")).toBeTruthy();
+  });
+
+  it("does not repeat questions already listed in the spec body", () => {
+    const session = makeSession({
+      decision_package: {
+        ...baseSession.decision_package!,
+        body_md: "# 需求规格\n\n## 还没定的问题\n\n- 风险 X 未闭环\n- 边界条件待确认",
+      },
+    });
+    renderDialog({ session });
+
+    expect(screen.getAllByText("风险 X 未闭环")).toHaveLength(1);
+    expect(screen.getAllByText("边界条件待确认")).toHaveLength(1);
+    expect(screen.getByText(/正文「还没定的问题」已列出这 2 条/)).toBeTruthy();
   });
 
   it("shows 未知作者 when the proposal message is missing", () => {

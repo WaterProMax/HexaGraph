@@ -6,14 +6,16 @@ from sqlalchemy import select
 
 from app.agents.runtime import RoleRegistry
 from app.discussion import driver
+from app.discussion.decision import submit_decision
 from app.discussion.messages import LOG, message_item
+from app.discussion.models import DecisionPackage, ReviewBallot
 from app.discussion.session_store import DiscussionSessionStore
 from app.llm.gateway import Gateway
 from app.llm.providers import ScriptedProvider
 from app.main import create_app
 from app.services.runtime import Workbench
 from app.settings import load_models, load_roles
-from app.storage.models import DiscussionProposalRow
+from app.storage.models import DiscussionProposalRow, DiscussionReviewRow
 
 async def _noop_run(_bench, _sid):
     return None
@@ -144,6 +146,41 @@ async def _add_proposal(bench, session_id: str, bot_id: str, round_no: int = 1, 
     return row.proposal_id
 
 
+DISSENT = "F-02 的验收口径需要降级为逻辑正确性验证。"
+
+
+async def _add_review(
+    bench,
+    session_id: str,
+    reviewer_id: str,
+    proposal_id: str,
+    dissent: list[str] | None = None,
+) -> None:
+    ballot = ReviewBallot(
+        reviewer_bot_id=reviewer_id,
+        proposal_id=proposal_id,
+        scores={"value": 5},
+        score_justification={"value": "ok"},
+        hard_gate_results={
+            "coverage": True,
+            "conflicts_closed_or_recorded": True,
+            "evidence_complete": True,
+        },
+        dissent_items=dissent or [],
+    )
+    async with bench.db_session() as session:
+        session.add(
+            DiscussionReviewRow(
+                review_id=f"r-{reviewer_id}-{proposal_id}",
+                session_id=session_id,
+                reviewer_bot_id=reviewer_id,
+                proposal_id=proposal_id,
+                payload=ballot.model_dump(),
+            )
+        )
+        await session.commit()
+
+
 @pytest.mark.asyncio
 async def test_supplement_before_start_appends_without_conductor(app):
     bench = app.state.workbench
@@ -194,6 +231,32 @@ async def test_append_instruction_is_injected_into_next_prompt(app, monkeypatch)
     user = messages[1]["content"]
     assert "conductor_instruction" in user
     assert "之后的方案不要包含站内私信。" in user
+
+
+@pytest.mark.asyncio
+async def test_all_steers_stay_in_the_next_prompt(app):
+    bench = app.state.workbench
+    _client, bots, _project, session_id = await _setup(app, ["Leader", "Alice"])
+    await _seed_round(bench, session_id)
+    record = await _get(bench, session_id)
+    await _save(
+        bench,
+        record.model_copy(
+            update={
+                "conductor_revision": 2,
+                "steers": [
+                    {"id": "s1", "instruction": "第一轮：只做 Web。", "user_text": "只做 Web"},
+                    {"id": "s2", "instruction": "第二轮：不做私信。", "user_text": "不做私信"},
+                ],
+            }
+        ),
+    )
+
+    record = await _get(bench, session_id)
+    _bot, messages = await driver._proposal_messages(bench, record, bots[1], revise=False)
+    user = messages[1]["content"]
+    assert "第一轮：只做 Web。" in user
+    assert "第二轮：不做私信。" in user
 
 
 @pytest.mark.asyncio
@@ -417,4 +480,107 @@ async def test_supplement_at_approval_rerun_reopens_round(app, monkeypatch):
     async with bench.db_session() as session:
         rows = list((await session.execute(select(DiscussionProposalRow))).scalars())
     assert rows and all((row.payload or {}).get("stale") is True for row in rows)
+
+
+@pytest.mark.asyncio
+async def test_wizard_supplement_marks_current_dissent_resolved(app, monkeypatch):
+    bench = app.state.workbench
+    client, bots, _project, session_id = await _setup(app, ["Leader", "Alice"])
+    await _seed_round(bench, session_id, status="converged_pending_human")
+    proposal_id = await _add_proposal(bench, session_id, bots[0])
+    await _add_review(bench, session_id, bots[0], proposal_id, dissent=[DISSENT])
+    record = await _get(bench, session_id)
+    package = DecisionPackage(
+        decision_id="d1",
+        session_id=session_id,
+        requirement_snapshot_hash=record.requirement_snapshot_hash,
+        proposal_ids=[proposal_id],
+        dissent_items=[DISSENT],
+        hard_gate_summary={},
+        body_md="# spec",
+        sha256="x",
+    )
+    await _save(bench, record.model_copy(update={"decision_package": package}))
+
+    app.state.provider.push({"action": "append", "instruction": "逐条按用户要求修订。", "reason": "逐条确认"})
+    monkeypatch.setattr(driver, "is_running", lambda _bench, _sid: False)
+    monkeypatch.setattr(driver, "run_session", _noop_run)
+
+    res = await client.post(
+        f"/api/discussion-sessions/{session_id}/supplement",
+        json={"text": "未解决分歧处理意见：1. 按逻辑正确性交付。", "resolve_dissent": True},
+        headers=_headers(bots[0]),
+    )
+    assert res.status_code == 200, res.text
+    record = await _get(bench, session_id)
+    assert record.decision_package is None
+    assert record.steers[-1]["resolved_dissent_items"] == [DISSENT]
+
+
+@pytest.mark.asyncio
+async def test_submit_decision_drops_resolved_review_dissent(app):
+    bench = app.state.workbench
+    _client, bots, _project, session_id = await _setup(app, ["Leader", "Alice"])
+    await _seed_round(bench, session_id, status="converged_pending_human")
+    proposal_id = await _add_proposal(bench, session_id, bots[0])
+    await _add_review(bench, session_id, bots[0], proposal_id, dissent=[DISSENT])
+    record = await _get(bench, session_id)
+    await _save(
+        bench,
+        record.model_copy(
+            update={
+                "steers": [
+                    {
+                        "id": "s1",
+                        "instruction": "按用户意见修订。",
+                        "resolved_dissent_items": [DISSENT],
+                    }
+                ]
+            }
+        ),
+    )
+
+    async with bench.db_session() as session:
+        package = await submit_decision(
+            session_id,
+            "# spec\n\n## 还没定的问题\n\n无",
+            [],
+            actor_bot_id=bots[0],
+            session=session,
+        )
+        await session.commit()
+
+    assert package.dissent_items == []
+
+
+@pytest.mark.asyncio
+async def test_leader_materials_hide_resolved_dissent(app):
+    bench = app.state.workbench
+    _client, bots, _project, session_id = await _setup(app, ["Leader", "Alice"])
+    await _seed_round(bench, session_id, status="converged_pending_human")
+    proposal_id = await _add_proposal(bench, session_id, bots[0])
+    await _add_review(bench, session_id, bots[0], proposal_id, dissent=[DISSENT])
+    record = await _get(bench, session_id)
+    await _save(
+        bench,
+        record.model_copy(
+            update={
+                "steers": [
+                    {
+                        "id": "s1",
+                        "instruction": "按用户意见修订。",
+                        "resolved_dissent_items": [DISSENT],
+                    }
+                ]
+            }
+        ),
+    )
+
+    record = await _get(bench, session_id)
+    blocks, unresolved = await driver._leader_materials(bench, record)
+    joined = "\n".join(blocks)
+    assert unresolved == []
+    assert '<资料 name="未解决分歧">' not in joined
+    score_block = next(block for block in blocks if 'name="评分与硬门槛"' in block)
+    assert DISSENT not in score_block
 

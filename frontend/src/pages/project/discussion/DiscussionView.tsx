@@ -410,7 +410,22 @@ export function DiscussionView({
   const activeMembers = members.filter((member) => member.status === "active");
   const participantBotIds = activeMembers.map((member) => member.bot_id);
   const hasLeader = activeMembers.some((member) => member.is_leader);
-  const canSupplement = Boolean(session && CHAT_STAGES.includes(stage) && stage !== "terminated");
+  // The session status is authoritative even if a lifecycle SSE event has not
+  // advanced the derived stage yet: once the discussion has started, the user
+  // must be able to supplement it immediately.
+  const canSupplement = Boolean(
+    session &&
+      session.status !== "draft" &&
+      session.status !== "rejected" &&
+      session.status !== "approved" &&
+      session.status !== "terminated" &&
+      session.status !== "budget_exhausted",
+  );
+  const showIdeaComposer =
+    stage === "idea" &&
+    !loading &&
+    !error &&
+    (!session || session.status === "draft" || session.status === "rejected");
   const designStatus = designState?.sessionId === activeSessionId
     ? designState.status
     : stage === "design" ? "unknown" : undefined;
@@ -527,7 +542,7 @@ export function DiscussionView({
             </button>
             </div>
           )}
-          {stage === "idea" && !loading && !error && (
+          {showIdeaComposer && (
             <IdeaComposer
               key={sessionId || projectId}
               projectId={projectId}
@@ -667,6 +682,10 @@ export function DiscussionView({
             refresh();
           }}
           onRestarted={() => {
+            setApprovalOpen(false);
+            refresh();
+          }}
+          onSupplemented={() => {
             setApprovalOpen(false);
             refresh();
           }}

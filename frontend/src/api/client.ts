@@ -214,6 +214,12 @@ export const api = {
   resumeRun: (id: string) => req(`/runs/${id}/resume`, { method: "POST" }),
   terminate: (id: string) => req(`/runs/${id}/terminate`, { method: "POST", body: JSON.stringify({ confirm: true }) }),
   models: () => req("/config/models"),
+  llmModels: (providerRef = "dashscope", botId?: string) =>
+    req(
+      `/llm/models?provider_ref=${encodeURIComponent(providerRef)}${
+        botId ? `&bot_id=${encodeURIComponent(botId)}` : ""
+      }`,
+    ) as Promise<{ provider_ref: string; items: string[]; source: string }>,
 
   // --- P2–P5 domains ---------------------------------------------------------
   bots: (status?: "active" | "archived") =>
@@ -360,6 +366,7 @@ export const api = {
     sessionId: string,
     text: string,
     botId: string,
+    options: { resolveDissent?: boolean } = {},
   ): Promise<{
     session_id: string;
     steer: { id: string; action: "append" | "revise_remaining" | "rerun_round"; instruction: string };
@@ -367,7 +374,10 @@ export const api = {
     req(`/discussion-sessions/${sessionId}/supplement`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...botHeader(botId) },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({
+        text,
+        resolve_dissent: options.resolveDissent ?? false,
+      }),
     }),
   designDiscussion: (
     sessionId: string,

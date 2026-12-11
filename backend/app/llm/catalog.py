@@ -19,6 +19,20 @@ PROVIDER_ENDPOINTS: dict[str, str] = {
     "stepfun": "https://api.stepfun.com/v1",
 }
 
+# Environment variables used to fetch each provider's live model catalog.
+PROVIDER_KEY_ENVS: dict[str, str] = {
+    "dashscope": "DASHSCOPE_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+    "moonshot": "MOONSHOT_API_KEY",
+    "zhipu": "ZHIPU_API_KEY",
+    "volcengine": "ARK_API_KEY",
+    "minimax": "MINIMAX_API_KEY",
+    "siliconflow": "SILICONFLOW_API_KEY",
+    "hunyuan": "HUNYUAN_API_KEY",
+    "qianfan": "QIANFAN_API_KEY",
+    "stepfun": "STEPFUN_API_KEY",
+}
+
 DEFAULT_PROVIDER = "dashscope"
 
 

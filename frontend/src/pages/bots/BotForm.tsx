@@ -11,6 +11,8 @@ export type BotFormProps = {
   mode: "create" | "edit";
   initial?: BotInstance;
   providerOptions: ProviderOption[];
+  /** Live model ids fetched from the selected provider (DashScope for now). */
+  modelCatalog?: string[];
   loadState: LoadState;
   onSubmit: (draft: BotCreate | BotPatch) => void | Promise<void>;
   onArchive?: () => void | Promise<void>;
@@ -42,7 +44,34 @@ export type ProviderCatalogEntry = {
 
 /** Domestic OpenAI-compatible providers (base URLs and model ids checked against vendor docs, Nov 2026). */
 export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
-  { id: "dashscope", label: "阿里云百炼", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", secretEnv: "DASHSCOPE_API_KEY", models: ["qwen3.7-plus", "qwen3-coder-flash"] },
+  {
+    id: "dashscope",
+    label: "阿里云百炼",
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    secretEnv: "DASHSCOPE_API_KEY",
+    // Curated favourites shown before the live catalogue arrives. The model
+    // form also merges the account's live /models response and slot models.
+    models: [
+      "qwen3.8-max-0902",
+      "qwen3.8-max",
+      "qwen3.7-max",
+      "qwen3.7-plus",
+      "qwen3.7-flash",
+      "qwen3-coder-flash",
+      "qwen3-vl-plus",
+      "qwen-max",
+      "qwen-plus",
+      "qwen-flash",
+      "qwen-long",
+      "qwen-mt-plus",
+      "qwen-mt-flash",
+      "deepseek-v4.1-flash-1017",
+      "deepseek-v4-pro",
+      "kimi-k3.1-pro",
+      "glm-5.3",
+      "MiniMax-M3",
+    ],
+  },
   { id: "deepseek", label: "DeepSeek", baseUrl: "https://api.deepseek.com", secretEnv: "DEEPSEEK_API_KEY", models: ["deepseek-flash", "deepseek-v4-pro"] },
   { id: "moonshot", label: "Kimi · 月之暗面", baseUrl: "https://api.moonshot.cn/v1", secretEnv: "MOONSHOT_API_KEY", models: ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3"] },
   { id: "zhipu", label: "智谱 GLM", baseUrl: "https://open.bigmodel.cn/api/paas/v4", secretEnv: "ZHIPU_API_KEY", models: ["glm-5.3"] },
@@ -57,11 +86,14 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
 const CUSTOM_MODEL = "__custom__";
 /** Stand-in shown for a stored key; the real key never reaches the browser. */
 const KEY_MASK = "••••••••••••";
+/** Bot chat is text-in/text-out; hide embedding, speech, image and rerank ids. */
+const NON_CHAT_MODEL = /(embedding|rerank|tts|asr|audio|image|wan|livetranslate|realtime|speech|ocr)/i;
 
 export function BotForm({
   mode,
   initial,
   providerOptions,
+  modelCatalog,
   loadState,
   onSubmit,
   onArchive,
@@ -102,16 +134,21 @@ export function BotForm({
   const firstProvider = providerOptions[0];
   const effectiveSlot = slot || firstProvider?.slot || "";
   const effectiveProvider = providerRef || PROVIDER_CATALOG[0].id;
+  // DashScope: curated favourites + workbench slot models + the account's live
+  // catalogue. Other providers keep their static catalogue.
+  const modelsForProvider = (id: string): string[] => {
+    const entry = PROVIDER_CATALOG.find((item) => item.id === id);
+    const base = entry?.models ?? [];
+    if (id !== "dashscope") return base;
+    const merged = [...base, ...providerOptions.map((item) => item.model), ...(modelCatalog ?? [])];
+    return Array.from(new Set(merged.filter((item) => item && !NON_CHAT_MODEL.test(item))));
+  };
   const effectiveModel = model || (effectiveProvider === "dashscope" ? firstProvider?.model : "") || "";
   const providerChoices = PROVIDER_CATALOG.some((item) => item.id === effectiveProvider)
     ? PROVIDER_CATALOG
     : [...PROVIDER_CATALOG, { id: effectiveProvider, label: effectiveProvider, baseUrl: "", secretEnv: "", models: [] }];
   const providerEntry = providerChoices.find((item) => item.id === effectiveProvider) ?? providerChoices[0];
-  // 百炼 models come from the workbench's own model config when available.
-  const modelChoices =
-    providerEntry.id === "dashscope" && providerOptions.length > 0
-      ? Array.from(new Set(providerOptions.map((item) => item.model)))
-      : providerEntry.models;
+  const modelChoices = modelsForProvider(effectiveProvider);
   const modelIsListed = modelChoices.includes(effectiveModel);
   const showCustomModel = customModel || !modelIsListed;
   const effectiveSecret = secretRef || providerEntry.secretEnv;
@@ -119,11 +156,7 @@ export function BotForm({
   const pickProvider = (id: string) => {
     setProviderRef(id);
     setSecretRef("");
-    const entry = PROVIDER_CATALOG.find((item) => item.id === id);
-    const list =
-      id === "dashscope" && providerOptions.length > 0
-        ? providerOptions.map((item) => item.model)
-        : (entry?.models ?? []);
+    const list = modelsForProvider(id);
     setCustomModel(list.length === 0);
     pickModel(id, list[0] ?? "");
   };
@@ -173,7 +206,9 @@ export function BotForm({
     if (mode === "create") {
       void onSubmit({ ...base, role_template: roleTemplate, ...keyField } satisfies BotCreate);
     } else {
-      void onSubmit({ ...base, ...keyField } satisfies BotPatch);
+      const patch: BotPatch = { ...base, ...keyField };
+      if (roleTemplate !== initial?.role_template) patch.role_template = roleTemplate;
+      void onSubmit(patch);
     }
   };
 
@@ -261,6 +296,11 @@ export function BotForm({
             aria-label="自定义模型 ID"
             spellCheck={false}
           />
+        )}
+        {providerEntry.id === "dashscope" && modelChoices.length > 0 && (
+          <span className="hint">
+            已加载百炼 {modelChoices.length} 个可用模型；未列出的模型可选「自定义模型…」直接填 ID
+          </span>
         )}
       </label>
     </>
@@ -513,7 +553,12 @@ export function BotForm({
         </label>
         <label>
           <span>角色</span>
-          <select value={roleTemplate} disabled aria-label="角色模板" data-testid="role-template-select">
+          <select
+            value={roleTemplate}
+            onChange={(event) => setRoleTemplate(event.target.value)}
+            aria-label="角色模板"
+            data-testid="role-template-select"
+          >
             {!ROLE_PRESETS.some((preset) => preset.role === roleTemplate) && (
               <option value={roleTemplate}>{roleTemplate}</option>
             )}
