@@ -181,28 +181,28 @@
     },
     {
       "code": "W4-06",
-      "state": "verifying",
-      "revision": 6
+      "state": "done",
+      "revision": 7
     },
     {
       "code": "W4-07",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W4-08",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W4-09",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W4-10",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W5-01",
@@ -332,7 +332,7 @@
     {
       "code": "W7-06",
       "state": "running",
-      "revision": 22
+      "revision": 23
     },
     {
       "code": "W7-07",
