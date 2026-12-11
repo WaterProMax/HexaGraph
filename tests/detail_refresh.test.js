@@ -9,15 +9,40 @@
  *   3. 删除后：列表、搜索结果与月度汇总都不再包含该笔；
  *   4. 修改备注后：搜索结果读到新备注，旧关键词不再命中；
  *   5. 写操作失败（记录不存在 / 校验失败）时不失效缓存，缓存内容保持有效；
- *   6. invalidateAll 清空三个分区并递增版本号。
+ *   6. invalidateAll 清空三个分区并递增版本号；
+ *   7. 缓存返回副本，调用方改动不会污染缓存；
+ *   8. 成功判定只依赖 C7 契约字段 updated，不依赖 success；
+ *   9. 计算期间发生失效时，旧结果不会被写回缓存（竞态防护）。
+ *
+ * 隔离策略：
+ *   每个用例前清空底层存储，并清除被测业务模块（含 refresh 依赖的
+ *   editor / dateMover / remover / query / summary / record-store）的 require 缓存，
+ *   确保模块级缓存与状态不会在用例之间互相污染。
  */
 
 const test = require('node:test');
 const assert = require('node:assert');
 
 const ADAPTER_PATH = require.resolve('../src/storage/adapter.js');
-const STORE_PATH = require.resolve('../src/record-store.js');
-const REFRESH_PATH = require.resolve('../src/detail/refresh.js');
+
+/** 被测业务模块及其依赖（重新加载时一并清理，避免模块级状态串味） */
+const MODULE_PATHS = [
+  '../src/record-store.js',
+  '../src/detail/editor.js',
+  '../src/detail/dateMover.js',
+  '../src/detail/remover.js',
+  '../src/detail/validate.js',
+  '../src/list/query.js',
+  '../src/list/filterMonth.js',
+  '../src/list/filterCategory.js',
+  '../src/list/searchKeyword.js',
+  '../src/summary/index.js',
+  '../src/summary/month.js',
+  '../src/summary/totals.js',
+  '../src/summary/category_breakdown.js',
+  '../src/summary/percentage.js',
+  '../src/detail/refresh.js'
+].map((p) => require.resolve(p));
 
 /**
  * 重新加载业务模块（模拟应用重启后重新加载业务代码，存储仍在）。
@@ -25,11 +50,12 @@ const REFRESH_PATH = require.resolve('../src/detail/refresh.js');
  * @returns {{store: object, refresh: object}}
  */
 function reloadModules() {
-  delete require.cache[STORE_PATH];
-  delete require.cache[REFRESH_PATH];
+  for (const path of MODULE_PATHS) {
+    delete require.cache[path];
+  }
   return {
-    store: require(STORE_PATH),
-    refresh: require(REFRESH_PATH)
+    store: require('../src/record-store.js'),
+    refresh: require('../src/detail/refresh.js')
   };
 }
 
@@ -78,7 +104,6 @@ test('保存修改金额后月度汇总合计与列表查询结果均为新值�
 
   // 保存修改：金额 3500 → 4500
   const saved = await refresh.saveChanges(id, { amount_cents: 4500 });
-  assert.strictEqual(saved.success, true, '保存修改必须成功');
   assert.strictEqual(saved.updated, true, '保存修改后 updated 必须为 true');
   assert.strictEqual(saved.invalidated, true, '保存成功后必须触发失效通知');
 
@@ -123,8 +148,7 @@ test('改日期后原月份列表与汇总不再包含该笔，新月份包含�
 
   // 改日期：3 月 → 4 月
   const moved = await refresh.changeDate(id, '2024-04-02');
-  assert.strictEqual(moved.success, true, '改日期必须成功');
-  assert.strictEqual(moved.updated, true);
+  assert.strictEqual(moved.updated, true, '改日期后 updated 必须为 true');
   assert.strictEqual(moved.from_month, '2024-03');
   assert.strictEqual(moved.to_month, '2024-04');
   assert.strictEqual(moved.invalidated, true, '改日期成功后必须触发失效通知');
@@ -164,8 +188,7 @@ test('删除后列表、搜索结果与月度汇总都不再包含该笔', async
   assert.strictEqual(searchBefore.length, 1, '删除前搜索应命中 1 条');
 
   const removed = await refresh.deleteRecord(targetId);
-  assert.strictEqual(removed.success, true, '删除必须成功');
-  assert.strictEqual(removed.updated, true);
+  assert.strictEqual(removed.updated, true, '删除后 updated 必须为 true');
   assert.strictEqual(removed.count, 1, '删除后剩余 1 条');
   assert.strictEqual(removed.invalidated, true, '删除成功后必须触发失效通知');
 
@@ -195,7 +218,7 @@ test('修改备注后搜索结果读到新备注，旧关键词不再命中', as
   assert.strictEqual(newHitBefore.length, 0, '修改前新关键词不应命中');
 
   const saved = await refresh.saveChanges(id, { note: '新备注' });
-  assert.strictEqual(saved.success, true);
+  assert.strictEqual(saved.updated, true);
   assert.strictEqual(saved.invalidated, true);
 
   const oldHitAfter = await refresh.queryList({ keyword: '旧备注' });
@@ -221,25 +244,25 @@ test('写操作失败时不失效缓存，缓存内容保持有效', async () =>
 
   // 记录不存在：保存修改失败
   const missing = await refresh.saveChanges('not-exist-id', { amount_cents: 9999 });
-  assert.strictEqual(missing.success, false, '记录不存在时保存必须失败');
+  assert.strictEqual(missing.updated, false, '记录不存在时 updated 必须为 false');
   assert.strictEqual(missing.error, 'record_not_found');
   assert.strictEqual(missing.invalidated, false, '写操作失败不应触发失效通知');
 
   // 校验失败：非法金额
   const invalid = await refresh.saveChanges(id, { amount_cents: -1 });
-  assert.strictEqual(invalid.success, false, '非法金额必须失败');
+  assert.strictEqual(invalid.updated, false, '非法金额时 updated 必须为 false');
   assert.strictEqual(invalid.error, 'invalid_amount');
   assert.strictEqual(invalid.invalidated, false, '校验失败不应触发失效通知');
 
   // 删除不存在编号
   const missingDelete = await refresh.deleteRecord('not-exist-id');
-  assert.strictEqual(missingDelete.success, false);
+  assert.strictEqual(missingDelete.updated, false);
   assert.strictEqual(missingDelete.error, 'record_not_found');
   assert.strictEqual(missingDelete.invalidated, false);
 
   // 非法日期
   const badDate = await refresh.changeDate(id, '2024-02-30');
-  assert.strictEqual(badDate.success, false);
+  assert.strictEqual(badDate.updated, false);
   assert.strictEqual(badDate.error, 'invalid_date');
   assert.strictEqual(badDate.invalidated, false);
 
@@ -305,4 +328,51 @@ test('缓存返回副本，调用方改动不会污染缓存', async () => {
   summaryFirst.expense_total_cents = 123456;
   const summarySecond = await refresh.querySummary('2024-09');
   assert.strictEqual(summarySecond.expense_total_cents, 700, '汇总缓存不应被调用方改动污染');
+});
+
+test('成功判定只依赖 C7 契约字段 updated，不依赖 success', async () => {
+  await resetStorage();
+
+  const { store, refresh } = reloadModules();
+  const added = await store.addRecord(
+    makeInput({ date: '2024-10-01', amount_cents: 1500, note: '水电' })
+  );
+  assert.strictEqual(added.success, true);
+  const id = added.records[0].id;
+
+  await refresh.querySummary('2024-10');
+  assert.strictEqual(refresh.isCacheEmpty(refresh.CACHE_KEYS.SUMMARY), false);
+
+  // 底层按 C7 只保证 updated:true，不保证 success 字段
+  const saved = await refresh.saveChanges(id, { amount_cents: 1800 });
+  assert.strictEqual(saved.updated, true);
+  assert.strictEqual(saved.invalidated, true, 'updated 为 true 时必须触发失效');
+  assert.strictEqual(refresh.isCacheEmpty(refresh.CACHE_KEYS.SUMMARY), true, '缓存必须被清空');
+
+  const summary = await refresh.querySummary('2024-10');
+  assert.strictEqual(summary.expense_total_cents, 1800, '汇总应读到新值');
+});
+
+test('计算期间发生失效时，旧结果不会被写回缓存', async () => {
+  await resetStorage();
+
+  const { store, refresh } = reloadModules();
+  const added = await store.addRecord(
+    makeInput({ date: '2024-11-01', amount_cents: 900, note: '话费' })
+  );
+  assert.strictEqual(added.success, true);
+  const id = added.records[0].id;
+
+  // 并发发起读取与写操作：读取在 await 存储期间可能被写操作失效
+  const pendingRead = refresh.querySummary('2024-11');
+  const pendingWrite = refresh.saveChanges(id, { amount_cents: 1300 });
+  await Promise.all([pendingRead, pendingWrite]);
+
+  // 无论竞态如何，最终读取必须反映最新值，且缓存不得残留旧值
+  const summary = await refresh.querySummary('2024-11');
+  assert.strictEqual(summary.expense_total_cents, 1300, '最终汇总必须为最新值 1300 分');
+
+  const list = await refresh.queryList({ month: '2024-11' });
+  assert.strictEqual(list.length, 1);
+  assert.strictEqual(list[0].amount_cents, 1300, '最终列表必须为最新值 1300 分');
 });
