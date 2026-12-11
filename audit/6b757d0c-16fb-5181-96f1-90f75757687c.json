@@ -246,13 +246,13 @@
     },
     {
       "code": "W5-09",
-      "state": "verifying",
-      "revision": 18
+      "state": "done",
+      "revision": 19
     },
     {
       "code": "W5-10",
-      "state": "running",
-      "revision": 8
+      "state": "verifying",
+      "revision": 9
     },
     {
       "code": "W6-01",
@@ -331,8 +331,8 @@
     },
     {
       "code": "W7-06",
-      "state": "running",
-      "revision": 29
+      "state": "needs_human",
+      "revision": 30
     },
     {
       "code": "W7-07",
