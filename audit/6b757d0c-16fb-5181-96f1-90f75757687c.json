@@ -261,8 +261,8 @@
     },
     {
       "code": "W6-02",
-      "state": "verifying",
-      "revision": 12
+      "state": "done",
+      "revision": 13
     },
     {
       "code": "W6-03",
@@ -276,13 +276,13 @@
     },
     {
       "code": "W6-05",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W6-06",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W6-07",
