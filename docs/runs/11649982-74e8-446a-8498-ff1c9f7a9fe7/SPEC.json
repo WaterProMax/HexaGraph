@@ -1,0 +1,37 @@
+{
+  "scenarios": [
+    {
+      "code": "S1"
+    }
+  ],
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "title": "查看剩余座位",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "支持学生查找空位",
+      "acceptance": [
+        "列表显示座位数与更新时间"
+      ],
+      "sources": [
+        "已批准的需求规格"
+      ]
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "title": "上报剩余座位",
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "支持学生查找空位",
+      "acceptance": [
+        "同一账号的上报间隔至少 10 分钟"
+      ],
+      "sources": [
+        "已批准的需求规格"
+      ]
+    }
+  ]
+}

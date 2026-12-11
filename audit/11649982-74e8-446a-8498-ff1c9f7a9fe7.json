@@ -1,0 +1,28 @@
+{
+  "run_id": "11649982-74e8-446a-8498-ff1c9f7a9fe7",
+  "project_id": "9fbe12fc-76d8-494d-92ee-8bcfe07f9257",
+  "status": "active",
+  "stage": "0",
+  "tasks": [
+    {
+      "code": "T1",
+      "state": "done",
+      "revision": 7
+    },
+    {
+      "code": "T2",
+      "state": "done",
+      "revision": 7
+    },
+    {
+      "code": "T3",
+      "state": "done",
+      "revision": 7
+    },
+    {
+      "code": "T4",
+      "state": "done",
+      "revision": 7
+    }
+  ]
+}
