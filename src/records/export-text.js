@@ -3,22 +3,24 @@
 /**
  * 全量导出纯文本（F-10 / N-05 / N-06）。
  *
- * 通过参数注入的存储对象（M1 记录存储接口，需提供 queryRecords）取得全部记录，
+ * 通过参数注入的存储对象（M1 记录存储接口，提供 queryRecords）取得全部记录，
  * 逐条用 L3 的 serializeRecord 序列化为一行文本，再用 '\n' 连接成整段文本。
  *
  * 约定：
  *   - 行数恰等于记录条数 N，末尾无多余空行（不使用尾部换行）；
- *   - N = 0 时返回空字符串 '';
+ *   - N = 0 时返回空字符串 ''；
  *   - 结果为纯字符串，直接交给页面复制；不写文件、不发起任何网络请求。
  *
- * 返回契约：
- *   成功 → { success: true, text: string, count: number }
+ * 返回契约（C8）：
+ *   成功 → string（纯文本，可能为空字符串）
  *   失败 → { success: false, error: string, message?: string }
  *          error 取值：invalid_storage / query_failed / serialize_failed
  */
 
 const { serializeRecord } = require('./record-serializer');
-const { LINE_SEPARATOR } = require('./export-format');
+
+/** 行分隔符：换行符（与 L1 导出格式约定一致）。 */
+const LINE_SEPARATOR = '\n';
 
 /**
  * 构造失败结果。
@@ -32,38 +34,35 @@ function fail(code, message) {
 }
 
 /**
- * 从存储对象读取全部记录。
+ * 从注入的存储对象读取全部记录。
  *
- * 优先使用 queryRecords()（M1 查询接口，无过滤条件即全量）；
- * 若存储对象只提供 getAll()，则退化为调用 getAll()。
+ * 使用 M1 的 queryRecords()（不传过滤条件即全量查询）。
  *
  * @param {object} storage 注入的存储对象
  * @returns {Promise<Array<object>>} 记录数组
  */
 async function readAllRecords(storage) {
-  if (typeof storage.queryRecords === 'function') {
-    const result = await storage.queryRecords();
-    if (!result || result.success !== true) {
-      const code = result && typeof result.error === 'string' ? result.error : 'query_failed';
-      throw Object.assign(new Error('查询记录失败：' + code), { code: 'query_failed' });
-    }
-    return Array.isArray(result.records) ? result.records : [];
+  if (typeof storage.queryRecords !== 'function') {
+    throw Object.assign(new Error('存储对象缺少 queryRecords 查询接口'), {
+      code: 'invalid_storage'
+    });
   }
 
-  if (typeof storage.getAll === 'function') {
-    const records = await storage.getAll();
-    return Array.isArray(records) ? records : [];
+  const result = await storage.queryRecords();
+  if (!result || result.success !== true) {
+    const code = result && typeof result.error === 'string' ? result.error : 'query_failed';
+    throw Object.assign(new Error('查询记录失败：' + code), { code: 'query_failed' });
   }
 
-  throw Object.assign(new Error('存储对象缺少查询接口'), { code: 'invalid_storage' });
+  return Array.isArray(result.records) ? result.records : [];
 }
 
 /**
  * 导出全部记录为纯文本。
  *
- * @param {object} storage 注入的存储对象（提供 queryRecords 或 getAll）
- * @returns {Promise<{success: true, text: string, count: number}
- *   | {success: false, error: string, message: string}>}
+ * @param {object} storage 注入的存储对象（提供 queryRecords）
+ * @returns {Promise<string | {success: false, error: string, message: string}>}
+ *   成功返回纯文本字符串（N = 0 时为 ''）；失败返回错误对象。
  */
 async function exportText(storage) {
   if (storage === null || typeof storage !== 'object') {
@@ -91,11 +90,7 @@ async function exportText(storage) {
     lines.push(serialized.line);
   }
 
-  return {
-    success: true,
-    text: lines.join(LINE_SEPARATOR),
-    count: lines.length
-  };
+  return lines.join(LINE_SEPARATOR);
 }
 
 module.exports = { exportText };
