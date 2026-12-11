@@ -12,46 +12,70 @@
  *   - 结果为纯字符串，直接交给页面复制；不写文件、不发起任何网络请求。
  *
  * 返回契约（C8）：
- *   成功 → string（纯文本，可能为空字符串）
- *   失败 → { success: false, error: string, message?: string }
- *          error 取值：invalid_storage / query_failed / serialize_failed
+ *   成功 → string（纯文本，可能为空字符串 ''）
+ *   失败 → 抛出 Error，err.code 为错误标识：
+ *          invalid_storage / query_failed / serialize_failed
+ *   成功路径的返回类型恒为 string，调用方可直接当文本复制。
  */
 
 const { serializeRecord } = require('./record-serializer');
-
-/** 行分隔符：换行符（与 L1 导出格式约定一致）。 */
-const LINE_SEPARATOR = '\n';
+const { LINE_SEPARATOR } = require('./export-format');
 
 /**
- * 构造失败结果。
+ * 构造带错误码的 Error。
  *
  * @param {string} code 错误标识
  * @param {string} message 错误说明
- * @returns {{success: false, error: string, message: string}}
+ * @returns {Error}
  */
-function fail(code, message) {
-  return { success: false, error: code, message };
+function createError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+/**
+ * 把 M1 存储记录（下划线字段）映射为 L3 序列化器所需的记录（驼峰字段）。
+ *
+ * M1 记录结构：{ id, date, type, amount_cents, category_id, note }
+ * L3 序列化入参：{ date, type, amountCents, categoryId, note }
+ *
+ * @param {object} record M1 存储记录
+ * @returns {object} 序列化器入参
+ */
+function toSerializable(record) {
+  if (record === null || typeof record !== 'object') {
+    return record;
+  }
+  return {
+    date: record.date,
+    type: record.type,
+    amountCents: record.amount_cents,
+    categoryId: record.category_id,
+    note: record.note
+  };
 }
 
 /**
  * 从注入的存储对象读取全部记录。
  *
- * 使用 M1 的 queryRecords()（不传过滤条件即全量查询）。
+ * 使用 M1 的 queryRecords()（不传过滤条件即全量查询，异步返回）。
  *
  * @param {object} storage 注入的存储对象
  * @returns {Promise<Array<object>>} 记录数组
  */
 async function readAllRecords(storage) {
+  if (storage === null || typeof storage !== 'object') {
+    throw createError('invalid_storage', '存储对象必须是对象');
+  }
   if (typeof storage.queryRecords !== 'function') {
-    throw Object.assign(new Error('存储对象缺少 queryRecords 查询接口'), {
-      code: 'invalid_storage'
-    });
+    throw createError('invalid_storage', '存储对象缺少 queryRecords 查询接口');
   }
 
   const result = await storage.queryRecords();
   if (!result || result.success !== true) {
-    const code = result && typeof result.error === 'string' ? result.error : 'query_failed';
-    throw Object.assign(new Error('查询记录失败：' + code), { code: 'query_failed' });
+    const code = result && typeof result.error === 'string' ? result.error : 'unknown';
+    throw createError('query_failed', '查询记录失败：' + code);
   }
 
   return Array.isArray(result.records) ? result.records : [];
@@ -61,31 +85,24 @@ async function readAllRecords(storage) {
  * 导出全部记录为纯文本。
  *
  * @param {object} storage 注入的存储对象（提供 queryRecords）
- * @returns {Promise<string | {success: false, error: string, message: string}>}
- *   成功返回纯文本字符串（N = 0 时为 ''）；失败返回错误对象。
+ * @returns {Promise<string>} 纯文本；N = 0 时为 ''
+ * @throws {Error} err.code 为 invalid_storage / query_failed / serialize_failed
  */
 async function exportText(storage) {
-  if (storage === null || typeof storage !== 'object') {
-    return fail('invalid_storage', '存储对象必须是对象');
-  }
-
-  let records;
-  try {
-    records = await readAllRecords(storage);
-  } catch (err) {
-    const code = err && err.code === 'invalid_storage' ? 'invalid_storage' : 'query_failed';
-    return fail(code, err && err.message ? err.message : '读取记录失败');
-  }
+  const records = await readAllRecords(storage);
 
   const lines = [];
   for (let index = 0; index < records.length; index += 1) {
-    const serialized = serializeRecord(records[index]);
+    const serialized = serializeRecord(toSerializable(records[index]));
     if (!serialized || serialized.ok !== true) {
       const reason =
         serialized && serialized.error && serialized.error.message
           ? serialized.error.message
           : '记录无法序列化';
-      return fail('serialize_failed', '第 ' + (index + 1) + ' 条记录序列化失败：' + reason);
+      throw createError(
+        'serialize_failed',
+        '第 ' + (index + 1) + ' 条记录序列化失败：' + reason
+      );
     }
     lines.push(serialized.line);
   }
