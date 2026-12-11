@@ -460,7 +460,7 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 - SSE 帧：`id: <seq>\nevent: message\ndata: <消息 JSON>\n\n`；连接建立先发一次 `: ping`，空闲 15 秒再发；`Last-Event-ID` 为 seq，只补发更大的 seq（非数字或负数按 0）。
 - 消息 JSON：`{session_id, seq, kind, bot_id, round, payload, created_at}`，`kind ∈ system | proposal | review | leader`。
 - payload 只带元数据，**消息不含方案正文**：
-  - `system`：`{event, text, ...}`，event 如 `session_started` / `round_started` / `proposals_unsealed` / `converged` / `budget_exhausted` / `paused` / `resumed` / `terminated` / `bot_failed` / `bot_skipped` / `review_abstained` / `forced_submit` / `restarted_after_rejection`。
+  - `system`：`{event, text, ...}`，event 如 `session_started` / `round_started` / `proposals_unsealed` / `leader_feature_dedup_retry` / `leader_feature_dedup_unresolved` / `converged` / `budget_exhausted` / `paused` / `resumed` / `terminated` / `bot_failed` / `bot_skipped` / `review_abstained` / `forced_submit` / `restarted_after_rejection`。Leader 去重事件带 `groups`。
   - `proposal`：`{proposal_id, chars, truncated, round}`。
   - `review`：`{proposal_id, reviewer_bot_id, total, scores, hard_gate_results, summary}`。
   - `leader`：`{action: "submit" | "request_revision", text}`。

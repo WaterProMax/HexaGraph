@@ -302,7 +302,7 @@ async def test_wide_spread_revises_then_converges_in_second_round(app) -> None:
     revise_calls = [
         call
         for call in provider.calls
-        if "修改轮" in call["messages"][0]["content"]
+        if "（修改轮）" in call["messages"][0]["content"]
     ]
     assert revise_calls
     for call in revise_calls:
@@ -310,6 +310,66 @@ async def test_wide_spread_revises_then_converges_in_second_round(app) -> None:
         assert "你的上一版方案" in user
         assert "他人方案" in user
         assert "你收到的评审" in user
+
+
+def _leader_reply_with_features(features: list[str], *, ok: bool = True) -> str:
+    spec = "## 功能列表\n" + "\n".join(features) + "\n\n## 本版不做\n不做跨校区。\n\n"
+    spec += "## 验收标准\n给定空位，当用户查看，则显示可用座位。\n\n"
+    spec += "## 非功能需求\n本版不承诺额外非功能指标。\n\n"
+    spec += "## 还没定的问题\n座位数据来源待定。\n"
+    verdict = {"ok": ok, "reason": "六段齐全。", "dissent_items": []}
+    return spec + "\n```json\n" + json.dumps(verdict, ensure_ascii=False) + "\n```"
+
+
+@pytest.mark.asyncio
+async def test_leader_dedup_retry_merges_duplicate_features(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, _bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
+    duplicate = _leader_reply_with_features(
+        [
+            "- F-01 查看空位：学生可查看空位。来源：方案 A 的 F-01。",
+            "- F-02 查看座位状态：学生可查看座位状态。来源：方案 B 的 F-01。",
+            "- F-03 上报空位：学生可上报空位。来源：方案 A 的 F-02。",
+        ]
+    )
+    deduped = _leader_reply_with_features(
+        [
+            "- F-01 查看空位：学生可查看空位。来源：方案 A / B 的 F-01。",
+            "- F-02 上报空位：学生可上报空位。来源：方案 A 的 F-02。",
+        ]
+    )
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        provider.push(duplicate)
+        provider.push(deduped)
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    body = record.decision_package.body_md
+    entries = driver._feature_entries(body)
+    assert [entry["code"] for entry in entries] == ["F-01", "F-02"]
+    assert driver._duplicate_feature_groups(body) == []
+
+    messages = await _messages(bench, session_id)
+    assert any(
+        message["payload"].get("event") == "leader_feature_dedup_retry"
+        for message in messages
+    )
+    synthesis_calls = [
+        call
+        for call in provider.calls
+        if "需求规格综合与自查" in call["messages"][0]["content"]
+    ]
+    assert len(synthesis_calls) == 2
 
 
 @pytest.mark.asyncio
@@ -352,7 +412,7 @@ async def test_revisions_receive_only_reviews_of_their_own_previous_proposal(app
 
     revise_calls = [
         call for call in provider.calls
-        if "修改轮" in call["messages"][0]["content"]
+        if "（修改轮）" in call["messages"][0]["content"]
     ]
     assert len(revise_calls) == 6
     for round_no in (2, 3):
@@ -371,6 +431,27 @@ async def test_revisions_receive_only_reviews_of_their_own_previous_proposal(app
                 f"{reviewer}-to-{author}-round-{round_no - 1}"
                 for reviewer in names if reviewer != author
             }
+
+    review_calls = [
+        call
+        for call in provider.calls
+        if "互评评委" in call["messages"][0]["content"]
+    ]
+    memory_calls = [
+        call
+        for call in review_calls
+        if '<资料 name="上一轮评审要点">' in call["messages"][-1]["content"]
+    ]
+    assert len(memory_calls) == 12
+    for call in memory_calls:
+        user = call["messages"][-1]["content"]
+        material = json.loads(
+            user.split('<资料 name="上一轮评审要点">\n', 1)[1].split(
+                "\n</资料>", 1
+            )[0]
+        )
+        assert material["previous_round"] in (1, 2)
+        assert material["your_previous_dissent"]
 
 
 @pytest.mark.asyncio

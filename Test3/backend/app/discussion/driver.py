@@ -92,6 +92,28 @@ TERMINAL_STATUSES = frozenset(
 MAX_PROPOSAL_CHARS = 6000
 BOT_TIMEOUT_SECONDS = 120.0
 REVIEW_DIMENSIONS = ("value", "feasibility", "testability", "clarity")
+# Leader synthesis dedup: map feature-title keywords to a coarse action/object
+# signature so "查看空位", "查询座位", "查看座位状态" collapse into one feature.
+_FEATURE_ACTIONS = (
+    ("review", ("审核", "核对", "批准", "驳回", "确认")),
+    ("handle", ("处理", "识别", "记录", "拦截", "防止")),
+    ("auth", ("登录", "认证", "权限", "身份")),
+    ("limit", ("限制", "控制", "频率", "防刷", "限频")),
+    ("view", ("查看", "查询", "浏览", "显示", "获取")),
+    ("report", ("上报", "提交", "反馈", "录入")),
+    ("sync", ("同步", "刷新", "更新", "实时")),
+    ("manage", ("管理", "添加", "删除", "配置", "维护")),
+    ("stats", ("统计", "报表", "分析", "趋势")),
+    ("visual", ("可视化", "图表", "图形")),
+)
+_FEATURE_OBJECTS = (
+    ("detail", ("详情", "具体", "单个")),
+    ("seat", ("空位", "座位", "余位", "占座", "状态")),
+    ("building", ("教学楼", "楼层", "教室", "楼宇")),
+    ("report", ("上报", "报告", "反馈")),
+    ("data", ("数据", "统计", "报表")),
+)
+_FEATURE_HEADING = re.compile(r"(?m)^(#{2,4})\s*功能列表\s*$")
 # Cooperative pause: the HTTP route waits this long for the driver to reach a
 # safe checkpoint before returning the "pausing" snapshot to the UI.  A model
 # call that outlives the cancel bound is interrupted and marked unknown.
@@ -1774,7 +1796,6 @@ async def _proposal_messages(
             blocks.extend(
                 await _revise_blocks(session, record, bot_id, names)
             )
-    if revise:
         instruction = (
             "请按系统提示修改你的方案：先逐条回应你收到的评审和用户意见，"
             "再输出完整六段 Markdown。全文不超过 6000 字符。"
@@ -2290,6 +2311,64 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
     return await _converge_round(bench, session_id, record)
 
 
+async def _previous_review_material(
+    session: AsyncSession,
+    record: DiscussionSession,
+    reviewer: str,
+    proposal: DiscussionProposalRow,
+) -> list[str]:
+    """The reviewer's own previous ballot for this author, when re-reviewing.
+
+    Reviewers have no memory between rounds.  Without this block they tend to
+    invent a new blocking objection in the final round, which no bot could have
+    anticipated.  Showing their own prior dissent keeps the gate about closure.
+    """
+    if int(proposal.round) <= 1:
+        return []
+    previous_round = int(proposal.round) - 1
+    rows = list(
+        (
+            await session.execute(
+                select(DiscussionProposalRow)
+                .where(
+                    DiscussionProposalRow.session_id == record.session_id,
+                    DiscussionProposalRow.round == previous_round,
+                    DiscussionProposalRow.author_bot_id == proposal.author_bot_id,
+                )
+                .order_by(DiscussionProposalRow.proposal_id.desc())
+            )
+        ).scalars()
+    )
+    previous = next(
+        (row for row in rows if not (row.payload or {}).get("stale")), None
+    )
+    if previous is None:
+        return []
+    review = (
+        await session.execute(
+            select(DiscussionReviewRow).where(
+                DiscussionReviewRow.session_id == record.session_id,
+                DiscussionReviewRow.reviewer_bot_id == reviewer,
+                DiscussionReviewRow.proposal_id == previous.proposal_id,
+            )
+        )
+    ).scalars().first()
+    if review is None:
+        return []
+    payload = review.payload or {}
+    material = {
+        "previous_round": previous_round,
+        "your_previous_dissent": payload.get("dissent_items") or [],
+        "your_previous_justification": payload.get("score_justification") or {},
+        "your_previous_hard_gates": payload.get("hard_gate_results") or {},
+    }
+    return [
+        _material(
+            "上一轮评审要点", json.dumps(material, ensure_ascii=False, indent=2)
+        )
+    ]
+
+
 async def _review_messages(
     bench: Any,
     record: DiscussionSession,
@@ -2302,6 +2381,10 @@ async def _review_messages(
     blocks = await _prior_blocks(bench, record)
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
+    async with bench.db_session() as session:
+        blocks.extend(
+            await _previous_review_material(session, record, reviewer, proposal)
+        )
     user = "\n\n".join(
         [*blocks, _review_materials(record.requirement_text, author_name, proposal)]
     )
@@ -2463,6 +2546,85 @@ def _parse_leader_output(text: str) -> tuple[str, dict[str, Any] | None]:
     }
 
 
+def _feature_entries(text: str) -> list[dict[str, str]]:
+    match = _FEATURE_HEADING.search(text or "")
+    if match is None:
+        return []
+    rest = (text or "")[match.end() :]
+    next_heading = re.search(
+        r"(?m)^#{2,4}\s*(本版不做|验收标准|非功能需求|还没定的问题|风险与待定|概述)\s*$",
+        rest,
+    )
+    section = rest[: next_heading.start()] if next_heading else rest
+    entries: list[dict[str, str]] = []
+    for line in section.splitlines():
+        parsed = re.match(
+            r"\s*-\s*(F-\d{2,})\s*([^：:\n]+)[：:]\s*(.*)", line
+        )
+        if parsed is None:
+            continue
+        entries.append(
+            {
+                "code": parsed.group(1),
+                "title": parsed.group(2).strip(),
+                "desc": parsed.group(3).strip(),
+                "line": line.strip(),
+            }
+        )
+    return entries
+
+
+def _feature_signature(title: str) -> str:
+    compact = re.sub(r"\s+", "", title or "")
+    action = next(
+        (
+            name
+            for name, words in _FEATURE_ACTIONS
+            if any(word in compact for word in words)
+        ),
+        "",
+    )
+    obj = next(
+        (
+            name
+            for name, words in _FEATURE_OBJECTS
+            if any(word in compact for word in words)
+        ),
+        "",
+    )
+    if not action and not obj:
+        return f"title:{compact[:24]}"
+    return f"{action or 'other'}:{obj or 'general'}"
+
+
+def _duplicate_feature_groups(text: str) -> list[dict[str, Any]]:
+    groups: dict[str, list[dict[str, str]]] = {}
+    for entry in _feature_entries(text):
+        groups.setdefault(_feature_signature(entry["title"]), []).append(entry)
+    return [
+        {"signature": signature, "entries": entries}
+        for signature, entries in groups.items()
+        if len(entries) > 1
+    ]
+
+
+def _leader_dedup_hint(groups: list[dict[str, Any]]) -> str:
+    lines = []
+    for group in groups:
+        entries = group["entries"]
+        codes = " / ".join(entry["code"] for entry in entries)
+        titles = " / ".join(entry["title"] for entry in entries)
+        lines.append(f"- {codes}：{titles}")
+    return (
+        "当前功能列表存在重复功能（同一功能被按来源重复编号）：\n"
+        + "\n".join(lines)
+        + "\n请按功能语义合并：每个功能只保留一条 F 编号，来源合并写多个方案；"
+        "如果某组实际上不是同一功能，请保留并在名称或验收要点中写清区别；"
+        "不要删除真实功能或新增功能；保持功能编号连续。"
+        "重新输出完整需求规格 Markdown，并在最后附上 JSON 自查块。"
+    )
+
+
 async def _leader_materials(
     bench: Any, record: DiscussionSession
 ) -> tuple[list[str], list[str]]:
@@ -2617,6 +2779,51 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
             round_no=round_no,
         )
         return False
+
+    if verdict is not None and verdict.get("ok"):
+        duplicates = _duplicate_feature_groups(spec)
+        if duplicates:
+            await _system(
+                bench,
+                session_id,
+                "leader_feature_dedup_retry",
+                f"Leader 规格存在 {len(duplicates)} 组重复功能，已触发一次合并重试。",
+                round_no=round_no,
+                groups=duplicates,
+            )
+            dedup_messages = [
+                *messages,
+                {"role": "assistant", "content": result.text or ""},
+                {"role": "user", "content": _leader_dedup_hint(duplicates)},
+            ]
+            try:
+                retried = await _call(
+                    bench,
+                    session_id,
+                    bot,
+                    dedup_messages,
+                    operation="synthesis",
+                    generation=generation,
+                )
+                retried_spec, retried_verdict = _parse_leader_output(
+                    retried.text or ""
+                )
+                if retried_verdict is not None and retried_verdict.get("ok"):
+                    spec, verdict = retried_spec, retried_verdict
+            except CooperativeStop:
+                raise
+            except BotFailed:
+                pass
+            remaining = _duplicate_feature_groups(spec)
+            if remaining:
+                await _system(
+                    bench,
+                    session_id,
+                    "leader_feature_dedup_unresolved",
+                    f"Leader 合并重试后仍有 {len(remaining)} 组重复功能。",
+                    round_no=round_no,
+                    groups=remaining,
+                )
 
     if verdict is None:
         verdict = {
