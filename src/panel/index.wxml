@@ -1,0 +1,32 @@
+<!--
+  记账面板页面骨架（W3-01）
+
+  仅声明三个占位区块，不含任何具体逻辑：
+    1. amount-section  金额展示区
+    2. category-grid   分类九宫格区
+    3. save-btn        保存按钮
+
+  页面路径：src/panel/index（首页直达页面，见 src/panel/index.json）
+-->
+<view class="panel-page">
+
+  <!-- 金额展示区 -->
+  <view class="amount-section" id="amount-section">
+    <view class="amount-label">金额</view>
+    <view class="amount-value">0.00</view>
+  </view>
+
+  <!-- 分类九宫格区 -->
+  <view class="category-grid" id="category-grid">
+    <view class="category-grid__cell" wx:for="{{categories}}" wx:key="id">
+      <view class="category-grid__symbol">{{item.symbol}}</view>
+      <view class="category-grid__name">{{item.name}}</view>
+    </view>
+  </view>
+
+  <!-- 保存按钮 -->
+  <view class="panel-footer">
+    <button class="save-btn" id="save-btn" type="primary">保存</button>
+  </view>
+
+</view>
