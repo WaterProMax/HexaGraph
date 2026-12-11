@@ -61,13 +61,13 @@
     },
     {
       "code": "W2-02",
-      "state": "verifying",
-      "revision": 19
+      "state": "done",
+      "revision": 20
     },
     {
       "code": "W2-03",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W2-04",
@@ -96,8 +96,8 @@
     },
     {
       "code": "W2-09",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W2-10",
