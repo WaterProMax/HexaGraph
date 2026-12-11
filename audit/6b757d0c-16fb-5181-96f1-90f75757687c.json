@@ -116,8 +116,8 @@
     },
     {
       "code": "W3-03",
-      "state": "running",
-      "revision": 15
+      "state": "verifying",
+      "revision": 16
     },
     {
       "code": "W3-04",
@@ -131,8 +131,8 @@
     },
     {
       "code": "W3-06",
-      "state": "verifying",
-      "revision": 6
+      "state": "done",
+      "revision": 7
     },
     {
       "code": "W3-07",
