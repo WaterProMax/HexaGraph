@@ -139,7 +139,7 @@ test('有效显式 id 原样保留', () => {
 });
 
 test('非法显式 id 返回 invalid_id 且 field=id', () => {
-  for (const id of ['', '   ', 123, {}, [], true]) {
+  for (const id of ['', '   ', 123, {}, [], true, null]) {
     const result = createRecord(baseInput({ id }));
     assertFailure(result, 'invalid_id', 'id');
   }
@@ -174,9 +174,9 @@ test('note 原样保留空白，不静默截断', () => {
   assert.strictEqual(assertSuccess(createRecord(baseInput({ note }))).note, note);
 });
 
-test('非字符串 note 返回 note_too_long 且 field=note', () => {
-  for (const note of [123, {}, [], true]) {
-    assertFailure(createRecord(baseInput({ note })), 'note_too_long', 'note');
+test('非字符串 note 返回 invalid_note 且 field=note', () => {
+  for (const note of [123, {}, [], true, null]) {
+    assertFailure(createRecord(baseInput({ note })), 'invalid_note', 'note');
   }
 });
 
@@ -199,12 +199,12 @@ test('成功结构只含约定字段', () => {
   ]);
 });
 
-test('非对象输入返回失败结构', () => {
+test('非对象输入返回 invalid_input 失败结构', () => {
   for (const input of [null, undefined, 42, 'str', [], true]) {
     const result = createRecord(input);
     assert.ok(result && typeof result === 'object');
     assert.strictEqual(result.record, undefined);
-    assert.strictEqual(typeof result.error, 'string');
+    assert.strictEqual(result.error, 'invalid_input');
     assert.strictEqual(typeof result.field, 'string');
   }
 });

@@ -22,8 +22,8 @@
  * 错误码：
  *   C1 持久化服务约定错误码为 invalid_amount / record_not_found / storage_write_failed。
  *   本模块是本地模型校验，只产生 invalid_amount（金额非法）与 note_too_long（备注超长），
- *   其余字段（date/type/category_id/id）使用本地模型错误码
- *   invalid_date / invalid_type / invalid_category / invalid_id，
+ *   其余字段（date/type/category_id/id/note 类型/整体输入）使用本地模型错误码
+ *   invalid_date / invalid_type / invalid_category / invalid_id / invalid_note / invalid_input，
  *   不扩大 C1 持久化服务接口的错误码定义；具体出错字段通过 field 明确指出。
  *
  * 返回契约：
@@ -48,6 +48,8 @@ const ERROR_CODES = {
   INVALID_TYPE: 'invalid_type',
   INVALID_CATEGORY: 'invalid_category',
   INVALID_ID: 'invalid_id',
+  INVALID_NOTE: 'invalid_note',
+  INVALID_INPUT: 'invalid_input',
   RECORD_NOT_FOUND: 'record_not_found',
   STORAGE_WRITE_FAILED: 'storage_write_failed'
 };
@@ -128,13 +130,14 @@ function generateId() {
  * @returns {{record: object} | {error: string, field: string, message?: string}}
  */
 function createRecord(input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    return fail(ERROR_CODES.INVALID_AMOUNT, 'amount_cents', '记录必须是对象');
+  // 整体输入必须是普通对象（null/数组/原始值不是记录）
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    return fail(ERROR_CODES.INVALID_INPUT, 'input', '记录必须是对象');
   }
 
-  // id：可选；省略时生成；显式提供时必须是非空字符串
+  // id：可选；仅 undefined（省略）时生成；显式提供时必须是非空字符串
   let id;
-  if (input.id === undefined || input.id === null) {
+  if (input.id === undefined) {
     id = generateId();
   } else if (typeof input.id !== 'string' || input.id.trim() === '') {
     return fail(ERROR_CODES.INVALID_ID, 'id', 'id 必须是非空字符串');
@@ -166,11 +169,12 @@ function createRecord(input) {
   }
   const categoryId = input.category_id;
 
-  // note：可选，默认空字符串；提供时必须是字符串，≤50 码点，原样保留空白
+  // note：可选（仅 undefined 视为省略），默认空字符串；
+  // 提供时必须是字符串，≤50 码点，原样保留空白，不静默截断
   let note = '';
-  if (input.note !== undefined && input.note !== null) {
+  if (input.note !== undefined) {
     if (typeof input.note !== 'string') {
-      return fail(ERROR_CODES.NOTE_TOO_LONG, 'note', '备注必须是字符串');
+      return fail(ERROR_CODES.INVALID_NOTE, 'note', '备注必须是字符串');
     }
     if (charLength(input.note) > NOTE_MAX_LENGTH) {
       return fail(
