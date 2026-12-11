@@ -156,8 +156,8 @@
     },
     {
       "code": "W4-01",
-      "state": "verifying",
-      "revision": 12
+      "state": "done",
+      "revision": 13
     },
     {
       "code": "W4-02",
@@ -166,18 +166,18 @@
     },
     {
       "code": "W4-03",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W4-04",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W4-05",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W4-06",
