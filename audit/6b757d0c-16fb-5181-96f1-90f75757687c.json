@@ -196,8 +196,8 @@
     },
     {
       "code": "W4-09",
-      "state": "verifying",
-      "revision": 6
+      "state": "done",
+      "revision": 7
     },
     {
       "code": "W4-10",
@@ -286,8 +286,8 @@
     },
     {
       "code": "W6-07",
-      "state": "running",
-      "revision": 8
+      "state": "verifying",
+      "revision": 9
     },
     {
       "code": "W6-08",
