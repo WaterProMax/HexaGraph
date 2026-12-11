@@ -96,13 +96,13 @@
     },
     {
       "code": "W2-09",
-      "state": "verifying",
-      "revision": 16
+      "state": "done",
+      "revision": 17
     },
     {
       "code": "W2-10",
-      "state": "pending",
-      "revision": 4
+      "state": "ready",
+      "revision": 5
     },
     {
       "code": "W3-01",
