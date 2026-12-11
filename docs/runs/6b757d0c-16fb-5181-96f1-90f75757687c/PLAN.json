@@ -3065,12 +3065,13 @@
         "C1",
         "C8"
       ],
-      "description": "新建 src/records/export-text.js，实现 exportText(storage)：调用 M1 的查询接口取得全部记录（记录数 N），逐条用 L3 的 serializeRecord 序列化，用 '\\n' 连接成文本，保证行数恰为 N 且末尾无多余空行；N=0 时返回空字符串。导出结果为纯字符串，直接交给页面复制，不写文件、不发起任何网络请求。完成定义：文件导出 exportText，依赖通过参数注入的存储对象，node --check 通过。",
+      "description": "新建 src/records/export-text.js，实现 exportText(storage)：调用 M1 的查询接口（storage.queryRecords()，异步返回 {success, records}）取得全部记录（记录数 N），把 M1 记录的下划线字段（amount_cents、category_id）映射为 L3 serializeRecord 所需的驼峰字段（amountCents、categoryId），逐条序列化，用 '\\n' 连接成文本，保证行数恰为 N 且末尾无多余空行；N=0 时返回空字符串 ''。成功路径返回类型恒为纯字符串；失败时抛出 Error，err.code 为 invalid_storage / query_failed / serialize_failed，避免调用方把错误对象当字符串复制。导出结果为纯字符串，直接交给页面复制，不写文件、不发起任何网络请求。完成定义：文件导出 exportText，依赖通过参数注入的存储对象，node --check 通过，并由 tests/export-text.test.js 覆盖 N=0、N>1 行数与末尾无空行、字段映射、序列化失败分支。验收命令：node --check src/records/export-text.js；grep -n exportText src/records/export-text.js；node --test tests/export-text.test.js。",
       "inputs": [
         "src/records/record-serializer.js"
       ],
       "write_set": [
-        "src/records/export-text.js"
+        "src/records/export-text.js",
+        "tests/export-text.test.js"
       ],
       "outputs": [
         "src/records/export-text.js"
@@ -3094,6 +3095,15 @@
           ],
           "pass_criteria": "输出中出现 exportText 函数定义且文件中不含请求/网络相关调用",
           "from_criterion": "N-05 导出全程离线可用，不依赖网络写入"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-text.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "F-10 一键导出全部记录为纯文本"
         }
       ],
       "depends_on": [
@@ -3179,12 +3189,13 @@
         "C2",
         "C8"
       ],
-      "description": "新建 src/records/import-text.js，实现 importText(storage, text)：先按换行切行并丢弃末尾空行，逐行调用 L5 的 parseLine 解析；任一行非法则整体失败，返回 { ok:false, error:'invalid_format' } 且不调用任何写入，保证不产生半覆盖；全部合法时调用 M1 的 C2 覆盖恢复接口，返回 { ok:true, restoredCount }，restoredCount 等于记录条数。命令扩展格式（CSV/增量合并/去重）不在本任务范围。完成定义：文件导出 importText 且 node --check 通过。",
+      "description": "新建 src/records/import-text.js，实现 importText(storage, text)：先按换行切行并丢弃末尾空行，逐行调用 L5 的 parseLine 解析；任一行非法则整体失败，返回 { ok:false, error:'invalid_format' } 且不调用任何写入，保证不产生半覆盖；全部合法时调用 M1 的 C2 覆盖恢复接口（通过注入的 storage.restoreRecords，未注入时回退默认记录存储模块），返回 { ok:true, restoredCount }，restoredCount 等于记录条数。命令扩展格式（CSV/增量合并/去重）不在本任务范围。完成定义：文件导出 importText 且 node --check 通过。同时新增 tests/import-text.test.js，用 node --test 验证：全部合法时 restoredCount 等于记录条数且 C2 只被调用一次；任一行非法/中间空行/空文本时返回 invalid_format 且不调用任何写入；C2 返回 error 或抛异常时返回 storage_write_failed。",
       "inputs": [
         "src/records/line-parser.js"
       ],
       "write_set": [
-        "src/records/import-text.js"
+        "src/records/import-text.js",
+        "tests/import-text.test.js"
       ],
       "outputs": [
         "src/records/import-text.js"
@@ -3208,6 +3219,15 @@
           ],
           "pass_criteria": "输出中出现 importText 定义与 restoredCount 返回值，且非法格式分支在写入前返回",
           "from_criterion": "C8 恢复返回恢复成功的记录条数 restored_count"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/import-text.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "F-10 粘贴文本整体覆盖恢复全部记录"
         }
       ],
       "depends_on": [
