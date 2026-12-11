@@ -66,13 +66,13 @@
     },
     {
       "code": "W2-03",
-      "state": "verifying",
-      "revision": 6
+      "state": "done",
+      "revision": 7
     },
     {
       "code": "W2-04",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W2-05",
@@ -96,18 +96,18 @@
     },
     {
       "code": "W2-09",
-      "state": "running",
-      "revision": 8
+      "state": "needs_human",
+      "revision": 10
     },
     {
       "code": "W2-10",
-      "state": "pending",
-      "revision": 2
+      "state": "blocked",
+      "revision": 3
     },
     {
       "code": "W3-01",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W3-02",
@@ -156,13 +156,13 @@
     },
     {
       "code": "W4-01",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W4-02",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W4-03",
@@ -206,8 +206,8 @@
     },
     {
       "code": "W5-01",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W5-02",
@@ -241,8 +241,8 @@
     },
     {
       "code": "W5-08",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W5-09",
@@ -256,18 +256,18 @@
     },
     {
       "code": "W6-01",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W6-02",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W6-03",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W6-04",
@@ -361,43 +361,43 @@
     },
     {
       "code": "W8-02",
-      "state": "pending",
-      "revision": 7
+      "state": "blocked",
+      "revision": 8
     },
     {
       "code": "W8-03",
-      "state": "pending",
-      "revision": 7
+      "state": "blocked",
+      "revision": 8
     },
     {
       "code": "W8-04",
-      "state": "pending",
-      "revision": 7
+      "state": "blocked",
+      "revision": 8
     },
     {
       "code": "W8-05",
-      "state": "pending",
-      "revision": 7
+      "state": "blocked",
+      "revision": 8
     },
     {
       "code": "W8-06",
-      "state": "pending",
-      "revision": 7
+      "state": "blocked",
+      "revision": 8
     },
     {
       "code": "W8-07",
-      "state": "pending",
-      "revision": 7
+      "state": "blocked",
+      "revision": 8
     },
     {
       "code": "W8-08",
-      "state": "pending",
-      "revision": 7
+      "state": "blocked",
+      "revision": 8
     },
     {
       "code": "W8-09",
-      "state": "pending",
-      "revision": 20
+      "state": "blocked",
+      "revision": 21
     },
     {
       "code": "W8-10",
