@@ -7,6 +7,7 @@
  * 设计约定：
  *   - 不硬编码任何分类名/分类 id，全部来自配置；
  *   - 增删分类只需修改配置，页面与统计逻辑无需改动（N-09）；
+ *   - 分类类型由“所在分组”决定（expense / income），不依赖分类项内字段；
  *   - 配置中重复 id 时以先出现者为准，并给出告警。
  */
 
@@ -16,53 +17,51 @@ const TYPE_EXPENSE = 'expense';
 const TYPE_INCOME = 'income';
 
 /**
- * 收集配置中的全部分类项。
+ * 收集配置中的分组，统一为 [{ type, items }] 形态。
  * 兼容两种配置形态：
- *   1) { expense: [...], income: [...] }
- *   2) 直接导出数组
- * @returns {Array<Object>} 分类项数组
+ *   1) { expense: [...], income: [...] }（C3 约定）
+ *   2) 直接导出数组（无类型信息，type 为 null）
+ * @returns {Array<{type: (string|null), items: Array<Object>}>}
  */
-function collectCategories() {
+function collectGroups() {
   const config = categoriesConfig || {};
-  const groups = [];
 
   if (Array.isArray(config)) {
-    groups.push(config);
-  } else {
-    Object.keys(config).forEach((key) => {
-      if (Array.isArray(config[key])) {
-        groups.push(config[key]);
-      }
-    });
+    return [{ type: null, items: config }];
   }
 
-  const list = [];
-  groups.forEach((group) => {
-    group.forEach((item) => {
-      if (item && typeof item === 'object' && item.id) {
-        list.push(item);
-      }
-    });
+  const groups = [];
+  Object.keys(config).forEach((key) => {
+    if (Array.isArray(config[key])) {
+      groups.push({ type: key, items: config[key] });
+    }
   });
-  return list;
+  return groups;
 }
 
 /**
- * 构建 id → 分类 映射。
+ * 构建 id → 分类 映射（分类项附带所属分组类型）。
  * @returns {Object<string, Object>}
  */
 function buildIndex() {
   const index = Object.create(null);
-  collectCategories().forEach((item) => {
-    const id = String(item.id);
-    if (Object.prototype.hasOwnProperty.call(index, id)) {
-      // 重复 id：保留先出现者，避免静默覆盖
-      if (typeof console !== 'undefined' && console.warn) {
-        console.warn('[categoryIndex] duplicated category id:', id);
+  collectGroups().forEach((group) => {
+    group.items.forEach((item) => {
+      if (!item || typeof item !== 'object' || !item.id) {
+        return;
       }
-      return;
-    }
-    index[id] = item;
+      const id = String(item.id);
+      if (Object.prototype.hasOwnProperty.call(index, id)) {
+        // 重复 id：保留先出现者，避免静默覆盖
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn('[categoryIndex] duplicated category id:', id);
+        }
+        return;
+      }
+      // 类型以分组为准；分组无类型时回退到分类项自身字段
+      const type = group.type || item.type || null;
+      index[id] = Object.assign({}, item, { type });
+    });
   });
   return index;
 }
@@ -102,24 +101,7 @@ function isValidCategory(id, type) {
   return category.type === type;
 }
 
-/**
- * 按类型获取分类列表（保持配置顺序）。
- * @param {string} [type] 类型；省略时返回全部
- * @returns {Array<Object>}
- */
-function listCategories(type) {
-  const list = collectCategories();
-  if (type === undefined || type === null || type === '') {
-    return list.slice();
-  }
-  return list.filter((item) => item.type === type);
-}
-
 module.exports = {
   findCategory,
   isValidCategory,
-  listCategories,
-  categoryIndex,
-  TYPE_EXPENSE,
-  TYPE_INCOME,
 };
