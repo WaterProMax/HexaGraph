@@ -259,12 +259,13 @@
         "C1",
         "F-08"
       ],
-      "description": "新建 src/record.js：定义 D1 记录结构（id、date(YYYY-MM-DD)、type(expense/income)、amount_cents(正整数)、category_id、note(≤50 字，可为空)），导出 createRecord(input) 做校验与规范化（金额转整数分、备注截断判定、日期格式校验），非法金额返回 error=invalid_amount，备注超 50 字返回 error=note_too_long。完成定义：模块可 require，导出 createRecord。",
+      "description": "局部修订：实现 src/record.js 并导出 createRecord(input)，同时在 tests/record.test.js 导入真实模块进行 node:test 行为断言。只修改这两个获准文件。\n输入契约：input 为对象；amount_cents 已是分，必须满足 Number.isSafeInteger(value) 且 >0，100 分原样返回 100，禁止再按元调用 toCents。字符串、分数、零、负数、NaN/Infinity、超安全整数返回 error=invalid_amount。src/money.js 是上游金额工具，不代表本字段的输入单位是元。\ndate 必须为真实日历 YYYY-MM-DD（支持闰日并拒绝无效日期），type 仅 expense/income，category_id 为非空字符串。id 省略时生成非空且在重复创建时不冲突的字符串（不能仅使用 Date.now；可用 Node 内置随机 UUID），显式非空字符串 id 保留；非字符串或空白显式 id 拒绝。note 省略时为空字符串；提供时必须是字符串，按 Unicode 码点计数，最多 50，原样保留空白，不静默截断；超过 50 返回 error=note_too_long。其它非法字段返回稳定的错误对象并通过 field 明确指出字段，不能把非法 date/type/category_id/id 一律误称为金额错误；这些是本地模型校验，不扩大 C1 持久化服务接口的错误码定义。\n返回契约沿用当前 helper 形态：成功为 {record:{id,date,type,amount_cents,category_id,note}}，失败为 {error,field,message?}，两者不能混用；本函数不写存储、不修改 input。C1 外层持久化服务的 success/records 由相应任务实现，不在此 helper 混入。\n行为验收必须导入真实 src/record.js（不可在测试里重写模型）：检查 100 分保持 100、各非法金额、合法/非法闰日、合法/非法 type/category/id、有效显式 id 保留、连续创建 id 不冲突、空备注与 50/51 个中文/emoji、保留空白、不修改输入、正确成功与失败结构。测试必须失败时返回非零退出码；保留原语法与错误码检查。已有失败与尝试历史保留。禁止 node -e/--eval 或绕过命令策略。",
       "inputs": [
         "src/money.js"
       ],
       "write_set": [
-        "src/record.js"
+        "src/record.js",
+        "tests/record.test.js"
       ],
       "outputs": [
         "src/record.js"
@@ -288,6 +289,15 @@
           ],
           "pass_criteria": "命令退出码为 0，模块中定义了 C1 约定的 invalid_amount 错误码",
           "from_criterion": "C1 错误码 invalid_amount / record_not_found / storage_write_failed"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/record.test.js"
+          ],
+          "pass_criteria": "导入真实业务模块的输入输出及边界断言全部通过；失败时非零退出，不用语法/grep 代替行为验收",
+          "from_criterion": "C1 单笔记录字段：日期、收支类型、金额（分，整数）、分类编号、备注（≤50 字）"
         }
       ],
       "depends_on": [
@@ -859,12 +869,13 @@
         "M2",
         "C3"
       ],
-      "description": "新建 miniprogram/services/categoryIndex.js，基于配置构建 id→分类映射，提供 findCategory(id)、isValidCategory(id, type)，供记账、概览、列表、详情复用；不硬编码任何分类名。",
+      "description": "局部修订：实现 miniprogram/services/categoryIndex.js，并在 tests/category-index.test.js 导入真实配置与业务模块执行 node:test。仅修改这两个文件，不修改已集成的 miniprogram/config/categories.js。\n上游真实 CommonJS 导出为 {expense:[...],income:[...]}，分类项包含 id/name/type/symbol；必须读真实配置构建索引，不硬编码任何分类 id、名称、数量或业务逻辑。DESIGN C3 的 expense_categories/income_categories 是接口列表名称；如果配置使用这些别名，显式归一化为 expense/income，不能把 expense_categories 这样的属性名直接当分类 type，也不能遍历任意配置属性猜类型。组内归属以规范化的 expense/income 为准，原配置对象不可被修改。\n返回契约：findCategory(id) 对配置中的非空字符串 id 返回含 id/name/type/symbol 的分类对象，type 为规范的 expense/income；未知、空或非字符串 id 返回 null。isValidCategory(id,type) 返回 boolean；匹配所属类型为 true、相反类型/未知 id 为 false；省略 type 时仅检查分类存在，显式传入的非 expense/income 类型（含空串、null）为 false。不访问页面与存储。\n行为验收必须导入真实 miniprogram/config/categories.js 与 categoryIndex.js，逐项遍历真实 expense/income 两组检查 findCategory 与正确/相反类型校验，覆盖未知/空 id、非法 type、省略 type、配置未被修改；另用受控 CommonJS require.cache 配置夹具检验 expense_categories/income_categories 别名归一化，测试结束恢复缓存，不重写被测索引函数。测试必须失败时返回非零退出码；保留语法检查。禁止 node -e/--eval 或扩大命令白名单。",
       "inputs": [
         "miniprogram/config/categories.js"
       ],
       "write_set": [
-        "miniprogram/services/categoryIndex.js"
+        "miniprogram/services/categoryIndex.js",
+        "tests/category-index.test.js"
       ],
       "outputs": [
         "miniprogram/services/categoryIndex.js"
@@ -877,6 +888,15 @@
             "miniprogram/services/categoryIndex.js"
           ],
           "pass_criteria": "语法检查通过，导出 findCategory 与 isValidCategory 两个函数。",
+          "from_criterion": "N-09 增删分类不改动页面与统计逻辑"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/category-index.test.js"
+          ],
+          "pass_criteria": "导入真实业务模块的输入输出及边界断言全部通过；失败时非零退出，不用语法/grep 代替行为验收",
           "from_criterion": "N-09 增删分类不改动页面与统计逻辑"
         }
       ],
