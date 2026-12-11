@@ -1,0 +1,59 @@
+{
+  "modules": [
+    {
+      "code": "M1",
+      "name": "座位查询界面",
+      "responsibility": "展示楼层余位与更新时间，收集座位上报",
+      "sources": [
+        "F-01",
+        "F-02"
+      ],
+      "depends_on": [
+        "M2"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "查询与上报 API",
+      "responsibility": "校验请求并返回统一响应",
+      "sources": [
+        "F-01",
+        "F-02"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "provides": [
+        "C1"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "座位数据服务",
+      "responsibility": "记录座位数与上报时间，执行上报限频",
+      "sources": [
+        "F-01",
+        "F-02"
+      ],
+      "provides": [
+        "C2"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M3",
+      "consumers": [
+        "M2"
+      ]
+    }
+  ]
+}

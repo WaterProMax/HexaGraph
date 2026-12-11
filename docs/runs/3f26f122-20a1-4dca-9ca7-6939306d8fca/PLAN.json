@@ -1,0 +1,174 @@
+{
+  "tasks": [
+    {
+      "code": "T1",
+      "title": "实现座位查询和上报",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-01",
+        "F-02"
+      ],
+      "description": "实现座位查询和上报",
+      "write_set": [
+        "seat_service.py"
+      ],
+      "outputs": [
+        "seat_service.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest"
+          ],
+          "pass_criteria": "全部通过",
+          "from_criterion": "座位查询及上报"
+        }
+      ],
+      "depends_on": [],
+      "points": 2,
+      "priority": "P0",
+      "role": "coder"
+    },
+    {
+      "code": "T2",
+      "title": "验证查询与上报限频",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-01",
+        "F-02"
+      ],
+      "description": "验证查询与上报限频",
+      "write_set": [
+        "tests/test_seats.py"
+      ],
+      "outputs": [
+        "tests/test_seats.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest"
+          ],
+          "pass_criteria": "全部通过",
+          "from_criterion": "座位查询及上报"
+        }
+      ],
+      "depends_on": [
+        "T1"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "tester"
+    },
+    {
+      "code": "T3",
+      "title": "接通查询和上报接口",
+      "parent": "W2",
+      "kind": "integration",
+      "module": "M2",
+      "sources": [
+        "F-01",
+        "F-02"
+      ],
+      "description": "接通查询和上报接口",
+      "write_set": [
+        "api.py"
+      ],
+      "outputs": [
+        "api.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest"
+          ],
+          "pass_criteria": "全部通过",
+          "from_criterion": "座位查询及上报"
+        }
+      ],
+      "depends_on": [
+        "T1"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "coder"
+    },
+    {
+      "code": "T4",
+      "title": "展示楼层余位和上报表单",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02"
+      ],
+      "description": "展示楼层余位和上报表单",
+      "write_set": [
+        "frontend/src/App.tsx"
+      ],
+      "outputs": [
+        "frontend/src/App.tsx"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest"
+          ],
+          "pass_criteria": "全部通过",
+          "from_criterion": "座位查询及上报"
+        }
+      ],
+      "depends_on": [
+        "T3"
+      ],
+      "points": 2,
+      "priority": "P0",
+      "role": "coder"
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "座位数据与测试基座",
+      "module": "M3",
+      "summary": "座位数据、限频与过期规则",
+      "sources": [
+        "F-01",
+        "F-02"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "查询与上报接口",
+      "module": "M2",
+      "summary": "统一查询与上报表单的 API",
+      "sources": [
+        "F-01",
+        "F-02"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "查询界面与交互",
+      "module": "M1",
+      "summary": "楼层余位展示与上报表单",
+      "sources": [
+        "F-01",
+        "F-02"
+      ]
+    }
+  ]
+}
