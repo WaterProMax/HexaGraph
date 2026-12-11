@@ -36,7 +36,7 @@ function fail(error) {
 }
 
 /**
- * 把粘贴文本切分为非空行数组。
+ * 把粘贴文本切分为行数组。
  *
  * 按 \n 切行；每行末尾的 \r 由 parseLine 统一处理。
  * 末尾的空行（含纯空白行）全部丢弃，中间的空行保留以便判为非法格式。
@@ -81,38 +81,41 @@ function toRecordInput(parsed) {
 }
 
 /**
- * 覆盖恢复接口：用给定记录整体替换现有记录集合。
+ * 调用 M1 的 C2 覆盖恢复接口，用给定记录整体替换现有记录集合。
  *
- * 优先使用 M1 记录存储模块导出的覆盖恢复接口（restoreRecords）；
- * 若该接口尚未提供，则退化为“先校验全部记录、再一次性写入”的等价实现，
- * 仍然保证要么全部写入、要么完全不写。
+ * 只经由 record-store 的覆盖恢复接口写入，不直接触碰存储适配器；
+ * 接口缺失时按“写入失败”处理，避免绕过 C2 的错误语义。
  *
  * @param {Array<object>} records 已校验的记录数组
  * @returns {Promise<{ok: true, restoredCount: number} | {ok: false, error: string}>}
  */
 async function restoreAll(records) {
-  if (typeof recordStore.restoreRecords === 'function') {
-    const result = await recordStore.restoreRecords(records);
-    if (result && result.success === false) {
-      return fail(result.error || ERROR_STORAGE_WRITE_FAILED);
-    }
-    return { ok: true, restoredCount: records.length };
+  if (typeof recordStore.restoreRecords !== 'function') {
+    return fail(ERROR_STORAGE_WRITE_FAILED);
   }
 
-  // 退化路径：一次性写入全部记录（单次 setItem，不存在半覆盖）
-  const adapter = require('../storage/adapter.js');
+  let result;
   try {
-    await adapter.setItem(recordStore.RECORDS_KEY, records);
+    result = await recordStore.restoreRecords(records);
   } catch (err) {
     return fail(ERROR_STORAGE_WRITE_FAILED);
   }
-  return { ok: true, restoredCount: records.length };
+
+  if (!result || result.success !== true) {
+    return fail(ERROR_STORAGE_WRITE_FAILED);
+  }
+
+  // C2 契约：成功时返回恢复成功的记录条数 restored_count
+  const restoredCount =
+    typeof result.restored_count === 'number' ? result.restored_count : records.length;
+
+  return { ok: true, restoredCount };
 }
 
 /**
  * 粘贴文本整体覆盖恢复。
  *
- * @param {object} storage 存储对象（保留参数位，实际写入经由记录存储模块）
+ * @param {object} storage 存储对象（保留参数位，实际写入经由记录存储模块的 C2 接口）
  * @param {string} text 粘贴的纯文本
  * @returns {Promise<{ok: true, restoredCount: number} | {ok: false, error: string}>}
  *   成功返回恢复的记录条数；任一行非法返回 { ok: false, error: 'invalid_format' }。
