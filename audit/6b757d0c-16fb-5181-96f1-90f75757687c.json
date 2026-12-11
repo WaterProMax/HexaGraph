@@ -306,8 +306,8 @@
     },
     {
       "code": "W7-01",
-      "state": "verifying",
-      "revision": 10
+      "state": "done",
+      "revision": 11
     },
     {
       "code": "W7-02",
