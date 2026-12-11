@@ -41,18 +41,18 @@
     },
     {
       "code": "W1-08",
-      "state": "verifying",
-      "revision": 8
+      "state": "done",
+      "revision": 9
     },
     {
       "code": "W1-09",
-      "state": "pending",
-      "revision": 2
+      "state": "verifying",
+      "revision": 6
     },
     {
       "code": "W1-10",
-      "state": "pending",
-      "revision": 4
+      "state": "verifying",
+      "revision": 8
     },
     {
       "code": "W2-01",
