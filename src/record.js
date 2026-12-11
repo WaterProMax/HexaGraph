@@ -1,44 +1,53 @@
 'use strict';
 
 /**
- * 单笔记录模型（D1）：字段校验与规范化。
+ * 单笔记录模型（C1）：字段校验与规范化。
  *
  * 记录结构：
  *   {
  *     id: string,             // 记录唯一标识
- *     date: string,           // YYYY-MM-DD
+ *     date: string,           // YYYY-MM-DD（真实日历日期）
  *     type: 'expense'|'income',
- *     amount_cents: number,   // 正整数（分）
- *     category_id: string,    // 分类编号
- *     note: string            // 备注，≤50 字，可为空字符串
+ *     amount_cents: number,   // 正整数（分），已是分，不再按元换算
+ *     category_id: string,    // 分类编号（非空字符串）
+ *     note: string            // 备注，≤50 个 Unicode 码点，可为空字符串
  *   }
  *
- * 金额契约（与 src/money.js 一致）：
- *   amount_cents 的输入一律按“元”解释，统一经 toCents 转为整数分。
- *   即 createRecord({ amount_cents: 100 }) 与
- *      createRecord({ amount_cents: '100' }) 都得到 10000 分。
+ * 金额契约：
+ *   amount_cents 的输入单位就是“分”，必须满足 Number.isSafeInteger(v) && v > 0。
+ *   createRecord({ amount_cents: 100 }) 得到 100 分（原样保留）。
+ *   src/money.js 是上游金额工具（元→分），不代表本字段的输入单位是元，
+ *   因此本模块不调用 toCents。
  *
- * 错误码（C1 / C4 约定）：
- *   invalid_amount / note_too_long / record_not_found / storage_write_failed
- * 本模块只产生 invalid_amount 与 note_too_long：
- *   - 金额非法（含金额缺失、非正、无法解析）→ invalid_amount
- *   - 备注超过 50 字 → note_too_long
- * 其余字段（date/type/category_id/id）的非法输入同样归入 invalid_amount，
- * 以保证对外错误码不超出约定集合，具体出错字段通过 field 字段说明。
+ * 错误码：
+ *   C1 持久化服务约定错误码为 invalid_amount / record_not_found / storage_write_failed。
+ *   本模块是本地模型校验，只产生 invalid_amount（金额非法）与 note_too_long（备注超长），
+ *   其余字段（date/type/category_id/id）使用本地模型错误码
+ *   invalid_date / invalid_type / invalid_category / invalid_id，
+ *   不扩大 C1 持久化服务接口的错误码定义；具体出错字段通过 field 明确指出。
+ *
+ * 返回契约：
+ *   成功 → { record: { id, date, type, amount_cents, category_id, note } }
+ *   失败 → { error, field, message? }
+ *   两者互斥；本函数不写存储、不修改 input。
  */
 
-const { toCents } = require('./money');
+const crypto = require('node:crypto');
 
-/** 备注最大长度（按字符计，含中文） */
+/** 备注最大长度（按 Unicode 码点计） */
 const NOTE_MAX_LENGTH = 50;
 
 /** 允许的收支类型 */
 const RECORD_TYPES = ['expense', 'income'];
 
-/** 约定错误码（C1 / C4） */
+/** 错误码 */
 const ERROR_CODES = {
   INVALID_AMOUNT: 'invalid_amount',
   NOTE_TOO_LONG: 'note_too_long',
+  INVALID_DATE: 'invalid_date',
+  INVALID_TYPE: 'invalid_type',
+  INVALID_CATEGORY: 'invalid_category',
+  INVALID_ID: 'invalid_id',
   RECORD_NOT_FOUND: 'record_not_found',
   STORAGE_WRITE_FAILED: 'storage_write_failed'
 };
@@ -47,18 +56,18 @@ const ERROR_CODES = {
  * 构造失败结果。
  *
  * @param {string} code 错误码
- * @param {string} message 人类可读说明
- * @param {string} [field] 出错字段
- * @returns {{error: string, message: string, field?: string}}
+ * @param {string} field 出错字段
+ * @param {string} [message] 人类可读说明
+ * @returns {{error: string, field: string, message?: string}}
  */
-function fail(code, message, field) {
-  const result = { error: code, message };
-  if (field) result.field = field;
+function fail(code, field, message) {
+  const result = { error: code, field };
+  if (message) result.message = message;
   return result;
 }
 
 /**
- * 校验日期是否为合法的 YYYY-MM-DD（含真实日历校验）。
+ * 校验日期是否为真实日历的 YYYY-MM-DD（支持闰日，拒绝无效日期）。
  *
  * @param {*} value
  * @returns {boolean}
@@ -81,7 +90,7 @@ function isValidDate(value) {
 }
 
 /**
- * 按字符（码点）计算字符串长度，避免代理对被算成两个字符。
+ * 按 Unicode 码点计算字符串长度（emoji 等代理对算 1 个）。
  *
  * @param {string} text
  * @returns {number}
@@ -91,99 +100,86 @@ function charLength(text) {
 }
 
 /**
- * 把金额输入规范化为正整数分。
- * 统一按“元”解释，经 toCents 转为整数分；金额必须为正。
+ * 校验金额：必须是安全整数且大于 0（单位：分）。
  *
- * @param {*} input
- * @returns {number|null}
+ * @param {*} value
+ * @returns {boolean}
  */
-function normalizeAmountCents(input) {
-  const cents = toCents(input);
-  if (cents === null || !Number.isSafeInteger(cents)) return null;
-  if (cents <= 0) return null;
-  return cents;
+function isValidAmountCents(value) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-let idCounter = 0;
-
 /**
- * 生成记录 id（时间戳 + 自增序号，避免同毫秒冲突）。
+ * 生成记录 id（随机 UUID，跨进程/重启不冲突）。
  *
  * @returns {string}
  */
 function generateId() {
-  idCounter = (idCounter + 1) % 1000000;
-  return 'rec_' + Date.now().toString(36) + '_' + idCounter.toString(36);
+  if (typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return crypto.randomBytes(16).toString('hex');
 }
 
 /**
  * 创建并校验一条记录。
  *
- * 成功返回 { record }；失败返回 { error, message, field? }。
- * 错误码仅使用约定集合：invalid_amount / note_too_long。
- *
- * @param {object} input 原始输入
- * @returns {{record: object} | {error: string, message: string, field?: string}}
+ * @param {object} input 原始输入（不会被修改）
+ * @returns {{record: object} | {error: string, field: string, message?: string}}
  */
 function createRecord(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    return fail(ERROR_CODES.INVALID_AMOUNT, '记录必须是对象', 'amount_cents');
+    return fail(ERROR_CODES.INVALID_AMOUNT, 'amount_cents', '记录必须是对象');
   }
 
-  // id：可选，缺省时生成
-  let id = input.id;
-  if (id === undefined || id === null || id === '') {
+  // id：可选；省略时生成；显式提供时必须是非空字符串
+  let id;
+  if (input.id === undefined || input.id === null) {
     id = generateId();
-  } else if (typeof id !== 'string' && typeof id !== 'number') {
-    return fail(ERROR_CODES.INVALID_AMOUNT, 'id 必须是字符串或数字', 'id');
+  } else if (typeof input.id !== 'string' || input.id.trim() === '') {
+    return fail(ERROR_CODES.INVALID_ID, 'id', 'id 必须是非空字符串');
   } else {
-    id = String(id);
+    id = input.id;
   }
 
-  // date：必填，YYYY-MM-DD
+  // date：必填，真实日历 YYYY-MM-DD
   if (!isValidDate(input.date)) {
-    return fail(ERROR_CODES.INVALID_AMOUNT, '日期必须是合法的 YYYY-MM-DD', 'date');
+    return fail(ERROR_CODES.INVALID_DATE, 'date', '日期必须是合法的 YYYY-MM-DD');
   }
   const date = input.date;
 
   // type：必填，expense / income
   if (RECORD_TYPES.indexOf(input.type) === -1) {
-    return fail(ERROR_CODES.INVALID_AMOUNT, '收支类型必须是 expense 或 income', 'type');
+    return fail(ERROR_CODES.INVALID_TYPE, 'type', '收支类型必须是 expense 或 income');
   }
   const type = input.type;
 
-  // amount_cents：必填，正整数分（输入按元解释）
-  const amountCents = normalizeAmountCents(input.amount_cents);
-  if (amountCents === null) {
-    return fail(ERROR_CODES.INVALID_AMOUNT, '金额必须是正整数（分）', 'amount_cents');
+  // amount_cents：必填，正整数分（已是分，不再换算）
+  if (!isValidAmountCents(input.amount_cents)) {
+    return fail(ERROR_CODES.INVALID_AMOUNT, 'amount_cents', '金额必须是正整数（分）');
   }
+  const amountCents = input.amount_cents;
 
   // category_id：必填，非空字符串
-  const categoryId = input.category_id;
-  if (
-    categoryId === undefined ||
-    categoryId === null ||
-    (typeof categoryId !== 'string' && typeof categoryId !== 'number') ||
-    String(categoryId).trim() === ''
-  ) {
-    return fail(ERROR_CODES.INVALID_AMOUNT, '分类编号不能为空', 'category_id');
+  if (typeof input.category_id !== 'string' || input.category_id.trim() === '') {
+    return fail(ERROR_CODES.INVALID_CATEGORY, 'category_id', '分类编号必须是非空字符串');
   }
+  const categoryId = input.category_id;
 
-  // note：可选，≤50 字（基于原始输入长度判定，超长直接报错，不静默截断）
-  let note = input.note;
-  if (note === undefined || note === null) {
-    note = '';
-  } else if (typeof note !== 'string') {
-    return fail(ERROR_CODES.NOTE_TOO_LONG, '备注必须是字符串', 'note');
-  } else {
-    if (charLength(note) > NOTE_MAX_LENGTH) {
+  // note：可选，默认空字符串；提供时必须是字符串，≤50 码点，原样保留空白
+  let note = '';
+  if (input.note !== undefined && input.note !== null) {
+    if (typeof input.note !== 'string') {
+      return fail(ERROR_CODES.NOTE_TOO_LONG, 'note', '备注必须是字符串');
+    }
+    if (charLength(input.note) > NOTE_MAX_LENGTH) {
       return fail(
         ERROR_CODES.NOTE_TOO_LONG,
-        '备注不能超过 ' + NOTE_MAX_LENGTH + ' 字',
-        'note'
+        'note',
+        '备注不能超过 ' + NOTE_MAX_LENGTH + ' 字'
       );
     }
-    note = note.trim();
+    note = input.note;
   }
 
   return {
@@ -192,10 +188,10 @@ function createRecord(input) {
       date,
       type,
       amount_cents: amountCents,
-      category_id: String(categoryId),
+      category_id: categoryId,
       note
     }
   };
 }
 
-module.exports = { createRecord };
+module.exports = { createRecord, ERROR_CODES, NOTE_MAX_LENGTH };
