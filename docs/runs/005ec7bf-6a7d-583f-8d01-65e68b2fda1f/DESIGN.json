@@ -1,0 +1,794 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "活动管理模块",
+      "responsibility": "组织者创建与编辑活动（标题、时间、地点、容量、报名截止时间、是否开启候补），校验容量不得小于当前已确认报名数，提供活动列表与详情视图数据（剩余名额、截止状态、可候补状态、报名状态）。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "S1",
+        "S2"
+      ],
+      "provides": [
+        "C1",
+        "C2"
+      ],
+      "depends_on": [
+        "M2"
+      ],
+      "data": [
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "报名与候补模块",
+      "responsibility": "处理报名提交（并发不超卖、重复报名幂等）、取消报名、候补排队与自动递补；以数据库唯一约束/事务保证名额一致性，递补与名额释放在同一事务内完成。",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-05",
+        "N-01",
+        "N-03",
+        "S2",
+        "S3",
+        "S4"
+      ],
+      "provides": [
+        "C3",
+        "C4",
+        "C5"
+      ],
+      "depends_on": [],
+      "data": [
+        "D2",
+        "D3"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "签到码与在线签到模块",
+      "responsibility": "生成/查看活动当天有效的固定 6 位签到码，支持重新生成使旧码失效；校验学生凭码签到，重复签到只保留一条有效记录，连续失败锁定与限流。",
+      "sources": [
+        "F-06",
+        "S5"
+      ],
+      "provides": [
+        "C6",
+        "C7"
+      ],
+      "depends_on": [
+        "M2"
+      ],
+      "data": [
+        "D4",
+        "D5"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "离线签到与同步模块",
+      "responsibility": "网络不可用时组织者按名单代记签到并本地持久化（绑定设备与操作者，标记待同步）；恢复后上传，服务端按（活动, 学生）幂等合并，重复上传不新增记录，本地待同步标识清零。",
+      "sources": [
+        "F-07",
+        "N-02",
+        "N-04",
+        "N-05",
+        "S6"
+      ],
+      "provides": [
+        "C8"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "data": [
+        "D5",
+        "D6"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "名单统计与导出模块",
+      "responsibility": "提供报名名单、签到统计（已签到/未签到数）、缺席名单视图，保证已签到数+缺席数=已确认报名数且三视图与导出 CSV 行数一致；CSV 流式生成，字段顺序固定。",
+      "sources": [
+        "F-08",
+        "F-09",
+        "N-06",
+        "S7"
+      ],
+      "provides": [
+        "C9"
+      ],
+      "depends_on": [
+        "M2",
+        "M3",
+        "M6"
+      ],
+      "data": [
+        "D2",
+        "D5"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "隐私与访问控制模块",
+      "responsibility": "手机号与学号默认掩码展示，学生端始终掩码；组织者与授权角色可查看未脱敏值；每次未脱敏查看或导出记录不含明文的访问日志（操作者、时间、活动、动作、范围）；未授权导出返回 403。",
+      "sources": [
+        "F-10",
+        "N-07",
+        "S8"
+      ],
+      "provides": [
+        "C10"
+      ],
+      "depends_on": [],
+      "data": [
+        "D7",
+        "D8"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        },
+        {
+          "name": "capacity",
+          "type": "integer",
+          "required": true,
+          "description": "调整后的容量"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "accepted",
+          "type": "boolean",
+          "required": true,
+          "description": "容量调整是否被接受"
+        },
+        {
+          "name": "confirmed_count",
+          "type": "integer",
+          "required": true,
+          "description": "当前已确认报名数"
+        }
+      ],
+      "errors": [
+        "capacity_below_confirmed"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "活动标题"
+        },
+        {
+          "name": "start_time",
+          "type": "string",
+          "required": true,
+          "description": "活动开始时间"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "活动地点"
+        },
+        {
+          "name": "capacity",
+          "type": "integer",
+          "required": true,
+          "description": "活动容量"
+        },
+        {
+          "name": "signup_deadline",
+          "type": "string",
+          "required": true,
+          "description": "报名截止时间"
+        },
+        {
+          "name": "waitlist_enabled",
+          "type": "boolean",
+          "required": true,
+          "description": "是否开启候补"
+        }
+      ],
+      "errors": [
+        "activity_not_found"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        },
+        {
+          "name": "student_id",
+          "type": "string",
+          "required": true,
+          "description": "学生唯一标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "confirmed_count",
+          "type": "integer",
+          "required": true,
+          "description": "当前已确认报名数"
+        },
+        {
+          "name": "remaining",
+          "type": "integer",
+          "required": true,
+          "description": "剩余名额，容量减已确认报名数，不为负"
+        },
+        {
+          "name": "signup_status",
+          "type": "string",
+          "required": true,
+          "description": "报名状态：可报名/已满/候补中/已截止"
+        },
+        {
+          "name": "waitlist_position",
+          "type": "integer",
+          "required": false,
+          "description": "候补位次，非候补时为空"
+        }
+      ],
+      "errors": [
+        "activity_not_found"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        },
+        {
+          "name": "student_id",
+          "type": "string",
+          "required": true,
+          "description": "学生唯一标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "string",
+          "required": true,
+          "description": "报名结果：已确认/已候补/已满不可候补/已截止"
+        },
+        {
+          "name": "record_status",
+          "type": "string",
+          "required": true,
+          "description": "该学生当前报名记录状态"
+        }
+      ],
+      "errors": [
+        "activity_not_found",
+        "signup_closed"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M2",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "confirmed_students",
+          "type": "array",
+          "required": true,
+          "description": "已确认报名学生列表"
+        },
+        {
+          "name": "waitlist_students",
+          "type": "array",
+          "required": true,
+          "description": "候补学生列表及位次"
+        },
+        {
+          "name": "confirmed_count",
+          "type": "integer",
+          "required": true,
+          "description": "已确认报名数"
+        }
+      ],
+      "errors": [
+        "activity_not_found"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M3",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        },
+        {
+          "name": "student_id",
+          "type": "string",
+          "required": true,
+          "description": "学生唯一标识"
+        },
+        {
+          "name": "checkin_code",
+          "type": "string",
+          "required": true,
+          "description": "6 位签到码"
+        },
+        {
+          "name": "client_time",
+          "type": "string",
+          "required": false,
+          "description": "客户端时间，作参考字段"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "string",
+          "required": true,
+          "description": "签到结果：已签到/重复签到"
+        },
+        {
+          "name": "server_time",
+          "type": "string",
+          "required": true,
+          "description": "服务端接收时间"
+        }
+      ],
+      "errors": [
+        "invalid_code",
+        "code_expired",
+        "locked_out",
+        "not_confirmed"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M3",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "checked_in_students",
+          "type": "array",
+          "required": true,
+          "description": "已签到学生列表"
+        },
+        {
+          "name": "checked_in_count",
+          "type": "integer",
+          "required": true,
+          "description": "已签到数"
+        }
+      ],
+      "errors": [
+        "activity_not_found"
+      ]
+    },
+    {
+      "code": "C8",
+      "provider": "M4",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        },
+        {
+          "name": "student_id",
+          "type": "string",
+          "required": true,
+          "description": "学生唯一标识"
+        },
+        {
+          "name": "operator_id",
+          "type": "string",
+          "required": true,
+          "description": "代记签到操作者"
+        },
+        {
+          "name": "device_id",
+          "type": "string",
+          "required": true,
+          "description": "绑定设备标识"
+        },
+        {
+          "name": "client_time",
+          "type": "string",
+          "required": true,
+          "description": "客户端记录时间，作参考字段"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "merged",
+          "type": "boolean",
+          "required": true,
+          "description": "是否新合并记录"
+        },
+        {
+          "name": "server_time",
+          "type": "string",
+          "required": true,
+          "description": "服务端接收时间"
+        }
+      ],
+      "errors": [
+        "duplicate_ignored",
+        "sync_failed"
+      ]
+    },
+    {
+      "code": "C9",
+      "provider": "M5",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        },
+        {
+          "name": "view_type",
+          "type": "string",
+          "required": true,
+          "description": "视图类型：报名名单/签到名单/缺席名单"
+        },
+        {
+          "name": "format",
+          "type": "string",
+          "required": true,
+          "description": "输出格式：视图或 CSV"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rows",
+          "type": "array",
+          "required": true,
+          "description": "名单行数据，含手机号与学号字段"
+        },
+        {
+          "name": "row_count",
+          "type": "integer",
+          "required": true,
+          "description": "行数，与视图一致"
+        }
+      ],
+      "errors": [
+        "activity_not_found"
+      ]
+    },
+    {
+      "code": "C10",
+      "provider": "M6",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "operator_id",
+          "type": "string",
+          "required": true,
+          "description": "操作者标识"
+        },
+        {
+          "name": "activity_id",
+          "type": "string",
+          "required": true,
+          "description": "活动唯一标识"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "动作：查看未脱敏/导出"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "required": true,
+          "description": "访问范围"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "authorized",
+          "type": "boolean",
+          "required": true,
+          "description": "是否授权"
+        },
+        {
+          "name": "masked",
+          "type": "boolean",
+          "required": true,
+          "description": "是否需掩码展示"
+        },
+        {
+          "name": "log_written",
+          "type": "boolean",
+          "required": true,
+          "description": "访问日志是否已写入"
+        }
+      ],
+      "errors": [
+        "forbidden_403"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "活动",
+      "fields": [
+        "activity_id",
+        "title",
+        "start_time",
+        "location",
+        "capacity",
+        "signup_deadline",
+        "waitlist_enabled",
+        "checkin_code",
+        "checkin_code_generated_at"
+      ]
+    },
+    {
+      "code": "D2",
+      "name": "报名记录",
+      "fields": [
+        "activity_id",
+        "student_id",
+        "status",
+        "waitlist_seq",
+        "created_at",
+        "updated_at"
+      ],
+      "constraints": [
+        "(activity_id, student_id) 唯一"
+      ]
+    },
+    {
+      "code": "D3",
+      "name": "候补队列",
+      "fields": [
+        "activity_id",
+        "student_id",
+        "waitlist_seq",
+        "joined_at"
+      ],
+      "constraints": [
+        "按 joined_at 严格递增，同一时刻以 waitlist_seq 决胜"
+      ]
+    },
+    {
+      "code": "D4",
+      "name": "签到码",
+      "fields": [
+        "activity_id",
+        "code",
+        "generated_at",
+        "valid_date"
+      ],
+      "constraints": [
+        "仅活动当天有效，重新生成后旧码失效"
+      ]
+    },
+    {
+      "code": "D5",
+      "name": "签到记录",
+      "fields": [
+        "activity_id",
+        "student_id",
+        "server_time",
+        "client_time",
+        "operator_id",
+        "device_id",
+        "source"
+      ],
+      "constraints": [
+        "(activity_id, student_id) 唯一，重复签到只保留一条有效记录"
+      ]
+    },
+    {
+      "code": "D6",
+      "name": "本地待同步签到",
+      "fields": [
+        "activity_id",
+        "student_id",
+        "operator_id",
+        "device_id",
+        "client_time",
+        "pending"
+      ],
+      "constraints": [
+        "本地存储持久化，同步成功后 pending 清零"
+      ]
+    },
+    {
+      "code": "D7",
+      "name": "学生隐私字段",
+      "fields": [
+        "student_id",
+        "phone",
+        "student_no"
+      ],
+      "constraints": [
+        "默认掩码，未列出的字段不采集"
+      ]
+    },
+    {
+      "code": "D8",
+      "name": "访问日志",
+      "fields": [
+        "operator_id",
+        "time",
+        "activity_id",
+        "action",
+        "scope"
+      ],
+      "constraints": [
+        "不含明文手机号与学号"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "topic": "超卖判定",
+      "decision": "以数据库唯一约束/事务为准，不依赖应用层先查后写；开发前确认数据库唯一约束或行锁支持后再补并发验收。",
+      "sources": [
+        "F-03",
+        "N-01"
+      ]
+    },
+    {
+      "id": "DEC-02",
+      "topic": "候补递补一致性",
+      "decision": "名额释放与队首递补在同一事务内完成，递补即时生效，不设确认时限、不主动通知。",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-03",
+        "X-02"
+      ]
+    },
+    {
+      "id": "DEC-03",
+      "topic": "签到幂等键",
+      "decision": "在线签到与离线同步均以（活动, 学生）为唯一键，重复提交返回相同结果。",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-02"
+      ]
+    },
+    {
+      "id": "DEC-04",
+      "topic": "离线签到时间口径",
+      "decision": "以服务端接收时间记录，保留客户端时间作参考字段。",
+      "sources": [
+        "N-05"
+      ]
+    },
+    {
+      "id": "DEC-05",
+      "topic": "导出实现",
+      "decision": "CSV 流式生成，字段顺序固定，行数与对应视图一致。",
+      "sources": [
+        "F-09",
+        "N-06"
+      ]
+    },
+    {
+      "id": "DEC-06",
+      "topic": "隐私展示与留痕",
+      "decision": "手机号与学号默认掩码，学生端始终掩码；未脱敏查看或导出写不含明文的访问日志；未授权导出返回 403。",
+      "sources": [
+        "F-10",
+        "N-07"
+      ]
+    },
+    {
+      "id": "DEC-07",
+      "topic": "离线能力边界",
+      "decision": "离线仅支持组织者按名单代记签到，绑定设备与操作者，仅同一设备同一浏览器会话内承诺，不承诺跨设备合并。",
+      "sources": [
+        "F-07",
+        "N-04",
+        "X-04",
+        "X-05"
+      ]
+    }
+  ],
+  "contingencies": [],
+  "appendix": "模块来源映射：F-01/F-02→M1；F-03/F-04/F-05→M2；F-06→M3；F-07→M4；F-08/F-09→M5；F-10→M6。非功能映射：N-01→M2；N-02/N-04/N-05→M4；N-03→M2；N-06→M5；N-07→M6；N-08 为兼容性约束，贯穿前端各模块；N-09 为文档与可追溯要求，贯穿各模块。范围外项 X-01 至 X-06 未设计对应模块。"
+}
