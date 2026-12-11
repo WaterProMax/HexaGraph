@@ -241,18 +241,18 @@
     },
     {
       "code": "W5-08",
-      "state": "verifying",
-      "revision": 13
+      "state": "done",
+      "revision": 14
     },
     {
       "code": "W5-09",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W5-10",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W6-01",
