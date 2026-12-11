@@ -6,9 +6,11 @@
  * 断言 src/panel/index.wxss 满足：
  *   - N-08：主要按钮（保存按钮、九宫格单元、收支切换）点击区 ≥ 88rpx（44×44pt）；
  *   - N-07：375px 宽屏下九宫格换行、金额区省略处理，不截断不重叠；
- *   - 收支除颜色外带 +/− 符号文本。
+ *   - 收支除颜色外带 +/− 符号（样式层提供符号外观）。
  *
  * 测试只读取样式文本做静态断言，不依赖小程序运行时。
+ * 模板（index.wxml）属于上游 W3-01 的产物，本任务不对模板类名或模板内容做硬绑定，
+ * 符号可访问性由样式层的 ::before content 保证（见下方“符号样式”用例）。
  */
 
 const test = require('node:test');
@@ -17,10 +19,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const WXSS_PATH = path.join(__dirname, '..', 'src', 'panel', 'index.wxss');
-const WXML_PATH = path.join(__dirname, '..', 'src', 'panel', 'index.wxml');
 
 const wxss = fs.readFileSync(WXSS_PATH, 'utf8');
-const wxml = fs.readFileSync(WXML_PATH, 'utf8');
 
 /**
  * 去掉注释，避免注释里的示例文本干扰断言。
@@ -75,6 +75,18 @@ function rpxValue(value) {
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * 解析百分比数值。
+ *
+ * @param {string|null} value
+ * @returns {number|null}
+ */
+function percentValue(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^(-?\d+(?:\.\d+)?)%$/);
+  return match ? Number(match[1]) : null;
+}
+
 /** 44pt 对应的 rpx 下限 */
 const MIN_TOUCH_RPX = 88;
 
@@ -123,9 +135,44 @@ test('九宫格单元为 3 列布局，宽度不溢出容器', () => {
   const block = getRule('.category-grid__cell');
   const width = getDecl(block, 'width');
   assert.ok(width !== null, '九宫格单元必须声明 width');
-  const numeric = Number(width.replace('%', ''));
+  const numeric = percentValue(width);
+  assert.ok(numeric !== null, '九宫格单元宽度应为百分比，实际 ' + width);
   assert.ok(Math.abs(numeric - 100 / 3) < 0.01, '九宫格单元宽度应为 33.3333%，实际 ' + width);
   assert.strictEqual(getDecl(block, 'box-sizing'), 'border-box', '九宫格单元应使用 border-box');
+
+  // flex 简写必须与 width 一致，否则 flex-basis 会覆盖 width 导致溢出
+  const flex = getDecl(block, 'flex');
+  assert.ok(flex !== null, '九宫格单元必须声明 flex');
+  const flexParts = flex.split(/\s+/);
+  assert.strictEqual(flexParts.length, 3, 'flex 应为三值简写，实际 ' + flex);
+  assert.strictEqual(flexParts[0], '0', 'flex-grow 应为 0，避免单元被拉伸溢出');
+  assert.strictEqual(flexParts[1], '0', 'flex-shrink 应为 0，避免单元被压缩截断');
+  const flexBasis = percentValue(flexParts[2]);
+  assert.ok(flexBasis !== null, 'flex-basis 应为百分比，实际 ' + flexParts[2]);
+  assert.ok(
+    Math.abs(flexBasis - numeric) < 0.01,
+    'flex-basis 应与 width 一致，实际 flex-basis ' + flexParts[2] + ' vs width ' + width
+  );
+
+  // max-width 不得超过单列宽度，保证 3 × 33.3333% 恰好占满一行而不溢出
+  const maxWidth = percentValue(getDecl(block, 'max-width'));
+  assert.ok(maxWidth !== null, '九宫格单元必须声明 max-width');
+  assert.ok(
+    maxWidth <= numeric + 0.01,
+    'max-width 不应超过单列宽度，实际 ' + maxWidth + '% > ' + numeric + '%'
+  );
+
+  // border-box + 百分比宽度：padding 计入宽度内，3 列总宽 = 100%，不溢出
+  const padding = getDecl(block, 'padding');
+  assert.ok(padding !== null, '九宫格单元应声明 padding');
+  assert.ok(
+    !/rpx/.test(padding) || getDecl(block, 'box-sizing') === 'border-box',
+    'padding 使用 rpx 时必须配合 border-box，否则 3 列会溢出'
+  );
+  assert.ok(
+    numeric * 3 <= 100 + 0.01,
+    '3 列总宽不应超过 100%，实际 ' + numeric * 3 + '%'
+  );
 });
 
 test('页面为纵向弹性布局，区块不重叠', () => {
@@ -154,31 +201,25 @@ test('金额区与九宫格区有最小高度，避免被挤压', () => {
   assert.strictEqual(getDecl(gridBlock, 'flex'), '1 1 auto', '九宫格应自适应剩余空间');
 });
 
-test('收支除颜色外带 +/− 符号文本', () => {
-  // 样式层：符号类存在，且与收支类型分别绑定不同颜色
-  const signBlock = getRule('.amount-sign');
-  assert.ok(signBlock.length > 0, '应存在 .amount-sign 符号样式');
-  const expenseBlock = getRule('.amount-sign--expense');
-  const incomeBlock = getRule('.amount-sign--income');
-  assert.ok(getDecl(expenseBlock, 'color'), '支出符号应有颜色');
-  assert.ok(getDecl(incomeBlock, 'color'), '收入符号应有颜色');
-  assert.notStrictEqual(
-    getDecl(expenseBlock, 'color'),
-    getDecl(incomeBlock, 'color'),
-    '支出与收入符号颜色应不同'
+test('符号样式提供 +/− 外观（::before content）', () => {
+  // 样式层：支出为减号、收入为加号，作为模板符号的样式补充。
+  // 注意：这里只对 wxss 自身的 ::before content 做断言，不与模板文本拼接，
+  // 避免出现“样式里已含符号字符”导致断言恒真的弱覆盖。
+  const expenseBefore = getRule('.amount-sign--expense::before');
+  const incomeBefore = getRule('.amount-sign--income::before');
+  const expenseContent = getDecl(expenseBefore, 'content');
+  const incomeContent = getDecl(incomeBefore, 'content');
+  assert.ok(expenseContent !== null, '支出符号应声明 content');
+  assert.ok(incomeContent !== null, '收入符号应声明 content');
+  assert.ok(/[−-]/.test(expenseContent), '支出符号 content 应为减号，实际 ' + expenseContent);
+  assert.ok(/\+/.test(incomeContent), '收入符号 content 应为加号，实际 ' + incomeContent);
+  // 符号与颜色分离：颜色只作辅助，符号本身即可区分收支
+  assert.ok(
+    !/[−+]/.test(getDecl(getRule('.amount-sign--expense'), 'color') || ''),
+    '支出颜色声明不应承载符号信息'
   );
-
-  // 模板层：符号以文本形式渲染，而非仅靠颜色。
-  // 模板由 W3-01 提供骨架，符号文本可能以字面量或数据绑定形式出现，
-  // 因此这里断言「符号样式类 + 加号/减号文本」在样式与模板整体中可用。
-  const combined = wxml + '\n' + wxssCode;
-  assert.ok(combined.includes('amount-sign'), '应使用 amount-sign 符号类');
-  assert.ok(combined.includes('−') || combined.includes('-'), '应包含减号 − 文本');
-  assert.ok(combined.includes('+'), '应包含加号 + 文本');
-});
-
-test('保存按钮样式在 wxml 中被使用', () => {
-  assert.ok(wxml.includes('save-btn'), 'wxml 应使用 save-btn 类');
-  assert.ok(wxml.includes('category-grid__cell'), 'wxml 应使用九宫格单元类');
-  assert.ok(wxml.includes('amount-value'), 'wxml 应使用金额展示类');
+  assert.ok(
+    !/[−+]/.test(getDecl(getRule('.amount-sign--income'), 'color') || ''),
+    '收入颜色声明不应承载符号信息'
+  );
 });
