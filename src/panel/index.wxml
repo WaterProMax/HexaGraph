@@ -7,13 +7,23 @@
     3. save-btn        保存按钮
 
   页面路径：src/panel/index（首页直达页面，见 src/panel/index.json）
+
+  W3-02：金额展示区渲染收支符号节点 .amount-sign（含 amount-sign--expense /
+  amount-sign--income 变体与 +/− 文本），按当前收支类型只展示对应符号，
+  避免与样式层 ::before 伪元素重复显示。
 -->
 <view class="panel-page">
 
   <!-- 金额展示区 -->
   <view class="amount-section" id="amount-section">
     <view class="amount-label">金额</view>
-    <view class="amount-value">0.00</view>
+    <view class="amount-value">
+      <!-- 支出：减号 "−"（U+2212），颜色仅作辅助 -->
+      <text wx:if="{{type === 'expense'}}" class="amount-sign amount-sign--expense">−</text>
+      <!-- 收入：加号 "+"，颜色仅作辅助 -->
+      <text wx:elif="{{type === 'income'}}" class="amount-sign amount-sign--income">+</text>
+      <text class="amount-number">{{amount}}</text>
+    </view>
   </view>
 
   <!-- 分类九宫格区 -->
