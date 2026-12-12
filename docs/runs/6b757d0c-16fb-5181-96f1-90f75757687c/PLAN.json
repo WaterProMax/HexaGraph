@@ -3430,7 +3430,7 @@
         "C2",
         "C8"
       ],
-      "description": "新建 tests/export-roundtrip.test.js（node:test + node:assert），用具备 C1 新增/查询与 C2 覆盖恢复的内存存储跑完整链路：写入 10 条记录 → exportText 导出 → 清空存储 → importText 粘贴恢复 → 再次查询断言条数为 10 且每笔字段逐一相等、恢复条数等于导出条数；另断言整条链路未使用任何网络接口（测试内不使用 fetch/请求模块）。完成定义：node --test 运行通过。",
+      "description": "保持 W7-10 验收目标不变（tests/export-roundtrip.test.js 跑通 node --test，导出 10 条→清空→恢复后条数 10 且逐笔字段一致，restoredCount 等于导出条数，链路无网络调用）。需修复上游导出/解析的收支文本契约不一致：exportText 应输出 '支出'/'收入'（与 line-parser 的 ALLOWED_TYPES 一致），或 line-parser 同时接受 'expense'/'income'；二者取其一并保证往返无损。修复后本测试应全部通过。",
       "inputs": [
         "src/records/export-text.js",
         "src/records/import-text.js"
@@ -3464,7 +3464,8 @@
       ],
       "depends_on": [
         "W7-04",
-        "W7-06"
+        "W7-06",
+        "W7-04-R1"
       ],
       "points": 1,
       "priority": "P0",
@@ -4144,6 +4145,83 @@
       ],
       "depends_on": [
         "W1-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-04-R1",
+      "title": "修复 W7-04 的接口兼容性，供 W7-10 验证",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "F-10",
+        "N-05",
+        "N-06",
+        "M7",
+        "C1",
+        "C8"
+      ],
+      "description": "修复 W7-04 exportText 与 W7-05 line-parser 的收支文本契约不一致：当前 exportText 把 M1 记录 type（'expense'/'income'）原样写入导出文本，而 line-parser 只接受 '支出'/'收入'，导致 importText 无法恢复自身导出的文本（实测 parseLine 对 exportText 输出返回 invalid_format）。要求：exportText 在序列化前把 type 映射为 '支出'/'income'→'收入' 的中文文本（与 line-parser 的 ALLOWED_TYPES 一致），保证 exportText→importText 往返无损；不得破坏既有行为：行数等于记录条数、末尾无多余空行、N=0 返回 ''、逐条调用 serializeRecord、M1 下划线字段到 L3 驼峰字段映射、错误码 invalid_storage/query_failed/serialize_failed。回归标准：新增 tests/export-text-type-mapping.test.js 断言导出文本中收支字段为 '支出'/'收入' 且可被 parseLine 解析成功；既有 tests/export-text.test.js 与 tests/import-text.test.js 全部通过。",
+      "inputs": [
+        "src/records/export-text.js"
+      ],
+      "write_set": [
+        "src/records/export-text.js",
+        "tests/export-text-type-mapping.test.js"
+      ],
+      "outputs": [
+        "src/records/export-text.js",
+        "tests/export-text-type-mapping.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/records/export-text.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0，无 SyntaxError",
+          "from_criterion": "F-10 一键导出全部记录为纯文本"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "exportText",
+            "src/records/export-text.js"
+          ],
+          "pass_criteria": "输出中出现 exportText 函数定义且文件中不含请求/网络相关调用",
+          "from_criterion": "N-05 导出全程离线可用，不依赖网络写入"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-text.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "F-10 一键导出全部记录为纯文本"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-text-type-mapping.test.js"
+          ],
+          "pass_criteria": "接口兼容性与原有行为回归均通过",
+          "from_criterion": "F-10 清空本地数据后粘贴该文本恢复，记录条数与各字段与原数据完全一致"
+        }
+      ],
+      "depends_on": [
+        "W7-04"
       ],
       "points": 1,
       "priority": "P0",
