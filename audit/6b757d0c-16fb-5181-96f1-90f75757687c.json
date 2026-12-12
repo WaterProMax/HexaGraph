@@ -151,8 +151,8 @@
     },
     {
       "code": "W3-10",
-      "state": "ready",
-      "revision": 3
+      "state": "verifying",
+      "revision": 6
     },
     {
       "code": "W4-01",
@@ -386,8 +386,8 @@
     },
     {
       "code": "W8-07",
-      "state": "verifying",
-      "revision": 34
+      "state": "done",
+      "revision": 35
     },
     {
       "code": "W8-08",
