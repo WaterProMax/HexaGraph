@@ -3,7 +3,8 @@
 
   - “导出全部记录”：用户主动点击后复制全部记录文本到剪贴板；
   - 多行粘贴输入框 + “覆盖恢复”：用户主动点击后整体覆盖恢复；
-  - 按钮点击区域不小于 44×44pt（min-height: 88rpx ≈ 44pt，宽度撑满容器）；
+  - 按钮点击区域不小于 44×44pt：min-height / min-width 均使用 px 单位，
+    不依赖 rpx 与 pt 的换算比例，任意设备下都满足 44pt 下限；
   - 不申请任何额外权限、不联网、不落盘为文件。
 
   样式内联在本文件，避免依赖未在写入范围内的 wxss 文件。
@@ -17,7 +18,7 @@
       type="primary"
       disabled="{{exporting}}"
       bindtap="onExportTap"
-      style="min-height: 88rpx; line-height: 88rpx; width: 100%; box-sizing: border-box;"
+      style="min-height: 44px; min-width: 44px; line-height: 44px; width: 100%; box-sizing: border-box;"
     >{{exporting ? '正在导出…' : '导出全部记录'}}</button>
   </view>
 
@@ -38,7 +39,7 @@
       type="warn"
       disabled="{{restoring}}"
       bindtap="onRestoreTap"
-      style="min-height: 88rpx; line-height: 88rpx; width: 100%; box-sizing: border-box;"
+      style="min-height: 44px; min-width: 44px; line-height: 44px; width: 100%; box-sizing: border-box;"
     >{{restoring ? '正在恢复…' : '覆盖恢复'}}</button>
   </view>
 </view>
