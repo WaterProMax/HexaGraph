@@ -352,7 +352,7 @@
     {
       "code": "W7-10",
       "state": "needs_human",
-      "revision": 25
+      "revision": 30
     },
     {
       "code": "W8-01",
@@ -362,7 +362,7 @@
     {
       "code": "W8-02",
       "state": "verifying",
-      "revision": 29
+      "revision": 37
     },
     {
       "code": "W8-03",
@@ -371,13 +371,13 @@
     },
     {
       "code": "W8-04",
-      "state": "verifying",
-      "revision": 29
+      "state": "done",
+      "revision": 30
     },
     {
       "code": "W8-05",
-      "state": "ready",
-      "revision": 26
+      "state": "verifying",
+      "revision": 29
     },
     {
       "code": "W8-06",
@@ -386,23 +386,23 @@
     },
     {
       "code": "W8-07",
+      "state": "verifying",
+      "revision": 34
+    },
+    {
+      "code": "W8-08",
       "state": "needs_human",
       "revision": 29
     },
     {
-      "code": "W8-08",
-      "state": "ready",
-      "revision": 26
-    },
-    {
       "code": "W8-09",
-      "state": "ready",
-      "revision": 39
+      "state": "needs_human",
+      "revision": 42
     },
     {
       "code": "W8-10",
-      "state": "blocked",
-      "revision": 5
+      "state": "pending",
+      "revision": 6
     },
     {
       "code": "W1-08-R1",
