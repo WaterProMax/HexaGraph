@@ -1037,13 +1037,14 @@
         "N-08",
         "M3"
       ],
-      "description": "编写 index.wxss 与 index.wxml 收支符号节点：375px 宽屏下金额键盘与九宫格不截断不重叠（弹性布局、九宫格换行、金额区省略处理），主要按钮点击区不小于 44×44pt（≥88rpx），收支除颜色外带 +/− 符号（模板渲染 .amount-sign 节点并含 +/− 文本，样式层 ::before 作为补充）。配套 tests/panel.layout.test.js 断言这些样式约定，并断言模板实际渲染符号节点与符号文本。完成定义：node --test tests/panel.layout.test.js 全部通过。写入范围需包含 src/panel/index.wxml，以便在金额展示区渲染 .amount-sign 节点（含 amount-sign--expense/amount-sign--income 变体与 +/− 文本）。",
+      "description": "编写 index.wxss 与 index.wxml 收支符号节点：375px 宽屏下金额键盘与九宫格不截断不重叠（弹性布局、九宫格换行、金额区省略处理），主要按钮点击区不小于 44×44pt（≥88rpx），收支除颜色外带 +/− 符号（模板渲染 .amount-sign 节点并含 +/− 文本，样式层 ::before 作为补充）。配套 tests/panel.layout.test.js 断言这些样式约定，并断言模板实际渲染符号节点与符号文本。完成定义：node --test tests/panel.layout.test.js 全部通过。写入范围需包含 src/panel/index.wxml，以便在金额展示区渲染 .amount-sign 节点（含 amount-sign--expense/amount-sign--income 变体与 +/− 文本）。 保留现有模板结构和绑定，按当前收支类型只展示对应符号，避免伪元素重复显示；保留现有测试断言并覆盖两种类型。",
       "inputs": [
         "src/panel/index.wxml"
       ],
       "write_set": [
         "src/panel/index.wxss",
-        "tests/panel.layout.test.js"
+        "tests/panel.layout.test.js",
+        "src/panel/index.wxml"
       ],
       "outputs": [
         "src/panel/index.wxss",
@@ -1056,43 +1057,7 @@
             "--test",
             "tests/panel.layout.test.js"
           ],
-          "pass_criteria": "测试断言 wxss 含最小高度 ≥88rpx 的按钮、九宫格换行规则、+/− 符号文本，全部通过",
-          "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
-        },
-        {
-          "cmd": [
-            "node",
-            "--test",
-            "tests/panel.layout.test.js"
-          ],
-          "pass_criteria": "真实业务模块行为断言全部通过",
-          "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
-        },
-        {
-          "cmd": [
-            "node",
-            "--test",
-            "tests/panel.layout.test.js"
-          ],
-          "pass_criteria": "真实业务模块行为断言全部通过",
-          "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
-        },
-        {
-          "cmd": [
-            "node",
-            "--test",
-            "tests/panel.layout.test.js"
-          ],
-          "pass_criteria": "真实业务模块行为断言全部通过",
-          "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
-        },
-        {
-          "cmd": [
-            "node",
-            "--test",
-            "tests/panel.layout.test.js"
-          ],
-          "pass_criteria": "真实业务模块行为断言全部通过",
+          "pass_criteria": "测试断言 wxss 含最小高度 ≥88rpx 的按钮、九宫格换行规则、+/− 符号文本，全部通过；真实业务模块行为断言全部通过",
           "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
         }
       ],
@@ -3225,9 +3190,10 @@
         "C2",
         "C8"
       ],
-      "description": "新建 src/records/import-text.js，实现 importText(storage, text)：先按换行切行并丢弃末尾空行，逐行调用 L5 的 parseLine 解析；任一行非法则整体失败，返回 { ok:false, error:'invalid_format' } 且不调用任何写入，保证不产生半覆盖；全部合法时调用 M1 的 C2 覆盖恢复接口（通过注入的 storage.restoreRecords，未注入时回退默认记录存储模块），返回 { ok:true, restoredCount }，restoredCount 等于记录条数。命令扩展格式（CSV/增量合并/去重）不在本任务范围。完成定义：文件导出 importText 且 node --check 通过。同时新增 tests/import-text.test.js，用 node --test 验证：全部合法时 restoredCount 等于记录条数且 C2 只被调用一次；任一行非法/中间空行/空文本时返回 invalid_format 且不调用任何写入；C2 返回 error 或抛异常时返回 storage_write_failed。",
+      "description": "新建 src/records/import-text.js，实现 importText(storage, text)：先按换行切行并丢弃末尾空行，逐行调用 L5 的 parseLine 解析；任一行非法则整体失败，返回 { ok:false, error:'invalid_format' } 且不调用任何写入，保证不产生半覆盖；全部合法时调用 M1 的 C2 覆盖恢复接口（通过注入的 storage.restoreRecords，未注入时回退默认记录存储模块），返回 { ok:true, restoredCount }，restoredCount 等于记录条数。命令扩展格式（CSV/增量合并/去重）不在本任务范围。完成定义：文件导出 importText 且 node --check 通过。同时新增 tests/import-text.test.js，用 node --test 验证：全部合法时 restoredCount 等于记录条数且 C2 只被调用一次；任一行非法/中间空行/空文本时返回 invalid_format 且不调用任何写入；C2 返回 error 或抛异常时返回 storage_write_failed。 上游已安排补齐 src/record-store.js 的 restoreRecords(records)。直接检查接口源码和已有导入实现，先补齐 tests/import-text.test.js。覆盖注入存储和默认存储回退两条路径，隔离测试数据，不遍历其他任务计划。",
       "inputs": [
-        "src/records/line-parser.js"
+        "src/records/line-parser.js",
+        "src/record-store.js"
       ],
       "write_set": [
         "src/records/import-text.js",
@@ -3268,7 +3234,8 @@
       ],
       "depends_on": [
         "W7-01",
-        "W7-05"
+        "W7-05",
+        "W1-08-R1"
       ],
       "points": 1,
       "priority": "P0",
@@ -4097,6 +4064,70 @@
       "points": 1,
       "priority": "P1",
       "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08-R1",
+      "title": "补齐 M1 的 C2 接口，供 W7-06 调用",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C2"
+      ],
+      "description": "在原记录存储模块补充并导出 restoreRecords(records)，保留所有 C1 接口。按现有模型校验全量记录，非法时返回 {error:\"invalid_format\"} 且不得写入。全部有效时使用原适配器和 RECORDS_KEY 一次整体替换，成功返回 {restored_count: records.length}，失败返回 {error:\"storage_write_failed\"}，避免部分覆盖。编写 tests/record-store-restore.test.js，覆盖真实模块整体替换、条数与字段、非法无写入、写入失败和 C1 查询回归。使用内存隔离数据，并运行原 tests/record-store.test.js 回归。",
+      "inputs": [
+        "src/record-store.js"
+      ],
+      "write_set": [
+        "src/record-store.js",
+        "tests/record-store-restore.test.js"
+      ],
+      "outputs": [
+        "src/record-store.js",
+        "tests/record-store-restore.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/record-store.js"
+          ],
+          "pass_criteria": "命令退出码为 0，存储层模块语法正确可被后续页面调用",
+          "from_criterion": "C1 提供新增、修改、删除、查询能力，返回 success 与 records"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "storage_write_failed",
+            "src/record-store.js"
+          ],
+          "pass_criteria": "命令退出码为 0，模块实现并返回 C1 约定的 storage_write_failed 错误",
+          "from_criterion": "C1 错误码 storage_write_failed"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/record-store-restore.test.js"
+          ],
+          "pass_criteria": "新增接口行为与原接口回归均通过",
+          "from_criterion": "C2"
+        }
+      ],
+      "depends_on": [
+        "W1-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
