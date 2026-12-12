@@ -259,12 +259,13 @@
         "C1",
         "F-08"
       ],
-      "description": "新建 src/record.js：定义 D1 记录结构（id、date(YYYY-MM-DD)、type(expense/income)、amount_cents(正整数)、category_id、note(≤50 字，可为空)），导出 createRecord(input) 做校验与规范化（金额转整数分、备注截断判定、日期格式校验），非法金额返回 error=invalid_amount，备注超 50 字返回 error=note_too_long。完成定义：模块可 require，导出 createRecord。",
+      "description": "局部修订：实现 src/record.js 并导出 createRecord(input)，同时在 tests/record.test.js 导入真实模块进行 node:test 行为断言。只修改这两个获准文件。\n输入契约：input 为对象；amount_cents 已是分，必须满足 Number.isSafeInteger(value) 且 >0，100 分原样返回 100，禁止再按元调用 toCents。字符串、分数、零、负数、NaN/Infinity、超安全整数返回 error=invalid_amount。src/money.js 是上游金额工具，不代表本字段的输入单位是元。\ndate 必须为真实日历 YYYY-MM-DD（支持闰日并拒绝无效日期），type 仅 expense/income，category_id 为非空字符串。id 省略时生成非空且在重复创建时不冲突的字符串（不能仅使用 Date.now；可用 Node 内置随机 UUID），显式非空字符串 id 保留；非字符串或空白显式 id 拒绝。note 省略时为空字符串；提供时必须是字符串，按 Unicode 码点计数，最多 50，原样保留空白，不静默截断；超过 50 返回 error=note_too_long。其它非法字段返回稳定的错误对象并通过 field 明确指出字段，不能把非法 date/type/category_id/id 一律误称为金额错误；这些是本地模型校验，不扩大 C1 持久化服务接口的错误码定义。\n返回契约沿用当前 helper 形态：成功为 {record:{id,date,type,amount_cents,category_id,note}}，失败为 {error,field,message?}，两者不能混用；本函数不写存储、不修改 input。C1 外层持久化服务的 success/records 由相应任务实现，不在此 helper 混入。\n行为验收必须导入真实 src/record.js（不可在测试里重写模型）：检查 100 分保持 100、各非法金额、合法/非法闰日、合法/非法 type/category/id、有效显式 id 保留、连续创建 id 不冲突、空备注与 50/51 个中文/emoji、保留空白、不修改输入、正确成功与失败结构。测试必须失败时返回非零退出码；保留原语法与错误码检查。已有失败与尝试历史保留。禁止 node -e/--eval 或绕过命令策略。",
       "inputs": [
         "src/money.js"
       ],
       "write_set": [
-        "src/record.js"
+        "src/record.js",
+        "tests/record.test.js"
       ],
       "outputs": [
         "src/record.js"
@@ -288,6 +289,15 @@
           ],
           "pass_criteria": "命令退出码为 0，模块中定义了 C1 约定的 invalid_amount 错误码",
           "from_criterion": "C1 错误码 invalid_amount / record_not_found / storage_write_failed"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/record.test.js"
+          ],
+          "pass_criteria": "导入真实业务模块的输入输出及边界断言全部通过；失败时非零退出，不用语法/grep 代替行为验收",
+          "from_criterion": "C1 单笔记录字段：日期、收支类型、金额（分，整数）、分类编号、备注（≤50 字）"
         }
       ],
       "depends_on": [
@@ -859,12 +869,13 @@
         "M2",
         "C3"
       ],
-      "description": "新建 miniprogram/services/categoryIndex.js，基于配置构建 id→分类映射，提供 findCategory(id)、isValidCategory(id, type)，供记账、概览、列表、详情复用；不硬编码任何分类名。",
+      "description": "局部修订：实现 miniprogram/services/categoryIndex.js，并在 tests/category-index.test.js 导入真实配置与业务模块执行 node:test。仅修改这两个文件，不修改已集成的 miniprogram/config/categories.js。\n上游真实 CommonJS 导出为 {expense:[...],income:[...]}，分类项包含 id/name/type/symbol；必须读真实配置构建索引，不硬编码任何分类 id、名称、数量或业务逻辑。DESIGN C3 的 expense_categories/income_categories 是接口列表名称；如果配置使用这些别名，显式归一化为 expense/income，不能把 expense_categories 这样的属性名直接当分类 type，也不能遍历任意配置属性猜类型。组内归属以规范化的 expense/income 为准，原配置对象不可被修改。\n返回契约：findCategory(id) 对配置中的非空字符串 id 返回含 id/name/type/symbol 的分类对象，type 为规范的 expense/income；未知、空或非字符串 id 返回 null。isValidCategory(id,type) 返回 boolean；匹配所属类型为 true、相反类型/未知 id 为 false；省略 type 时仅检查分类存在，显式传入的非 expense/income 类型（含空串、null）为 false。不访问页面与存储。\n行为验收必须导入真实 miniprogram/config/categories.js 与 categoryIndex.js，逐项遍历真实 expense/income 两组检查 findCategory 与正确/相反类型校验，覆盖未知/空 id、非法 type、省略 type、配置未被修改；另用受控 CommonJS require.cache 配置夹具检验 expense_categories/income_categories 别名归一化，测试结束恢复缓存，不重写被测索引函数。测试必须失败时返回非零退出码；保留语法检查。禁止 node -e/--eval 或扩大命令白名单。",
       "inputs": [
         "miniprogram/config/categories.js"
       ],
       "write_set": [
-        "miniprogram/services/categoryIndex.js"
+        "miniprogram/services/categoryIndex.js",
+        "tests/category-index.test.js"
       ],
       "outputs": [
         "miniprogram/services/categoryIndex.js"
@@ -877,6 +888,15 @@
             "miniprogram/services/categoryIndex.js"
           ],
           "pass_criteria": "语法检查通过，导出 findCategory 与 isValidCategory 两个函数。",
+          "from_criterion": "N-09 增删分类不改动页面与统计逻辑"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/category-index.test.js"
+          ],
+          "pass_criteria": "导入真实业务模块的输入输出及边界断言全部通过；失败时非零退出，不用语法/grep 代替行为验收",
           "from_criterion": "N-09 增删分类不改动页面与统计逻辑"
         }
       ],
@@ -982,14 +1002,20 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
         "W1-10",
+        "W2-03",
         "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
         "W2-08",
-        "W2-10",
-        "W8-10"
+        "W2-09",
+        "W2-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -1011,13 +1037,14 @@
         "N-08",
         "M3"
       ],
-      "description": "编写 index.wxss：375px 宽屏下金额键盘与九宫格不截断不重叠（弹性布局、九宫格换行、金额区省略处理），主要按钮点击区不小于 44×44pt（≥88rpx），收支除颜色外带 +/− 符号。配套 tests/panel.layout.test.js 断言这些样式约定。完成定义：测试通过。",
+      "description": "编写 index.wxss 与 index.wxml 收支符号节点：375px 宽屏下金额键盘与九宫格不截断不重叠（弹性布局、九宫格换行、金额区省略处理），主要按钮点击区不小于 44×44pt（≥88rpx），收支除颜色外带 +/− 符号（模板渲染 .amount-sign 节点并含 +/− 文本，样式层 ::before 作为补充）。配套 tests/panel.layout.test.js 断言这些样式约定，并断言模板实际渲染符号节点与符号文本。完成定义：node --test tests/panel.layout.test.js 全部通过。写入范围需包含 src/panel/index.wxml，以便在金额展示区渲染 .amount-sign 节点（含 amount-sign--expense/amount-sign--income 变体与 +/− 文本）。 保留现有模板结构和绑定，按当前收支类型只展示对应符号，避免伪元素重复显示；保留现有测试断言并覆盖两种类型。",
       "inputs": [
         "src/panel/index.wxml"
       ],
       "write_set": [
         "src/panel/index.wxss",
-        "tests/panel.layout.test.js"
+        "tests/panel.layout.test.js",
+        "src/panel/index.wxml"
       ],
       "outputs": [
         "src/panel/index.wxss",
@@ -1030,7 +1057,7 @@
             "--test",
             "tests/panel.layout.test.js"
           ],
-          "pass_criteria": "测试断言 wxss 含最小高度 ≥88rpx 的按钮、九宫格换行规则、+/− 符号文本，全部通过",
+          "pass_criteria": "测试断言 wxss 含最小高度 ≥88rpx 的按钮、九宫格换行规则、+/− 符号文本，全部通过；真实业务模块行为断言全部通过",
           "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
         }
       ],
@@ -1283,10 +1310,11 @@
         "N-01",
         "M3"
       ],
-      "description": "实现 index.js 页面逻辑：onLoad 即设置金额键盘聚焦态与默认日期、绑定分类点选/收支切换/保存事件，保存成功给出反馈状态。完成定义：页面逻辑挂载各模块且含聚焦与保存处理入口。",
+      "description": "实现 index.js 页面逻辑：onLoad 即设置金额键盘聚焦态与默认日期、绑定分类点选/收支切换/保存事件，保存成功给出反馈状态。完成定义：页面逻辑挂载各模块且含聚焦与保存处理入口。写入范围需包含 src/panel/index.js 与 tests/panel.mount.test.js（新增测试，用 node --test 导入真实模块 createPanelPage 驱动页面实例，断言：onLoad 后 keypadFocused=true 且 date 为今天、type=expense；onKeyTap 拼装金额并得到整数分；onCategoryTap 选中分类；onTypeTap 切换收支并清空已选分类；onSaveTap 调用注入 store 的 addRecord 写入一条记录、返回 feedback 且重置金额并重新聚焦；未选分类时 onSaveTap 不写入并给出错误反馈）。验收命令：grep -q onLoad src/panel/index.js；grep -q onSaveTap src/panel/index.js；node --test tests/panel.mount.test.js。",
       "inputs": [],
       "write_set": [
-        "src/panel/index.js"
+        "src/panel/index.js",
+        "tests/panel.mount.test.js"
       ],
       "outputs": [
         "src/panel/index.js"
@@ -1311,6 +1339,15 @@
           ],
           "pass_criteria": "存在分类点选、收支切换、保存三个事件处理函数并调用 save.js",
           "from_criterion": "F-01 除输入金额外点击不超过 2 次（选分类、保存）"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/panel.mount.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "N-01 冷启动到金额键盘可输入；F-01 打开即进入记账面板"
         }
       ],
       "depends_on": [
@@ -1449,14 +1486,20 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
         "W1-10",
+        "W2-03",
         "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
         "W2-08",
-        "W2-10",
-        "W8-10"
+        "W2-09",
+        "W2-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -1501,14 +1544,20 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
         "W1-10",
+        "W2-03",
         "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
         "W2-08",
-        "W2-10",
-        "W8-10"
+        "W2-09",
+        "W2-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -1913,14 +1962,20 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
         "W1-10",
+        "W2-03",
         "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
         "W2-08",
-        "W2-10",
-        "W8-10"
+        "W2-09",
+        "W2-10"
       ],
       "points": 1,
       "priority": "P1",
@@ -2237,14 +2292,20 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
         "W1-10",
+        "W2-03",
         "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
         "W2-08",
-        "W2-10",
-        "W8-10"
+        "W2-09",
+        "W2-10"
       ],
       "points": 1,
       "priority": "P1",
@@ -2377,14 +2438,20 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
         "W1-10",
+        "W2-03",
         "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
         "W2-08",
-        "W2-10",
-        "W8-10"
+        "W2-09",
+        "W2-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -2428,14 +2495,20 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
         "W1-10",
+        "W2-03",
         "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
         "W2-08",
-        "W2-10",
-        "W8-10"
+        "W2-09",
+        "W2-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -2480,14 +2553,20 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
         "W1-10",
+        "W2-03",
         "W2-04",
+        "W2-05",
+        "W2-06",
+        "W2-07",
         "W2-08",
-        "W2-10",
-        "W8-10"
+        "W2-09",
+        "W2-10"
       ],
       "points": 1,
       "priority": "P0",
@@ -2853,11 +2932,12 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
-        "W1-10",
-        "W8-10"
+        "W1-10"
       ],
       "points": 1,
       "priority": "P1",
@@ -2909,11 +2989,12 @@
         }
       ],
       "depends_on": [
+        "W1-01",
         "W1-04",
         "W1-07",
+        "W1-08",
         "W1-09",
-        "W1-10",
-        "W8-10"
+        "W1-10"
       ],
       "points": 1,
       "priority": "P1",
@@ -2995,12 +3076,13 @@
         "C1",
         "C8"
       ],
-      "description": "新建 src/records/export-text.js，实现 exportText(storage)：调用 M1 的查询接口取得全部记录（记录数 N），逐条用 L3 的 serializeRecord 序列化，用 '\\n' 连接成文本，保证行数恰为 N 且末尾无多余空行；N=0 时返回空字符串。导出结果为纯字符串，直接交给页面复制，不写文件、不发起任何网络请求。完成定义：文件导出 exportText，依赖通过参数注入的存储对象，node --check 通过。",
+      "description": "新建 src/records/export-text.js，实现 exportText(storage)：调用 M1 的查询接口（storage.queryRecords()，异步返回 {success, records}）取得全部记录（记录数 N），把 M1 记录的下划线字段（amount_cents、category_id）映射为 L3 serializeRecord 所需的驼峰字段（amountCents、categoryId），逐条序列化，用 '\\n' 连接成文本，保证行数恰为 N 且末尾无多余空行；N=0 时返回空字符串 ''。成功路径返回类型恒为纯字符串；失败时抛出 Error，err.code 为 invalid_storage / query_failed / serialize_failed，避免调用方把错误对象当字符串复制。导出结果为纯字符串，直接交给页面复制，不写文件、不发起任何网络请求。完成定义：文件导出 exportText，依赖通过参数注入的存储对象，node --check 通过，并由 tests/export-text.test.js 覆盖 N=0、N>1 行数与末尾无空行、字段映射、序列化失败分支。验收命令：node --check src/records/export-text.js；grep -n exportText src/records/export-text.js；node --test tests/export-text.test.js。",
       "inputs": [
         "src/records/record-serializer.js"
       ],
       "write_set": [
-        "src/records/export-text.js"
+        "src/records/export-text.js",
+        "tests/export-text.test.js"
       ],
       "outputs": [
         "src/records/export-text.js"
@@ -3024,6 +3106,15 @@
           ],
           "pass_criteria": "输出中出现 exportText 函数定义且文件中不含请求/网络相关调用",
           "from_criterion": "N-05 导出全程离线可用，不依赖网络写入"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-text.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "F-10 一键导出全部记录为纯文本"
         }
       ],
       "depends_on": [
@@ -3109,12 +3200,14 @@
         "C2",
         "C8"
       ],
-      "description": "新建 src/records/import-text.js，实现 importText(storage, text)：先按换行切行并丢弃末尾空行，逐行调用 L5 的 parseLine 解析；任一行非法则整体失败，返回 { ok:false, error:'invalid_format' } 且不调用任何写入，保证不产生半覆盖；全部合法时调用 M1 的 C2 覆盖恢复接口，返回 { ok:true, restoredCount }，restoredCount 等于记录条数。命令扩展格式（CSV/增量合并/去重）不在本任务范围。完成定义：文件导出 importText 且 node --check 通过。",
+      "description": "新建 src/records/import-text.js，实现 importText(storage, text)：先按换行切行并丢弃末尾空行，逐行调用 L5 的 parseLine 解析；任一行非法则整体失败，返回 { ok:false, error:'invalid_format' } 且不调用任何写入，保证不产生半覆盖；全部合法时调用 M1 的 C2 覆盖恢复接口（通过注入的 storage.restoreRecords，未注入时回退默认记录存储模块），返回 { ok:true, restoredCount }，restoredCount 等于记录条数。命令扩展格式（CSV/增量合并/去重）不在本任务范围。完成定义：文件导出 importText 且 node --check 通过。同时新增 tests/import-text.test.js，用 node --test 验证：全部合法时 restoredCount 等于记录条数且 C2 只被调用一次；任一行非法/中间空行/空文本时返回 invalid_format 且不调用任何写入；C2 返回 error 或抛异常时返回 storage_write_failed。 上游已安排补齐 src/record-store.js 的 restoreRecords(records)。直接检查接口源码和已有导入实现，先补齐 tests/import-text.test.js。覆盖注入存储和默认存储回退两条路径，隔离测试数据，不遍历其他任务计划。",
       "inputs": [
-        "src/records/line-parser.js"
+        "src/records/line-parser.js",
+        "src/record-store.js"
       ],
       "write_set": [
-        "src/records/import-text.js"
+        "src/records/import-text.js",
+        "tests/import-text.test.js"
       ],
       "outputs": [
         "src/records/import-text.js"
@@ -3138,11 +3231,21 @@
           ],
           "pass_criteria": "输出中出现 importText 定义与 restoredCount 返回值，且非法格式分支在写入前返回",
           "from_criterion": "C8 恢复返回恢复成功的记录条数 restored_count"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/import-text.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "F-10 粘贴文本整体覆盖恢复全部记录"
         }
       ],
       "depends_on": [
         "W7-01",
-        "W7-05"
+        "W7-05",
+        "W1-08-R1"
       ],
       "points": 1,
       "priority": "P0",
@@ -3167,14 +3270,15 @@
         "M7",
         "C8"
       ],
-      "description": "新建小程序页面 pages/export/index.js 与 pages/export/index.wxml：页面提供“导出全部记录”按钮（调用 L4 exportText 后经 wx.setClipboardData 复制到剪贴板并提示已复制行数）与多行粘贴输入框 + “覆盖恢复”按钮（调用 L6 importText，成功后提示恢复条数，失败提示格式错误且不清空原有数据）。按钮点击区域不小于 44×44pt，导出与恢复均由用户主动触发，不申请任何额外权限、不联网。完成定义：两个文件存在，页面逻辑引用 exportText 与 importText。",
+      "description": "新建小程序页面 pages/export/index.js 与 pages/export/index.wxml：页面提供“导出全部记录”按钮（调用 L4 exportText 后经 wx.setClipboardData 复制到剪贴板并提示已复制行数）与多行粘贴输入框 + “覆盖恢复”按钮（调用 L6 importText，成功后提示恢复条数，失败提示格式错误且不清空原有数据）。按钮点击区域不小于 44×44pt，导出与恢复均由用户主动触发，不申请任何额外权限、不联网。完成定义：两个文件存在，页面逻辑引用 exportText 与 importText。\n\n实现要求（含评审修订）：\n1. 导出提示文案必须为“已复制 N 行”，N 为导出文本的行数；行数统计需先丢弃末尾空行，不依赖 exportText 是否以换行结尾这一未约定假设。\n2. 恢复失败必须区分 invalid_format（提示“格式错误，原有数据未改变”）与其他错误（提示“恢复失败，原有数据未改变”）；importText 以返回值表达失败，页面需同时兜底其抛异常的情况。\n3. “覆盖恢复”为破坏性操作，点击后先经 wx.showModal 二次确认，用户取消则不调用 importText、不写入任何数据。\n4. 按钮点击区域使用 px 单位（min-height: 44px; min-width: 44px），不依赖 rpx 与 pt 的换算比例。\n5. 页面模块只导出页面配置对象（module.exports = pageConfig），不附加 default / countLines / MESSAGES 等额外字段，避免干扰页面实例化。\n6. 页面不得出现任何网络调用（wx.request / fetch / XMLHttpRequest 等），不申请权限。\n\n验收标准：\n- cmd: node --check pages/export/index.js; pass_criteria: 语法检查退出码为 0，无 SyntaxError\n- cmd: grep -n setClipboardData pages/export/index.js; pass_criteria: 输出中出现 setClipboardData 调用与覆盖恢复按钮事件处理函数\n- cmd: node --test tests/export-page.test.js; pass_criteria: 全部用例通过，覆盖：导出复制文本与“已复制 N 行”提示（含末尾换行边界）、空记录提示、恢复成功提示恢复条数、invalid_format 提示格式错误且不写入、用户取消确认不写入、按钮 44px 点击区域、页面无网络调用",
       "inputs": [
         "src/records/export-text.js",
         "src/records/import-text.js"
       ],
       "write_set": [
         "pages/export/index.js",
-        "pages/export/index.wxml"
+        "pages/export/index.wxml",
+        "tests/export-page.test.js"
       ],
       "outputs": [
         "pages/export/index.js",
@@ -3199,6 +3303,15 @@
           ],
           "pass_criteria": "输出中出现 setClipboardData 调用与覆盖恢复按钮事件处理函数",
           "from_criterion": "F-10 导出为复制文本、恢复为粘贴文本，不落盘为文件"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-page.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "F-10 一键导出与粘贴恢复入口由用户主动触发"
         }
       ],
       "depends_on": [
@@ -3447,6 +3560,23 @@
         }
       ],
       "depends_on": [
+        "W1-01",
+        "W1-08",
+        "W2-03",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-09",
+        "W3-02",
+        "W3-07",
+        "W4-06",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W6-01",
+        "W6-05",
+        "W6-07",
+        "W7-07",
         "W8-01"
       ],
       "points": 1,
@@ -3492,6 +3622,23 @@
         }
       ],
       "depends_on": [
+        "W1-01",
+        "W1-08",
+        "W2-03",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-09",
+        "W3-02",
+        "W3-07",
+        "W4-06",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W6-01",
+        "W6-05",
+        "W6-07",
+        "W7-07",
         "W8-01"
       ],
       "points": 1,
@@ -3537,6 +3684,23 @@
         }
       ],
       "depends_on": [
+        "W1-01",
+        "W1-08",
+        "W2-03",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-09",
+        "W3-02",
+        "W3-07",
+        "W4-06",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W6-01",
+        "W6-05",
+        "W6-07",
+        "W7-07",
         "W8-01"
       ],
       "points": 1,
@@ -3580,6 +3744,23 @@
         }
       ],
       "depends_on": [
+        "W1-01",
+        "W1-08",
+        "W2-03",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-09",
+        "W3-02",
+        "W3-07",
+        "W4-06",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W6-01",
+        "W6-05",
+        "W6-07",
+        "W7-07",
         "W8-01"
       ],
       "points": 1,
@@ -3625,6 +3806,23 @@
         }
       ],
       "depends_on": [
+        "W1-01",
+        "W1-08",
+        "W2-03",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-09",
+        "W3-02",
+        "W3-07",
+        "W4-06",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W6-01",
+        "W6-05",
+        "W6-07",
+        "W7-07",
         "W8-01"
       ],
       "points": 1,
@@ -3669,6 +3867,23 @@
         }
       ],
       "depends_on": [
+        "W1-01",
+        "W1-08",
+        "W2-03",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-09",
+        "W3-02",
+        "W3-07",
+        "W4-06",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W6-01",
+        "W6-05",
+        "W6-07",
+        "W7-07",
         "W8-01"
       ],
       "points": 1,
@@ -3712,6 +3927,23 @@
         }
       ],
       "depends_on": [
+        "W1-01",
+        "W1-08",
+        "W2-03",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-09",
+        "W3-02",
+        "W3-07",
+        "W4-06",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W6-01",
+        "W6-05",
+        "W6-07",
+        "W7-07",
         "W8-01"
       ],
       "points": 1,
@@ -3757,6 +3989,23 @@
         }
       ],
       "depends_on": [
+        "W1-01",
+        "W1-08",
+        "W2-03",
+        "W2-05",
+        "W2-06",
+        "W2-07",
+        "W2-09",
+        "W3-02",
+        "W3-07",
+        "W4-06",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W6-01",
+        "W6-05",
+        "W6-07",
+        "W7-07",
         "W8-01"
       ],
       "points": 1,
@@ -3835,6 +4084,70 @@
       "points": 1,
       "priority": "P1",
       "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08-R1",
+      "title": "补齐 M1 的 C2 接口，供 W7-06 调用",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C2"
+      ],
+      "description": "在原记录存储模块补充并导出 restoreRecords(records)，保留所有 C1 接口。按现有模型校验全量记录，非法时返回 {error:\"invalid_format\"} 且不得写入。全部有效时使用原适配器和 RECORDS_KEY 一次整体替换，成功返回 {restored_count: records.length}，失败返回 {error:\"storage_write_failed\"}，避免部分覆盖。编写 tests/record-store-restore.test.js，覆盖真实模块整体替换、条数与字段、非法无写入、写入失败和 C1 查询回归。使用内存隔离数据，并运行原 tests/record-store.test.js 回归。",
+      "inputs": [
+        "src/record-store.js"
+      ],
+      "write_set": [
+        "src/record-store.js",
+        "tests/record-store-restore.test.js"
+      ],
+      "outputs": [
+        "src/record-store.js",
+        "tests/record-store-restore.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/record-store.js"
+          ],
+          "pass_criteria": "命令退出码为 0，存储层模块语法正确可被后续页面调用",
+          "from_criterion": "C1 提供新增、修改、删除、查询能力，返回 success 与 records"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "storage_write_failed",
+            "src/record-store.js"
+          ],
+          "pass_criteria": "命令退出码为 0，模块实现并返回 C1 约定的 storage_write_failed 错误",
+          "from_criterion": "C1 错误码 storage_write_failed"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/record-store-restore.test.js"
+          ],
+          "pass_criteria": "新增接口行为与原接口回归均通过",
+          "from_criterion": "C2"
+        }
+      ],
+      "depends_on": [
+        "W1-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
