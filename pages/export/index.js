@@ -10,15 +10,23 @@
  *      成功提示恢复条数；失败提示格式错误，且不清空原有数据（importText 在写入前
  *      即返回 invalid_format，不会产生半覆盖）。
  *
+ * 依赖的真实签名（与 src/records 下已交付实现一致）：
+ *   - exportText(storage) → Promise<string>
+ *       storage 需提供 queryRecords()（M1 / C1）；失败时抛出 err.code。
+ *   - importText(storage, text) → Promise<{ok: true, restoredCount} | {ok: false, error}>
+ *       storage 需提供 restoreRecords(records)（M1 / C2）；任一行非法返回
+ *       { ok: false, error: 'invalid_format' } 且不写入任何数据。
+ *
  * 边界：
  *   - 导出为复制文本、恢复为粘贴文本，不落盘为文件；
  *   - 不申请任何额外权限、不发起任何网络请求；
- *   - 按钮点击区域不小于 44×44pt（由 index.wxml 的样式保证）。
+ *   - 按钮点击区域不小于 44×44pt（由 index.wxml 内联样式保证）。
  */
 
 const { exportText } = require('../../src/records/export-text');
 const { importText } = require('../../src/records/import-text');
 const { LINE_SEPARATOR } = require('../../src/records/export-format');
+const recordStore = require('../../src/record-store');
 
 /** 提示文案 */
 const MESSAGES = {
@@ -32,6 +40,8 @@ const MESSAGES = {
 
 /**
  * 统计纯文本的行数（行数等于记录条数）。
+ *
+ * 导出文本末尾无多余空行，因此按 LINE_SEPARATOR 切分后的长度即为行数。
  *
  * @param {string} text 导出文本
  * @returns {number} 行数；空文本返回 0
@@ -114,7 +124,7 @@ const pageConfig = {
 
     let text;
     try {
-      text = await exportText(require('../../src/record-store'));
+      text = await exportText(recordStore);
     } catch (err) {
       this.setData({ exporting: false });
       toast(MESSAGES.EXPORT_FAILED);
@@ -160,7 +170,7 @@ const pageConfig = {
 
     let result;
     try {
-      result = await importText(require('../../src/record-store'), text);
+      result = await importText(recordStore, text);
     } catch (err) {
       this.setData({ restoring: false });
       toast(MESSAGES.IMPORT_FAILED);
@@ -169,6 +179,7 @@ const pageConfig = {
 
     this.setData({ restoring: false });
 
+    // importText 成功返回 { ok: true, restoredCount }，失败返回 { ok: false, error }
     if (!result || result.ok !== true) {
       const code = result && result.error ? result.error : 'import_failed';
       toast(code === 'invalid_format' ? MESSAGES.IMPORT_INVALID : MESSAGES.IMPORT_FAILED);
