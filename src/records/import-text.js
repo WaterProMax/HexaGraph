@@ -4,7 +4,7 @@
  * 粘贴文本整体覆盖恢复（F-10 / C8）。
  *
  * 把用户粘贴的纯文本整体恢复为记录集合：
- *   1. 按换行符切行，丢弃末尾空行（以及空文本产生的空行）；
+ *   1. 按换行符切行，丢弃末尾空行；
  *   2. 逐行调用 L5 的 parseLine 解析为记录；
  *   3. 任一行非法 → 整体失败，返回 { ok: false, error: 'invalid_format' }，
  *      且在写入前返回，不调用任何写入接口，保证不会出现半覆盖；
@@ -17,7 +17,7 @@
 const { parseLine } = require('./line-parser');
 const { LINE_SEPARATOR } = require('./export-format');
 const { createRecord } = require('../record');
-const recordStore = require('../record-store');
+const defaultStore = require('../record-store');
 
 /** 错误码：文本格式非法（任一行解析失败）。 */
 const ERROR_INVALID_FORMAT = 'invalid_format';
@@ -39,14 +39,14 @@ function fail(error) {
  * 把粘贴文本切分为行数组。
  *
  * 按 \n 切行；每行末尾的 \r 由 parseLine 统一处理。
- * 末尾的空行（含纯空白行）全部丢弃，中间的空行保留以便判为非法格式。
+ * 只丢弃末尾的空行（长度为 0 的行），中间的空行保留以便判为非法格式。
  *
  * @param {string} text 粘贴文本
  * @returns {Array<string>} 行数组
  */
 function splitLines(text) {
   const lines = text.split(LINE_SEPARATOR);
-  while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
+  while (lines.length > 0 && lines[lines.length - 1] === '') {
     lines.pop();
   }
   return lines;
@@ -81,33 +81,53 @@ function toRecordInput(parsed) {
 }
 
 /**
+ * 解析 C2 覆盖恢复接口的返回值，判定是否成功。
+ *
+ * C2 契约：成功 → { restored_count: <integer> }；失败 → { error: <code> }。
+ * 因此以“存在 error 或 restored_count 不是非负整数”判为失败，
+ * 不依赖 C1 的 success 字段。
+ *
+ * @param {*} result C2 返回值
+ * @returns {number|null} 成功时返回 restored_count，失败返回 null
+ */
+function readRestoredCount(result) {
+  if (result === null || typeof result !== 'object') return null;
+  if (result.error !== undefined && result.error !== null) return null;
+  const count = result.restored_count;
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return null;
+  return count;
+}
+
+/**
  * 调用 M1 的 C2 覆盖恢复接口，用给定记录整体替换现有记录集合。
  *
- * 只经由 record-store 的覆盖恢复接口写入，不直接触碰存储适配器；
- * 接口缺失时按“写入失败”处理，避免绕过 C2 的错误语义。
+ * 写入目标由调用方注入的 storage 决定：storage 提供 restoreRecords 时直接使用它，
+ * 否则回退到默认记录存储模块（record-store）的 C2 接口。
+ * 接口缺失或抛异常时按“写入失败”处理，避免绕过 C2 的错误语义。
  *
+ * @param {object} storage 调用方注入的存储对象（需提供 C2 覆盖恢复接口）
  * @param {Array<object>} records 已校验的记录数组
  * @returns {Promise<{ok: true, restoredCount: number} | {ok: false, error: string}>}
  */
-async function restoreAll(records) {
-  if (typeof recordStore.restoreRecords !== 'function') {
+async function restoreAll(storage, records) {
+  const target =
+    storage && typeof storage.restoreRecords === 'function' ? storage : defaultStore;
+
+  if (!target || typeof target.restoreRecords !== 'function') {
     return fail(ERROR_STORAGE_WRITE_FAILED);
   }
 
   let result;
   try {
-    result = await recordStore.restoreRecords(records);
+    result = await target.restoreRecords(records);
   } catch (err) {
     return fail(ERROR_STORAGE_WRITE_FAILED);
   }
 
-  if (!result || result.success !== true) {
+  const restoredCount = readRestoredCount(result);
+  if (restoredCount === null) {
     return fail(ERROR_STORAGE_WRITE_FAILED);
   }
-
-  // C2 契约：成功时返回恢复成功的记录条数 restored_count
-  const restoredCount =
-    typeof result.restored_count === 'number' ? result.restored_count : records.length;
 
   return { ok: true, restoredCount };
 }
@@ -115,7 +135,7 @@ async function restoreAll(records) {
 /**
  * 粘贴文本整体覆盖恢复。
  *
- * @param {object} storage 存储对象（保留参数位，实际写入经由记录存储模块的 C2 接口）
+ * @param {object} storage 存储对象（提供 C2 覆盖恢复接口 restoreRecords）
  * @param {string} text 粘贴的纯文本
  * @returns {Promise<{ok: true, restoredCount: number} | {ok: false, error: string}>}
  *   成功返回恢复的记录条数；任一行非法返回 { ok: false, error: 'invalid_format' }。
@@ -151,7 +171,7 @@ async function importText(storage, text) {
   }
 
   // 全部合法后才进入写入阶段
-  return restoreAll(records);
+  return restoreAll(storage, records);
 }
 
 module.exports = {
