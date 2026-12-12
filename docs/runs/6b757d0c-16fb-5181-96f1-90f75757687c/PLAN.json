@@ -1310,10 +1310,11 @@
         "N-01",
         "M3"
       ],
-      "description": "实现 index.js 页面逻辑：onLoad 即设置金额键盘聚焦态与默认日期、绑定分类点选/收支切换/保存事件，保存成功给出反馈状态。完成定义：页面逻辑挂载各模块且含聚焦与保存处理入口。",
+      "description": "实现 index.js 页面逻辑：onLoad 即设置金额键盘聚焦态与默认日期、绑定分类点选/收支切换/保存事件，保存成功给出反馈状态。完成定义：页面逻辑挂载各模块且含聚焦与保存处理入口。写入范围需包含 src/panel/index.js 与 tests/panel.mount.test.js（新增测试，用 node --test 导入真实模块 createPanelPage 驱动页面实例，断言：onLoad 后 keypadFocused=true 且 date 为今天、type=expense；onKeyTap 拼装金额并得到整数分；onCategoryTap 选中分类；onTypeTap 切换收支并清空已选分类；onSaveTap 调用注入 store 的 addRecord 写入一条记录、返回 feedback 且重置金额并重新聚焦；未选分类时 onSaveTap 不写入并给出错误反馈）。验收命令：grep -q onLoad src/panel/index.js；grep -q onSaveTap src/panel/index.js；node --test tests/panel.mount.test.js。",
       "inputs": [],
       "write_set": [
-        "src/panel/index.js"
+        "src/panel/index.js",
+        "tests/panel.mount.test.js"
       ],
       "outputs": [
         "src/panel/index.js"
@@ -1338,6 +1339,15 @@
           ],
           "pass_criteria": "存在分类点选、收支切换、保存三个事件处理函数并调用 save.js",
           "from_criterion": "F-01 除输入金额外点击不超过 2 次（选分类、保存）"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/panel.mount.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "N-01 冷启动到金额键盘可输入；F-01 打开即进入记账面板"
         }
       ],
       "depends_on": [
@@ -3260,14 +3270,15 @@
         "M7",
         "C8"
       ],
-      "description": "新建小程序页面 pages/export/index.js 与 pages/export/index.wxml：页面提供“导出全部记录”按钮（调用 L4 exportText 后经 wx.setClipboardData 复制到剪贴板并提示已复制行数）与多行粘贴输入框 + “覆盖恢复”按钮（调用 L6 importText，成功后提示恢复条数，失败提示格式错误且不清空原有数据）。按钮点击区域不小于 44×44pt，导出与恢复均由用户主动触发，不申请任何额外权限、不联网。完成定义：两个文件存在，页面逻辑引用 exportText 与 importText。",
+      "description": "新建小程序页面 pages/export/index.js 与 pages/export/index.wxml：页面提供“导出全部记录”按钮（调用 L4 exportText 后经 wx.setClipboardData 复制到剪贴板并提示已复制行数）与多行粘贴输入框 + “覆盖恢复”按钮（调用 L6 importText，成功后提示恢复条数，失败提示格式错误且不清空原有数据）。按钮点击区域不小于 44×44pt，导出与恢复均由用户主动触发，不申请任何额外权限、不联网。完成定义：两个文件存在，页面逻辑引用 exportText 与 importText。\n\n实现要求（含评审修订）：\n1. 导出提示文案必须为“已复制 N 行”，N 为导出文本的行数；行数统计需先丢弃末尾空行，不依赖 exportText 是否以换行结尾这一未约定假设。\n2. 恢复失败必须区分 invalid_format（提示“格式错误，原有数据未改变”）与其他错误（提示“恢复失败，原有数据未改变”）；importText 以返回值表达失败，页面需同时兜底其抛异常的情况。\n3. “覆盖恢复”为破坏性操作，点击后先经 wx.showModal 二次确认，用户取消则不调用 importText、不写入任何数据。\n4. 按钮点击区域使用 px 单位（min-height: 44px; min-width: 44px），不依赖 rpx 与 pt 的换算比例。\n5. 页面模块只导出页面配置对象（module.exports = pageConfig），不附加 default / countLines / MESSAGES 等额外字段，避免干扰页面实例化。\n6. 页面不得出现任何网络调用（wx.request / fetch / XMLHttpRequest 等），不申请权限。\n\n验收标准：\n- cmd: node --check pages/export/index.js; pass_criteria: 语法检查退出码为 0，无 SyntaxError\n- cmd: grep -n setClipboardData pages/export/index.js; pass_criteria: 输出中出现 setClipboardData 调用与覆盖恢复按钮事件处理函数\n- cmd: node --test tests/export-page.test.js; pass_criteria: 全部用例通过，覆盖：导出复制文本与“已复制 N 行”提示（含末尾换行边界）、空记录提示、恢复成功提示恢复条数、invalid_format 提示格式错误且不写入、用户取消确认不写入、按钮 44px 点击区域、页面无网络调用",
       "inputs": [
         "src/records/export-text.js",
         "src/records/import-text.js"
       ],
       "write_set": [
         "pages/export/index.js",
-        "pages/export/index.wxml"
+        "pages/export/index.wxml",
+        "tests/export-page.test.js"
       ],
       "outputs": [
         "pages/export/index.js",
@@ -3292,6 +3303,15 @@
           ],
           "pass_criteria": "输出中出现 setClipboardData 调用与覆盖恢复按钮事件处理函数",
           "from_criterion": "F-10 导出为复制文本、恢复为粘贴文本，不落盘为文件"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-page.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "F-10 一键导出与粘贴恢复入口由用户主动触发"
         }
       ],
       "depends_on": [
