@@ -11,13 +11,16 @@
  *      底部按钮区固定，任何区块都不使用绝对定位，因此不会互相重叠。
  *   2. 九宫格使用 flex-wrap: wrap + 百分比宽度（33.3333%），
  *      在 375px 屏宽下每行 3 个、共 3 行，超出自动换行而不是被裁切。
+ *      单元格不声明 min-width，避免 min-width 覆盖 flex-basis 把 3 列挤成 2 列；
+ *      触控目标由 min-height 与整格宽度（≈125px）共同保证 ≥ 44×44pt。
  *   3. 金额区使用 min-width: 0 + 省略号（text-overflow: ellipsis），
  *      超长金额只做省略处理，不撑破容器、不挤压其它区块。
  *   4. 所有可点击元素（九宫格单元、保存按钮、收支切换）最小高度 ≥ 88rpx，
  *      满足 44×44pt 的触控目标要求。
- *   5. 收支符号：模板以 amount-sign 类渲染符号节点，样式层再通过
- *      ::before content 提供 "−"（U+2212）/ "+" 符号外观，
- *      颜色仅作辅助，符号本身即可区分收支。
+ *   5. 收支符号：模板（index.wxml）以 .amount-sign 节点渲染 "−"（U+2212）/
+ *      "+" 符号文本，按当前收支类型只渲染一个变体；样式层只负责符号的
+ *      字号、间距与辅助颜色，不再使用 ::before content，避免与模板文本
+ *      重复显示（例如 "−−"）。颜色仅作辅助，符号本身即可区分收支。
  */
 
 /* ---------- 页面容器 ---------- */
@@ -61,6 +64,10 @@
 }
 
 .amount-value {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-end;
   flex: 1 1 auto;
   box-sizing: border-box;
   width: 100%;
@@ -77,8 +84,18 @@
   text-overflow: ellipsis;
 }
 
+/* 金额数字：可收缩并省略，符号节点不参与收缩 */
+.amount-number {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 收支符号：除颜色外必须带 +/− 文本符号（N-08 可访问性）
- * 符号由 ::before content 提供，颜色仅作辅助。 */
+ * 符号文本由模板（index.wxml）渲染，样式层只做排版与辅助颜色，
+ * 不使用 ::before content，避免与模板文本重复显示。 */
 .amount-sign {
   flex: 0 0 auto;
   margin-right: 8rpx;
@@ -87,22 +104,14 @@
   line-height: 1.2;
 }
 
-/* 支出符号：颜色为辅助信息，符号 "−"（U+2212）由 content 提供 */
+/* 支出符号：颜色为辅助信息，符号 "−"（U+2212）由模板文本提供 */
 .amount-sign--expense {
   color: #e54d42;
 }
 
-.amount-sign--expense::before {
-  content: "−";
-}
-
-/* 收入符号：颜色为辅助信息，符号 "+" 由 content 提供 */
+/* 收入符号：颜色为辅助信息，符号 "+" 由模板文本提供 */
 .amount-sign--income {
   color: #2e9e5b;
-}
-
-.amount-sign--income::before {
-  content: "+";
 }
 
 /* ---------- 收支类型切换 ---------- */
@@ -159,13 +168,14 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  /* 3 列布局：flex-basis 与 width 同为 33.3333%，配合 border-box 不溢出 */
+  /* 3 列布局：flex-basis 与 width 同为 33.3333%，配合 border-box 不溢出。
+   * 不声明 min-width：min-width 会覆盖 flex-basis，把 3 列挤成 2 列。
+   * 375px 屏宽下单元格宽约 125px（≈250rpx），已远超 44pt 触控下限。 */
   flex: 0 0 33.3333%;
   width: 33.3333%;
   max-width: 33.3333%;
-  /* 触控目标 ≥ 88rpx（44pt） */
+  /* 触控目标高度 ≥ 88rpx（44pt） */
   min-height: 88rpx;
-  min-width: 88rpx;
   padding: 12rpx 8rpx;
   overflow: hidden;
 }

@@ -6,11 +6,9 @@
  * 断言 src/panel/index.wxss 满足：
  *   - N-08：主要按钮（保存按钮、九宫格单元、收支切换）点击区 ≥ 88rpx（44×44pt）；
  *   - N-07：375px 宽屏下九宫格换行、金额区省略处理，不截断不重叠；
- *   - 收支除颜色外带 +/− 符号（样式层提供符号外观）。
+ *   - 收支除颜色外带 +/− 符号（模板节点渲染符号文本，样式层只做排版与辅助颜色）。
  *
- * 测试只读取样式文本做静态断言，不依赖小程序运行时。
- * 模板（index.wxml）属于上游 W3-01 的产物，本任务不对模板类名或模板内容做硬绑定，
- * 符号可访问性由样式层的 ::before content 保证（见下方“符号样式”用例）。
+ * 测试只读取样式/模板文本做静态断言，不依赖小程序运行时。
  */
 
 const test = require('node:test');
@@ -19,8 +17,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const WXSS_PATH = path.join(__dirname, '..', 'src', 'panel', 'index.wxss');
+const WXML_PATH = path.join(__dirname, '..', 'src', 'panel', 'index.wxml');
 
 const wxss = fs.readFileSync(WXSS_PATH, 'utf8');
+const wxml = fs.readFileSync(WXML_PATH, 'utf8');
 
 /**
  * 去掉注释，避免注释里的示例文本干扰断言。
@@ -87,6 +87,17 @@ function percentValue(value) {
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * 取出模板中所有带指定 class 的元素标签文本。
+ *
+ * @param {string} className 类名（不含点）
+ * @returns {string[]} 匹配到的完整标签文本
+ */
+function findTagsByClass(className) {
+  const re = new RegExp('<[a-zA-Z-]+\\b[^>]*class="[^"]*\\b' + className + '\\b[^"]*"[^>]*>[\\s\\S]*?<\\/[a-zA-Z-]+>', 'g');
+  return wxml.match(re) || [];
+}
+
 /** 44pt 对应的 rpx 下限 */
 const MIN_TOUCH_RPX = 88;
 
@@ -107,11 +118,21 @@ test('保存按钮点击区不小于 88rpx（44×44pt）', () => {
 test('九宫格单元点击区不小于 88rpx（44×44pt）', () => {
   const block = getRule('.category-grid__cell');
   const minHeight = rpxValue(getDecl(block, 'min-height'));
-  const minWidth = rpxValue(getDecl(block, 'min-width'));
   assert.ok(minHeight !== null, '.category-grid__cell 必须声明 min-height');
-  assert.ok(minWidth !== null, '.category-grid__cell 必须声明 min-width');
   assert.ok(minHeight >= MIN_TOUCH_RPX, '九宫格单元 min-height 应 ≥ 88rpx，实际 ' + minHeight);
-  assert.ok(minWidth >= MIN_TOUCH_RPX, '九宫格单元 min-width 应 ≥ 88rpx，实际 ' + minWidth);
+
+  // 宽度方向：单元格宽度为容器 1/3，375px 屏宽下约 125px（≈250rpx），
+  // 远超 44pt；因此不声明 min-width，避免 min-width 覆盖 flex-basis 破坏 3 列布局。
+  const minWidth = getDecl(block, 'min-width');
+  assert.strictEqual(minWidth, null, '九宫格单元不应声明 min-width，否则会覆盖 flex-basis 导致换行成 2 列');
+  const width = percentValue(getDecl(block, 'width'));
+  assert.ok(width !== null, '九宫格单元必须声明百分比 width');
+  // 375px 屏宽下 1/3 宽度换算为 rpx：375px = 750rpx，1/3 ≈ 250rpx ≥ 88rpx
+  const widthRpx = (width / 100) * 750;
+  assert.ok(
+    widthRpx >= MIN_TOUCH_RPX,
+    '九宫格单元宽度在 375px 屏宽下应 ≥ 88rpx，实际约 ' + widthRpx.toFixed(1) + 'rpx'
+  );
 });
 
 test('收支切换项点击区不小于 88rpx（44×44pt）', () => {
@@ -201,25 +222,68 @@ test('金额区与九宫格区有最小高度，避免被挤压', () => {
   assert.strictEqual(getDecl(gridBlock, 'flex'), '1 1 auto', '九宫格应自适应剩余空间');
 });
 
-test('符号样式提供 +/− 外观（::before content）', () => {
-  // 样式层：支出为减号、收入为加号，作为模板符号的样式补充。
-  // 注意：这里只对 wxss 自身的 ::before content 做断言，不与模板文本拼接，
-  // 避免出现“样式里已含符号字符”导致断言恒真的弱覆盖。
-  const expenseBefore = getRule('.amount-sign--expense::before');
-  const incomeBefore = getRule('.amount-sign--income::before');
-  const expenseContent = getDecl(expenseBefore, 'content');
-  const incomeContent = getDecl(incomeBefore, 'content');
-  assert.ok(expenseContent !== null, '支出符号应声明 content');
-  assert.ok(incomeContent !== null, '收入符号应声明 content');
-  assert.ok(/[−-]/.test(expenseContent), '支出符号 content 应为减号，实际 ' + expenseContent);
-  assert.ok(/\+/.test(incomeContent), '收入符号 content 应为加号，实际 ' + incomeContent);
-  // 符号与颜色分离：颜色只作辅助，符号本身即可区分收支
+test('符号样式只做排版与辅助颜色，不用伪元素重复显示符号', () => {
+  // 符号文本由模板渲染；样式层若再用 ::before content 输出 +/−，
+  // 会与模板文本叠加成 "−−" / "++"，因此必须禁止。
   assert.ok(
-    !/[−+]/.test(getDecl(getRule('.amount-sign--expense'), 'color') || ''),
-    '支出颜色声明不应承载符号信息'
+    !/\.amount-sign[^{]*::before/.test(wxssCode),
+    'wxss 不应为 .amount-sign 声明 ::before，避免与模板符号文本重复显示'
   );
   assert.ok(
-    !/[−+]/.test(getDecl(getRule('.amount-sign--income'), 'color') || ''),
-    '收入颜色声明不应承载符号信息'
+    !/\.amount-sign[^{]*::after/.test(wxssCode),
+    'wxss 不应为 .amount-sign 声明 ::after，避免与模板符号文本重复显示'
   );
+
+  // 符号节点本身有排版声明，保证与金额数字基线对齐、不被压缩
+  const signBlock = getRule('.amount-sign');
+  assert.strictEqual(getDecl(signBlock, 'flex'), '0 0 auto', '符号节点不应被压缩');
+  assert.ok(rpxValue(getDecl(signBlock, 'font-size')) !== null, '符号节点应声明 rpx 字号');
+
+  // 颜色只作辅助，不承载符号信息
+  const expenseColor = getDecl(getRule('.amount-sign--expense'), 'color');
+  const incomeColor = getDecl(getRule('.amount-sign--income'), 'color');
+  assert.ok(expenseColor !== null, '支出符号应声明辅助颜色');
+  assert.ok(incomeColor !== null, '收入符号应声明辅助颜色');
+  assert.notStrictEqual(expenseColor, incomeColor, '收支辅助颜色应可区分');
+  assert.ok(!/[−+]/.test(expenseColor), '支出颜色声明不应承载符号信息');
+  assert.ok(!/[−+]/.test(incomeColor), '收入颜色声明不应承载符号信息');
+});
+
+test('模板渲染收支符号节点与 +/− 文本（用户可见符号）', () => {
+  // 仅样式层不足以证明用户可见符号存在，必须校验模板实际渲染符号节点。
+  assert.ok(/class="[^"]*\bamount-sign\b/.test(wxml), 'index.wxml 应渲染 .amount-sign 符号节点');
+  assert.ok(
+    /class="[^"]*\bamount-sign--expense\b/.test(wxml),
+    'index.wxml 应渲染 .amount-sign--expense 支出符号节点'
+  );
+  assert.ok(
+    /class="[^"]*\bamount-sign--income\b/.test(wxml),
+    'index.wxml 应渲染 .amount-sign--income 收入符号节点'
+  );
+  // 模板文本中直接包含 +/− 字符，保证即使 ::before 不生效也有可见符号
+  assert.ok(/[−-]/.test(wxml), 'index.wxml 应包含减号 "−" 文本');
+  assert.ok(/\+/.test(wxml), 'index.wxml 应包含加号 "+" 文本');
+});
+
+test('模板按当前收支类型只渲染一个符号，且符号文本与变体匹配', () => {
+  const expenseTags = findTagsByClass('amount-sign--expense');
+  const incomeTags = findTagsByClass('amount-sign--income');
+  assert.strictEqual(expenseTags.length, 1, '应恰好有一个支出符号节点，实际 ' + expenseTags.length);
+  assert.strictEqual(incomeTags.length, 1, '应恰好有一个收入符号节点，实际 ' + incomeTags.length);
+
+  // 支出节点文本为减号（U+2212 或 ASCII 连字符），收入节点文本为加号
+  const expenseText = expenseTags[0].replace(/<[^>]*>/g, '').trim();
+  const incomeText = incomeTags[0].replace(/<[^>]*>/g, '').trim();
+  assert.ok(/^[−-]$/.test(expenseText), '支出符号节点文本应为减号，实际 "' + expenseText + '"');
+  assert.strictEqual(incomeText, '+', '收入符号节点文本应为加号，实际 "' + incomeText + '"');
+
+  // 两个变体互斥渲染：分别由 wx:if / wx:elif 控制，同一时刻只显示一个
+  assert.ok(/wx:if="\{\{[^}]*type[^}]*\}\}"/.test(expenseTags[0]), '支出符号应由 wx:if 按收支类型控制');
+  assert.ok(/wx:elif="\{\{[^}]*type[^}]*\}\}"/.test(incomeTags[0]), '收入符号应由 wx:elif 按收支类型控制');
+
+  // 保留原有模板结构与绑定
+  assert.ok(/id="amount-section"/.test(wxml), '应保留金额展示区 id 绑定');
+  assert.ok(/id="category-grid"/.test(wxml), '应保留九宫格区 id 绑定');
+  assert.ok(/id="save-btn"/.test(wxml), '应保留保存按钮 id 绑定');
+  assert.ok(/wx:for="\{\{categories\}\}"/.test(wxml), '应保留分类列表绑定');
 });
