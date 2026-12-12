@@ -217,7 +217,24 @@ def arbitrate(verdicts: list[NormalizedVerdict]) -> ArbitrationResult:
 
 
 def post_review_payload(result: ArbitrationResult) -> list[dict]:
-    return [verdict.model_dump() for verdict in result.verdicts]
+    """Persist verdicts in their *effective* form.
+
+    A single non-high-risk block with two reviewers is demoted by arbitration.
+    The UI must not re-block on the raw verdict, so move those issues into the
+    non-blocking notes exactly once here, at the serialization boundary.
+    """
+    payload: list[dict] = []
+    for verdict in result.verdicts:
+        data = verdict.model_dump()
+        if not result.blocked and data["blocking_issues"]:
+            for issue in data["blocking_issues"]:
+                data["non_blocking_notes"].append(
+                    "高优提示（单票非高危，已交人类确认）："
+                    f"{issue['category']} / {issue['target']} / {issue['reason']}"
+                )
+            data["blocking_issues"] = []
+        payload.append(data)
+    return payload
 
 
 def format_blocking_feedback(result: ArbitrationResult) -> str:

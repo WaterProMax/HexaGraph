@@ -49,6 +49,12 @@ def test_hollow_ballot_ignores_ballots_with_dissent_or_failed_gate() -> None:
     assert driver._is_hollow_ballot(_ballot("结构清楚。", gate=False), "testability") is False
 
 
+def test_hollow_ballot_ignores_generic_no_problem_compliments() -> None:
+    assert driver._is_hollow_ballot(_ballot("内容完整，无明显问题。"), "testability") is True
+    assert driver._is_hollow_ballot(_ballot("提升空间不大。"), "testability") is True
+    assert driver._is_hollow_ballot(_ballot("边界处理良好。"), "testability") is True
+
+
 def test_hollow_ballot_uses_the_reviewers_primary_dimension() -> None:
     ballot = _ballot("F-02 可测试，但缺并发边界。")
     ballot.score_justification["value"] = "没有引用编号。"

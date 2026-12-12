@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiscussionSession, DiscussionSessionStatus } from "../../../api/types";
-import { deriveStage, deriveSynthesisStage, type DiscussionStage } from "./deriveStage";
+import { deriveStage, deriveSynthesisStage, discussionControlFlags, effectiveMaxRounds, type DiscussionStage } from "./deriveStage";
 
 function session(status: DiscussionSessionStatus, overrides: Partial<DiscussionSession> = {}): DiscussionSession {
   return {
@@ -107,6 +107,56 @@ describe("deriveStage", () => {
 
   it("maps budget_exhausted to terminated", () => {
     expect(deriveStage(session("budget_exhausted"))).toBe("terminated");
+  });
+});
+
+describe("effectiveMaxRounds", () => {
+  it("adds human round extensions to the original budget", () => {
+    expect(
+      effectiveMaxRounds(
+        session("converged_pending_human", {
+          current_round: 3,
+          human_round_extensions: [{ added_rounds: 1, reason: "补充修改" }],
+        }),
+      ),
+    ).toBe(4);
+  });
+
+  it("offers another round after an extension even at the old limit", () => {
+    const flags = discussionControlFlags(
+      session("converged_pending_human", {
+        current_round: 3,
+        human_round_extensions: [{ added_rounds: 1 }],
+        round_end_reason: {
+          kind: "manual",
+          text: "手动结束",
+          round_no: 3,
+          actor: "bot-leader",
+          revision: 1,
+        },
+        paused: true,
+      }),
+      "bot-leader",
+    );
+    expect(flags.roundsAvailable).toBe(true);
+  });
+
+  it("keeps the round unavailable without an extension", () => {
+    const flags = discussionControlFlags(
+      session("converged_pending_human", {
+        current_round: 3,
+        round_end_reason: {
+          kind: "manual",
+          text: "手动结束",
+          round_no: 3,
+          actor: "bot-leader",
+          revision: 1,
+        },
+        paused: true,
+      }),
+      "bot-leader",
+    );
+    expect(flags.roundsAvailable).toBe(false);
   });
 });
 

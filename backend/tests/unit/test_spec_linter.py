@@ -104,6 +104,99 @@ def test_missing_section_is_an_error() -> None:
     )
 
 
+def test_bold_backtick_and_multiline_sources_are_accepted() -> None:
+    spec = """## 1. 概述
+座位查询与预约系统。
+
+## 2. 功能列表
+1. **F-01 座位查询**：查看空闲座位。
+   **来源：方案 Alice#p1 的 F-01, F-02**
+2. `F-02` 预约：选定时间段预约。来源：方案 Alice#p1 的 F-02
+
+## 3. 本版不做
+不做跨校区。
+
+## 4. 验收标准
+给定空闲座位，当用户预约，则生成一条预约记录（F-02）。
+
+## 5. 非功能需求
+本版不承诺额外非功能指标。
+
+## 6. 还没定的问题
+无。
+"""
+    from app.discussion.spec_linter import ProposalFeature
+
+    features = [
+        ProposalFeature(
+            proposal_id="p1",
+            short_id="p1",
+            author_name="Alice",
+            code="F-01",
+            title="座位查询",
+            desc="查看空闲座位。",
+        ),
+        ProposalFeature(
+            proposal_id="p1",
+            short_id="p1",
+            author_name="Alice",
+            code="F-02",
+            title="预约",
+            desc="选定时间段预约。",
+        ),
+    ]
+    result = lint_synthesized_spec(
+        spec,
+        proposal_features=features,
+        unresolved_dissent=[],
+        resolved_dissent=[],
+        declared_dissent=[],
+    )
+    assert result.ok, result.issues
+
+
+def test_empty_declared_dissent_still_fails_fidelity() -> None:
+    spec = """## 概述
+座位查询与预约系统。
+
+## 功能列表
+- F-01 座位查询：查看空闲座位。来源：方案 Alice 的 F-01。
+
+## 本版不做
+不做跨校区。
+
+## 验收标准
+给定空闲座位，当用户查询，则显示可用座位（F-01）。
+
+## 非功能需求
+本版不承诺额外非功能指标。
+
+## 还没定的问题
+无。
+"""
+    from app.discussion.spec_linter import ProposalFeature
+
+    result = lint_synthesized_spec(
+        spec,
+        proposal_features=[
+            ProposalFeature(
+                proposal_id="p1",
+                short_id="p1",
+                author_name="Alice",
+                code="F-01",
+                title="座位查询",
+                desc="查看空闲座位。",
+            )
+        ],
+        unresolved_dissent=["是否支持跨校区查询存在分歧"],
+        resolved_dissent=[],
+        declared_dissent=[],
+    )
+    fidelity = [issue for issue in result.issues if issue.code == "dissent_fidelity"]
+    assert len(fidelity) == 2, fidelity
+    assert any("dissent_items" in issue.message for issue in fidelity)
+
+
 def test_clean_spec_passes() -> None:
     spec = """## 概述
 座位查询与预约系统，解决期末周抢座问题。

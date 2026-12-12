@@ -24,6 +24,15 @@ export function deriveSynthesisStage(
   return session.decision_package ? "ready_for_human" : "synthesizing";
 }
 
+export function effectiveMaxRounds(session: DiscussionSession): number {
+  const added = (session.human_round_extensions ?? []).reduce(
+    (sum, entry) =>
+      sum + (typeof entry.added_rounds === "number" ? entry.added_rounds : 1),
+    0,
+  );
+  return session.budget.max_rounds + added;
+}
+
 export type DiscussionStage =
   | "idea"
   | "independent"
@@ -118,7 +127,7 @@ export function discussionControlFlags(
     session.paused &&
     !session.pause_requested &&
     !session.decision_package;
-  const roundsAvailable = session.current_round < session.budget.max_rounds;
+  const roundsAvailable = session.current_round < effectiveMaxRounds(session);
   return {
     canControl: Boolean(actorBotId) && session.leader_bot_id === actorBotId,
     terminal,

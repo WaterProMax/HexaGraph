@@ -2,9 +2,11 @@
 """Offline discussion-quality evaluation (3 dev + 2 holdout, N repeats).
 
 The fixtures are frozen snapshots of proposal/spec text plus independent
-post-review verdicts.  Running the deterministic gates repeatedly yields a
-distribution instead of a single lucky result, exactly as the plan requires.
-No model is called, so the script is safe for CI and reproducible offline.
+post-review verdicts.  The gates are deterministic, so repeating the same
+fixture produces identical values by design; ``--repeat`` is kept as the
+aggregation frame for future model-backed fixtures (and for validating that
+the gates are stable).  No model is called, so the script is safe for CI and
+reproducible offline.
 
 Usage:
     cd backend && uv run python ../scripts/eval_discussion.py

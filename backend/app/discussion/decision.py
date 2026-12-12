@@ -125,17 +125,30 @@ async def _submit_once(
             )
         ).scalars()
     )
-    review_rows = list(
-        (
-            await session.execute(
-                select(DiscussionReviewRow)
-                .where(DiscussionReviewRow.session_id == session_id)
-                .order_by(
-                    DiscussionReviewRow.proposal_id,
-                    DiscussionReviewRow.reviewer_bot_id,
+    current_proposal_ids = {
+        row.proposal_id
+        for row in proposal_rows
+        if row.round == record.current_round
+        and not (row.payload or {}).get("stale")
+    }
+    review_rows = (
+        list(
+            (
+                await session.execute(
+                    select(DiscussionReviewRow)
+                    .where(
+                        DiscussionReviewRow.session_id == session_id,
+                        DiscussionReviewRow.proposal_id.in_(current_proposal_ids),
+                    )
+                    .order_by(
+                        DiscussionReviewRow.proposal_id,
+                        DiscussionReviewRow.reviewer_bot_id,
+                    )
                 )
-            )
-        ).scalars()
+            ).scalars()
+        )
+        if current_proposal_ids
+        else []
     )
     review_dissent: list[str] = []
     for row in review_rows:

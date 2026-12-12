@@ -6,7 +6,7 @@ import type {
   ReviewBallot,
 } from "../../../api/types";
 import { BotAvatar } from "../../../components/BotAvatar";
-import { discussionControlFlags } from "./deriveStage";
+import { discussionControlFlags, effectiveMaxRounds } from "./deriveStage";
 import { resolveBubbleBot } from "./MessageBubble";
 
 /** Which write request is currently in flight, for honest button labels. */
@@ -193,7 +193,7 @@ export function ScorePanel({
       )
     : "";
 
-  const maxRounds = session.budget?.max_rounds;
+  const maxRounds = effectiveMaxRounds(session);
 
   return (
     <section

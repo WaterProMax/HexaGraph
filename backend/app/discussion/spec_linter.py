@@ -40,20 +40,31 @@ SECTIONS = (
 )
 
 _FEATURE_CODE = re.compile(r"F-\d{2,}")
+_NUMBERING = r"(?:[一二三四五六七八九十]+|\d+)[.、]?"
 _SECTION_HEADING = re.compile(
-    r"(?m)^##\s+(" + "|".join(re.escape(section) for section in SECTIONS) + r")\s*$"
+    r"(?m)^[ \t]*##\s*(?:" + _NUMBERING + r"\s*)?"
+    r"(" + "|".join(re.escape(section) for section in SECTIONS) + r")"
+    r"\s*(?:[（(][^）)\n]*[）)])?\s*$"
 )
-_FEATURE_HEADING = re.compile(r"(?m)^#{2,4}\s*(?:\d+[.、]\s*)?功能(?:列表|清单)\s*$")
+_FEATURE_HEADING = re.compile(
+    r"(?m)^[ \t]*#{2,4}\s*(?:" + _NUMBERING + r"\s*)?"
+    r"功能(?:列表|清单)\s*(?:[（(][^）)\n]*[）)])?\s*$"
+)
 _NEXT_SECTION = re.compile(
-    r"(?m)^#{2,4}\s*(?:\d+[.、]\s*)?"
-    r"(本版不做|验收标准|非功能需求|还没定的问题|风险与待定|概述|功能列表|功能清单)\s*$"
+    r"(?m)^[ \t]*#{2,4}\s*(?:" + _NUMBERING + r"\s*)?"
+    r"(本版不做|验收标准|非功能需求|还没定的问题|风险与待定|概述|功能列表|功能清单)"
+    r"\s*(?:[（(][^）)\n]*[）)])?\s*$"
 )
+# Tolerate the Markdown styles real models actually emit: bold/backtick-wrapped
+# ids, numbered or headed feature lines, and a colon on the next line.
 _FEATURE_LINE = re.compile(
-    r"^\s*(?:[-*]|\d+[.、])\s*(F-\d{2,})\s*([^：:\n]+)[：:]\s*(.*)$"
+    r"^\s*(?:(?:[-*+]|\d+[.、])\s*|#{2,6}\s*)?(F-\d{2,})\s*(.*)$"
 )
+_MARKDOWN_MARKERS = re.compile(r"\*\*|__|`")
 _SOURCE_SEGMENT = re.compile(r"来源\s*[：:]\s*(.*)$")
 _SOURCE_REF = re.compile(
-    r"方案\s*([^。；;\n]+?)\s*的\s*((?:F-\d{2,})(?:\s*[/、]\s*F-\d{2,})*)"
+    r"(?:方案\s*)?([^。；;\n,，、/]+?)\s*的\s*"
+    r"((?:F-\d{2,})(?:\s*[/、,，]\s*F-\d{2,})*)"
 )
 _ANNOTATION = re.compile(r"[\s，。、；：:,.!?！？（）()《》【】\[\]\-—/]+")
 
@@ -183,6 +194,13 @@ def _sections(spec_md: str) -> dict[str, str]:
     return sections
 
 
+def _split_feature_body(body: str) -> tuple[str, str]:
+    match = re.match(r"^(.*?)[：:]\s*(.*)$", body.strip())
+    if match is None:
+        return body.strip(), ""
+    return match.group(1).strip(), match.group(2).strip()
+
+
 def feature_entries(text: str) -> list[dict[str, str]]:
     """Parse feature lines from the 功能列表 section (also accepts 功能清单)."""
     match = _FEATURE_HEADING.search(text or "")
@@ -192,18 +210,37 @@ def feature_entries(text: str) -> list[dict[str, str]]:
     next_heading = _NEXT_SECTION.search(rest)
     section = rest[: next_heading.start()] if next_heading else rest
     entries: list[dict[str, str]] = []
-    for line in section.splitlines():
-        parsed = _FEATURE_LINE.match(line)
-        if parsed is None:
+    current: dict[str, str] | None = None
+    source_open = False
+    for raw in section.splitlines():
+        line = _MARKDOWN_MARKERS.sub("", raw).strip()
+        if not line:
+            source_open = False
             continue
-        entries.append(
-            {
+        parsed = _FEATURE_LINE.match(line)
+        if parsed is not None:
+            title, desc = _split_feature_body(parsed.group(2))
+            current = {
                 "code": parsed.group(1),
-                "title": parsed.group(2).strip(),
-                "desc": parsed.group(3).strip(),
-                "line": line.strip(),
+                "title": title,
+                "desc": desc,
+                "line": line,
             }
-        )
+            entries.append(current)
+            source_open = _SOURCE_SEGMENT.search(line) is not None
+            continue
+        if current is None:
+            continue
+        if _SOURCE_SEGMENT.search(line):
+            current["line"] = f"{current['line']} {line}"
+            source_open = True
+            continue
+        # A wrapped source list may continue on the next line, e.g.
+        # ``来源：方案 A 的 F-01`` followed by ``、方案 B 的 F-02``.
+        if source_open and not re.match(r"^(?:[-*+]|\d+[.、]|#{2,6})\s*", line):
+            current["line"] = f"{current['line']} {line}"
+            continue
+        source_open = False
     return entries
 
 
@@ -336,7 +373,7 @@ def _source_refs(line: str) -> tuple[list[tuple[str, str, str]], bool]:
         ]
         codes = [
             code.strip()
-            for code in re.split(r"[/、]", match.group(2))
+            for code in re.split(r"[/、,，]", match.group(2))
             if code.strip()
         ]
         for author in authors:
@@ -385,7 +422,13 @@ def lint_synthesized_spec(
     features = list(proposal_features or [])
     unresolved = [item for item in (unresolved_dissent or []) if _normalize(item)]
     resolved = [item for item in (resolved_dissent or []) if _normalize(item)]
-    declared = [item for item in (declared_dissent or []) if _normalize(item)]
+    # ``None`` means the caller did not provide a self-check block; an explicit
+    # empty list means the Leader declared that no dissent remains.
+    declared: list[str] | None = (
+        [item for item in declared_dissent if _normalize(item)]
+        if declared_dissent is not None
+        else None
+    )
     issues: list[LintIssue] = []
     sections = _sections(spec_md or "")
 
@@ -577,7 +620,9 @@ def lint_synthesized_spec(
                     refs=[item],
                 )
             )
-        if declared and not any(_mentions(candidate, item) for candidate in declared):
+        if declared is not None and not any(
+            _mentions(candidate, item) for candidate in declared
+        ):
             issues.append(
                 LintIssue(
                     code="dissent_fidelity",
@@ -598,7 +643,9 @@ def lint_synthesized_spec(
                     refs=[item],
                 )
             )
-        if any(_mentions(candidate, item) for candidate in declared):
+        if declared is not None and any(
+            _mentions(candidate, item) for candidate in declared
+        ):
             issues.append(
                 LintIssue(
                     code="dissent_fidelity",

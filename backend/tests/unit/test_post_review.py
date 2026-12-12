@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.discussion.post_review import (
     arbitrate,
     normalize_verdict,
+    post_review_payload,
     select_reviewers,
 )
 from app.schemas.bot import BotInstance
@@ -90,6 +91,17 @@ def test_two_reviewers_single_non_high_risk_block_is_high_priority_note() -> Non
     assert decision.issues == []
     assert decision.high_priority_notes
     assert "高优提示" in decision.high_priority_notes[0]
+
+
+def test_demoted_single_block_is_serialized_as_non_blocking_note() -> None:
+    approved = normalize_verdict({"approved": True, "blocking_issues": []}, "qa")
+    blocked = normalize_verdict(_payload("untestable_or_infeasible"), "backend")
+    decision = arbitrate([approved, blocked])
+    assert decision.blocked is False
+    payload = post_review_payload(decision)
+    assert all(not item["blocking_issues"] for item in payload)
+    notes = [note for item in payload for note in item["non_blocking_notes"]]
+    assert any("高优提示" in note for note in notes)
 
 
 def test_reviewer_selection_prefers_testability_then_feasibility() -> None:

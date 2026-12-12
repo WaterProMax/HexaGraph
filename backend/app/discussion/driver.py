@@ -343,9 +343,16 @@ def _prompt_text(filename: str) -> str:
 
 
 def _system_for(
-    bot: BotInstance, memory: list[dict] | None, files_text: str, filename: str
+    bot: BotInstance,
+    memory: list[dict] | None,
+    files_text: str,
+    filename: str,
+    snapshot: dict | None = None,
 ) -> str:
-    return system_prompt(bot, memory, files_text) + "\n\n" + _prompt_text(filename)
+    prompt = _snapshot_prompt(snapshot, filename)
+    if prompt is None:
+        prompt = _prompt_text(filename)
+    return system_prompt(bot, memory, files_text) + "\n\n" + prompt
 
 
 async def _get(bench: Any, session_id: str) -> DiscussionSession:
@@ -1178,7 +1185,7 @@ async def _completed_proposal_summaries(
                 )
             ).scalars()
         )
-        names = await _bot_name_map(session)
+        names = await _bot_name_map(session, record)
     summaries: list[dict[str, str]] = []
     for row in rows:
         if (row.payload or {}).get("stale"):
@@ -1469,6 +1476,9 @@ async def _load_bot_context(
 ) -> tuple[BotInstance, list[dict], str]:
     async with bench.db_session() as session:
         bot = await BotRegistry(session).get(bot_id)
+        # Grouping-time snapshot wins over live edits: model/provider/role/
+        # dimension and display name cannot drift during a running discussion.
+        bot = _apply_execution_snapshot(record, bot)
         memory = await build_memory_slot(
             bot_id,
             project_id=record.project_id,
@@ -1688,12 +1698,50 @@ def _prompt_snapshot() -> dict[str, dict[str, object]]:
     snapshot: dict[str, dict[str, object]] = {}
     for path in sorted(prompt_dir.glob("*.md")):
         data = path.read_bytes()
-        match = re.search(r"<!--\s*version:\s*(\d+)\s*-->", data.decode("utf-8"))
+        text = data.decode("utf-8")
+        match = re.search(r"<!--\s*version:\s*(\d+)\s*-->", text)
         snapshot[path.name] = {
             "version": int(match.group(1)) if match else None,
             "sha256": hashlib.sha256(data).hexdigest(),
+            # Freeze the actual prompt text, not just its hash: editing the
+            # file mid-session must not change a running discussion.
+            "text": text,
         }
     return snapshot
+
+
+def _apply_execution_snapshot(
+    record: DiscussionSession, bot: BotInstance
+) -> BotInstance:
+    """Overlay the grouping-time participant record onto a live bot."""
+    participants = (record.execution_snapshot or {}).get("participants") or {}
+    data = participants.get(bot.bot_id)
+    if not isinstance(data, dict):
+        return bot
+    updates: dict[str, object] = {}
+    for field in (
+        "display_name",
+        "role_template",
+        "primary_dimension",
+        "model",
+        "provider_ref",
+    ):
+        value = data.get(field)
+        if value is not None:
+            updates[field] = value
+    return bot.model_copy(update=updates) if updates else bot
+
+
+def _snapshot_prompt(
+    snapshot: dict | None, filename: str
+) -> str | None:
+    prompts = (snapshot or {}).get("prompts") or {}
+    entry = prompts.get(filename)
+    if isinstance(entry, dict):
+        text = entry.get("text")
+        if isinstance(text, str) and text:
+            return text
+    return None
 
 
 async def _execution_snapshot(
@@ -1896,8 +1944,12 @@ async def _prior_blocks(bench: Any, record: DiscussionSession) -> list[str]:
     return blocks
 
 
-async def _bot_name_map(session: AsyncSession) -> dict[str, str]:
+async def _bot_name_map(
+    session: AsyncSession, record: DiscussionSession | None = None
+) -> dict[str, str]:
     bots = await BotRegistry(session).list_all()
+    if record is not None:
+        bots = [_apply_execution_snapshot(record, bot) for bot in bots]
     return {bot.bot_id: bot.display_name for bot in bots}
 
 
@@ -1982,7 +2034,7 @@ async def _proposal_messages(
     blocks.append(_material("你的角色职责", role_responsibility(bot)))
     if revise:
         async with bench.db_session() as session:
-            names = await _bot_name_map(session)
+            names = await _bot_name_map(session, record)
             blocks.extend(
                 await _revise_blocks(session, record, bot_id, names)
             )
@@ -1997,7 +2049,12 @@ async def _proposal_messages(
         )
     user = "\n\n".join([*blocks, instruction])
     messages = [
-        {"role": "system", "content": _system_for(bot, memory, files_text, filename)},
+        {
+            "role": "system",
+            "content": _system_for(
+                bot, memory, files_text, filename, record.execution_snapshot
+            ),
+        },
         {"role": "user", "content": user},
     ]
     return bot, messages
@@ -2319,9 +2376,12 @@ async def _step_proposals(bench: Any, session_id: str) -> bool:
     )
 
 
-async def _bot_for(bench: Any, bot_id: str) -> BotInstance:
+async def _bot_for(
+    bench: Any, bot_id: str, record: DiscussionSession | None = None
+) -> BotInstance:
     async with bench.db_session() as session:
-        return await BotRegistry(session).get(bot_id)
+        bot = await BotRegistry(session).get(bot_id)
+    return _apply_execution_snapshot(record, bot) if record is not None else bot
 
 
 # ---------------------------------------------------------------------------
@@ -2393,9 +2453,11 @@ def _summary(justification: dict[str, str]) -> str:
     return ""
 
 
-_HOLLOW_BOUNDARY = re.compile(
-    r"F-\d{2,}|边界|失败|异常|并发|幂等|降级|权限|冲突|回滚|超时|校验|"
-    r"空值|空|无|至少|不超过|不少于|章节|验收"
+_HOLLOW_STRONG = re.compile(
+    r"F-\d{2,}|章节|验收|至少|不超过|不少于|空值|空列表|空字符串"
+)
+_HOLLOW_WEAK = re.compile(
+    r"边界|失败|异常|并发|幂等|降级|权限|冲突|回滚|超时|校验"
 )
 
 
@@ -2403,8 +2465,9 @@ def _is_hollow_ballot(ballot: ReviewBallot, primary_dim: str) -> bool:
     """A safe ballot with no concrete reason in the reviewer's own dimension.
 
     Applies to every round, so "all 3s" and "all 4/5" rubber stamps are both
-    caught: no dissent, all gates true, and the primary justification lacks an
-    F-xx/section/boundary word or is shorter than 18 characters.
+    caught: no dissent, all gates true, and the primary justification has no
+    F-xx/observable criterion.  A bare "无/空" compliment no longer counts as
+    evidence, and a short generic boundary phrase is still hollow.
     """
     if ballot.dissent_items:
         return False
@@ -2415,8 +2478,12 @@ def _is_hollow_ballot(ballot: ReviewBallot, primary_dim: str) -> bool:
     ).strip()
     if not justification:
         return True
-    if _HOLLOW_BOUNDARY.search(justification):
+    if _HOLLOW_STRONG.search(justification):
         return False
+    if _HOLLOW_WEAK.search(justification):
+        # "边界处理良好" is not evidence; a full sentence naming the concrete
+        # boundary/failure is.
+        return len(justification) < 18
     # No concrete id/section/boundary word: a long generic compliment is still
     # a hollow safe ballot, not evidence of review.
     return True
@@ -2513,7 +2580,7 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
             ).scalars()
             if not (row.payload or {}).get("stale")
         ]
-        names = await _bot_name_map(session)
+        names = await _bot_name_map(session, record)
         existing = {
             (row[0], row[1])
             for row in (
@@ -2553,7 +2620,7 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
         )
         try:
             messages = await _review_messages(bench, record, reviewer, proposal, names)
-            bot = await _bot_for(bench, reviewer)
+            bot = await _bot_for(bench, reviewer, record)
             ballot = await _review_ballot(
                 bench,
                 session_id,
@@ -2703,7 +2770,12 @@ async def _review_messages(
         [*blocks, _review_materials(record.requirement_text, author_name, proposal)]
     )
     return [
-        {"role": "system", "content": _system_for(bot, memory, files_text, "review.md")},
+        {
+            "role": "system",
+            "content": _system_for(
+                bot, memory, files_text, "review.md", record.execution_snapshot
+            ),
+        },
         {"role": "user", "content": user},
     ]
 
@@ -2941,7 +3013,7 @@ async def _proposal_features_for_round(
     bench: Any, record: DiscussionSession
 ) -> list[ProposalFeature]:
     async with bench.db_session() as session:
-        names = await _bot_name_map(session)
+        names = await _bot_name_map(session, record)
         proposals = [
             row
             for row in (
@@ -2977,6 +3049,7 @@ async def _synthesis_checkpoint(
     stage: str | None = None,
     increment_attempt: bool = False,
     lint_report: dict | None = None,
+    draft: dict | None = None,
 ) -> int:
     """Persist synthesis progress (stage, global attempt count, lint report)."""
     async with bench.db_session() as session:
@@ -2991,6 +3064,18 @@ async def _synthesis_checkpoint(
             checkpoint["synthesis_stage"] = stage
         if lint_report is not None:
             checkpoint["lint_report"] = lint_report
+        if draft is not None:
+            # Never replace a usable parsed draft with a later unparseable
+            # response: crash recovery should keep the best complete spec.
+            previous = checkpoint.get("synthesis_draft")
+            keep_previous = (
+                draft.get("verdict") is None
+                and isinstance(previous, dict)
+                and previous.get("round") == draft.get("round")
+                and isinstance(previous.get("verdict"), dict)
+            )
+            if not keep_previous:
+                checkpoint["synthesis_draft"] = draft
         await store.save(locked.model_copy(update={"checkpoint": checkpoint}))
         await session.commit()
     return attempts
@@ -3000,7 +3085,7 @@ async def _leader_materials(
     bench: Any, record: DiscussionSession
 ) -> tuple[list[str], list[str]]:
     async with bench.db_session() as session:
-        names = await _bot_name_map(session)
+        names = await _bot_name_map(session, record)
         proposals = [
             proposal
             for proposal in (
@@ -3110,7 +3195,8 @@ async def _forced_convergence_note(
     if threshold is None or state.current_round < state.budget.max_rounds:
         return None
     conditions_met = (
-        state.all_required_hard_gates_pass
+        state.review_quorum_met
+        and state.all_required_hard_gates_pass
         and state.score_spread is not None
         and state.score_spread <= threshold
         and (
@@ -3205,7 +3291,10 @@ async def _run_post_review(
     generation: DiscussionGenerationToken,
 ) -> ArbitrationResult | None:
     async with bench.db_session() as session:
-        bots = await BotRegistry(session).list_all()
+        bots = [
+            _apply_execution_snapshot(record, bot)
+            for bot in await BotRegistry(session).list_all()
+        ]
     proposers = record.proposer_bot_ids or record.participant_bot_ids
     reviewers = select_reviewers(
         bots,
@@ -3232,7 +3321,11 @@ async def _run_post_review(
             {
                 "role": "system",
                 "content": _system_for(
-                    bot, memory, files_text, "post_synthesis_review.md"
+                    bot,
+                    memory,
+                    files_text,
+                    "post_synthesis_review.md",
+                    record.execution_snapshot,
                 ),
             },
             {"role": "user", "content": "\n\n".join(blocks)},
@@ -3315,7 +3408,13 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
-            "content": _system_for(bot, memory, files_text, "leader_synthesis.md"),
+            "content": _system_for(
+                bot,
+                memory,
+                files_text,
+                "leader_synthesis.md",
+                record.execution_snapshot,
+            ),
         },
         {
             "role": "user",
@@ -3339,6 +3438,17 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
     post_review_exhausted = False
     attempts = int(record.checkpoint.get("synthesis_attempts", 0))
     last_text = ""
+    # Crash recovery: the attempt counter is persisted before the model call,
+    # so a restart may see the cap reached with no in-memory output.  Restore
+    # the last parsed draft instead of fabricating a placeholder spec.
+    resumed_exhausted = attempts >= MAX_SYNTHESIS_ATTEMPTS
+    if resumed_exhausted:
+        draft = record.checkpoint.get("synthesis_draft")
+        if isinstance(draft, dict) and int(draft.get("round") or -1) == round_no:
+            spec = str(draft.get("spec") or "")
+            raw_verdict = draft.get("verdict")
+            if isinstance(raw_verdict, dict):
+                verdict = raw_verdict
     try:
         while attempts < MAX_SYNTHESIS_ATTEMPTS:
             attempts = await _synthesis_checkpoint(
@@ -3354,6 +3464,11 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
             )
             last_text = result.text or ""
             spec, verdict = _parse_leader_output(last_text)
+            await _synthesis_checkpoint(
+                bench,
+                session_id,
+                draft={"round": round_no, "spec": spec, "verdict": verdict},
+            )
             if verdict is None:
                 if attempts < MAX_SYNTHESIS_ATTEMPTS:
                     messages = [
@@ -3442,13 +3557,53 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
         )
         return False
 
+    if not spec.strip() and attempts >= MAX_SYNTHESIS_ATTEMPTS:
+        await _system(
+            bench,
+            session_id,
+            "leader_synthesis_failed",
+            f"Leader 连续 {attempts} 次未能生成可解析的规格，"
+            "已终止自动流程，等待人工处理。",
+            round_no=round_no,
+            attempts=attempts,
+        )
+        await _synthesis_checkpoint(
+            bench,
+            session_id,
+            stage="synthesis_failed",
+        )
+        async with bench.db_session() as session:
+            store = DiscussionSessionStore(session)
+            locked = await store.get_locked(session_id)
+            await store.save(
+                locked.model_copy(update={"status": "budget_exhausted"})
+            )
+            await session.commit()
+        return False
     if verdict is None:
         verdict = {
             "ok": False,
             "reason": "Leader 的自查 JSON 无法解析",
             "dissent_items": [],
         }
-        spec = spec or "（Leader 未输出可解析的规格）"
+    if (
+        lint_result is None
+        and spec
+        and resumed_exhausted
+    ):
+        lint_result = lint_synthesized_spec(
+            spec,
+            proposal_features=proposal_features,
+            unresolved_dissent=review_dissent,
+            resolved_dissent=resolved_dissent,
+            declared_dissent=list(verdict.get("dissent_items") or []),
+        )
+    selfcheck_exhausted = bool(
+        resumed_exhausted
+        and verdict is not None
+        and not verdict.get("ok")
+        and spec
+    )
     if lint_result is not None and not lint_result.ok:
         lint_exhausted = True
         report = lint_report_payload(lint_result)
@@ -3479,6 +3634,54 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
             stage="lint_blocked",
             lint_report=report,
         )
+    if (
+        lint_result is not None
+        and lint_result.ok
+        and post_review is None
+        and not post_review_exhausted
+        and resumed_exhausted
+    ):
+        # A restart can land after the model answered but before submit.  The
+        # draft is already persisted; finish the independent review instead of
+        # skipping the gate (or spending another synthesis attempt).
+        stage = str((record.checkpoint or {}).get("synthesis_stage") or "")
+        if stage == "post_review_blocked":
+            try:
+                post_review = ArbitrationResult.model_validate(
+                    {
+                        "blocked": True,
+                        "issues": [
+                            issue
+                            for verdict_payload in record.post_review_summary
+                            for issue in (
+                                verdict_payload.get("blocking_issues") or []
+                            )
+                        ],
+                        "verdicts": record.post_review_summary,
+                        "summary": "终稿独立评审判定阻塞（会话恢复）。",
+                    }
+                )
+            except ValueError:
+                post_review = None
+            if post_review is not None:
+                post_review_exhausted = True
+        elif stage != "ready_for_human":
+            await _synthesis_checkpoint(
+                bench,
+                session_id,
+                stage="post_review",
+                lint_report=lint_report_payload(lint_result),
+            )
+            post_review = await _run_post_review(
+                bench,
+                session_id,
+                record,
+                spec,
+                lint_report=lint_report_payload(lint_result),
+                generation=generation,
+            )
+            if post_review is not None and post_review.blocked:
+                post_review_exhausted = True
     if post_review_exhausted and post_review is not None:
         await _synthesis_checkpoint(
             bench,
@@ -3505,6 +3708,14 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
                 *(post_review.high_priority_notes if post_review else []),
                 *(
                     [
+                        f"Leader 自查未通过：{str(verdict.get('reason') or '').strip() or '未通过自查'}"
+                    ]
+                    if selfcheck_exhausted
+                    and (lint_result is None or lint_result.ok)
+                    else []
+                ),
+                *(
+                    [
                         f"终稿 Linter 未通过：{issue.section} / {issue.message}"
                         for issue in (lint_result.issues if lint_result else [])
                         if issue.severity == "error"
@@ -3515,7 +3726,12 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
             ]
         )
     )
-    if verdict.get("ok") or lint_exhausted or post_review_exhausted:
+    if (
+        verdict.get("ok")
+        or lint_exhausted
+        or post_review_exhausted
+        or selfcheck_exhausted
+    ):
         if not lint_exhausted and not post_review_exhausted:
             await _synthesis_checkpoint(
                 bench,
@@ -3539,6 +3755,7 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
         dissent,
         str(verdict.get("reason") or "").strip() or "未通过自查",
         round_no,
+        review_dissent=review_dissent,
         generation=generation,
     )
 
@@ -3597,6 +3814,7 @@ async def _leader_request_revision(
     reason: str,
     round_no: int,
     *,
+    review_dissent: list[str] | None = None,
     generation: DiscussionGenerationToken | None = None,
 ) -> bool:
     await _checkpoint(
@@ -3614,6 +3832,15 @@ async def _leader_request_revision(
         round_no=round_no,
         payload={"action": "request_revision", "text": reason},
     )
+    record = await _get(bench, session_id)
+    proposal_features = await _proposal_features_for_round(bench, record)
+    lint_result = lint_synthesized_spec(
+        spec,
+        proposal_features=proposal_features,
+        unresolved_dissent=review_dissent or [],
+        resolved_dissent=record.resolved_dissent_items(),
+    )
+    lint_payload: dict | None = None
     started: DiscussionSession | None = None
     forced = False
     forced_dissent: list[str] = dissent
@@ -3632,6 +3859,23 @@ async def _leader_request_revision(
             forced_dissent = list(
                 dict.fromkeys([*dissent, f"Leader 未满意：{reason}"])
             )
+            if not lint_result.ok:
+                # A forced submit at the round limit must still pass the
+                # deterministic gate; record every error for the human instead
+                # of silently bypassing the Linter.
+                lint_payload = lint_report_payload(lint_result)
+                forced_dissent = list(
+                    dict.fromkeys(
+                        [
+                            *forced_dissent,
+                            *(
+                                f"终稿 Linter 未通过：{issue.section} / {issue.message}"
+                                for issue in lint_result.issues
+                                if issue.severity == "error"
+                            ),
+                        ]
+                    )
+                )
             try:
                 await submit_decision(
                     session_id,
@@ -3659,6 +3903,22 @@ async def _leader_request_revision(
                 ) from exc
             return False
     if forced:
+        if lint_payload is not None:
+            await _system(
+                bench,
+                session_id,
+                "leader_lint_failed",
+                "轮次到顶时 Leader 仍未满意，强制提交前 Linter 发现错误；"
+                "错误已并入决策包等待人工裁决。",
+                round_no=round_no,
+                lint_report=lint_payload,
+            )
+            await _synthesis_checkpoint(
+                bench,
+                session_id,
+                stage="lint_blocked",
+                lint_report=lint_payload,
+            )
         await _system(
             bench,
             session_id,

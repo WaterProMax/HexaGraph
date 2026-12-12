@@ -163,6 +163,18 @@ function rowCells(proposalId: string): string[] {
 afterEach(cleanup);
 
 describe("ScorePanel scoring table", () => {
+  it("shows the extended round budget after a human extension", () => {
+    renderPanel({
+      session: makeSession({
+        current_round: 4,
+        human_round_extensions: [{ added_rounds: 1, reason: "补充修改" }],
+      }),
+    });
+    expect(screen.getByTestId("disc-score-panel").textContent).toContain(
+      "第 4 / 4 轮",
+    );
+  });
+
   it("shows the round and one column per reviewer with averages", () => {
     renderPanel();
     const panel = screen.getByTestId("disc-score-panel");

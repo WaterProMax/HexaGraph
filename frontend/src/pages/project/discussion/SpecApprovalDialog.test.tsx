@@ -272,6 +272,30 @@ describe("SpecApprovalDialog", () => {
     expect(screen.getByTestId("disc-revision-1").textContent).toContain("上一版意见");
   });
 
+  it("treats a demoted single non-high-risk block as passed", () => {
+    renderDialog({
+      session: makeSession({
+        checkpoint: { synthesis_stage: "ready_for_human" },
+        post_review_summary: [
+          {
+            reviewer_bot_id: "bot-a",
+            approved: true,
+            blocking_issues: [],
+            non_blocking_notes: ["高优提示（单票非高危，已交人类确认）：untestable_or_infeasible / F-02"],
+            dimension_verdicts: { testability: "pass" },
+            summary: "通过（单票已降级）",
+          },
+        ],
+      }),
+    });
+    expect(screen.getByTestId("disc-quality-post-review").textContent).toContain(
+      "通过",
+    );
+    expect(screen.getByTestId("disc-quality-post-review").textContent).not.toContain(
+      "阻塞",
+    );
+  });
+
   it("requires a non-blank reject comment, then resolves, recreates and runs the next round", async () => {
     const created = makeSession({
       session_id: "session-2",

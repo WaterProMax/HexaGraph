@@ -351,6 +351,102 @@ async def test_wide_spread_revises_then_converges_in_second_round(app) -> None:
 
 
 @pytest.mark.asyncio
+async def test_old_round_dissent_does_not_force_lint_retry(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, _bots, _project_id, session_id = await _setup(
+        app, ["Leader", "Alice", "Bob"]
+    )
+    old_dissent = "第一轮已修复的分歧：是否支持跨校区。"
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        # Round 1 fails convergence on spread and records a dissent.
+        provider.push(
+            _review(value=3, feasibility=3, testability=3, clarity=3, dissent=[old_dissent])
+        )
+        provider.push(_review(value=5, feasibility=5, testability=5, clarity=4))
+        # Round 2 is clean: the dissent is gone from every fresh ballot.
+        provider.push(_proposal(LEADER_BODY + " 第二版"))
+        provider.push(_proposal(ALICE_BODY + " 第二版"))
+        provider.push(_review())
+        provider.push(_review())
+        provider.push(_leader_reply(authors=["Alice", "Bob"]))
+        await driver.run_session(bench, session_id)
+        await _wait(bench, session_id)
+    finally:
+        await client.aclose()
+
+    record = await _get(bench, session_id)
+    assert record.current_round == 2
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    assert record.checkpoint["synthesis_attempts"] == 1
+    assert old_dissent not in record.decision_package.dissent_items
+    messages = await _messages(bench, session_id)
+    assert not any(
+        message["payload"].get("event") == "leader_lint_retry"
+        for message in messages
+    )
+    assert not any(
+        message["payload"].get("event") == "leader_lint_failed"
+        for message in messages
+    )
+
+
+@pytest.mark.asyncio
+async def test_restart_with_exhausted_attempts_reuses_draft_without_placeholder(app) -> None:
+    bench = app.state.workbench
+    provider = app.state.provider
+    client, _bots, _project_id, session_id = await _setup(
+        app, ["Leader", "Alice", "Bob"]
+    )
+    try:
+        provider.push(_proposal(LEADER_BODY))
+        provider.push(_proposal(ALICE_BODY))
+        provider.push(_review())
+        provider.push(_review())
+        # Stop after reviews: converge, but do not run the Leader yet.
+        assert await driver.step(bench, session_id)  # group
+        assert await driver.step(bench, session_id)  # proposals
+        assert await driver.step(bench, session_id)  # reviews + converge
+    finally:
+        await client.aclose()
+
+    spec, verdict = driver._parse_leader_output(
+        _leader_reply(authors=["Alice", "Bob"])
+    )
+    assert verdict is not None
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(session_id)
+        checkpoint = dict(locked.checkpoint or {})
+        checkpoint.update(
+            {
+                "synthesis_attempts": 3,
+                "synthesis_stage": "synthesizing",
+                "synthesis_draft": {"round": 1, "spec": spec, "verdict": verdict},
+            }
+        )
+        await store.save(locked.model_copy(update={"checkpoint": checkpoint}))
+        await session.commit()
+
+    await driver.run_session(bench, session_id)
+    await _wait(bench, session_id)
+
+    record = await _get(bench, session_id)
+    assert record.status == "converged_pending_human"
+    assert record.decision_package is not None
+    assert record.decision_package.body_md == spec
+    assert "（Leader 未输出可解析的规格）" not in record.decision_package.body_md
+    assert record.checkpoint["synthesis_attempts"] == 3
+    assert not any(
+        "需求规格综合与自查" in call["messages"][0]["content"]
+        for call in provider.calls
+    )
+
+
+@pytest.mark.asyncio
 async def test_request_changes_resynthesizes_in_same_session_with_prior_revision(app) -> None:
     bench = app.state.workbench
     provider = app.state.provider
@@ -759,6 +855,7 @@ async def test_grouping_freezes_execution_snapshot_and_warns_dimension_gaps(app)
         assert snapshot["participants"][bots[0]]["primary_dimension"] == "clarity"
         assert snapshot["prompts"]["leader_synthesis.md"]["version"] == 2
         assert len(snapshot["prompts"]["leader_synthesis.md"]["sha256"]) == 64
+        assert "需求规格综合与自查" in snapshot["prompts"]["leader_synthesis.md"]["text"]
         assert set(record.tokens_by_phase) >= {
             "proposal",
             "review",

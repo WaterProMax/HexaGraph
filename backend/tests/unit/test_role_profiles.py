@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+from app.discussion import driver
 from app.discussion.role_profiles import (
     DIMENSIONS,
     check_dimension_coverage,
@@ -69,3 +72,42 @@ def test_role_responsibility_is_conditional_on_dimension() -> None:
     assert "验收标准" in role_responsibility(_bot("QA", "qa"))
     assert "核心痛点" in role_responsibility(_bot("PM", "pm"))
     assert "术语" in role_responsibility(_bot("Lead", "leader"))
+
+
+def test_execution_snapshot_overrides_live_bot_fields() -> None:
+    bot = _bot("Live", "developer")
+    record = SimpleNamespace(
+        execution_snapshot={
+            "participants": {
+                bot.bot_id: {
+                    "display_name": "Frozen",
+                    "role_template": "qa",
+                    "primary_dimension": "testability",
+                    "model": "frozen-model",
+                    "provider_ref": "frozen-provider",
+                }
+            }
+        }
+    )
+    frozen = driver._apply_execution_snapshot(record, bot)
+    assert frozen.display_name == "Frozen"
+    assert frozen.role_template == "qa"
+    assert frozen.primary_dimension == "testability"
+    assert frozen.model == "frozen-model"
+    assert frozen.provider_ref == "frozen-provider"
+
+
+def test_execution_snapshot_leaves_unknown_bots_unchanged() -> None:
+    bot = _bot("Live", "developer")
+    record = SimpleNamespace(execution_snapshot={"participants": {}})
+    assert driver._apply_execution_snapshot(record, bot) == bot
+
+
+def test_snapshot_prompt_prefers_frozen_text() -> None:
+    assert (
+        driver._snapshot_prompt(
+            {"prompts": {"review.md": {"text": "FROZEN"}}}, "review.md"
+        )
+        == "FROZEN"
+    )
+    assert driver._snapshot_prompt({"prompts": {}}, "review.md") is None

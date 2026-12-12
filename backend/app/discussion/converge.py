@@ -158,6 +158,7 @@ async def build_round_state(
     received_reviews = 0
     review_quorum_met = True
     absent_bot_ids: list[str] = []
+    current_dissent: list[str] = []
     max_dimension_spread: float | None = None
     dimension_spread_values: dict[str, float] = {}
     dimension_scores: dict[str, float] = {}
@@ -180,6 +181,13 @@ async def build_round_state(
         if round_no == record.current_round:
             ballots = [
                 ballot for ballots in reviews.values() for ballot in ballots
+            ]
+            # Dissent is round-scoped: an issue raised in round 1 and actually
+            # fixed in round 2 must not keep blocking convergence (or the
+            # Leader Linter) forever.  Only the current round's ballots plus
+            # explicit caller-provided items count.
+            current_dissent = [
+                item for ballot in ballots for item in ballot.dissent_items
             ]
             proposal_ids = [proposal.proposal_id for proposal in proposals]
             spread = proposal_spread(ballots, proposal_ids)
@@ -212,21 +220,7 @@ async def build_round_state(
             review_quorum_met = quorum_met
             absent = checkpoint.get(f"round_{round_no}_absent") or []
             absent_bot_ids = [str(item) for item in absent]
-    review_rows = list(
-        (
-            await session.execute(
-                select(DiscussionReviewRow)
-                .where(DiscussionReviewRow.session_id == record.session_id)
-                .order_by(
-                    DiscussionReviewRow.proposal_id,
-                    DiscussionReviewRow.reviewer_bot_id,
-                )
-            )
-        ).scalars()
-    )
-    dissent: list[str] = []
-    for row in review_rows:
-        dissent.extend(ReviewBallot.model_validate(row.payload).dissent_items)
+    dissent: list[str] = list(current_dissent)
     dissent.extend(extra_dissent or [])
     latest = counts[-1] if counts else 0
     return DiscussionRoundState(
