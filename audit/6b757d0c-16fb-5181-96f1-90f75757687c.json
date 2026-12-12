@@ -331,8 +331,8 @@
     },
     {
       "code": "W7-06",
-      "state": "pending",
-      "revision": 51
+      "state": "ready",
+      "revision": 52
     },
     {
       "code": "W7-07",
@@ -406,8 +406,8 @@
     },
     {
       "code": "W1-08-R1",
-      "state": "verifying",
-      "revision": 6
+      "state": "done",
+      "revision": 7
     }
   ]
 }
