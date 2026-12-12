@@ -146,13 +146,13 @@
     },
     {
       "code": "W3-09",
-      "state": "verifying",
-      "revision": 8
+      "state": "done",
+      "revision": 9
     },
     {
       "code": "W3-10",
-      "state": "pending",
-      "revision": 2
+      "state": "ready",
+      "revision": 3
     },
     {
       "code": "W4-01",
