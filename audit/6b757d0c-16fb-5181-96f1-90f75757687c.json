@@ -111,8 +111,8 @@
     },
     {
       "code": "W3-02",
-      "state": "verifying",
-      "revision": 54
+      "state": "done",
+      "revision": 55
     },
     {
       "code": "W3-03",
@@ -141,13 +141,13 @@
     },
     {
       "code": "W3-08",
-      "state": "pending",
-      "revision": 16
+      "state": "needs_human",
+      "revision": 20
     },
     {
       "code": "W3-09",
-      "state": "pending",
-      "revision": 2
+      "state": "blocked",
+      "revision": 3
     },
     {
       "code": "W3-10",
@@ -331,8 +331,8 @@
     },
     {
       "code": "W7-06",
-      "state": "ready",
-      "revision": 52
+      "state": "verifying",
+      "revision": 55
     },
     {
       "code": "W7-07",
