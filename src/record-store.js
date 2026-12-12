@@ -1,10 +1,11 @@
 'use strict';
 
 /**
- * 记录存储 CRUD 接口（C1）。
+ * 记录存储 CRUD 接口（C1）与整体恢复接口（C2）。
  *
  * 基于 L5 本地存储适配器（src/storage/adapter.js）与 L6 记录模型（src/record.js），
- * 提供新增、修改、删除、查询四项能力。只做存储与查询，不做汇总与导出。
+ * 提供新增、修改、删除、查询四项能力，以及供导入/恢复场景使用的整体替换能力。
+ * 只做存储与查询，不做汇总与导出。
  *
  * 存储布局：
  *   全部记录以数组形式保存在单个键 `records` 下（适配器会加 `ledger:` 前缀）。
@@ -12,14 +13,19 @@
  * 写操作语义：
  *   每次写操作都先落盘、后返回；落盘失败不修改内存视图，直接返回 storage_write_failed。
  *
- * 返回契约（四个接口统一）：
+ * 返回契约（C1 四个接口统一）：
  *   成功 → { success: true, records: [...] }        // add / delete / query
  *          { success: true, updated: {...} }        // update
  *   失败 → { success: false, error, field?, message? }
  *
+ * 返回契约（C2 restoreRecords）：
+ *   成功 → { restored_count: number }
+ *   失败 → { error: 'invalid_format' | 'storage_write_failed' }
+ *
  * 错误码：
  *   record_not_found     记录不存在（update / delete）
  *   storage_write_failed 写盘异常
+ *   invalid_format       恢复数据整体格式非法（restoreRecords）
  *   其余为记录模型校验错误（invalid_amount / invalid_date / invalid_type /
  *   invalid_category / invalid_id / invalid_note / note_too_long / invalid_input）
  *   以及查询参数错误 invalid_query。
@@ -36,6 +42,12 @@ const QUERY_KEYS = ['month', 'category_id', 'keyword', 'type'];
 
 /** 月份格式 YYYY-MM */
 const MONTH_PATTERN = /^(\d{4})-(\d{2})$/;
+
+/** 恢复接口错误码 */
+const RESTORE_ERRORS = {
+  INVALID_FORMAT: 'invalid_format',
+  STORAGE_WRITE_FAILED: 'storage_write_failed'
+};
 
 /**
  * 构造失败结果。
@@ -315,10 +327,51 @@ async function queryRecords(query) {
   return ok({ records: matched });
 }
 
+/**
+ * 整体替换全部记录（C2，供导入 / 恢复场景使用）。
+ *
+ * 语义：
+ *   1. 先按记录模型（createRecord）校验全量记录；任一条非法即整体失败，
+ *      返回 { error: 'invalid_format' }，且不写入任何数据（避免部分覆盖）。
+ *   2. 全部有效时，用原适配器与 RECORDS_KEY 一次性整体替换（单次 setItem），
+ *      成功返回 { restored_count: records.length }。
+ *   3. 写盘异常返回 { error: 'storage_write_failed' }，原有数据保持不变。
+ *
+ * 传入空数组是合法的，表示清空全部记录，返回 { restored_count: 0 }。
+ *
+ * @param {Array<object>} records 整体覆盖恢复的记录列表
+ * @returns {Promise<{restored_count: number} | {error: string}>}
+ */
+async function restoreRecords(records) {
+  if (!Array.isArray(records)) {
+    return { error: RESTORE_ERRORS.INVALID_FORMAT };
+  }
+
+  // 先全量校验，全部通过后才落盘，保证不会部分覆盖
+  const normalized = [];
+  for (const item of records) {
+    const created = createRecord(item);
+    if (!created.record) {
+      return { error: RESTORE_ERRORS.INVALID_FORMAT };
+    }
+    normalized.push(created.record);
+  }
+
+  try {
+    await writeAll(normalized);
+  } catch (err) {
+    return { error: RESTORE_ERRORS.STORAGE_WRITE_FAILED };
+  }
+
+  return { restored_count: normalized.length };
+}
+
 module.exports = {
   addRecord,
   updateRecord,
   deleteRecord,
   queryRecords,
-  RECORDS_KEY
+  restoreRecords,
+  RECORDS_KEY,
+  RESTORE_ERRORS
 };
