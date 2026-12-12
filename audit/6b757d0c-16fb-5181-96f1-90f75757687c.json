@@ -331,13 +331,13 @@
     },
     {
       "code": "W7-06",
-      "state": "verifying",
-      "revision": 55
+      "state": "done",
+      "revision": 56
     },
     {
       "code": "W7-07",
-      "state": "pending",
-      "revision": 16
+      "state": "running",
+      "revision": 25
     },
     {
       "code": "W7-08",
@@ -346,13 +346,13 @@
     },
     {
       "code": "W7-09",
-      "state": "pending",
-      "revision": 16
+      "state": "verifying",
+      "revision": 20
     },
     {
       "code": "W7-10",
-      "state": "pending",
-      "revision": 16
+      "state": "needs_human",
+      "revision": 20
     },
     {
       "code": "W8-01",
