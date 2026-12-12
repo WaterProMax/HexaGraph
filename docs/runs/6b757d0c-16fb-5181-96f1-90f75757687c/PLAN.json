@@ -1037,7 +1037,7 @@
         "N-08",
         "M3"
       ],
-      "description": "编写 index.wxss 与 index.wxml 收支符号节点：375px 宽屏下金额键盘与九宫格不截断不重叠（弹性布局、九宫格换行、金额区省略处理），主要按钮点击区不小于 44×44pt（≥88rpx），收支除颜色外带 +/− 符号（模板渲染 .amount-sign 节点并含 +/− 文本，样式层 ::before 作为补充）。配套 tests/panel.layout.test.js 断言这些样式约定，并断言模板实际渲染符号节点与符号文本。完成定义：node --test tests/panel.layout.test.js 全部通过。",
+      "description": "编写 index.wxss 与 index.wxml 收支符号节点：375px 宽屏下金额键盘与九宫格不截断不重叠（弹性布局、九宫格换行、金额区省略处理），主要按钮点击区不小于 44×44pt（≥88rpx），收支除颜色外带 +/− 符号（模板渲染 .amount-sign 节点并含 +/− 文本，样式层 ::before 作为补充）。配套 tests/panel.layout.test.js 断言这些样式约定，并断言模板实际渲染符号节点与符号文本。完成定义：node --test tests/panel.layout.test.js 全部通过。写入范围需包含 src/panel/index.wxml，以便在金额展示区渲染 .amount-sign 节点（含 amount-sign--expense/amount-sign--income 变体与 +/− 文本）。",
       "inputs": [
         "src/panel/index.wxml"
       ],
@@ -1057,6 +1057,33 @@
             "tests/panel.layout.test.js"
           ],
           "pass_criteria": "测试断言 wxss 含最小高度 ≥88rpx 的按钮、九宫格换行规则、+/− 符号文本，全部通过",
+          "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/panel.layout.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/panel.layout.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/panel.layout.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
           "from_criterion": "N-08 主要按钮点击区域不小于 44×44pt；N-07 375px 下不截断不重叠"
         },
         {

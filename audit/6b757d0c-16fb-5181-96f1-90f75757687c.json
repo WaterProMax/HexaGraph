@@ -111,8 +111,8 @@
     },
     {
       "code": "W3-02",
-      "state": "needs_human",
-      "revision": 29
+      "state": "pending",
+      "revision": 40
     },
     {
       "code": "W3-03",
@@ -142,7 +142,7 @@
     {
       "code": "W3-08",
       "state": "blocked",
-      "revision": 7
+      "revision": 11
     },
     {
       "code": "W3-09",
@@ -251,8 +251,8 @@
     },
     {
       "code": "W5-10",
-      "state": "verifying",
-      "revision": 9
+      "state": "done",
+      "revision": 10
     },
     {
       "code": "W6-01",
@@ -331,13 +331,13 @@
     },
     {
       "code": "W7-06",
-      "state": "needs_human",
-      "revision": 30
+      "state": "pending",
+      "revision": 41
     },
     {
       "code": "W7-07",
       "state": "blocked",
-      "revision": 7
+      "revision": 11
     },
     {
       "code": "W7-08",
@@ -347,12 +347,12 @@
     {
       "code": "W7-09",
       "state": "blocked",
-      "revision": 7
+      "revision": 11
     },
     {
       "code": "W7-10",
       "state": "blocked",
-      "revision": 7
+      "revision": 11
     },
     {
       "code": "W8-01",
@@ -362,42 +362,42 @@
     {
       "code": "W8-02",
       "state": "blocked",
-      "revision": 14
+      "revision": 18
     },
     {
       "code": "W8-03",
       "state": "blocked",
-      "revision": 14
+      "revision": 18
     },
     {
       "code": "W8-04",
       "state": "blocked",
-      "revision": 14
+      "revision": 18
     },
     {
       "code": "W8-05",
       "state": "blocked",
-      "revision": 14
+      "revision": 18
     },
     {
       "code": "W8-06",
       "state": "blocked",
-      "revision": 14
+      "revision": 18
     },
     {
       "code": "W8-07",
       "state": "blocked",
-      "revision": 14
+      "revision": 18
     },
     {
       "code": "W8-08",
       "state": "blocked",
-      "revision": 14
+      "revision": 18
     },
     {
       "code": "W8-09",
       "state": "blocked",
-      "revision": 27
+      "revision": 31
     },
     {
       "code": "W8-10",
