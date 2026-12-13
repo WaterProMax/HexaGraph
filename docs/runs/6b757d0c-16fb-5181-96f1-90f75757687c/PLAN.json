@@ -3945,7 +3945,8 @@
         "W6-05",
         "W6-07",
         "W7-07",
-        "W8-01"
+        "W8-01",
+        "W7-04-R1"
       ],
       "points": 1,
       "priority": "P0",
@@ -4169,13 +4170,14 @@
         "C1",
         "C8"
       ],
-      "description": "修复 W7-04 exportText 与 W7-05 line-parser 的收支文本契约不一致：当前 exportText 把 M1 记录 type（'expense'/'income'）原样写入导出文本，而 line-parser 只接受 '支出'/'收入'，导致 importText 无法恢复自身导出的文本（实测 parseLine 对 exportText 输出返回 invalid_format）。要求：exportText 在序列化前把 type 映射为 '支出'/'income'→'收入' 的中文文本（与 line-parser 的 ALLOWED_TYPES 一致），保证 exportText→importText 往返无损；不得破坏既有行为：行数等于记录条数、末尾无多余空行、N=0 返回 ''、逐条调用 serializeRecord、M1 下划线字段到 L3 驼峰字段映射、错误码 invalid_storage/query_failed/serialize_failed。回归标准：新增 tests/export-text-type-mapping.test.js 断言导出文本中收支字段为 '支出'/'收入' 且可被 parseLine 解析成功；既有 tests/export-text.test.js 与 tests/import-text.test.js 全部通过。",
+      "description": "修复 W7-04 exportText 与 W7-05 line-parser 的收支文本契约不一致：exportText 在序列化前把 M1 记录 type（'expense'/'income'）映射为 '支出'/'收入'（与 line-parser 的 ALLOWED_TYPES 一致），保证 exportText→importText 往返无损；不得破坏既有行为：行数等于记录条数、末尾无多余空行、N=0 返回 ''、逐条调用 serializeRecord、M1 下划线字段到 L3 驼峰字段映射、错误码 invalid_storage/query_failed/serialize_failed。\n\n回归标准：\n1) 新增 tests/export-text-type-mapping.test.js 断言导出文本中收支字段为 '支出'/'收入' 且可被 parseLine 解析成功（已实现并通过）；\n2) tests/export-text.test.js 全部通过——需把该文件中三处把收支字段期望为英文 'expense'/'income' 的断言改为 '支出'/'收入'（第 134 行整体行比对、第 257 行逐行字段比对、第 388 行真实存储联调期望行），其余断言一律保持不变；\n3) tests/import-text.test.js 全部通过。\n\nwrite_set 需增加 tests/export-text.test.js。 请同时检查逐行整体比对 expectedLines 中的收支字段（约第 285 行），原始记录仍用英文枚举，仅文本期望使用中文。保留全部业务断言与新回归用例。",
       "inputs": [
         "src/records/export-text.js"
       ],
       "write_set": [
         "src/records/export-text.js",
-        "tests/export-text-type-mapping.test.js"
+        "tests/export-text-type-mapping.test.js",
+        "tests/export-text.test.js"
       ],
       "outputs": [
         "src/records/export-text.js",
@@ -4221,7 +4223,8 @@
         }
       ],
       "depends_on": [
-        "W7-04"
+        "W7-04",
+        "W7-08"
       ],
       "points": 1,
       "priority": "P0",
