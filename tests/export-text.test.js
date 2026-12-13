@@ -15,6 +15,11 @@
  *      分类 / 备注（含空备注与 50 字备注）的记录，导出恰为 10 行，
  *      每行 5 个字段，逐行字段值与输入记录完全一致，金额恒为两位小数。
  *
+ * 收支文本契约：M1 记录的 type 为 'expense' / 'income'，导出文本的收支字段
+ * 必须是 '支出' / '收入'（与 line-parser 的 ALLOWED_TYPES 一致），
+ * 以保证 exportText → importText 往返无损。因此本文件中原始记录仍用英文枚举，
+ * 而文本期望一律使用中文。
+ *
  * 说明：全部断言针对真实业务模块 src/records/export-text.js，
  * 存储对象通过参数注入，不写文件、不发起网络请求。
  */
@@ -58,6 +63,17 @@ function makeRecord(overrides) {
     },
     overrides
   );
+}
+
+/**
+ * 把 M1 记录的英文收支枚举映射为导出文本的中文收支字段
+ * （测试侧独立实现，不复用业务模块，避免用被测代码自证）。
+ *
+ * @param {string} type 'expense' / 'income'
+ * @returns {string} '支出' / '收入'
+ */
+function expectedTypeText(type) {
+  return type === 'expense' ? '支出' : '收入';
 }
 
 /**
@@ -130,9 +146,9 @@ test('M1 下划线字段映射为 L3 驼峰字段并按字段顺序输出', asyn
   const lines = text.split(LINE_SEPARATOR);
 
   assert.strictEqual(lines.length, 2);
-  // 日期、收支、金额（两位小数）、分类、备注
-  assert.strictEqual(lines[0], ['2024-03-05', 'income', '35.00', 'salary', '工资'].join(DELIMITER));
-  assert.strictEqual(lines[1], ['2024-03-06', 'expense', '0.05', 'transport', ''].join(DELIMITER));
+  // 日期、收支（中文文本）、金额（两位小数）、分类、备注
+  assert.strictEqual(lines[0], ['2024-03-05', '收入', '35.00', 'salary', '工资'].join(DELIMITER));
+  assert.strictEqual(lines[1], ['2024-03-06', '支出', '0.05', 'transport', ''].join(DELIMITER));
 });
 
 test('10 条记录导出恰 10 行且逐行字段一致（F-10）', async () => {
@@ -245,7 +261,7 @@ test('10 条记录导出恰 10 行且逐行字段一致（F-10）', async () => 
   const lines = text.split(LINE_SEPARATOR);
   assert.strictEqual(lines.length, 10, '10 条记录必须导出恰 10 行');
 
-  // 3) 逐行 5 个字段，且字段值与输入记录完全一致
+  // 3) 逐行 5 个字段，且字段值与输入记录完全一致（收支字段为中文文本）
   for (let i = 0; i < records.length; i += 1) {
     const record = records[i];
     const fields = lines[i].split(DELIMITER);
@@ -254,7 +270,11 @@ test('10 条记录导出恰 10 行且逐行字段一致（F-10）', async () => 
     assert.strictEqual(fields.length, 5, '每行字段数固定为 5');
 
     assert.strictEqual(fields[0], record.date, '第 ' + (i + 1) + ' 行日期必须与输入一致');
-    assert.strictEqual(fields[1], record.type, '第 ' + (i + 1) + ' 行收支必须与输入一致');
+    assert.strictEqual(
+      fields[1],
+      expectedTypeText(record.type),
+      '第 ' + (i + 1) + ' 行收支必须映射为中文文本'
+    );
     assert.strictEqual(
       fields[2],
       expectedAmountText(record.amount_cents),
@@ -278,11 +298,11 @@ test('10 条记录导出恰 10 行且逐行字段一致（F-10）', async () => 
   );
   assert.strictEqual(lines[4].split(DELIMITER)[2], '0.00', '0 分必须输出为 0.00');
 
-  // 5) 行序与输入记录顺序一致（逐行整体比对）
+  // 5) 行序与输入记录顺序一致（逐行整体比对；原始记录用英文枚举，文本期望用中文）
   const expectedLines = records.map((record) =>
     [
       record.date,
-      record.type,
+      expectedTypeText(record.type),
       expectedAmountText(record.amount_cents),
       record.category_id,
       record.note
@@ -376,11 +396,11 @@ test('与真实 M1 存储联调：导出行数等于查询到的记录条数', a
   const lines = text.split(LINE_SEPARATOR);
   assert.strictEqual(lines.length, n, '导出行数必须等于记录条数');
 
-  // 每条记录都能在导出文本中找到对应行（按日期 + 金额 + 分类对齐）
+  // 每条记录都能在导出文本中找到对应行（按日期 + 金额 + 分类对齐；收支为中文文本）
   for (const input of inputs) {
     const expectedLine = [
       input.date,
-      input.type,
+      expectedTypeText(input.type),
       expectedAmountText(input.amount_cents),
       input.category_id,
       input.note
