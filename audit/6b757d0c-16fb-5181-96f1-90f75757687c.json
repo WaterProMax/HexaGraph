@@ -351,8 +351,8 @@
     },
     {
       "code": "W7-10",
-      "state": "pending",
-      "revision": 39
+      "state": "verifying",
+      "revision": 43
     },
     {
       "code": "W8-01",
@@ -391,13 +391,13 @@
     },
     {
       "code": "W8-08",
-      "state": "pending",
-      "revision": 49
+      "state": "verifying",
+      "revision": 53
     },
     {
       "code": "W8-09",
-      "state": "pending",
-      "revision": 63
+      "state": "verifying",
+      "revision": 67
     },
     {
       "code": "W8-10",
@@ -411,8 +411,8 @@
     },
     {
       "code": "W7-04-R1",
-      "state": "verifying",
-      "revision": 40
+      "state": "done",
+      "revision": 41
     }
   ]
 }
