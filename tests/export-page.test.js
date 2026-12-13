@@ -181,16 +181,16 @@ test('导出：复制 exportText 的真实文本并提示“已复制 N 行”',
     const byDate = new Map(lines.map((line) => [line.split(DELIMITER)[0], line]));
     assert.strictEqual(
       byDate.get('2024-03-01'),
-      ['2024-03-01', 'expense', '12.34', 'food', '午餐'].join(DELIMITER),
+      ['2024-03-01', '支出', '12.34', 'food', '午餐'].join(DELIMITER),
       '导出文本必须包含记录行（日期/收支/金额/分类/备注）'
     );
     assert.strictEqual(
       byDate.get('2024-03-02'),
-      ['2024-03-02', 'income', '5000.00', 'salary', '工资'].join(DELIMITER)
+      ['2024-03-02', '收入', '5000.00', 'salary', '工资'].join(DELIMITER)
     );
     assert.strictEqual(
       byDate.get('2024-03-03'),
-      ['2024-03-03', 'expense', '0.01', 'snack', ''].join(DELIMITER)
+      ['2024-03-03', '支出', '0.01', 'snack', ''].join(DELIMITER)
     );
 
     const titles = wxStub.toasts.map((t) => t.title);
