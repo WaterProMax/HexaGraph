@@ -11,6 +11,11 @@
  *   - N = 0 时返回空字符串 ''；
  *   - 结果为纯字符串，直接交给页面复制；不写文件、不发起任何网络请求。
  *
+ * 收支文本契约（与 L5 line-parser 的 ALLOWED_TYPES 一致）：
+ *   M1 记录中的 type 为 'expense' / 'income'，而导出文本的收支字段必须是
+ *   '支出' / '收入'。因此在序列化前统一做映射，保证 exportText 的输出
+ *   能被 parseLine 解析、被 importText 无损恢复（exportText → importText 往返）。
+ *
  * 返回契约（C8）：
  *   成功 → string（纯文本，可能为空字符串 ''）
  *   失败 → 抛出 Error，err.code 为错误标识：
@@ -20,6 +25,12 @@
 
 const { serializeRecord } = require('./record-serializer');
 const { LINE_SEPARATOR } = require('./export-format');
+
+/** M1 记录 type → 导出文本收支字段的映射（与 line-parser 的 ALLOWED_TYPES 一致）。 */
+const TYPE_TEXT = Object.freeze({
+  expense: '支出',
+  income: '收入'
+});
 
 /**
  * 构造带错误码的 Error。
@@ -35,10 +46,30 @@ function createError(code, message) {
 }
 
 /**
+ * 把 M1 记录的 type 映射为导出文本的收支字段。
+ *
+ * 'expense' → '支出'，'income' → '收入'；
+ * 已是中文文本（'支出' / '收入'）时原样保留，便于幂等处理；
+ * 其余取值原样透传，交由序列化 / 解析环节判定格式。
+ *
+ * @param {*} type M1 记录的收支类型
+ * @returns {*} 导出文本的收支字段
+ */
+function toTypeText(type) {
+  if (typeof type === 'string' && Object.prototype.hasOwnProperty.call(TYPE_TEXT, type)) {
+    return TYPE_TEXT[type];
+  }
+  return type;
+}
+
+/**
  * 把 M1 存储记录（下划线字段）映射为 L3 序列化器所需的记录（驼峰字段）。
  *
  * M1 记录结构：{ id, date, type, amount_cents, category_id, note }
  * L3 序列化入参：{ date, type, amountCents, categoryId, note }
+ *
+ * 其中 type 由 'expense' / 'income' 映射为 '支出' / '收入'，
+ * 与 line-parser 的 ALLOWED_TYPES 保持一致。
  *
  * @param {object} record M1 存储记录
  * @returns {object} 序列化器入参
@@ -49,7 +80,7 @@ function toSerializable(record) {
   }
   return {
     date: record.date,
-    type: record.type,
+    type: toTypeText(record.type),
     amountCents: record.amount_cents,
     categoryId: record.category_id,
     note: record.note
@@ -110,4 +141,4 @@ async function exportText(storage) {
   return lines.join(LINE_SEPARATOR);
 }
 
-module.exports = { exportText };
+module.exports = { exportText, TYPE_TEXT };
