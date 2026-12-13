@@ -3971,7 +3971,7 @@
         "M1",
         "C1"
       ],
-      "description": "编写 tests/e2e/flow-offline.test.js，在测试开始前把网络相关入口替换为调用即抛错的桩，随后依次执行记账、查看列表与概览、修改、删除、导出、粘贴恢复六个动作，断言全部成功且没有任何网络桩被调用、没有阻塞或错误提示产生。完成定义：测试文件通过即为断网可用结论成立。",
+      "description": "编写 tests/e2e/flow-offline.test.js，在测试开始前把网络相关入口替换为调用即抛错的桩，随后依次执行记账、查看列表与概览、修改、删除、导出、粘贴恢复六个动作，断言全部成功且没有任何网络桩被调用、没有阻塞或错误提示产生。完成定义：测试文件通过即为断网可用结论成立。 依赖 W7-04-R1，直接使用真实面板、存储、列表、概览、修改、删除、导出和导入模块。仅替换外部网络与平台存储，保留键值写入和读取语义，测试结束还原属性描述符。核对五个业务字段、无网络和无报错，覆盖非法文本不写入。不得用诊断脚本替换完整验收。",
       "inputs": [],
       "write_set": [
         "tests/e2e/flow-offline.test.js"
@@ -4008,7 +4008,8 @@
         "W6-05",
         "W6-07",
         "W7-07",
-        "W8-01"
+        "W8-01",
+        "W7-04-R1"
       ],
       "points": 1,
       "priority": "P0",
@@ -4170,14 +4171,15 @@
         "C1",
         "C8"
       ],
-      "description": "修复 W7-04 exportText 与 W7-05 line-parser 的收支文本契约不一致：exportText 在序列化前把 M1 记录 type（'expense'/'income'）映射为 '支出'/'收入'（与 line-parser 的 ALLOWED_TYPES 一致），保证 exportText→importText 往返无损；不得破坏既有行为：行数等于记录条数、末尾无多余空行、N=0 返回 ''、逐条调用 serializeRecord、M1 下划线字段到 L3 驼峰字段映射、错误码 invalid_storage/query_failed/serialize_failed。\n\n回归标准：\n1) 新增 tests/export-text-type-mapping.test.js 断言导出文本中收支字段为 '支出'/'收入' 且可被 parseLine 解析成功（已实现并通过）；\n2) tests/export-text.test.js 全部通过——需把该文件中三处把收支字段期望为英文 'expense'/'income' 的断言改为 '支出'/'收入'（第 134 行整体行比对、第 257 行逐行字段比对、第 388 行真实存储联调期望行），其余断言一律保持不变；\n3) tests/import-text.test.js 全部通过。\n\nwrite_set 需增加 tests/export-text.test.js。 请同时检查逐行整体比对 expectedLines 中的收支字段（约第 285 行），原始记录仍用英文枚举，仅文本期望使用中文。保留全部业务断言与新回归用例。",
+      "description": "修复 W7-04 exportText 与 W7-05 line-parser 的收支文本契约不一致：exportText 在序列化前把 M1 记录 type（'expense'/'income'）映射为 '支出'/'收入'（与 line-parser 的 ALLOWED_TYPES 一致），保证 exportText→importText 往返无损；不得破坏既有行为：行数等于记录条数、末尾无多余空行、N=0 返回 ''、逐条调用 serializeRecord、M1 下划线字段到 L3 驼峰字段映射、错误码 invalid_storage/query_failed/serialize_failed。\n\n回归标准：\n1) tests/export-text-type-mapping.test.js 断言导出文本中收支字段为 '支出'/'收入' 且可被 parseLine 解析成功，并覆盖 exportText→importText 往返无损与既有行为回归；\n2) tests/export-text.test.js 全部通过——该文件中三处把收支字段期望为英文 'expense'/'income' 的断言已改为 '支出'/'收入'（整体行比对、逐行字段比对、真实存储联调期望行），expectedLines 中的收支字段同样使用中文，原始记录仍用英文枚举，其余断言保持不变；\n3) tests/import-text.test.js 全部通过；\n4) tests/export-page.test.js 全部通过——需把该文件中把导出文本收支字段期望为英文 'expense'/'income' 的断言改为 '支出'/'收入'（约第 182 行），其余断言（行数统计、空记录提示、恢复成功/失败、二次确认、按钮尺寸、无网络调用、页面导出结构）一律保持不变。\n\nwrite_set 需包含 src/records/export-text.js、tests/export-text-type-mapping.test.js、tests/export-text.test.js、tests/export-page.test.js。",
       "inputs": [
         "src/records/export-text.js"
       ],
       "write_set": [
         "src/records/export-text.js",
         "tests/export-text-type-mapping.test.js",
-        "tests/export-text.test.js"
+        "tests/export-text.test.js",
+        "tests/export-page.test.js"
       ],
       "outputs": [
         "src/records/export-text.js",
@@ -4220,11 +4222,21 @@
           ],
           "pass_criteria": "接口兼容性与原有行为回归均通过",
           "from_criterion": "F-10 清空本地数据后粘贴该文本恢复，记录条数与各字段与原数据完全一致"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/export-page.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
+          "from_criterion": "F-10 一键导出全部记录为纯文本"
         }
       ],
       "depends_on": [
         "W7-04",
-        "W7-08"
+        "W7-08",
+        "W7-07"
       ],
       "points": 1,
       "priority": "P0",
