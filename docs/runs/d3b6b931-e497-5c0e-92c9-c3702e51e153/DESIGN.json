@@ -11,41 +11,21 @@
   "modules": [
     {
       "code": "M1",
-      "name": "身份与权限模块",
-      "responsibility": "识别当前用户角色（班长/同学/老师），为所有写操作提供统一的服务端权限校验，拒绝越权请求且不改变数据。",
-      "sources": [
-        "F-06",
-        "N-01",
-        "U1",
-        "U2",
-        "U3"
-      ],
-      "provides": [
-        "C1"
-      ],
-      "depends_on": [],
-      "data": [
-        "用户身份与角色"
-      ]
-    },
-    {
-      "code": "M2",
       "name": "排班维护模块",
-      "responsibility": "班长按自然周维护扫地、擦黑板、倒垃圾三项值日负责人，整体覆盖式保存为该周唯一有效安排；负责人变更时作废该条旧打卡并记录变更留痕。",
+      "responsibility": "为指定自然周维护扫地、擦黑板、倒垃圾三项值日负责人，支持增删改与整体覆盖式保存，保存后成为该周唯一有效安排；负责人变更时作废该条旧打卡并记录变更留痕。",
       "sources": [
         "F-01",
         "F-07",
-        "S1",
-        "S6",
         "N-02",
         "N-03",
         "N-04"
       ],
       "provides": [
+        "C1",
         "C2"
       ],
       "depends_on": [
-        "M1"
+        "M4"
       ],
       "data": [
         "排班记录",
@@ -53,54 +33,93 @@
       ]
     },
     {
+      "code": "M2",
+      "name": "本周安排查看模块",
+      "responsibility": "按当前自然周（周一至周日）展示日期、值日项与负责人，不混入非本周日期。",
+      "sources": [
+        "F-02"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "排班记录"
+      ]
+    },
+    {
       "code": "M3",
+      "name": "下一次值日模块",
+      "responsibility": "计算并展示当前用户下一次未到期的值日日期与值日项；本周无未到期且下周已排班时显示下周那次，此后无记录时显示“暂无安排”。",
+      "sources": [
+        "F-03"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "排班记录"
+      ]
+    },
+    {
+      "code": "M4",
       "name": "打卡模块",
-      "responsibility": "同学对本人名下的值日打卡，记录打卡人与时间，幂等返回首次结果；打卡与当前排班负责人绑定。",
+      "responsibility": "处理本人对名下值日的打卡，记录打卡人与时间，状态变为已完成；重复打卡幂等返回首次结果，不新增记录；打卡与当前排班负责人绑定。",
       "sources": [
         "F-04",
-        "S4",
         "N-02",
         "N-03",
         "N-04",
         "N-09"
       ],
       "provides": [
-        "C3"
+        "C5"
       ],
-      "depends_on": [
-        "M1",
-        "M2"
-      ],
+      "depends_on": [],
       "data": [
         "打卡记录"
       ]
     },
     {
-      "code": "M4",
-      "name": "查询与展示模块",
-      "responsibility": "提供本周安排、我的下一次值日、按周完成情况三类只读查询，完成状态由排班与打卡关联计算，不冗余存储。",
+      "code": "M5",
+      "name": "完成情况查看模块",
+      "responsibility": "按周只读展示每项值日的人员、完成状态与打卡时间，由排班与打卡关联计算，不冗余存储完成状态。",
       "sources": [
-        "F-02",
-        "F-03",
         "F-05",
-        "S2",
-        "S3",
-        "S5",
-        "N-05",
-        "N-07",
-        "N-08",
-        "N-10"
+        "N-08"
       ],
       "provides": [
-        "C4"
+        "C6"
       ],
       "depends_on": [
-        "M2",
-        "M3"
+        "M1",
+        "M4"
       ],
       "data": [
         "排班记录",
         "打卡记录"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "身份与权限模块",
+      "responsibility": "识别班长、同学、老师三类身份，在服务端对所有写操作做权限校验，越权请求被拒绝且数据不变。",
+      "sources": [
+        "F-06",
+        "N-01",
+        "N-06"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [],
+      "data": [
+        "用户身份"
       ]
     }
   ],
@@ -110,60 +129,27 @@
       "provider": "M1",
       "consumers": [
         "M2",
-        "M3"
-      ],
-      "inputs": [
-        {
-          "name": "user_id",
-          "type": "string",
-          "required": true,
-          "description": "当前登录用户标识"
-        },
-        {
-          "name": "required_role",
-          "type": "string",
-          "required": true,
-          "description": "本次写操作要求的角色，如 monitor"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "allowed",
-          "type": "boolean",
-          "required": true,
-          "description": "是否允许执行该写操作"
-        },
-        {
-          "name": "role",
-          "type": "string",
-          "required": true,
-          "description": "识别出的当前用户角色"
-        }
-      ],
-      "errors": [
-        "unauthenticated",
-        "forbidden"
-      ]
-    },
-    {
-      "code": "C2",
-      "provider": "M2",
-      "consumers": [
         "M3",
-        "M4"
+        "M5"
       ],
       "inputs": [
         {
           "name": "week_start",
           "type": "string",
           "required": true,
-          "description": "自然周起始日期（周一）"
+          "description": "自然周起始日期（周一），格式 YYYY-MM-DD"
         },
         {
           "name": "assignments",
           "type": "array",
           "required": true,
-          "description": "该周各日期与值日项对应的负责人列表，整体覆盖式提交"
+          "description": "该周三项值日的负责人列表，整体覆盖式提交"
+        },
+        {
+          "name": "operator_id",
+          "type": "string",
+          "required": true,
+          "description": "操作人（班长）标识"
         }
       ],
       "outputs": [
@@ -174,27 +160,137 @@
           "description": "是否保存成功"
         },
         {
-          "name": "current_assignee",
-          "type": "string",
+          "name": "week_assignments",
+          "type": "array",
           "required": true,
-          "description": "某“日期+值日项”当前排班负责人，供打卡归属校验"
+          "description": "保存后该周唯一有效安排"
         }
       ],
       "errors": [
         "forbidden",
         "invalid_week",
-        "duplicate_key"
+        "conflict"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "week_start",
+          "type": "string",
+          "required": true,
+          "description": "要查询变更记录的周起始日期"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "change_logs",
+          "type": "array",
+          "required": true,
+          "description": "变更记录列表，含操作人、时间、变更前后负责人"
+        }
+      ],
+      "errors": [
+        "forbidden"
       ]
     },
     {
       "code": "C3",
-      "provider": "M3",
+      "provider": "M2",
       "consumers": [
-        "M4"
+        "M6"
       ],
       "inputs": [
         {
-          "name": "date",
+          "name": "current_date",
+          "type": "string",
+          "required": true,
+          "description": "当前日期，用于确定本周范围"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "week_start",
+          "type": "string",
+          "required": true,
+          "description": "本周周一日期"
+        },
+        {
+          "name": "week_end",
+          "type": "string",
+          "required": true,
+          "description": "本周周日日期"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "required": true,
+          "description": "本周日期、值日项与负责人列表"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C4",
+      "provider": "M3",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前用户标识"
+        },
+        {
+          "name": "current_date",
+          "type": "string",
+          "required": true,
+          "description": "当前日期"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "next_duty_date",
+          "type": "string",
+          "required": true,
+          "description": "下一次值日日期，无则为空"
+        },
+        {
+          "name": "next_duty_item",
+          "type": "string",
+          "required": true,
+          "description": "下一次值日项，无则为空"
+        },
+        {
+          "name": "empty_text",
+          "type": "string",
+          "required": true,
+          "description": "无记录时返回“暂无安排”"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C5",
+      "provider": "M4",
+      "consumers": [
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "打卡人标识"
+        },
+        {
+          "name": "duty_date",
           "type": "string",
           "required": true,
           "description": "值日日期"
@@ -203,27 +299,21 @@
           "name": "duty_item",
           "type": "string",
           "required": true,
-          "description": "值日项，如扫地/擦黑板/倒垃圾"
-        },
-        {
-          "name": "user_id",
-          "type": "string",
-          "required": true,
-          "description": "打卡人"
+          "description": "值日项"
         }
       ],
       "outputs": [
         {
-          "name": "status",
-          "type": "string",
+          "name": "completed",
+          "type": "boolean",
           "required": true,
-          "description": "打卡后状态，固定为已完成"
+          "description": "是否已完成"
         },
         {
           "name": "checked_at",
           "type": "string",
           "required": true,
-          "description": "首次打卡时间，重复提交返回同一时间"
+          "description": "打卡时间，重复打卡返回首次时间"
         }
       ],
       "errors": [
@@ -233,117 +323,116 @@
       ]
     },
     {
-      "code": "C4",
-      "provider": "M4",
+      "code": "C6",
+      "provider": "M5",
       "consumers": [
-        "M1"
+        "M6"
       ],
       "inputs": [
         {
           "name": "week_start",
           "type": "string",
-          "required": false,
-          "description": "查询周，缺省为当前自然周"
-        },
-        {
-          "name": "user_id",
-          "type": "string",
-          "required": false,
-          "description": "查询“我的下一次值日”时的当前用户"
+          "required": true,
+          "description": "要查看的周起始日期"
         }
       ],
       "outputs": [
         {
-          "name": "week_assignments",
+          "name": "rows",
           "type": "array",
           "required": true,
-          "description": "本周日期、值日项与负责人列表，不混入非本周日期"
-        },
-        {
-          "name": "next_duty",
-          "type": "object",
-          "required": true,
-          "description": "下一次值日的日期与值日项，无记录时为“暂无安排”"
-        },
-        {
-          "name": "completion_list",
-          "type": "array",
-          "required": true,
-          "description": "按周的完成状态与打卡时间列表，只读"
+          "description": "每项值日的人员、完成状态与打卡时间"
         }
       ],
       "errors": [
-        "forbidden",
-        "invalid_week"
+        "forbidden"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M6",
+      "consumers": [
+        "M1",
+        "M4",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "请求用户标识"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "请求的操作类型"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "description": "班长/同学/老师"
+        },
+        {
+          "name": "allowed",
+          "type": "boolean",
+          "required": true,
+          "description": "是否允许该操作"
+        }
+      ],
+      "errors": [
+        "forbidden"
       ]
     }
   ],
   "data": [
     {
       "name": "排班记录",
-      "fields": [
-        "week_start",
-        "date",
-        "duty_item",
-        "assignee_user_id"
-      ],
-      "constraint": "以 week + date + duty_item 为唯一键（N-02）"
+      "description": "以“周 + 日期 + 值日项”为唯一键，存储负责人；保存为整体覆盖式提交"
     },
     {
       "name": "打卡记录",
-      "fields": [
-        "date",
-        "duty_item",
-        "user_id",
-        "checked_at"
-      ],
-      "constraint": "以 date + duty_item + user_id 为唯一键，幂等（N-02、N-03）"
+      "description": "以“日期 + 值日项 + 人”为唯一键，存储打卡人与打卡时间；与当前排班负责人绑定，负责人变更时旧打卡作废"
     },
     {
       "name": "排班变更记录",
-      "fields": [
-        "week_start",
-        "date",
-        "duty_item",
-        "operator_user_id",
-        "changed_at",
-        "before_assignee",
-        "after_assignee"
-      ],
-      "constraint": "仅班长修改已有排班时写入（F-07）"
+      "description": "记录操作人、时间与变更前后的负责人"
     },
     {
-      "name": "用户身份与角色",
-      "fields": [
-        "user_id",
-        "name",
-        "role"
-      ],
-      "constraint": "仅采集姓名、身份、打卡时间（N-06）"
+      "name": "用户身份",
+      "description": "用户标识与角色（班长/同学/老师），仅本班成员可见"
     }
   ],
   "decisions": [
     {
       "id": "D1",
-      "text": "完成状态不落库，由排班记录与打卡记录关联计算（N-08）。"
+      "description": "完成状态不冗余存储，由排班与打卡关联计算（N-08）"
     },
     {
       "id": "D2",
-      "text": "排班保存采用整体覆盖式提交，重复提交结果一致（N-03）。"
+      "description": "并发冲突由数据库唯一约束兜底，不使用分布式锁（N-02）"
     },
     {
       "id": "D3",
-      "text": "打卡与“日期+值日项”当前负责人绑定，负责人变更时旧打卡作废（F-01、N-04）。"
+      "description": "打卡接口幂等，重复请求返回首次结果（N-03）"
     },
     {
       "id": "D4",
-      "text": "并发冲突由数据库唯一约束兜底，不使用分布式锁（N-02）。"
+      "description": "排班负责人变更时作废旧打卡，完成状态按新排班重新计算（N-04）"
     },
     {
       "id": "D5",
-      "text": "值日项以配置形式存在，新增值日项不改页面结构（N-08）。"
+      "description": "所有写操作在服务端校验身份，不依赖前端隐藏按钮（N-01）"
+    },
+    {
+      "id": "D6",
+      "description": "写入失败一律显式报错，不做本地暂存或离线补录（N-09）"
     }
   ],
   "contingencies": [],
-  "appendix": "本设计覆盖 SPEC 全部 P0/P1 功能：F-01、F-02、F-03、F-04、F-05、F-06、F-07 及非功能 N-01 至 N-10。SPEC 的 open_questions 与 review_followup 均为空，故无待定争议预案。"
+  "appendix": "本设计覆盖 SPEC 中全部 P0/P1 功能：F-01 至 F-07 及 N-01 至 N-10 均映射到模块来源。out_of_scope 中的消息推送、老师编辑、自动轮换、多班级、离线打卡、换班流程均不纳入本设计。"
 }
