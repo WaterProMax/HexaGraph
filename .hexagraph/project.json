@@ -1,5 +1,8 @@
 {
   "id": "bcedaf4e-f39b-4c4a-8313-19612c7c5e4b",
   "name": "班级值日表",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "aa",
+  "slug": "aa-bcedaf4e",
+  "git_branch": "project/aa-bcedaf4e"
 }
