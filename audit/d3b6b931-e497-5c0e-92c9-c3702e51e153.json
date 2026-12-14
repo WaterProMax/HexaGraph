@@ -91,18 +91,18 @@
     },
     {
       "code": "W2-07",
-      "state": "running",
-      "revision": 5
+      "state": "needs_human",
+      "revision": 6
     },
     {
       "code": "W2-08",
-      "state": "pending",
-      "revision": 2
+      "state": "blocked",
+      "revision": 3
     },
     {
       "code": "W2-09",
-      "state": "pending",
-      "revision": 2
+      "state": "blocked",
+      "revision": 3
     },
     {
       "code": "W2-10",
@@ -161,8 +161,8 @@
     },
     {
       "code": "W4-01",
-      "state": "running",
-      "revision": 5
+      "state": "verifying",
+      "revision": 6
     },
     {
       "code": "W4-02",
