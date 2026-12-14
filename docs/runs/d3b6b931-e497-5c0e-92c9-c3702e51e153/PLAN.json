@@ -10,10 +10,11 @@
         "F-06",
         "M6"
       ],
-      "description": "创建项目基础结构：package.json（含 type=module、node --test 脚本）、src/、tests/、data/ 目录占位。完成定义：npm 脚本可执行、目录存在。",
+      "description": "创建项目基础结构：package.json（含 type=module、node --test 脚本）、src/、tests/、data/ 目录占位。完成定义：npm 脚本可执行、目录存在。验收方式修订为：(1) `npm pkg get type` 输出 \"module\"；(2) `npm pkg get scripts.test` 输出 \"node --test\"；(3) `npm test` 退出码为 0；(4) 目录 src/、tests/、data/ 存在。write_set 增加 data/.gitkeep（用于占位 data/ 目录）。",
       "inputs": [],
       "write_set": [
-        "package.json"
+        "package.json",
+        "tests/test_smoke.py"
       ],
       "outputs": [
         "package.json"
@@ -26,6 +27,16 @@
             "package.json"
           ],
           "pass_criteria": "node --check 退出码为 0 或 package.json 为合法 JSON（无语法错误）",
+          "from_criterion": "M6 工程骨架"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_smoke.py"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
           "from_criterion": "M6 工程骨架"
         }
       ],
@@ -512,10 +523,11 @@
         "C7",
         "M6"
       ],
-      "description": "在 src/auth/roles.js 中定义三类角色常量（班长/同学/老师）与写操作类型常量（排班保存、打卡），并导出角色-操作允许矩阵。仅做常量与纯函数定义，不涉及请求处理。完成定义：文件可被 require 且导出 ROLES、ACTIONS、isAllowed(role, action)。",
+      "description": "在 src/auth/roles.js 中定义三类角色常量（班长/同学/老师）与写操作类型常量（排班保存 save_schedule、打卡 check_in），并导出角色-操作允许矩阵。仅做常量与纯函数定义，不涉及请求处理。完成定义：文件可被 require 且导出 ROLES、ACTIONS、isAllowed(role, action)。允许矩阵：班长 -> save_schedule；同学 -> check_in；老师 -> 无写操作。验收：1) node --check src/auth/roles.js 退出码 0；2) node --test tests/auth/roles.test.js 断言 isAllowed('班长','save_schedule') 为 true、isAllowed('同学','save_schedule') 为 false、isAllowed('老师','check_in') 为 false 全部通过。写入范围需包含 src/auth/roles.js 与 tests/auth/roles.test.js。",
       "inputs": [],
       "write_set": [
-        "src/auth/roles.js"
+        "src/auth/roles.js",
+        "tests/auth/roles.test.js"
       ],
       "outputs": [
         "src/auth/roles.js"
@@ -791,10 +803,11 @@
         "N-01",
         "C7"
       ],
-      "description": "在 src/auth/forbidden.js 中实现 forbiddenResponse()，返回统一结构 { status: 403, error: 'forbidden' }，供各写接口在越权时复用。完成定义：导出函数，返回固定结构。",
+      "description": "在 src/auth/forbidden.js 中实现 forbiddenResponse()，返回统一结构 { status: 403, error: 'forbidden' }，供各写接口在越权时复用。完成定义：导出函数，返回固定结构。验收：1) `node --check src/auth/forbidden.js` 退出码 0；2) `node --test tests/auth/forbidden.test.js` 通过，测试需导入 src/auth/forbidden.js 的 forbiddenResponse 并断言返回对象 status 为 403、error 为 'forbidden'。请将 tests/auth/forbidden.test.js 加入 write_set 以便编写该测试。",
       "inputs": [],
       "write_set": [
-        "src/auth/forbidden.js"
+        "src/auth/forbidden.js",
+        "tests/auth/forbidden.test.js"
       ],
       "outputs": [
         "src/auth/forbidden.js"
@@ -1509,10 +1522,11 @@
         "C5",
         "M4"
       ],
-      "description": "在 src/checkin/service.js 实现 checkIn(user_id, duty_date, duty_item)：查询当前排班负责人，若 user_id 不是该条负责人返回 not_assignee；否则调用 repository 写入并返回 completed 与 checked_at（重复打卡返回首次时间）。不处理权限角色判断。",
+      "description": "在 src/checkin/service.js 实现 checkIn(user_id, duty_date, duty_item, deps?)：通过注入的 assignmentRepository.findAssignee({dutyDate, dutyItem}) 查询当前排班负责人（字段 assignee_id，兼容 assigneeId），若 user_id 不是该条负责人（含未排班、排班查询异常）返回 not_assignee；否则调用 repository.insertCheckin 写入并返回 { completed: true, checked_at }，重复打卡返回首次时间（依赖 W4-02 唯一键冲突返回已存在记录）；写入异常或数据库不可用映射为 write_failed 并保留原始错误为 cause；不处理权限角色判断（forbidden 由上层负责）。导出 checkIn 与 ERROR_CODES（forbidden/not_assignee/write_failed）。验收：node --check src/checkin/service.js 通过；node --test tests/checkin_service.test.js 通过，覆盖非负责人返回 not_assignee 且无新增记录、负责人打卡返回 completed 与 checked_at、重复打卡返回首次时间且记录数为 1、写入异常映射为 write_failed、导出 checkIn 与错误码集合。测试使用内存假 db（sqlite3 风格 get/run）与假排班 repository，导入真实 src/checkin/service.js 与 src/checkin/repository.js。",
       "inputs": [],
       "write_set": [
-        "src/checkin/service.js"
+        "src/checkin/service.js",
+        "tests/checkin_service.test.js"
       ],
       "outputs": [
         "src/checkin/service.js"
@@ -1525,6 +1539,15 @@
             "src/checkin/service.js"
           ],
           "pass_criteria": "语法检查通过，导出 checkIn 并对非负责人返回 not_assignee 错误码",
+          "from_criterion": "C5 not_assignee 错误"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/checkin_service.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
           "from_criterion": "C5 not_assignee 错误"
         }
       ],
