@@ -1,0 +1,2713 @@
+{
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-10.log",
+      "manual": false,
+      "tasks": [
+        "W3-01",
+        "W3-03",
+        "W3-07",
+        "W3-08",
+        "W3-09",
+        "W3-10",
+        "W8-02",
+        "W8-09",
+        "W8-10"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W3-04.log",
+      "manual": false,
+      "tasks": [
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-09",
+        "W2-10",
+        "W3-04"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-03.log",
+      "manual": false,
+      "tasks": [
+        "W3-05",
+        "W3-07",
+        "W3-09",
+        "W4-02",
+        "W6-05",
+        "W6-09",
+        "W8-03"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-04.log",
+      "manual": false,
+      "tasks": [
+        "W3-04",
+        "W3-07",
+        "W3-09",
+        "W4-03",
+        "W4-06",
+        "W4-08",
+        "W8-04"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-05",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-06.log",
+      "manual": false,
+      "tasks": [
+        "W4-01",
+        "W4-02",
+        "W4-03",
+        "W4-04",
+        "W4-05",
+        "W4-06",
+        "W4-07",
+        "W4-08",
+        "W4-09",
+        "W4-10",
+        "W6-07",
+        "W6-08",
+        "W6-09",
+        "W6-10",
+        "W8-03",
+        "W8-04",
+        "W8-06"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-06",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-10.log",
+      "manual": false,
+      "tasks": [
+        "W5-01",
+        "W5-02",
+        "W5-03",
+        "W5-04",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W5-08",
+        "W5-09",
+        "W5-10",
+        "W6-07",
+        "W6-10",
+        "W8-01",
+        "W8-03",
+        "W8-05",
+        "W8-06",
+        "W8-10"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-07",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-06.log",
+      "manual": false,
+      "tasks": [
+        "W6-01",
+        "W6-02",
+        "W6-03",
+        "W6-04",
+        "W6-05",
+        "W6-06",
+        "W6-07",
+        "W6-08",
+        "W6-09",
+        "W6-10",
+        "W8-06"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-08",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W7-05.log",
+      "manual": false,
+      "tasks": [
+        "W1-06",
+        "W1-07",
+        "W3-06",
+        "W3-07",
+        "W3-09",
+        "W5-04",
+        "W5-07",
+        "W6-03",
+        "W7-03",
+        "W7-05"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-09",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-07.log",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W1-05",
+        "W1-08",
+        "W1-09",
+        "W1-10",
+        "W8-07"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F-10",
+      "kind": "功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W7-04-R1.log",
+      "manual": false,
+      "tasks": [
+        "W7-01",
+        "W7-02",
+        "W7-03",
+        "W7-04",
+        "W7-05",
+        "W7-06",
+        "W7-07",
+        "W7-08",
+        "W7-09",
+        "W7-10",
+        "W8-08",
+        "W8-09",
+        "W7-04-R1"
+      ],
+      "reason": ""
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-10.log",
+      "manual": false,
+      "tasks": [
+        "W3-08",
+        "W3-10",
+        "W8-10"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-10.log",
+      "manual": false,
+      "tasks": [
+        "W4-10",
+        "W5-05",
+        "W5-08",
+        "W5-10",
+        "W8-01",
+        "W8-05",
+        "W8-10"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-04.log",
+      "manual": false,
+      "tasks": [
+        "W1-03",
+        "W1-04",
+        "W1-09",
+        "W3-03",
+        "W4-01",
+        "W4-03",
+        "W4-04",
+        "W4-06",
+        "W4-08",
+        "W4-09",
+        "W6-08",
+        "W7-02",
+        "W8-04"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-04.log",
+      "manual": false,
+      "tasks": [
+        "W4-05",
+        "W4-06",
+        "W4-09",
+        "W8-04"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W7-04-R1.log",
+      "manual": false,
+      "tasks": [
+        "W1-02",
+        "W1-05",
+        "W1-10",
+        "W7-01",
+        "W7-04",
+        "W7-06",
+        "W7-07",
+        "W7-10",
+        "W8-07",
+        "W8-09",
+        "W7-04-R1"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W7-04-R1.log",
+      "manual": false,
+      "tasks": [
+        "W1-05",
+        "W1-10",
+        "W7-04",
+        "W7-07",
+        "W8-07",
+        "W8-09",
+        "W7-04-R1"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-07",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W8-10.log",
+      "manual": false,
+      "tasks": [
+        "W3-02",
+        "W8-10"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-08",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W7-07.log",
+      "manual": false,
+      "tasks": [
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-02",
+        "W7-07"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "N-09",
+      "kind": "非功能",
+      "priority": "P1",
+      "result": "通过",
+      "evidence_path": "D:\\HexaGraph\\Test3\\frontend\\projects\\grjzxcx-1d372aac\\runs\\6b757d0c-16fb-5181-96f1-90f75757687c\\repo\\accept-W2-10.log",
+      "manual": false,
+      "tasks": [
+        "W2-05",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "reason": ""
+    }
+  ],
+  "open_questions": [],
+  "leftovers": [],
+  "matrix": [
+    {
+      "from": "F-09",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-06",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-02",
+      "to": "M1",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-02",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-09",
+      "to": "M2",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "M3",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-03",
+      "to": "M3",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-04",
+      "to": "M3",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "M3",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-04",
+      "to": "M4",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "M4",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "M4",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-04",
+      "to": "M4",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "M5",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "M6",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "M7",
+      "kind": "spec_item → module",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-09",
+      "to": "W1-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W1-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W1-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W1-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W1-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-09",
+      "to": "W1-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W1-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-06",
+      "to": "W1-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W1-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W1-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W1-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W1-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W1-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-09",
+      "to": "W1-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W1-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-09",
+      "to": "W1-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W1-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W1-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-06",
+      "to": "W1-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-09",
+      "to": "W1-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-02",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-02",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-02",
+      "to": "W2-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C3",
+      "to": "W2-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-02",
+      "to": "W2-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C3",
+      "to": "W2-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-09",
+      "to": "W2-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-08",
+      "to": "W2-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-09",
+      "to": "W2-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-08",
+      "to": "W2-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-09",
+      "to": "W2-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-08",
+      "to": "W2-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-02",
+      "to": "W2-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-09",
+      "to": "W2-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C3",
+      "to": "W2-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-02",
+      "to": "W2-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-09",
+      "to": "W2-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "W2-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C3",
+      "to": "W2-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-07",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-08",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "W3-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W3-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C4",
+      "to": "W3-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-02",
+      "to": "W3-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-04",
+      "to": "W3-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C3",
+      "to": "W3-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-03",
+      "to": "W3-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W3-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "W3-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-03",
+      "to": "W3-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-04",
+      "to": "W3-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W3-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C4",
+      "to": "W3-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "W3-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-01",
+      "to": "W3-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "W3-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-03",
+      "to": "W3-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-04",
+      "to": "W3-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W3-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C4",
+      "to": "W3-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "W3-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-01",
+      "to": "W3-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W3-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-03",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-04",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W4-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-04",
+      "to": "W4-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-04",
+      "to": "W4-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W4-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-04",
+      "to": "W4-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W4-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-04",
+      "to": "W4-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W4-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W4-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-04",
+      "to": "W4-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W4-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-02",
+      "to": "W4-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W4-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W4-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W5-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W5-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W5-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W5-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W5-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-02",
+      "to": "W5-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W5-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W5-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W5-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-02",
+      "to": "W5-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W5-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W5-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-02",
+      "to": "W5-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W5-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W5-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C7",
+      "to": "W6-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C7",
+      "to": "W6-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W6-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C7",
+      "to": "W6-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C7",
+      "to": "W6-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-03",
+      "to": "W6-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C7",
+      "to": "W6-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C7",
+      "to": "W6-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W6-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W6-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C7",
+      "to": "W6-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W6-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W6-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-03",
+      "to": "W6-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W6-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W6-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W6-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W6-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W6-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W7-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W7-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W7-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W7-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-06",
+      "to": "W7-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W7-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-08",
+      "to": "W7-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W7-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C2",
+      "to": "W7-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W7-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-06",
+      "to": "W7-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-08",
+      "to": "W7-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C2",
+      "to": "W7-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W7-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W7-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C2",
+      "to": "W7-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W8-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-02",
+      "to": "W8-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W8-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W8-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "W8-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W8-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W8-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C4",
+      "to": "W8-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W8-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-03",
+      "to": "W8-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W8-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W8-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "W8-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W8-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W8-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-04",
+      "to": "W8-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W8-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-03",
+      "to": "W8-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-04",
+      "to": "W8-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "W8-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W8-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W8-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-02",
+      "to": "W8-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M5",
+      "to": "W8-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C6",
+      "to": "W8-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-07",
+      "to": "W8-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-05",
+      "to": "W8-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W8-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M6",
+      "to": "W8-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C7",
+      "to": "W8-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C5",
+      "to": "W8-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-09",
+      "to": "W8-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W8-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-06",
+      "to": "W8-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W8-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W8-07",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W8-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W8-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C2",
+      "to": "W8-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W8-08",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W8-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-06",
+      "to": "W8-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "W8-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W8-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W8-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W8-09",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-01",
+      "to": "W8-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-06",
+      "to": "W8-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-01",
+      "to": "W8-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-02",
+      "to": "W8-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-07",
+      "to": "W8-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W8-10",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "W1-08-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C2",
+      "to": "W1-08-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F-10",
+      "to": "W7-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-05",
+      "to": "W7-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "N-06",
+      "to": "W7-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M7",
+      "to": "W7-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C1",
+      "to": "W7-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "C8",
+      "to": "W7-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    }
+  ],
+  "cost": {},
+  "manual_passes": []
+}
