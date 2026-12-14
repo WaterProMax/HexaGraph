@@ -1,5 +1,8 @@
 {
   "id": "92e1f8cb-1b1a-4eff-b294-153fe8bdc134",
   "name": "作业清单",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "zyqd",
+  "slug": "zyqd-92e1f8cb",
+  "git_branch": "project/zyqd-92e1f8cb"
 }
