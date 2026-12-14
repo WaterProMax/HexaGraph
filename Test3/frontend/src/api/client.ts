@@ -109,8 +109,12 @@ export const api = {
     req(`/projects/${encodeURIComponent(id)}/local-run/stop`, { method: "POST", body: "{}" }),
   saveProjectRunConfig: (id: string, config: import("./types").LocalRunConfig): Promise<import("./types").LocalRunStatus> =>
     req(`/projects/${encodeURIComponent(id)}/local-run/config`, { method: "PUT", body: JSON.stringify(config) }),
-  syncProjectRepository: (projectId: string) =>
-    req(`/projects/${encodeURIComponent(projectId)}/repository/sync`, { method: "POST", body: "{}" }),
+  openWechat: (id: string): Promise<{message: string}> =>
+    req(`/projects/${encodeURIComponent(id)}/local-run/wechat`, { method: "POST", body: JSON.stringify({confirm_open:true}) }),
+  reviewProject: (id: string): Promise<import("./types").ProjectReview> =>
+    req(`/projects/${encodeURIComponent(id)}/repository/review`, { method: "POST", body: "{}" }),
+  syncProjectRepository: (projectId: string, revision?: string) =>
+    req(`/projects/${encodeURIComponent(projectId)}/repository/sync`, { method: "POST", body: JSON.stringify(revision ? {revision, confirm_commit:true} : {}) }),
   prepareProjectEnvironment: (projectId: string, body: import("./types").LocalRunConfirmation) =>
     req(`/projects/${encodeURIComponent(projectId)}/environment/prepare`, { method: "POST", body: JSON.stringify(body) }),
   archiveProject: (projectId: string) =>
@@ -195,6 +199,8 @@ export const api = {
       body: JSON.stringify(body),
     }),
   budget: (id: string) => req(`/runs/${id}/budget`),
+  approveBudget: (id: string, body: import("./types").BudgetApprovalRequest) =>
+    req(`/runs/${id}/budget/approvals`, { method: "POST", headers: { "X-Actor": "owner" }, body: JSON.stringify(body) }),
   trace: (id: string) => req(`/runs/${id}/trace`),
   events: (id: string, after = 0) => req(`/runs/${id}/events/history?after=${after}`),
   resolveGate: (gateId: string, decision: string, payload: object, expected_revision?: number) =>
@@ -207,6 +213,8 @@ export const api = {
   schedule: (id: string) => req(`/runs/${id}/schedule`, { method: "POST" }),
   startAutomation: (id: string, body: {
     gate_id: string; plan_hash: string; expected_revision: number; confirm_local_execution: boolean;
+    resume_failed_tasks?: boolean; additional_task_tokens?: Record<string, number>;
+    reconcile_obsolete_attempts?: boolean;
   }) => req(`/runs/${id}/automation/start`, { method: "POST", body: JSON.stringify(body) }),
   stopAutomation: (id: string) => req(`/runs/${id}/automation/stop`, { method: "POST" }),
   accept: (id: string) => req(`/runs/${id}/accept`, { method: "POST" }),
@@ -418,6 +426,61 @@ export const api = {
     req(`/runs/${runId}/module-acceptances`, { headers: botHeader(botId) }),
   defects: (runId: string, botId: string) =>
     req(`/runs/${runId}/defects`, { headers: botHeader(botId) }),
+
+  // Rework closed loop (RW-10/RW-11). Reads are read-only projections; no
+  // call here schedules, executes or resolves a problem implicitly.
+  reworks: (runId: string) => req(`/runs/${runId}/reworks`),
+  inspectRework: (runId: string, actor: string) => req(`/runs/${runId}/reworks/inspect`, {
+    method: "POST", headers: { "X-Actor": actor }, body: "{}",
+  }),
+  proposeTaskRevision: (runId: string, proposal: unknown) => req(`/runs/${runId}/task-revisions`, {
+    method: "POST", headers: { "X-Actor": "owner" }, body: JSON.stringify(proposal),
+  }),
+  rework: (problemId: string) => req(`/problems/${problemId}`),
+  reworkPreview: (problemId: string) =>
+    req(`/problems/${problemId}/route-preview`, { method: "POST", body: "{}" }),
+  reportRework: (runId: string, body: unknown, botId: string) =>
+    req(`/runs/${runId}/problems`, {
+      method: "POST",
+      headers: botHeader(botId),
+      body: JSON.stringify(body),
+    }),
+  diagnoseRework: (problemId: string, body: unknown, botId: string) =>
+    req(`/problems/${problemId}/diagnoses`, {
+      method: "POST",
+      headers: botHeader(botId),
+      body: JSON.stringify(body),
+    }),
+  decideRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/decisions`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  executeRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/execute`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  reconcileRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/reconcile`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  reverifyRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/reverify`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  verifyRework: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/verifications`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
 };
 
 export const CONTROL_ENABLED: Record<string, string[]> = {

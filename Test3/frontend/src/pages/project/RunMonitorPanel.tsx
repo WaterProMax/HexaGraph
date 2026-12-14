@@ -47,6 +47,8 @@ type Props = {
   recoveryTick?: number;
   /** Classroom grid mode: hides the duplicate 24-row feed and secondary editors. */
   compact?: boolean;
+  /** Read-only rework projection (counts/blockers/projection-pending). */
+  rework?: { active: number; counts: Record<string, number>; projection_pending: boolean } | null;
 };
 
 function statusLabel(state: string): string {
@@ -81,6 +83,7 @@ export function RunMonitorPanel({
   reconnect: injectedReconnect,
   recoveryTick = 0,
   compact = false,
+  rework = null,
 }: Props) {
   const monitor = useRunMonitor(runId);
   const injected = injectedEvents !== undefined;
@@ -114,6 +117,8 @@ export function RunMonitorPanel({
   );
   const selectedTask = rows.find((task) => task.code === selected) || null;
   const summary = monitor.data?.run;
+  const reworkCounts = rework?.counts || {};
+  const staleCount = rows.filter((task) => task.state === "stale" || task.status === "stale").length;
   const counts = summary || {
     total: rows.length,
     done: rows.filter((task) => task.status === "done").length,
@@ -225,6 +230,15 @@ export function RunMonitorPanel({
 
   return (
     <div className={`run-monitor${compact ? " is-compact" : ""}`} data-testid="run-monitor">
+      {rework && (rework.active > 0 || rework.projection_pending || staleCount > 0) && (
+        <div className="well" data-testid="rework-monitor" role="status" style={{ padding: 8, marginBottom: 8, fontSize: 12 }}>
+          <span>返工 {rework.active} 项活动</span>
+          {reworkCounts.fixing ? <span> · 修复中 {reworkCounts.fixing}</span> : null}
+          {reworkCounts.needs_decision ? <span> · 待决定 {reworkCounts.needs_decision}</span> : null}
+          {staleCount > 0 ? <span> · 过期需重做 {staleCount}</span> : null}
+          {rework.projection_pending ? <span> · 状态投影待补偿，调度已暂停</span> : null}
+        </div>
+      )}
       <div className="mon-head">
         <div className="mon-head-main">
           <div className="mon-kicker">{compact ? "执行监控" : "运行监控"}</div>

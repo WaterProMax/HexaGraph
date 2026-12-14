@@ -20,6 +20,7 @@ export type LocalServiceConfig = {
 };
 export type LocalRunConfig = { version: 1; services: LocalServiceConfig[] };
 export type LocalRunStatus = {
+  delivery?: { kind: "wechat" | "electron"; issues: string[]; root?: string; pages?: string[]; tool_available?: boolean };
   status: "stopped" | "analyzing" | "preparing" | "starting" | "running" | "stopping" | "prepared" | "failed" | "interrupted";
   available: boolean; reason: string; error: string; source: string;
   config: LocalRunConfig | null; config_hash: string; source_hash: string;
@@ -32,7 +33,10 @@ export type LocalRunConfirmation = {
   confirm_local_execution: boolean; config_hash: string; source_hash: string; reanalyze?: boolean;
 };
 
+export type ProjectReview = { revision: string; head: string; branch: string; files: string[]; diff: string };
 export type ProjectRepository = {
+  changes?: { count: number; head: string };
+  progress?: { done: number; total: number; accepted: boolean; passed: number; checks: number };
   project_id: string;
   directory: string;
   repo_path: string;
@@ -42,7 +46,7 @@ export type ProjectRepository = {
   remote_url: string;
   branch_url: string;
   sync: { status: "pending" | "syncing" | "synced" | "failed"; sha?: string; verified_at?: string; error?: string };
-  environment: { status: string; python?: string; languages?: string[] };
+  environment: { status: string; kind?: string; python?: string; languages?: string[] };
   development_environment?: {
     status: "not_configured" | "preparing" | "verified" | "incomplete";
     languages: string[]; automation_active: boolean;
@@ -162,6 +166,17 @@ export type DiscussionSessionStatus =
   | "rejected"
   | "budget_exhausted"
   | "terminated";
+
+export type BudgetApprovalRequest = {
+  request_id: string;
+  plan_hash: string;
+  expected_revision: number;
+  expected_run_limit: number;
+  additional_run_tokens: number;
+  additional_task_tokens: Record<string, number>;
+  reason: string;
+  confirm_budget_increase: boolean;
+};
 
 export type DiscussionBudget = {
   max_rounds: number;
@@ -619,3 +634,210 @@ export type ChatReply = { reply: string; model: string; files_omitted?: number }
 export type BotFile = { file_id: string; filename: string; chars: number; created_at: string };
 
 export type BotFileLibrary = { items: BotFile[]; used_chars: number; budget_chars: number };
+
+/** Rework closed-loop contracts (RW-11). Mirrors backend `schemas/rework.py`. */
+export type ReworkProblemState =
+  | "reported"
+  | "diagnosing"
+  | "needs_triage"
+  | "planned"
+  | "needs_decision"
+  | "fixing"
+  | "reverifying"
+  | "deferred"
+  | "rejected"
+  | "resolved"
+  | "accepted_risk";
+
+export type ReworkRoute =
+  | "discussion_revision"
+  | "spec_change"
+  | "design_change"
+  | "plan_rework"
+  | "task_repair"
+  | "test_repair"
+  | "environment_retry"
+  | "merge_resolution"
+  | "wait_dependency"
+  | "manual_triage";
+
+export type ReworkArtifactKind = "SPEC" | "DESIGN" | "PLAN" | "task" | "check" | "file" | "module" | "discussion";
+
+export type ReworkArtifactRef = {
+  kind: ReworkArtifactKind;
+  id: string;
+  version?: string;
+  content_hash?: string;
+};
+
+export type ReworkProblem = {
+  problem_id: string;
+  run_id: string;
+  project_id: string;
+  kind: string;
+  workflow_state: ReworkProblemState;
+  severity: "blocker" | "major" | "minor" | "info";
+  title: string;
+  detail: string;
+  source_refs: ReworkArtifactRef[];
+  source_attempt: string;
+  baseline_hashes: Record<string, string>;
+  observed_commit: string;
+  evidence_refs: string[];
+  signature: string;
+  revision: number;
+  schema_version: number;
+  task_code: string | null;
+  module_id: string;
+  related_requirement_id: string | null;
+  legacy_unbound: boolean;
+  latest_diagnosis_id?: string;
+  latest_decision_id?: string;
+  latest_execution_id?: string;
+  route_plan?: ReworkRoutePlan | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReworkImpact = {
+  redo: string[];
+  reverify: string[];
+  wait: string[];
+  unaffected: string[];
+  unknown: string[];
+  reasons: Record<string, string>;
+  paths: { to: string; via: string; relation: string; depth: number; bucket: string }[];
+  target_refs: ReworkArtifactRef[];
+};
+
+export type ReworkRoutePlan = {
+  rule_id: string;
+  route: ReworkRoute;
+  target_refs: ReworkArtifactRef[];
+  owner_role: string;
+  impact: ReworkImpact;
+  required_approvals: string[];
+  resume_checks: ReworkArtifactRef[];
+  reason: string;
+  input_revision: number;
+  baseline_hashes: Record<string, string>;
+  policy_version: string;
+  auto_executable: boolean;
+  rule_hits: string[];
+};
+
+export type ReworkDiagnosis = {
+  diagnosis_id: string;
+  problem_id: string;
+  candidate_kind: string;
+  violations: string[];
+  target_candidates: ReworkArtifactRef[];
+  facts: string[];
+  unknowns: string[];
+  suggested_route: ReworkRoute | null;
+  model_ref: string;
+  bot_id: string;
+  policy_version: string;
+  created_at: string;
+};
+
+export type ReworkDecision = {
+  decision_id: string;
+  problem_id: string;
+  route: ReworkRoute;
+  target_refs: ReworkArtifactRef[];
+  actor: string;
+  actor_kind: "human" | "bot" | "system" | "policy";
+  reason: string;
+  decision: "approve" | "reject" | "defer" | "request_evidence";
+  expected_revision: number;
+  approvals: string[];
+  candidate_id: string;
+  revision: number;
+  created_at: string;
+};
+
+export type ReworkExecution = {
+  execution_id: string;
+  problem_id: string;
+  decision_id: string;
+  repair_task_codes: string[];
+  attempt_ids: string[];
+  candidate_id: string;
+  generation: string;
+  round: number;
+  status: "pending" | "running" | "succeeded" | "failed" | "cancelled" | "unknown";
+  error: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReworkVerification = {
+  verification_id: string;
+  problem_id: string;
+  rework_id: string;
+  check_id: string;
+  task_code: string;
+  attempt_id: string;
+  baseline_hashes: Record<string, string>;
+  input_fingerprint: string;
+  integration_sha: string;
+  evidence_refs: string[];
+  result: "passed" | "failed" | "skipped" | "unknown";
+  reviewer: string;
+  reviewer_kind: "human" | "bot" | "independent_reviewer" | "automation";
+  covers: string[];
+  detail: string;
+  verified_at: string;
+};
+
+export type ReworkBlocker = {
+  blocker_id: string;
+  run_id: string;
+  problem_id: string;
+  task_code: string;
+  owner_kind: "problem" | "human" | "environment" | "budget" | "authorization" | "dependency";
+  owner_id: string;
+  reason: string;
+  generation: string;
+  active: boolean;
+  created_at: string;
+};
+
+export type ReworkListResponse = {
+  run_id: string;
+  items: ReworkProblem[];
+  counts: Record<string, number>;
+  blockers: ReworkBlocker[];
+  projection_pending: boolean;
+};
+
+export type ReworkDetailResponse = {
+  problem: ReworkProblem;
+  diagnoses: ReworkDiagnosis[];
+  decisions: ReworkDecision[];
+  executions: ReworkExecution[];
+  verifications: ReworkVerification[];
+  blockers: ReworkBlocker[];
+};
+
+export type ReworkPreviewResponse = {
+  current_revision_source?: boolean;
+  problem: ReworkProblem;
+  diagnosis: ReworkDiagnosis;
+  plan: ReworkRoutePlan;
+  impact: ReworkImpact;
+  read_only: true;
+  generation_request?: { request_id: string; status: "waiting" | "running" | "succeeded" | "failed"; message: string; candidate_id?: string } | null;
+  plan_changes?: { task_code: string; title: string; before: string[]; after: string[]; added: string[]; removed: string[]; reason: string; field_changes?: { field: string; before: unknown; after: unknown }[] }[];
+  candidate?: { candidate_id: string; status: string; gate_id: string | null; gate_status: string | null; run_revision: number; carryable_credits?: Record<string, number> } | null;
+};
+
+export type ReworkFeedbackEdgeData = {
+  id: string;
+  problem_id: string;
+  source_ref: ReworkArtifactRef;
+  target_ref: ReworkArtifactRef;
+  state: ReworkProblemState;
+  label: string;
+};

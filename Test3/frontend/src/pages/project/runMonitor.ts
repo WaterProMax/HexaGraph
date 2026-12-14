@@ -22,7 +22,7 @@ export const TASK_ACTION_LABELS: Record<string, string> = {
 export const TASK_ACTIONS = Object.keys(TASK_ACTION_LABELS);
 export const REASON_REQUIRED_ACTIONS = new Set(["skip", "force-pass"]);
 
-export type FallbackMonitorTask = { code: string; title: string; progress: number; status: string };
+export type FallbackMonitorTask = { code: string; title: string; progress: number; status: string; state?: string };
 
 export type MonitorGroup = {
   code: string;
@@ -45,7 +45,8 @@ export function normalizeTaskStatus(state: string): string {
   if (state === "failed" || state === "needs_human") return "failed";
   if (state === "blocked") return "blocked";
   if (state === "pending" || state === "ready") return "pending";
-  if (state === "skipped" || state === "cancelled" || state === "stale") return "skipped";
+  if (state === "stale") return "stale";
+  if (state === "skipped" || state === "cancelled") return "skipped";
   return state || "pending";
 }
 
@@ -53,8 +54,8 @@ export function fallbackMonitorTasks(tasks: FallbackMonitorTask[]): MonitorTask[
   return tasks.map((task) => ({
     code: task.code,
     title: task.title,
-    state: task.status,
-    status: normalizeTaskStatus(task.status),
+    state: task.state || task.status,
+    status: normalizeTaskStatus(task.state || task.status),
     role: "",
     slot: "",
     model: "",

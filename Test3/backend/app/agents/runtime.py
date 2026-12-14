@@ -25,10 +25,11 @@ from app.schemas import common as common_schemas
 from app.schemas import design_input as design_input_schemas
 from app.schemas import docs as doc_schemas
 from app.schemas import project_run as project_run_schemas
+from app.schemas import rework as rework_schemas
 from app.settings import ROOT, RolesFile
 
 SCHEMA_MAP: dict[str, type[BaseModel]] = {}
-for module in (doc_schemas, common_schemas, design_input_schemas, project_run_schemas):
+for module in (doc_schemas, common_schemas, design_input_schemas, project_run_schemas, rework_schemas):
     for name in dir(module):
         obj = getattr(module, name)
         if isinstance(obj, type) and issubclass(obj, BaseModel) and obj is not BaseModel:
@@ -203,7 +204,9 @@ async def call_agent(
         # interfaces[].inputs 等）。仅对未钉住模型的工作台调用生效；
         # Bot 自带端点保持提示词约束（能力未知，不做假设）。
         enforce_schema = (
-            schema_cls is doc_schemas.DesignDoc and bot_id is None and schema is not None
+            schema_cls in (doc_schemas.DesignDoc, rework_schemas.DiagnosisSubmit)
+            and bot_id is None
+            and schema is not None
         )
         result = await gateway.complete(
             output_slot,
@@ -212,7 +215,11 @@ async def call_agent(
             temperature=role.temperature,
             schema=schema,
             use_json_schema=enforce_schema,
-            schema_name="DesignDoc",
+            schema_name=(
+                "DiagnosisSubmit"
+                if schema_cls is rework_schemas.DiagnosisSubmit
+                else "DesignDoc"
+            ),
             **pin_kwargs,
         )
         truncated = (getattr(result, "finish_reason", "") or "") == "length"
@@ -660,7 +667,12 @@ async def run_tool_agent(
         ))
         if memory:
             messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + memory}
-    for _ in range(max_steps):
+    for turn in range(max_steps):
+        if (max_steps >= 10 and turn in {max_steps // 2, max_steps - 4}
+                and getattr(toolset, "request_revision", None)):
+            messages.append({"role": "user", "content":
+                f"本轮只剩 {max_steps - turn} 轮。停止无关目录扫描，优先运行任务卡验收，依据具体失败做最小修复。"
+                "保留完整测试，不得以临时诊断替换正式交付。若受上游或权限阻塞，请提交修订和失败证据。"})
         if before_step:
             await before_step()
         llm_started = time.perf_counter()

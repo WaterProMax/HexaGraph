@@ -165,6 +165,16 @@
         "422"
       ]
     },
+    "GET /api/problems/{problem_id}": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/project-storage": {
       "body": null,
       "params": [
@@ -369,6 +379,17 @@
       "body": null,
       "params": [
         "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "GET /api/runs/{run_id}/reworks": {
+      "body": null,
+      "params": [
+        "path:run_id*",
+        "query:include_closed"
       ],
       "responses": [
         "200",
@@ -748,6 +769,77 @@
         "422"
       ]
     },
+    "POST /api/problems/{problem_id}/decisions": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "201",
+        "202",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/diagnoses": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "201",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/execute": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "202",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/reconcile": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/reverify": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "202",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/route-preview": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "POST /api/problems/{problem_id}/verifications": {
+      "body": null,
+      "params": [
+        "path:problem_id*"
+      ],
+      "responses": [
+        "201",
+        "422"
+      ]
+    },
     "POST /api/projects": {
       "body": "CreateProject",
       "params": [],
@@ -826,6 +918,16 @@
         "422"
       ]
     },
+    "POST /api/projects/{project_id}/local-run/wechat": {
+      "body": "object",
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/projects/{project_id}/memberships": {
       "body": null,
       "params": [
@@ -833,6 +935,16 @@
       ],
       "responses": [
         "201",
+        "422"
+      ]
+    },
+    "POST /api/projects/{project_id}/repository/review": {
+      "body": null,
+      "params": [
+        "path:project_id*"
+      ],
+      "responses": [
+        "200",
         "422"
       ]
     },
@@ -888,6 +1000,16 @@
     },
     "POST /api/runs/{run_id}/automation/stop": {
       "body": null,
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "POST /api/runs/{run_id}/budget/approvals": {
+      "body": "BudgetApproval",
       "params": [
         "path:run_id*"
       ],
@@ -966,6 +1088,16 @@
         "422"
       ]
     },
+    "POST /api/runs/{run_id}/problems": {
+      "body": null,
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "201",
+        "422"
+      ]
+    },
     "POST /api/runs/{run_id}/reconcile": {
       "body": null,
       "params": [
@@ -997,6 +1129,16 @@
         "422"
       ]
     },
+    "POST /api/runs/{run_id}/reworks/inspect": {
+      "body": null,
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/runs/{run_id}/schedule": {
       "body": null,
       "params": [
@@ -1004,6 +1146,16 @@
       ],
       "responses": [
         "200",
+        "422"
+      ]
+    },
+    "POST /api/runs/{run_id}/task-revisions": {
+      "body": null,
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "201",
         "422"
       ]
     },
@@ -1087,15 +1239,36 @@
   "schemas": {
     "AutomationStart": {
       "properties": {
+        "additional_task_tokens": "object",
         "confirm_local_execution": "boolean",
         "expected_revision": "integer",
         "gate_id": "string",
-        "plan_hash": "string"
+        "plan_hash": "string",
+        "reconcile_obsolete_attempts": "boolean",
+        "resume_failed_tasks": "boolean"
       },
       "required": [
         "expected_revision",
         "gate_id",
         "plan_hash"
+      ]
+    },
+    "BudgetApproval": {
+      "properties": {
+        "additional_run_tokens": "integer",
+        "additional_task_tokens": "object",
+        "confirm_budget_increase": "boolean",
+        "expected_revision": "integer",
+        "expected_run_limit": "integer",
+        "plan_hash": "string",
+        "reason": "string",
+        "request_id": "string"
+      },
+      "required": [
+        "expected_revision",
+        "expected_run_limit",
+        "plan_hash",
+        "request_id"
       ]
     },
     "ConfirmBody": {
@@ -1184,6 +1357,13 @@
       "required": [
         "source_hash"
       ]
+    },
+    "ProjectSync": {
+      "properties": {
+        "confirm_commit": "boolean",
+        "revision": "anyOf"
+      },
+      "required": []
     },
     "ReconciliationBody": {
       "properties": {

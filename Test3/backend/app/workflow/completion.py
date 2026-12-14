@@ -2,7 +2,8 @@
 
 The proof is bound to the attempt's frozen ``base_commit`` and
 ``integration_ref``.  ``write_set`` names the authorized paths; the actual
-``git diff base..commit`` must be non-empty and fully inside that set.  The
+``git diff base..commit`` must be non-empty and fully inside that set, or a
+fresh artifact-reuse proof must bind all declared outputs, checks and review. The
 product commit must be on the recorded task branch and already reachable from
 the frozen integration ref.  Unmerged/squashed/cherry-picked work is reported
 as not provable and requires a human decision instead of a guessed success.
@@ -217,6 +218,16 @@ def verify_task_completion(
     if changes is None:
         return _fail(error, provenance)
     if not changes:
+        if attempt.get("artifact_reuse"):
+            from app.workflow.artifact_reuse import ReuseNotProven, verify_reuse_proof
+
+            try:
+                reused = verify_reuse_proof(repo, run, task, attempt, resolved_ref.strip())
+            except (ReuseNotProven, RuntimeError, KeyError, ValueError):
+                return _fail("artifact_reuse_not_proven", provenance)
+            return VerificationReport(ok=True, commit=commit, branch=branch, base_commit=base, integration_ref=integration_ref,
+                                      branch_binding=branch_binding, write_set_hit=reused, ancestry=f"unchanged outputs in {integration_ref}",
+                                      provenance=[*provenance, "artifact_reuse:verified"])
         return _fail("no_relevant_changes", provenance)
     changed_paths = [path for _status, path in changes]
     entries, error = _write_set(repo, base, [str(item) for item in (attempt.get("write_set") or [])], changed_paths)

@@ -87,6 +87,53 @@ def create_worktree(repo: Path, worktree: Path, branch: str, start_point: str = 
         raise RuntimeError(out)
 
 
+def sync_approved_plan(repo: Path, run_id: str, plan: dict, expected: str) -> bool:
+    """Update only the tracked run record on the managed integration branch."""
+    import json
+
+    from app.execution.baseline import hash_artifact
+    from app.workspace.atomic import write_text_atomic
+    from app.workspace.projects import checked_git
+
+    relative = f"docs/runs/{run_id}/PLAN.json"
+    path = repo / relative
+    if not (repo / ".git").is_file() or not path.exists():
+        return False
+    if not path.resolve().is_relative_to(repo.resolve()) or path.resolve() != repo.resolve() / relative:
+        raise RuntimeError("计划文件不是运行目录中的普通文件")
+    if not checked_git(repo, "ls-files", "--", relative):
+        return False
+    if (hash_artifact(plan) != expected or checked_git(repo, "branch", "--show-current") != f"run/{run_id}/main"
+            or checked_git(repo, "status", "--porcelain", "--", relative)):
+        raise RuntimeError("运行分支、计划版本不一致或计划文件有未提交改动，已保留现场")
+    previous = path.read_text(encoding="utf-8")
+    if json.loads(previous) == plan:
+        return False
+    write_text_atomic(path, json.dumps(plan, ensure_ascii=False, indent=2))
+    try:
+        checked_git(repo, "commit", "--only", "-m", "docs: sync approved task plan", "--", relative)
+    except RuntimeError:
+        write_text_atomic(path, previous)
+        raise
+    return True
+
+
+def sync_worktree_with_integration(worktree: Path, integration_sha: str) -> bool:
+    """Keep old attempts/dirty files while importing newly completed providers."""
+    if _git_sync(worktree, "merge-base", "--is-ancestor", integration_sha, "HEAD")[0] == 0:
+        return False
+    if _git_sync(worktree, "rev-parse", "--verify", "-q", "MERGE_HEAD")[0] == 0:
+        raise RuntimeError("integration_sync_conflict: 工作区已有未解决合并，保留现场等待处理")
+    code, output = _git_sync(worktree, "merge", "--no-edit", integration_sha)
+    if code:
+        # Only abort the merge started here. Never reset a task branch or clean
+        # files: dirty/untracked work from previous attempts must survive.
+        if _git_sync(worktree, "rev-parse", "--verify", "-q", "MERGE_HEAD")[0] == 0:
+            _git_sync(worktree, "merge", "--abort")
+        raise RuntimeError("integration_sync_conflict: 上游同步未完成，原产物已保留：" + output[:3000])
+    return True
+
+
 def commit(ws: Path, message: str) -> str:
     _git_sync(ws, "add", "-A")
     # A task can legitimately write content identical to the checked-out file.

@@ -1,3 +1,10 @@
+## 2026-12-10 退回与返工闭环
+
+- 分支 `codex/rework-closed-loop`，基准 `23bc9cf665609992594025b12576901ef5ce497c`；详细交接见 `docs/plans/rework/handoff.md`。
+- 迁移 head 为 `0014`；`defects` 是统一问题入口，新增 rework_* 表、blocker、verification、receipt、outbox。
+- 当前为 PARTIAL：真实模型诊断、跨基线候选应用、任务级 generation guard、Playwright 真实工具 E2E 未完成；不要把离线同基线闭环当成完整 G5。
+- 回退：关闭自动同基线修复开关、停止未知执行并和解，保留问题数据；不要 drop 新表或 reset 共享历史。
+
 # Test3 交接
 
 ## 本轮已补（六处缺口）

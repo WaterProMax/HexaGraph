@@ -139,3 +139,14 @@ describe("agent CSV export", () => {
     expect(csv).toContain('"测试""失败""×1"');
   });
 });
+describe("stale task validity", () => {
+  it("keeps stale separate from skipped in fallback rows", () => {
+    const rows = fallbackMonitorTasks([
+      { code: "T-1", title: "旧结果", progress: 1, status: "stale" },
+      { code: "T-2", title: "显式跳过", progress: 1, status: "skipped" },
+    ]);
+    expect(rows[0].status).toBe("stale");
+    expect(rows[0].state).toBe("stale");
+    expect(rows[1].status).toBe("skipped");
+  });
+});

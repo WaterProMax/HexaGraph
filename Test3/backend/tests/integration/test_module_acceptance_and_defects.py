@@ -170,8 +170,13 @@ async def test_rejected_acceptance_opens_defect_and_fails_task(app) -> None:
     async with app.state.workbench.db_session() as session:
         defects = (await session.execute(select(DefectRow))).scalars().all()
     assert len(defects) == 1
-    assert defects[0].payload["status"] == "open"
+    assert defects[0].workflow_state == "reported"
     assert defects[0].task_code == "T-01"
+    from app.execution.acceptance import list_defects
+
+    async with app.state.workbench.db_session() as session:
+        legacy = await list_defects(session, run_id)
+    assert legacy[0].status == "open"
 
 
 @pytest.mark.asyncio
@@ -204,9 +209,12 @@ async def test_reverification_resolves_defect_without_deleting_history(app) -> N
         run = app.state.workbench.runs[run_id]
         run.tasks["T-01"]["state"] = "done"
         run.tasks["T-01"]["evidence"] = [{"kind": "command", "summary": "ok", "path": EVIDENCE}]
+        async with app.state.workbench.db_session() as session:
+            rows = (await session.execute(select(DefectRow))).scalars().all()
+        defect_id = rows[0].defect_id
         accepted = await client.post(
             f"/api/runs/{run_id}/module-acceptances",
-            json=_acceptance_body(comment="复验通过"),
+            json=_acceptance_body(comment="复验通过", covers=[defect_id]),
             headers={"X-Bot-Id": "bot-reviewer"},
         )
     assert accepted.status_code == 201, accepted.text
@@ -216,7 +224,7 @@ async def test_reverification_resolves_defect_without_deleting_history(app) -> N
     async with app.state.workbench.db_session() as session:
         defects = (await session.execute(select(DefectRow))).scalars().all()
     assert len(defects) == 1
-    assert defects[0].payload["status"] == "resolved"
+    assert defects[0].workflow_state == "resolved"
     assert defects[0].payload["resolved_by_acceptance_id"] == accepted.json()["acceptance_id"]
     assert defects[0].payload["detail"] == "缺回归证据"
 

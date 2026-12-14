@@ -21,6 +21,29 @@ function respond(url: string, value: unknown = repository) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("ProjectRepositoryPanel", () => {
+  it("reviews changes and submits the exact revision only on confirmation", async () => {
+    const posts: string[] = [];
+    const revision = "3".repeat(64);
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(url);
+      if (url.endsWith("/review")) return respond(url, {branch:repository.git_branch, revision, files:["app.js"], diff:"+App({})"});
+      if (url.endsWith("/sync")) {
+        expect(JSON.parse(String(init?.body))).toEqual({revision, confirm_commit:true});
+        return respond(url, repository.sync);
+      }
+      return respond(url, {...repository, changes:{count:1}, environment:{status:"external_preview",kind:"wechat"},
+        progress:{done:2,total:2,accepted:true,passed:3,checks:3}});
+    }));
+    render(<ProjectRepositoryPanel projectId="one" standalone />);
+    fireEvent.click(await screen.findByText("审查改动并同步"));
+    expect(await screen.findByText("+App({})")).toBeTruthy();
+    expect(posts).toEqual(["/api/projects/one/repository/review"]);
+    expect(screen.getByText("待微信开发者工具预览")).toBeTruthy();
+    expect(screen.getByText(/验收通过.*3\/3/)).toBeTruthy();
+    fireEvent.click(screen.getByText("确认提交并同步项目分支"));
+    await screen.findByText(/远端提交已核验/);
+    expect(posts[1]).toBe("/api/projects/one/repository/sync");
+  });
   it("shows directory, remote branch, verified SHA and history", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => respond(url)));
     render(<ProjectRepositoryPanel projectId="one" />);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Empty, Input, Segmented, Switch, Tooltip, message } from "antd";
+import { Alert, Button, Empty, Input, Modal, Segmented, Switch, Tooltip, message } from "antd";
 import {
   ArrowRightOutlined,
   CheckOutlined,
@@ -32,9 +32,17 @@ import { InputConstraintsPanel } from "./project/InputConstraintsPanel";
 import { RunMonitorPanel } from "./project/RunMonitorPanel";
 import { ProjectMemoryPanel } from "./project/ProjectMemoryPanel";
 import { ProjectRepositoryPanel } from "./project/ProjectRepositoryPanel";
+import { RevisionInbox, revisionRows } from "./project/rework/RevisionInbox";
 import { ProjectAutomationPanel } from "./project/ProjectAutomationPanel";
 import { DiscussionReviewPanel } from "./project/DiscussionReviewPanel";
 import { DefectList } from "./project/DefectList";
+import { ReworkListPanel } from "./project/rework/ReworkListPanel";
+import { ReworkDetailPanel } from "./project/rework/ReworkDetailPanel";
+import { agentRevisionReason, ReworkDecisionPanel } from "./project/rework/ReworkDecisionPanel";
+import { UpstreamRepairPanel } from "./project/rework/UpstreamRepairPanel";
+import { ReworkPlanActions, ReworkPlanPanel, scopedReview } from "./project/rework/ReworkPlanPanel";
+import { ReworkImpactPanel } from "./project/rework/ReworkImpactPanel";
+import { feedbackEdgesFromProblems, highlightFromImpact, reviewProblemForGate } from "./project/rework/reworkProjection";
 import { AgentEvaluationPanel } from "./project/AgentEvaluationPanel";
 import { RequirementTracePanel } from "./project/RequirementTracePanel";
 import { RunEventTimeline } from "./project/RunEventTimeline";
@@ -123,6 +131,23 @@ const TASK_ACTIONS = [
 ] as const;
 
 const PIPELINE = ["想法", "讨论", "方案", "评审", "SPEC", "DESIGN", "PLAN", "执行", "验收"];
+
+function readRunSelection(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeRunSelection(key: string, problemId: string | null): void {
+  try {
+    if (problemId) sessionStorage.setItem(key, problemId);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // sessionStorage is optional; in-memory selection still works
+  }
+}
 
 export default function Workstation() {
   const { id: routeRunId } = useParams();
@@ -305,6 +330,140 @@ export default function Workstation() {
     [defectRes],
   );
 
+  const { data: reworkRes, refetch: refetchReworks } = useQuery({
+    queryKey: ["workstation-reworks", activeRunId],
+    queryFn: () => api.reworks(activeRunId!),
+    enabled: !!activeRunId,
+    retry: false,
+  });
+  const reworkProblems = useMemo(
+    () => (Array.isArray(reworkRes?.items) ? reworkRes.items : []),
+    [reworkRes],
+  );
+  const reworkSelectionKey = `hexagraph:rework:selected:${activeRunId || ""}`;
+  const [selectedProblemId, setSelectedProblemId] = useState<string | null>(() =>
+    readRunSelection(reworkSelectionKey),
+  );
+  const selectProblem = (problemId: string | null) => {
+    // Persist at the moment of selection.  A separate save effect would run
+    // before the run-key load effect and copy the previous run's selection
+    // into the new run's slot when switching runs.
+    writeRunSelection(reworkSelectionKey, problemId);
+    setSelectedProblemId(problemId);
+  };
+  const [reworkError, setReworkError] = useState<string | null>(null);
+  const [showFeedback, setShowFeedback] = useState(true);
+  const [reworkBusy, setReworkBusy] = useState(false);
+  const [revisionDialog, setRevisionDialog] = useState<{ runId: string; problemId: string | null } | null>(null);
+  const [revisionLookupError, setRevisionLookupError] = useState<string | null>(null);
+  const [executionConfirmation, setExecutionConfirmation] = useState<{ runId: string; nonce: number; planHash?: string } | undefined>();
+  const revisionDialogOpen = Boolean(activeRunId && revisionDialog?.runId === activeRunId);
+  const selectedProblem = useMemo(
+    () => reworkProblems.find((problem: any) => problem.problem_id === selectedProblemId) || null,
+    [reworkProblems, selectedProblemId],
+  );
+  const { data: reworkDetail, refetch: refetchReworkDetail } = useQuery({
+    queryKey: ["workstation-rework-detail", selectedProblemId],
+    queryFn: () => api.rework(selectedProblemId!),
+    enabled: !!selectedProblemId,
+    retry: false,
+  });
+  const { data: reworkPreview } = useQuery({
+    queryKey: ["workstation-rework-preview", selectedProblemId, selectedProblem?.revision, run?.revision],
+    queryFn: () => api.reworkPreview(selectedProblemId!),
+    enabled: !!selectedProblemId && ["reported", "diagnosing", "needs_triage", "needs_decision", "planned"].includes(selectedProblem?.workflow_state || ""),
+    refetchInterval: query => ["waiting", "running"].includes(query.state.data?.generation_request?.status || "") ? 1000 : false,
+    retry: false,
+  });
+  const revisionDialogQuery = useQuery({
+    queryKey: ["workstation-local-revision", activeRunId, revisionDialog?.problemId, run?.revision],
+    queryFn: () => api.reworkPreview(revisionDialog!.problemId!),
+    enabled: revisionDialogOpen && !!revisionDialog?.problemId,
+    refetchInterval: query => ["waiting", "running"].includes(query.state.data?.generation_request?.status || "") ? 1000 : false,
+    retry: false,
+  });
+  const reworkFeedbackEdges = useMemo(
+    () =>
+      feedbackEdgesFromProblems(reworkProblems)
+        .filter((edge: any) => edge.source_ref.kind === "task")
+        .map((edge: any) => {
+          const source = edge.source_ref.id as string;
+          const targetKnown = edge.target_ref.kind === "task";
+          return {
+            id: edge.id,
+            source,
+            // A non-task target is shown as a controlled badge on the source
+            // node; no guessed dependency edge is drawn.
+            target: targetKnown ? edge.target_ref.id : source,
+            problemId: edge.problem_id,
+            label: targetKnown ? edge.label : `待诊断 ${edge.target_ref.kind}:${edge.target_ref.id}`,
+            state: edge.state,
+          };
+        }),
+    [reworkProblems],
+  );
+  const reworkHighlight = useMemo(
+    () => highlightFromImpact((reworkPreview as any)?.impact || selectedProblem?.route_plan?.impact),
+    [reworkPreview, selectedProblem],
+  );
+  useEffect(() => {
+    setSelectedProblemId(readRunSelection(reworkSelectionKey));
+  }, [reworkSelectionKey]);
+  // Local human owner identity; never forward a Bot id as X-Actor.
+  const reworkActor = "owner";
+  const refreshRework = async () => {
+    await refetchReworks();
+    if (selectedProblemId) await refetchReworkDetail();
+    await qc.invalidateQueries({ queryKey: ["workstation-rework-preview"] });
+    await qc.invalidateQueries({ queryKey: ["workstation-local-revision"] });
+  };
+  const runReworkCommand = async (command: () => Promise<unknown>) => {
+    setReworkBusy(true);
+    setReworkError(null);
+    try {
+      await command();
+      await refreshRework();
+    } catch (error: any) {
+      setReworkError(error?.message || "操作失败");
+      if (error?.status === 409) await refreshRework();
+    } finally {
+      setReworkBusy(false);
+    }
+  };
+  const approvePlanRevision = (gateId: string, revision: number, carryCredits?: boolean) => void runReworkCommand(async () => {
+    await api.resolveGate(gateId, "approve", { reason: "人工审查并确认任务计划修订差异", ...(carryCredits ? { carry_task_credits: true } : {}) }, revision);
+    qc.setQueriesData({ queryKey: ["workstation-local-revision", activeRunId] }, (previous: any) =>
+      previous?.candidate?.gate_id === gateId ? { ...previous, candidate: { ...previous.candidate, status: "adopted", gate_status: "approved" } } : previous);
+    const others = (run?.gates || []).filter((gate: any) => gate.status === "pending" && gate.id !== gateId);
+    message.success(others.length ? "本次计划已批准。还有 " + others.length + " 项待确认，请继续处理。"
+      : "审批成功，新计划已生效。下一步请确认恢复执行。");
+    refreshAll();
+  });
+  const continueAfterRevision = () => {
+    if (!activeRunId) return;
+    setRevisionDialog(null);
+    setExecutionConfirmation(previous => ({ runId: activeRunId, nonce: (previous?.nonce || 0) + 1, planHash: run?.plan_hash }));
+  };
+
+  const proposeUpstream = async (proposal: unknown, problemId: string) => {
+    if (!activeRunId || reworkBusy) return;
+    setReworkBusy(true);
+    setReworkError(null);
+    try {
+      await api.proposeTaskRevision(activeRunId, proposal);
+      setRevisionLookupError(null);
+      refreshAll();
+      await refreshRework();
+      setRevisionDialog({ runId: activeRunId, problemId });
+      message.success("补修候选已生成，请核对差异。尚未批准或启动。");
+    } finally {
+      setReworkBusy(false);
+    }
+  };
+  const upstreamProps = {
+    run, busy: reworkBusy, tasks: Array.isArray(tasks) ? tasks : [],
+    contracts: artifacts?.design?.interfaces || [], onSubmit: proposeUpstream,
+  };
   const reviewSessionId = sessions[0]?.session_id;
   const { data: reviewRes } = useQuery({
     queryKey: ["workstation-reviews", reviewSessionId, actorBotId],
@@ -344,6 +503,23 @@ export default function Workstation() {
     reconnect: reconnectEvents,
   } = useRunEvents(activeRunId, refreshAll);
 
+  const reworkEventToken = useMemo(
+    () =>
+      events
+        .filter((event: any) => String(event.kind || "").startsWith("rework.") || event.kind === "gate.created" || event.kind === "automation.state_changed")
+        .map((event: any) => `${event.seq ?? ""}:${event.kind ?? ""}`)
+        .join("|"),
+    [events],
+  );
+  useEffect(() => {
+    if (!reworkEventToken) return;
+    void refetchReworks();
+    if (selectedProblemId) void refetchReworkDetail();
+  }, [reworkEventToken, refetchReworkDetail, refetchReworks, selectedProblemId]);
+  useEffect(() => {
+    if (eventConnection === "live") void refetchReworks();
+  }, [eventConnection, refetchReworks]);
+
   const startRunMut = useMutation({
     mutationFn: async (opts: { autoToExec?: boolean }) => {
       const pName = projectName.trim() || "Workstation Project";
@@ -356,7 +532,7 @@ export default function Workstation() {
         for (let step = 0; step < 8; step++) {
           const r = await api.run(currentRunId);
           const pendingGate = [...(r.gates || [])].reverse().find((g: any) => g.status === "pending");
-          if (!pendingGate || pendingGate.kind === "文档检查失败" || pendingGate.kind === "PLAN基线确认") break;
+          if (!pendingGate || ["文档检查失败", "PLAN基线确认", "重排提案"].includes(pendingGate.kind)) break;
           await api.resolveGate(pendingGate.id, "approve", { reason: "Workstation 一键推进基线确认" });
         }
       }
@@ -376,6 +552,39 @@ export default function Workstation() {
     () => [...(run?.gates || [])].reverse().find((g: any) => g.status === "pending"),
     [run?.gates],
   );
+  const localRevisionCandidate = pendingGate?.payload?.candidate_id
+    ? artifacts?.workflow_candidates?.[pendingGate.payload.candidate_id]
+    : null;
+  const reviewTaskProblem = pendingGate ? reviewProblemForGate(reworkProblems, pendingGate.payload || {},
+    localRevisionCandidate?.mode === "task_revision" ? localRevisionCandidate.rework_problem_id : undefined) : undefined;
+  const inboxRows = revisionRows(run?.gates || [], reworkProblems, Array.isArray(tasks) ? tasks : []);
+  const openRevisionDialog = async (selectedId?: string) => {
+    if (!activeRunId || (!pendingGate && !selectedId)) return;
+    // A task can fail again while its previous approval remains cached.
+    const knownProblemId = selectedId || pendingGate?.payload?.problem_id || localRevisionCandidate?.rework_problem_id
+      || (pendingGate?.payload?.local_revision_required ? null : reviewTaskProblem?.problem_id);
+    setRevisionDialog({ runId: activeRunId, problemId: knownProblemId || null });
+    setRevisionLookupError(null);
+    setReworkError(null);
+    setActiveTab("exec");
+    try {
+      let problemId = knownProblemId;
+      if (!problemId && pendingGate) {
+        const result = await refetchReworks();
+        if (result.isError) throw result.error;
+        const fresh = reviewProblemForGate(result.data?.items || [], pendingGate.payload || {},
+          localRevisionCandidate?.mode === "task_revision" ? localRevisionCandidate.rework_problem_id : undefined);
+        if (pendingGate.payload?.local_revision_required && fresh?.baseline_hashes?.PLAN && run?.plan_hash
+            && fresh.baseline_hashes.PLAN !== run.plan_hash) throw new Error("正在同步本轮修订，请重试读取。");
+        problemId = fresh?.problem_id;
+      }
+      if (!problemId) throw new Error("没有找到此关卡关联的返工问题，请刷新运行状态后重试。");
+      selectProblem(problemId);
+      setRevisionDialog({ runId: activeRunId, problemId });
+    } catch (error: any) {
+      setRevisionLookupError(error?.message || "无法定位局部修订，请重试。");
+    }
+  };
 
   const designView = designResult && designResult.run_id === activeRunId ? designResult : null;
   const isDesignRun = run?.origin === "design_spec";
@@ -426,6 +635,7 @@ export default function Workstation() {
       if (pendingGate.kind === "想法补充" && supplementText.trim()) {
         payload.text = supplementText.trim();
       }
+      if (pendingGate.payload?.delivery_repair) return api.resolveGate(pendingGate.id, decision, payload, run.revision);
       return api.resolveGate(pendingGate.id, decision, payload);
     },
     onSuccess: (data, vars) => {
@@ -514,6 +724,8 @@ export default function Workstation() {
     if (!activeRunId || !run) return;
     if (
       pendingGate?.kind === "文档检查失败" ||
+      pendingGate?.kind === "重排提案" ||
+      pendingGate?.payload?.delivery_repair ||
       (pendingGate?.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id) ||
       !autoAdvanceAllowed({
         autoAdvance: autoAdvanceActive,
@@ -1004,6 +1216,8 @@ export default function Workstation() {
             />
           )}
 
+          {!runQueryFailed && !legacyRetired && <RevisionInbox rows={inboxRows} busy={reworkBusy}
+            onOpen={id => void openRevisionDialog(id)} />}
           {pendingGate && !runQueryFailed && !legacyRetired && (
             <section className="gate-card glass-panel" aria-labelledby="gate-heading">
               <div>
@@ -1011,8 +1225,20 @@ export default function Workstation() {
                 <h2 className="gate-head" id="gate-heading">
                   <span className="dot awaiting" />
                   {pendingGate.kind}
+                  {pendingGate.payload?.task && <small> · {pendingGate.payload.task}</small>}
                 </h2>
               </div>
+              {pendingGate.payload?.delivery_repair && <div style={{overflowWrap:"anywhere"}}>
+                <strong>交付检查未通过 · 局部返工</strong>
+                <p>{pendingGate.payload.delivery_repair.reason}</p>
+                {pendingGate.payload.plan.tasks.filter((t: any) => pendingGate.payload.delivery_repair.codes.includes(t.code))
+                  .map((t: any) => <div key={t.code}>
+                    <strong>新增 {t.code} · {t.title}</strong>
+                    <p>允许写入：{t.write_set.join("、")}</p>
+                    <p>验收：{t.acceptance.map((a: any) => a.cmd.join(" ")).join("；")}</p>
+                  </div>)}
+                <p>保留原任务及消耗。批准后请确认恢复执行，由 Agent 补修并重新验收。</p>
+              </div>}
               {pendingGate.kind === "文档检查失败" && Array.isArray(pendingGate.payload?.errors) && (
                 <ul className="gate-errors" role="alert">
                   {pendingGate.payload.errors.map((error: string, index: number) => <li key={`${index}-${error}`}>{error}</li>)}
@@ -1039,7 +1265,7 @@ export default function Workstation() {
                 onChange={(e) => setGateReason(e.target.value)}
               />
               <div className="gate-actions">
-                {(pendingGate.kind !== "PLAN基线确认" || pendingGate.payload?.candidate_id) && <Button
+                {pendingGate.kind === "重排提案" || pendingGate.payload?.local_revision_required || (localRevisionCandidate?.mode === "task_revision" && !pendingGate.payload?.delivery_repair) ? <Button type="primary" size="small" onClick={() => void openRevisionDialog()}>查看局部修订</Button> : (pendingGate.kind !== "PLAN基线确认" || pendingGate.payload?.candidate_id) && <Button
                   type="primary"
                   size="small"
                   aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : "批准并推进"}
@@ -1067,7 +1293,8 @@ export default function Workstation() {
             </section>
           )}
 
-          {!legacyRetired && <ProjectAutomationPanel run={run} onChange={refreshAll} />}
+          {!legacyRetired && <ProjectAutomationPanel run={run} tasks={Array.isArray(tasks) ? tasks : []} onChange={refreshAll} confirmationRequest={executionConfirmation}
+            onConfirmationHandled={handled => setExecutionConfirmation(current => current?.runId === handled.runId && current.nonce === handled.nonce ? undefined : current)} />}
 
           {pendingGate && legacyRetired && (
             <div className="notice" data-testid="retired-gate-notice">
@@ -1219,6 +1446,12 @@ export default function Workstation() {
                     <TaskDependencyGraph
                       tasks={graphItems}
                       edges={mainGraph.edges}
+                      feedbackEdges={showFeedback ? reworkFeedbackEdges : []}
+                      highlightCodes={reworkHighlight}
+                      onSelectProblem={(problemId) => {
+                        selectProblem(problemId);
+                        setActiveTab("exec");
+                      }}
                       kind={mainGraph.kind}
                       selected={selectedItem?.id}
                       focusNodeId={selectedId}
@@ -1445,6 +1678,11 @@ export default function Workstation() {
                         connection={eventConnection}
                         connectionError={eventConnectionError}
                         reconnect={reconnectEvents}
+                        rework={{
+                          active: reworkProblems.filter((item: any) => !["resolved", "rejected", "accepted_risk"].includes(item.workflow_state)).length,
+                          counts: (reworkRes as any)?.counts || {},
+                          projection_pending: Boolean((reworkRes as any)?.projection_pending),
+                        }}
                       />
                       {projectId && actorBotId && (
                         <ProjectMemoryPanel projectId={projectId} actorBotId={actorBotId} isLeader={actorIsLeader} />
@@ -1457,6 +1695,103 @@ export default function Workstation() {
                           setActiveTab("task");
                         }}
                       />
+                      <div className="chip" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <Switch size="small" checked={showFeedback} onChange={setShowFeedback} />
+                        反馈线
+                      </div>
+                      <ReworkListPanel
+                        problems={reworkProblems}
+                        selectedId={selectedProblemId}
+                        projectionPending={Boolean((reworkRes as any)?.projection_pending)}
+                        onSelect={(problemId) => {
+                          selectProblem(problemId);
+                          setReworkError(null);
+                        }}
+                      />
+                      <button type="button" className="chip" data-testid="inspect-run-recovery"
+                        disabled={reworkBusy || legacyRetired}
+                        onClick={() => void runReworkCommand(async () => {
+                          const result = await api.inspectRework(activeRunId!, reworkActor);
+                          if (result.plan_problem_id) selectProblem(result.plan_problem_id);
+                          refreshAll();
+                        })}
+                      >整理失败原因与退回建议</button>
+                      {reworkError && !selectedProblem && <p role="alert">{reworkError}</p>}
+                      {selectedProblem && (
+                        <>
+                          <ReworkDetailPanel
+                            problem={selectedProblem}
+                            detail={reworkDetail || undefined}
+                            onLocateTask={(code) => {
+                              setSelectedId(code);
+                              setActiveTab("task");
+                            }}
+                            onReconcile={(decision) =>
+                              void runReworkCommand(async () => {
+                                await api.reconcileRework(
+                                  selectedProblem.problem_id,
+                                  {
+                                    decision,
+                                    reason: decision === "mark_failed" ? "人工确认执行失败" : "人工确认执行成功",
+                                    expected_revision: selectedProblem.revision,
+                                  },
+                                  reworkActor,
+                                );
+                              })
+                            }
+                          />
+                          <ReworkImpactPanel
+                            impact={(reworkPreview as any)?.impact || selectedProblem.route_plan?.impact}
+                            route={selectedProblem.route_plan?.route}
+                            onLocateTask={(code) => {
+                              setSelectedId(code);
+                              setActiveTab("task");
+                            }}
+                          />
+                          {!revisionDialogOpen && <ReworkPlanPanel preview={reworkPreview} busy={reworkBusy}
+                            onApprove={approvePlanRevision} onContinue={continueAfterRevision} run={run} tasks={Array.isArray(tasks) ? tasks : []} />}
+                          {!revisionDialogOpen && <UpstreamRepairPanel key={selectedProblem.problem_id} preview={reworkPreview} {...upstreamProps} />}
+                          {!revisionDialogOpen && !scopedReview(reworkPreview, run) && <ReworkDecisionPanel
+                            problem={selectedProblem}
+                            plan={(reworkPreview as any)?.plan || selectedProblem.route_plan}
+                            revisionReason={agentRevisionReason(reworkPreview)}
+                            generationRequest={reworkPreview?.generation_request}
+                            actorKind="human"
+                            busy={reworkBusy}
+                            error={reworkError}
+                            onRefresh={() => void refreshRework()}
+                            onDecide={(action, reason) =>
+                              void runReworkCommand(async () => {
+                                const result = await api.decideRework(
+                                  selectedProblem.problem_id,
+                                  {
+                                    decision: action,
+                                    reason,
+                                    expected_revision: selectedProblem.revision,
+                                  },
+                                  reworkActor,
+                                );
+                                if (result.queued) message.info("请求已登记，当前批次结束后自动生成候选，无需重复提交。");
+                                else if (action === "approve") message.success(result.plan?.route === "plan_rework"
+                                  ? "候选已生成，请审查差异并批准新计划。" : "路线已批准，请确认后点击开始修复。");
+                                refreshAll();
+                              })
+                            }
+                            onExecute={() =>
+                              void runReworkCommand(async () => {
+                                await api.executeRework(
+                                  selectedProblem.problem_id,
+                                  {
+                                    expected_revision: selectedProblem.revision,
+                                    idempotency_key: `execute-${selectedProblem.problem_id}-${selectedProblem.revision}`,
+                                  },
+                                  reworkActor,
+                                );
+                              })
+                            }
+                          />}
+                        </>
+                      )}
                       <section className="surface" data-testid="exec-timeline" style={{ padding: 16 }}>
                         <div className="section-title">
                           <span>事件时间线</span>
@@ -1499,6 +1834,50 @@ export default function Workstation() {
           </div>
         </section>
       </div>
+      <Modal title="局部修订审查" open={revisionDialogOpen} width={960} centered
+        footer={<div className="rework-review-footer">
+          {reworkError && <Alert type="error" showIcon message={`操作未完成：${reworkError}`} />}
+          <div className="rework-review-footer-controls">
+            <Button size="large" disabled={reworkBusy} onClick={() => setRevisionDialog(null)}>关闭</Button>
+            {pendingGate?.payload?.local_revision_required && revisionDialogQuery.data?.candidate?.status === "adopted"
+              ? <Button type="primary" onClick={() => void openRevisionDialog(inboxRows.find(r => r.state !== "approved")?.id)}>查看本轮修订</Button>
+              : !revisionLookupError && !revisionDialogQuery.error && <ReworkPlanActions preview={revisionDialogQuery.data} busy={reworkBusy}
+              onApprove={approvePlanRevision} onContinue={continueAfterRevision} run={run} tasks={Array.isArray(tasks) ? tasks : []} />}
+          </div>
+        </div>}
+        onCancel={() => !reworkBusy && setRevisionDialog(null)} closable={!reworkBusy} maskClosable={!reworkBusy}
+        styles={{ body: { maxHeight: "calc(100dvh - 260px)", overflowY: "auto" } }}>
+        {revisionLookupError || revisionDialogQuery.error ? <Alert type="error" showIcon
+          message={revisionLookupError || `修订差异读取失败：${revisionDialogQuery.error?.message || "请重试"}`}
+          action={<Button onClick={() => revisionLookupError ? void openRevisionDialog() : void revisionDialogQuery.refetch()}>重试读取</Button>} />
+          : !revisionDialog?.problemId || revisionDialogQuery.isPending ? <p role="status">正在加载局部修订差异…</p>
+          : <>
+            <ReworkPlanPanel preview={revisionDialogQuery.data} busy={reworkBusy} showActions={false} onApprove={approvePlanRevision} run={run} tasks={Array.isArray(tasks) ? tasks : []} />
+            <UpstreamRepairPanel key={revisionDialog.problemId} preview={revisionDialogQuery.data} {...upstreamProps} />
+            {!scopedReview(revisionDialogQuery.data, run) && (!revisionDialogQuery.data?.plan_changes?.length || revisionDialogQuery.data?.plan?.route !== "plan_rework") && <Alert type="info" showIcon message={revisionDialogQuery.data?.plan?.route === "plan_rework"
+              ? "尚无可审查的任务修订差异，请核对诊断说明并生成候选，再审查差异。"
+              : "当前问题无需修改任务计划。请核对当前诊断与处理依据并批准路线；开始修复仍需单独确认。"} />}
+            {!scopedReview(revisionDialogQuery.data, run) && (revisionDialogQuery.data?.plan?.route !== "plan_rework" || !revisionDialogQuery.data?.candidate) && revisionDialogQuery.data?.problem && <ReworkDecisionPanel
+              problem={revisionDialogQuery.data.problem} plan={revisionDialogQuery.data.plan} busy={reworkBusy}
+              revisionReason={agentRevisionReason(revisionDialogQuery.data)}
+              generationRequest={revisionDialogQuery.data.generation_request}
+              onDecide={(action, reason) => void runReworkCommand(async () => {
+                const problem = revisionDialogQuery.data!.problem;
+                const result = await api.decideRework(problem.problem_id, { decision: action, reason, expected_revision: problem.revision }, reworkActor);
+                if (result.queued) message.info("请求已登记，当前批次结束后自动生成候选，无需重复提交。");
+                else if (action === "approve") message.success(result.plan?.route === "plan_rework"
+                  ? "候选已生成，请审查差异并批准新计划。" : "路线已批准，请确认后点击开始修复。");
+                refreshAll();
+              })}
+              onExecute={() => void runReworkCommand(async () => {
+                const problem = revisionDialogQuery.data!.problem;
+                await api.executeRework(problem.problem_id, {
+                  expected_revision: problem.revision,
+                  idempotency_key: `execute-${problem.problem_id}-${problem.revision}`,
+                }, reworkActor);
+              })} />}
+          </>}
+      </Modal>
     </div>
   );
 }

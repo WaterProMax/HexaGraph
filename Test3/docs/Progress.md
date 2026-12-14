@@ -130,3 +130,10 @@ $ cd Test3/backend && uv run pytest -q -m "not live"
 ## M1（想法入口，未改）
 
 `tests/e2e/test_m1_study_room.py`：scripted 想法 → 讨论 → SPEC 关卡（完整流程入口仍保留）。
+
+## 退回与返工闭环（RW，2026-12-10）
+
+- 已实现后端问题/诊断/决定/执行/blocker/复验/回执/outbox 领域，Alembic `0014`，HTTP `/api/.../problems` 与 `/runs/{id}/reworks`，前端列表/详情/决策/影响面板和反馈边。
+- 同基线实现返工的离线 HTTP 闭环、旧缺陷适配、迁移无损升级、幂等与两个问题 blocker 均有测试。
+- 真实模型诊断、真实 coder/Git/pytest 的同基线修复已通过 live E2E；**未完成**：跨基线候选生成/应用、任务级 generation guard、数百任务浏览器性能。详见 `docs/plans/rework/acceptance.md`。
+- 全量后端回归 11 failed：10 个真实工具 E2E + 1 个 Windows 专用单测，均在基准 SHA/平台条件复现，不是本功能引入；新增 120+ 测试与前端 785 测通过。

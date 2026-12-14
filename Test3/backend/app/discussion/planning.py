@@ -260,10 +260,6 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
         target = int((bench.limits.get("plan") or {}).get("min_tasks_per_package") or 10)
         package_instructions = _system_for(bot, memory, files, "leader_package_tasks.md")
         package_codes = {current.code for current in packages}
-        module_deps = {module.code: set(module.depends_on) for module in design.modules}
-        packages_by_module: dict[str, set[str]] = {}
-        for current in packages:
-            packages_by_module.setdefault(current.module, set()).add(current.code)
 
         async def generate_package(current: WorkPackage):
             errors = []
@@ -279,6 +275,12 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
                     "capacity_points": capacity,
                     "schema": PackageTaskBatch.model_json_schema(),
                 }
+                from app.tools.sandbox import command_executable
+
+                material["available_host_commands"] = [
+                    name for name in ("node", "npm", "npx", "grep", "test", "python", "pytest")
+                    if command_executable(name)
+                ]
                 if rewrite:
                     material["rewrite"] = rewrite
                 result = await _call(
@@ -318,19 +320,14 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
 
         results = await asyncio.gather(*(generate_package(current) for current in packages))
         all_tasks: list[TaskCard] = []
-        package_deps: dict[str, list[str]] = {}
-        package_by_code = {current.code: current for current in packages}
-        for code, prepared, _declared in results:
+        for _code, prepared, _declared in results:
             all_tasks.extend(prepared)
-            # Package order follows the approved module graph only.  Free-form
-            # declared package edges caused cross-package cycles in practice.
-            deps: set[str] = set()
-            current = package_by_code[code]
-            for dep_module in module_deps.get(current.module, set()):
-                deps.update(packages_by_module.get(dep_module, set()))
-            deps.discard(code)
-            package_deps[code] = sorted(dep for dep in deps if dep in package_codes)
-        _expand_package_dependencies(package_deps, all_tasks)
+        from app.workflow.rework.plan_repair import repair_plan_dependencies
+
+        # Module outline ownership alone cannot determine the direction of
+        # aggregate integration tasks. Build edges from actual producer tasks.
+        repaired, _ = repair_plan_dependencies(TaskGraph(tasks=all_tasks, work_packages=packages, capacity=capacity), design)
+        all_tasks = repaired.tasks
         _serialize_write_conflicts(all_tasks, [item.code for item in packages])
         graph = TaskGraph(tasks=all_tasks, work_packages=packages, capacity=capacity)
         modules = {module.code for module in design.modules}

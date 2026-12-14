@@ -27,7 +27,7 @@ def classify(result: dict[str, Any]) -> FailureKind:
         return "合并冲突"
     if result.get("http_status") in {429, 500, 502, 503, 504} or result.get("timeout") or result.get("parse_error"):
         return "环境故障"
-    if result.get("same_signature") or result.get("zero_tests") or result.get("all_skipped"):
+    if result.get("zero_tests") or result.get("all_skipped"):
         return "任务描述问题"
     if result.get("review_task_problem"):
         return "任务描述问题"

@@ -159,6 +159,8 @@ async def test_development_environment_requires_real_verification_and_is_separat
     bench.emit(run, "automation.environment_agent", run.id, {"workspace": workspace})
     assert bench.project_repository(project["id"])["development_environment"]["status"] == "preparing"
     bench.emit(run, "automation.environment_ready", run.id, {"workspace": workspace, "initial": True})
+    bench.emit(run, "automation.environment_agent", run.id, {"workspace": workspace})
+    bench.emit(run, "automation.environment_ready", run.id, {"workspace": workspace, "initial": False})
     verified_at = run.events[-1]["ts"]
     # Later execution failure does not invalidate the earlier environment verification.
     run.artifacts["automation"]["status"] = "blocked"

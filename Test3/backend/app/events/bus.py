@@ -27,6 +27,8 @@ class EventBus:
         subject: str = "",
         payload: dict[str, Any] | None = None,
         actor: str = "system",
+        *,
+        notify: bool = True,
     ) -> EventRow:
         async with self._locks[run_id]:
             if self._seq[run_id] == 0:
@@ -45,9 +47,18 @@ class EventBus:
             session.add(row)
             await session.flush()
             self._local[run_id].append(row)
-            for queue in list(self._subs.get(run_id, [])):
-                await queue.put(row)
+            if notify:
+                self.notify(row)
             return row
+
+    def notify(self, row: EventRow) -> None:
+        """Broadcast an already-persisted event to current SSE subscribers."""
+        for queue in list(self._subs.get(row.run_id, [])):
+            queue.put_nowait(row)
+
+    def notify_many(self, rows: list[EventRow]) -> None:
+        for row in rows:
+            self.notify(row)
 
     def emit_sync(
         self,

@@ -250,7 +250,8 @@ async def test_real_test_failure_never_auto_approves_or_starts(tmp_path):
     try:
         await bench.automation.start(run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"})
         state = await finish(bench, run)
-        assert state["status"] == "blocked", state
+        assert state["status"] == "waiting_decision", state
+        assert state["problems"]
         assert run.status != "done"
         assert bench.local_runner.snapshot(project["id"])["status"] != "running"
         assert not any(g["kind"] == "验收确认" and g["status"] == "approved" for g in run.gates)

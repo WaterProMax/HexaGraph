@@ -149,9 +149,10 @@ async def test_previous_task_commit_cannot_hide_changes_outside_write_set(review
 async def test_unchanged_task_does_not_send_fabricated_diff_to_reviewer(review_env):
     env = review_env
     wt = start_worktree(env)
+    env.run.limits["orchestrator"]["max_repair_rounds"] = 1
 
     result = await env.bench._accept_review_merge(env.run, env.card.code, wt, [])
 
-    assert result["kind"] == "任务描述问题"
-    assert env.run.tasks[env.card.code]["last_error"] == "没有真实文件产出"
+    assert result["kind"] == "代码缺陷"
+    assert "没有可证明的既有产物" in env.run.tasks[env.card.code]["last_error"]
     assert not env.provider.calls

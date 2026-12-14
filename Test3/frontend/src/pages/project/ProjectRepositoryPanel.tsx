@@ -4,9 +4,10 @@ import {
   ExportOutlined, FolderOpenOutlined, GithubOutlined, HistoryOutlined,
   LoadingOutlined, ReloadOutlined, RightOutlined,
 } from "@ant-design/icons";
+import { Modal } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
-import type { ProjectRepository } from "../../api/types";
+import type { ProjectRepository, ProjectReview } from "../../api/types";
 import { ProjectLocalRunPanel } from "./ProjectLocalRunPanel";
 import "./projectRepository.css";
 
@@ -19,6 +20,7 @@ const developmentLabels = {
   not_configured: "暂无验证记录", preparing: "正在配置", verified: "最近验证通过", incomplete: "配置未完成",
 };
 const previewLabels: Record<string, string> = {
+  external_preview: "等待外部工具预览", needs_repair: "交付入口需要修复",
   ready: "最近准备通过", preparing: "正在准备", failed: "准备失败", created: "尚未准备预览", legacy: "暂无准备记录",
 };
 
@@ -31,6 +33,8 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
   const [repository, setRepository] = useState<ProjectRepository | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [review, setReview] = useState<ProjectReview>();
+  const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
   const load = useCallback(async () => {
     try {
@@ -48,19 +52,29 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
 
   useEffect(() => {
     setRepository(null);
+    setReview(undefined);
+    setNotice("");
     setError("");
     void load();
     const timer = window.setInterval(() => void load(), 5000);
     return () => window.clearInterval(timer);
   }, [load]);
 
-  async function act(kind: "sync") {
+  async function act(kind: "sync" | "review", revision?: string) {
     setBusy(kind);
     setError("");
+    setNotice("");
     try {
-      await api.syncProjectRepository(projectId);
+      if (kind === "review") {
+        setReview(await api.reviewProject(projectId));
+        return;
+      }
+      const result = await api.syncProjectRepository(projectId, revision);
+      setReview(undefined);
+      if (result?.status === "synced") setNotice("已同步到 GitHub，远端提交已核验。");
       await load();
     } catch (reason) {
+      setReview(undefined);
       setError(reason instanceof Error ? reason.message : "操作失败");
     } finally {
       setBusy("");
@@ -73,6 +87,9 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
   const syncStatus = repository?.sync?.status;
   const SyncIcon = syncStatus ? syncIcons[syncStatus] : ClockCircleOutlined;
   const development = repository?.development_environment;
+  const changes = repository?.changes?.count || 0;
+  const progress = repository?.progress;
+  const syncError = repository?.sync?.error;
 
   return (
     <Container className="project-repository" data-standalone={standalone} aria-label="项目文件与 Git">
@@ -90,6 +107,16 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
       </Heading>
       <div className="project-repository-content">
         {error && <p className="repo-message repo-message-error" role="alert"><ExclamationCircleOutlined />{error}</p>}
+        {notice && syncStatus === "synced" && <p role="status" className="repo-message"><CheckCircleOutlined /> {notice}</p>}
+        {review && <Modal open title="审查本地改动" width={860} confirmLoading={busy === "sync"}
+          okText="确认提交并同步项目分支" cancelText="取消" closable={!busy} maskClosable={false}
+          cancelButtonProps={{ disabled: !!busy }} onCancel={() => !busy && setReview(undefined)}
+          onOk={() => void act("sync", review.revision)}>
+          <p>将以下 {review.files.length} 个文件的改动提交至 <code>{review.branch}</code>，并同步至 GitHub。项目历史、验收和审计记录会一并同步。</p>
+          <p>请检查是否包含私人信息或不希望发布的手工修改。取消会保留本地文件。</p>
+          <details><summary>查看文件列表</summary>{review.files.map(name => <div key={name}><code>{name}</code></div>)}</details>
+          <pre className="repo-review-diff">{review.diff}</pre>
+        </Modal>}
         {!repository && error && (
           <button type="button" className="chip repo-button repo-icon-button" aria-label="重新读取项目记录" title="重新读取项目记录" onClick={() => void load()}>
             <ReloadOutlined />
@@ -108,15 +135,24 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
                 <div className="repo-toolbar">
                   <h3><FolderOpenOutlined />本地工作区</h3>
                   <div className="project-repository-actions">
-                    <button type="button" className="chip repo-button repo-button-primary" disabled={Boolean(busy) || syncStatus === "syncing"} onClick={() => void act("sync")}>
-                      {busy === "sync" ? <LoadingOutlined spin /> : <CloudUploadOutlined />}
-                      {busy === "sync" ? "同步中…" : "同步项目分支"}
+                    <button type="button" className="chip repo-button repo-button-primary" disabled={Boolean(busy) || syncStatus === "syncing" || (!!changes && development?.automation_active)} onClick={() => void act(changes ? "review" : "sync")}>
+                      {busy ? <LoadingOutlined spin /> : <CloudUploadOutlined />}
+                      {busy === "sync" ? "同步中…" : busy ? "读取差异…" : changes ? "审查改动并同步" : "同步项目分支"}
                     </button>
                     <button type="button" className="chip repo-button repo-icon-button" aria-label="刷新项目记录" title="刷新项目记录" onClick={() => void load()}>
                       <ReloadOutlined />
                     </button>
                   </div>
                 </div>
+                {changes > 0 && <p className="repo-message" role="status">有 {changes} 个文件待提交。
+                  {development?.automation_active ? "执行结束后可审查改动。" : "请核对差异，确认后再提交到项目分支。"}</p>}
+                {syncError && !(changes && /uncommitted changes|项目有未提交/.test(syncError)) &&
+                  <p className="repo-message repo-message-error" role="alert"><ExclamationCircleOutlined />{syncError}</p>}
+                {progress && <div className="repo-progress" aria-label="最近一次运行">
+                  <span>开发任务 {progress.done}/{progress.total}</span>
+                  <span>{progress.accepted ? "验收通过" : progress.checks ? "验收待核实" : "待验收"}
+                    {progress.checks > 0 && ` · ${progress.passed}/${progress.checks}`}</span>
+                </div>}
                 <div className="repo-directory">
                   <FolderOpenOutlined className="repo-folder-icon" aria-hidden="true" />
                   <div className="repo-directory-text">
@@ -150,7 +186,7 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
                     </dd>
                   </div>
                   <div className="repo-sync-commit">
-                    <dt><CheckCircleOutlined />同步提交</dt>
+                    <dt><CheckCircleOutlined />最近一次远端核验</dt>
                     <dd>
                       <code>{repository.sync?.sha || "尚未上传"}</code>
                       {repository.sync?.verified_at && (
@@ -183,7 +219,8 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
                     <dt>预览环境 · 项目目录</dt>
                     <dd className="repo-env-status" data-status={repository.environment?.status}>
                       {repository.environment?.status === "ready" ? <CheckCircleOutlined /> : <ClockCircleOutlined />}
-                      {previewLabels[repository.environment?.status] || "暂无准备记录"}
+                      {repository.environment?.status === "external_preview" && repository.environment.kind === "wechat"
+                        ? "待微信开发者工具预览" : previewLabels[repository.environment?.status] || "暂无准备记录"}
                     </dd>
                     {repository.environment?.languages?.length ? <dd>{repository.environment.languages.join(" / ")}</dd> : null}
                     {repository.environment?.python && <dd><code>{repository.environment.python}</code></dd>}
@@ -192,7 +229,6 @@ export function ProjectRepositoryPanel({ projectId, standalone = false }: { proj
               </aside>
             </div>
             <ProjectLocalRunPanel projectId={projectId} automationActive={development?.automation_active} onChange={() => void load()} />
-            {repository.sync?.error && <p className="repo-message repo-message-error" role="alert"><ExclamationCircleOutlined />{repository.sync.error}</p>}
             <section className="repo-history-section" aria-label="项目提交记录">
               <div className="repo-history-heading">
                 <h3><HistoryOutlined />提交记录</h3>

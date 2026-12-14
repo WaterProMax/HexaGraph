@@ -18,7 +18,7 @@ from app.storage.db import make_engine, session_factory, sqlite_url
 from app.storage.migrate import alembic_config, upgrade_database
 from app.storage.models import DiscussionMessageRow
 
-HEAD = "0013"
+HEAD = "0014"
 PREVIOUS = "0011"
 COLUMNS = {"session_id", "seq", "kind", "bot_id", "round", "payload", "created_at"}
 INDEX = "ix_discussion_messages_session"

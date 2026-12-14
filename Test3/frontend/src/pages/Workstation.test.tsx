@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { message } from "antd";
 import Workstation from "./Workstation";
 import { TaskAssignmentBoard } from "./project/TaskAssignmentBoard";
@@ -36,6 +36,11 @@ const api = vi.hoisted(() => ({
   discussionReviews: vi.fn(),
   executionGrants: vi.fn(),
   defects: vi.fn(),
+  rework: vi.fn(),
+  reworks: vi.fn(),
+  reworkPreview: vi.fn(),
+  decideRework: vi.fn(),
+  executeRework: vi.fn(),
   taskRoleMemory: vi.fn(),
   saveTaskRoleMemory: vi.fn(),
   deleteTaskRoleMemory: vi.fn(),
@@ -235,6 +240,19 @@ beforeEach(() => {
   api.discussionReviews.mockReset().mockResolvedValue({ items: [] });
   api.executionGrants.mockReset().mockResolvedValue({ items: [] });
   api.defects.mockReset().mockResolvedValue({ items: [] });
+  api.rework.mockReset().mockResolvedValue({
+    problem: { problem_id: "P-1", run_id: "run-1", workflow_state: "reported", source_refs: [] },
+    diagnoses: [],
+    decisions: [],
+    executions: [],
+    verifications: [],
+    blockers: [],
+  });
+  api.reworks.mockReset().mockResolvedValue({ items: [], counts: {} });
+  api.reworkPreview.mockReset().mockResolvedValue({ plan: {} });
+  api.decideRework.mockReset().mockResolvedValue({});
+  api.executeRework.mockReset().mockResolvedValue({});
+  sessionStorage.clear();
   api.taskRoleMemory.mockReset().mockResolvedValue(null);
   api.saveTaskRoleMemory.mockReset().mockResolvedValue({});
   api.deleteTaskRoleMemory.mockReset().mockResolvedValue({});
@@ -1585,5 +1603,184 @@ describe("Workstation stage strip and toolbar legend (v7)", () => {
     const exec = steps.find((s) => s.querySelector(".stage-label")?.textContent === "执行")!;
     expect(exec.querySelector(".stage-state")?.textContent).toBe("待开始");
     expect(exec.querySelector(".stage-state")?.textContent).not.toContain("·");
+  });
+});
+
+function RunSwitcher() {
+  const navigate = useNavigate();
+  return (
+    <button data-testid="goto-run-2" onClick={() => navigate("/workstation/run-2")}>
+      切换运行
+    </button>
+  );
+}
+
+describe("Workstation rework run-scoped selection", () => {
+  function localRevisionFixture(kind = "PLAN基线确认") {
+    const problem = { problem_id: "P-local", run_id: "run-1", project_id: "proj-1", workflow_state: "needs_decision",
+      kind: "plan_gap", severity: "major", title: "测试文件缺失", detail: "补齐行为验收", source_refs: [{ kind: "task", id: "T-01" }],
+      evidence_refs: [], route_plan: {}, revision: 1, legacy_unbound: false };
+    api.run.mockResolvedValue(designRun({ gates: [{ id: "G-local", kind, status: "pending", payload: {
+      task: "T-01", candidate_id: kind === "PLAN基线确认" ? "C-local" : undefined,
+    } }] }));
+    api.artifacts.mockResolvedValue(designArtifacts({ workflow_candidates: { "C-local": { mode: "task_revision", rework_problem_id: "P-local" } } }));
+    api.reworks.mockResolvedValue({ items: [problem], counts: { needs_decision: 1 } });
+    api.rework.mockResolvedValue({ problem, diagnoses: [], decisions: [], executions: [], verifications: [], blockers: [] });
+    const preview = { problem, plan: { route: "plan_rework" }, plan_changes: [{ task_code: "T-01", title: "业务任务", before: [], after: [],
+      added: [], removed: [], reason: "补齐测试", field_changes: [{ field: "write_set", before: ["src/a.js"], after: ["src/a.js", "tests/a.test.js"] }] }],
+      candidate: { candidate_id: "C-local", status: "pending", gate_id: "G-local", gate_status: "pending", run_revision: 1 } };
+    api.reworkPreview.mockResolvedValue(preview);
+    return preview;
+  }
+
+  it.each(["重排提案", "PLAN基线确认"])("opens the task diff instead of globally advancing %s", async (kind) => {
+    localRevisionFixture(kind);
+    renderWorkstation();
+    fireEvent.click(await screen.findByRole("button", { name: "查看局部修订" }, { timeout: 5000 }));
+    await waitFor(() => expect(sessionStorage.getItem("hexagraph:rework:selected:run-1")).toBe("P-local"));
+    expect(screen.getByTestId("exec-tab")).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "局部修订审查" });
+    expect(await within(dialog).findByText("局部任务修订：1 个任务需确认修改")).toBeTruthy();
+    expect(api.resolveGate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "批准并推进" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "局部修订审查" })).toBeNull());
+  });
+
+  it("opens immediately while loading and shows a retryable preview error", async () => {
+    const preview = localRevisionFixture();
+    let rejectPreview: (error: Error) => void = () => {};
+    const pending = new Promise((_resolve, reject) => { rejectPreview = reject; });
+    api.reworkPreview.mockReturnValue(pending);
+    renderWorkstation();
+    fireEvent.click(await screen.findByRole("button", { name: "查看局部修订" }, { timeout: 5000 }));
+    const dialog = screen.getByRole("dialog", { name: "局部修订审查" });
+    expect(within(dialog).getByRole("status").textContent).toContain("正在加载局部修订差异");
+    await act(async () => rejectPreview(new Error("读取超时")));
+    expect(await within(dialog).findByText("修订差异读取失败：读取超时")).toBeTruthy();
+    api.reworkPreview.mockResolvedValue(preview);
+    fireEvent.click(within(dialog).getByRole("button", { name: "重试读取" }));
+    expect(await within(dialog).findByText("局部任务修订：1 个任务需确认修改")).toBeTruthy();
+    expect(api.resolveGate).not.toHaveBeenCalled();
+  });
+
+  it("opens the current task revision when an old recovered code problem is returned first", async () => {
+    const preview = localRevisionFixture("重排提案");
+    const current = { ...preview.problem, created_at: "2026-12-11T22:26:11+08:00", updated_at: "2026-12-11T22:26:11+08:00" };
+    const old = { ...current, problem_id: "P-old-code", kind: "implementation_defect", workflow_state: "fixing", revision: 4,
+      created_at: "2026-12-11T20:00:00+08:00", updated_at: "2026-12-11T23:00:00+08:00" };
+    api.reworks.mockResolvedValue({ items: [old, current], counts: { needs_decision: 1, fixing: 1 } });
+    api.run.mockResolvedValue(designRun({ gates: [{ id: "G-local", kind: "重排提案", status: "pending", payload: { task: "T-01", local_revision_required: true } }] }));
+    api.reworkPreview.mockImplementation(async (id: string) => id === "P-local"
+      ? { ...preview, problem: current, candidate: null }
+      : { problem: old, plan: { route: "task_repair", rule_id: "R-CODE" } });
+    renderWorkstation();
+    fireEvent.click(await screen.findByRole("button", { name: "查看局部修订" }, { timeout: 5000 }));
+    const dialog = screen.getByRole("dialog", { name: "局部修订审查" });
+    const generate = await within(dialog).findByRole("button", { name: "生成修订计划候选" }, { timeout: 5000 });
+    expect((generate as HTMLButtonElement).disabled).toBe(false);
+    expect(within(dialog).queryByRole("button", { name: "无需重复批准" })).toBeNull();
+    expect(sessionStorage.getItem("hexagraph:rework:selected:run-1")).toBe("P-local");
+    expect(api.decideRework).not.toHaveBeenCalled();
+  });
+
+  it("shows an approval rejection next to the action and never claims success", async () => {
+    localRevisionFixture();
+    api.resolveGate.mockRejectedValue(new Error("版本冲突，请刷新"));
+    renderWorkstation();
+    fireEvent.click(await screen.findByRole("button", { name: "查看局部修订" }, { timeout: 5000 }));
+    const dialog = screen.getByRole("dialog", { name: "局部修订审查" });
+    fireEvent.click(await within(dialog).findByTestId("approve-rework-plan"));
+    expect(await within(dialog).findByText("操作未完成：版本冲突，请刷新")).toBeTruthy();
+    expect(within(dialog).queryByText("审批成功：新计划已批准并生效")).toBeNull();
+  });
+
+  it("uses current code diagnosis in the modal, keeping approval and execution separate from an old PLAN candidate", async () => {
+    const old = localRevisionFixture();
+    const problem = { ...old.problem, kind: "implementation_defect", detail: "导出内容遗漏记录", revision: 4 };
+    const preview = { ...old, problem, plan: { route: "task_repair", reason: "同基线修复导出结果", rule_id: "R-CODE" },
+      diagnosis: { facts: ["真实行为验收未通过"], unknowns: [] },
+      candidate: { ...old.candidate, status: "adopted" } };
+    api.reworkPreview.mockResolvedValue(preview);
+    api.decideRework.mockImplementation(async () => {
+      api.reworkPreview.mockResolvedValue({ ...preview, problem: { ...problem, workflow_state: "planned", latest_decision_id: "D-code", revision: 5 } });
+      return {};
+    });
+    renderWorkstation();
+    fireEvent.click(await screen.findByRole("button", { name: "查看局部修订" }, { timeout: 5000 }));
+    const dialog = screen.getByRole("dialog", { name: "局部修订审查" });
+    expect(await within(dialog).findByText("人工备注（选填）")).toBeTruthy();
+    expect(within(dialog).getByTestId("agent-revision-reason").textContent).toContain("真实行为验收未通过");
+    expect(within(dialog).queryByText(/生成修订计划候选/)).toBeNull();
+    expect(within(dialog).queryByTestId("rework-plan-diff")).toBeNull();
+    expect(within(dialog).queryByTestId("continue-after-rework-approval")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "批准路线" }));
+    await waitFor(() => expect(api.decideRework).toHaveBeenCalledWith("P-local", {
+      decision: "approve", reason: "当前诊断与处理依据：\n同基线修复导出结果\n\n诊断事实：\n真实行为验收未通过\n\n导出内容遗漏记录", expected_revision: 4,
+    }, "owner"));
+    expect(api.executeRework).not.toHaveBeenCalled();
+    expect(await within(dialog).findByTestId("rework-approved-status")).toBeTruthy();
+    expect((within(dialog).getByRole("button", { name: "路线已批准" }) as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect((within(dialog).getByTestId("rework-execute") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(dialog).getByTestId("rework-execute"));
+    await waitFor(() => expect(api.executeRework).toHaveBeenCalledWith("P-local", {
+      expected_revision: 5, idempotency_key: "execute-P-local-5",
+    }, "owner"));
+    expect(api.resolveGate).not.toHaveBeenCalled();
+  });
+
+  it("does not copy the previous run's selected problem into the next run", async () => {
+    const problem = {
+      problem_id: "P-1",
+      run_id: "run-1",
+      project_id: "proj-1",
+      workflow_state: "reported",
+      kind: "unknown",
+      severity: "major",
+      title: "字段错误",
+      detail: "字段错误",
+      source_refs: [{ kind: "task", id: "T-01" }],
+      evidence_refs: [],
+      route_plan: {},
+      revision: 1,
+      legacy_unbound: false,
+    };
+    api.run.mockImplementation((id: string) => Promise.resolve(designRun({ id })));
+    api.reworks.mockImplementation((runId: string) =>
+      Promise.resolve(
+        runId === "run-1"
+          ? { items: [problem], counts: { reported: 1 } }
+          : { items: [], counts: {} },
+      ),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    clients.add(client);
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/workstation/run-1"]}>
+          <Routes>
+            <Route
+              path="/workstation/:id?"
+              element={
+                <>
+                  <RunSwitcher />
+                  <Workstation />
+                </>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    fireEvent.click(await screen.findByTestId("rework-P-1"));
+    await waitFor(() =>
+      expect(sessionStorage.getItem("hexagraph:rework:selected:run-1")).toBe("P-1"),
+    );
+    fireEvent.click(screen.getByTestId("goto-run-2"));
+    await waitFor(() =>
+      expect(sessionStorage.getItem("hexagraph:rework:selected:run-2")).toBeNull(),
+    );
+    expect(sessionStorage.getItem("hexagraph:rework:selected:run-1")).toBe("P-1");
   });
 });
