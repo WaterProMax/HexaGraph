@@ -1,5 +1,8 @@
 {
   "id": "e6b4eab1-5de4-4d43-b075-6f81e1ad1154",
   "name": "喝水记录",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "hsjl",
+  "slug": "hsjl-e6b4eab1",
+  "git_branch": "project/hsjl-e6b4eab1"
 }
