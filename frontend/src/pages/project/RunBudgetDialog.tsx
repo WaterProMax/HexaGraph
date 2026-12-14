@@ -1,6 +1,7 @@
 import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select } from "antd";
 import { useRef, useState } from "react";
 import { api } from "../../api/client";
+import "./runBudget.css";
 
 type TaskBudget = { task_code: string; title?: string; state?: string; used: number; base_limit: number; approved_extra?: number; effective_limit?: number };
 const finished = (task: TaskBudget) => ["done", "cancelled", "skipped"].includes(task.state || "");
@@ -32,19 +33,11 @@ export function RunBudgetDialog({ run: currentRun, onClose, onChange, initialTas
   const invalidTasks = tasks.filter(task => additions[task.task_code] && limit(task) + additions[task.task_code] <= task.used);
   const insufficient = Boolean(current && (after <= used || totalTaskExtra > after - used));
   const active = ["preparing", "executing", "accepting", "starting", "waiting_rework", "paused"].includes(run.automation?.status);
-  const ended = ["done", "terminated"].includes(run.status);
   const taskError = (task: TaskBudget) => `${task.task_code}：追加后上限 ${fmt(limit(task) + additions[task.task_code])}，已消耗 ${fmt(task.used)}；本次至少追加 ${fmt(task.used - limit(task) + 1)}，还需增加 ${fmt(task.used - limit(task) + 1 - additions[task.task_code])} tokens。`;
   const locateTask = (code: string) => {
     const element = document.getElementById(`task-credit-${run.id}-${code}`);
     element?.scrollIntoView?.({ block: "center" }); element?.querySelector("input")?.focus();
   };
-  const otherBlockers = [
-    ...(active ? ["请先停止执行，等待当前任务结束后重新打开此窗口。"] : []),
-    ...(ended ? ["运行已结束，不能追加执行额度。"] : []),
-    ...(!extraRun && !totalTaskExtra ? ["请填写至少一项大于 0 的追加额度。"] : []),
-    ...(insufficient ? ["运行总额度不足，请增加总额度，使余额覆盖本次任务追加量。"] : []),
-    ...(!ack ? ["请勾选“确认本次额度调整”。"] : []),
-  ];
   const canSave = !saved && !busy && !active && !["done", "terminated"].includes(run.status) && ack
     && (extraRun > 0 || totalTaskExtra > 0) && !insufficient && !invalidTasks.length;
   async function save() {
@@ -59,30 +52,27 @@ export function RunBudgetDialog({ run: currentRun, onClose, onChange, initialTas
     finally { setBusy(false); }
   }
   const shown = tasks.filter(task => `${task.task_code} ${task.title || ""}`.toLowerCase().includes(search.toLowerCase()));
-  return <Modal title="额度管理与追加审批" open centered width={920} closable={!busy} maskClosable={!busy} onCancel={onClose}
+  return <Modal className="run-budget-modal" rootClassName="run-budget-modal" title="额度管理与追加审批" open centered width={920} closable={!busy} maskClosable={!busy} onCancel={onClose}
     afterOpenChange={open => { if (open && initialTaskCodes.length) document.getElementById(`task-credit-${run.id}-${initialTaskCodes[0]}`)?.scrollIntoView?.({ block: "center" }); }}
     styles={{ body: { maxHeight: "calc(100dvh - 320px)", overflowY: "auto" } }}
     footer={<div className="automation-budget-footer">
       {error && <Alert type="error" showIcon message={error} />}
-      {!saved && !busy && (invalidTasks.length > 0 || otherBlockers.length > 0) && <div className="automation-budget-blockers" aria-live="polite" data-testid="budget-submit-blockers">
-        <strong>暂不能确认：</strong>
+      {!saved && !busy && invalidTasks.length > 0 && <div className="automation-budget-blockers" aria-live="polite" data-testid="budget-submit-blockers">
         {invalidTasks.map(task => <div key={task.task_code} className="automation-budget-blocker-row">
           <span>{taskError(task)}</span><Button size="small" danger onClick={() => locateTask(task.task_code)}>修改 {task.task_code}</Button>
         </div>)}
-        {otherBlockers.map(text => <div key={text}>{text}</div>)}
       </div>}
       <Button size="large" aria-label={saved ? "关闭，返回恢复执行" : "取消"} disabled={busy} onClick={onClose}>{saved ? "关闭，返回恢复执行" : "取消"}</Button>
       {!saved && <Button type="primary" size="large" loading={busy} disabled={!canSave} onClick={() => void save()}>确认追加额度（不启动）</Button>}
     </div>}>
     {saved ? <Alert type="success" showIcon message="追加额度已生效，执行仍保持停止"
       description={`运行总上限：${saved.after ? fmt(saved.after) : "未设上限"} tokens；任务额度调整 ${saved.tasks.length} 项。关闭后请在自动执行面板重新确认恢复。`} /> : <>
-      <Alert type={current && used >= current ? "warning" : "info"} showIcon
-        message={current && used >= current ? "运行总预算已耗尽，需要人工追加后再恢复" : "运行总额度和任务额度分别控制，可在此分别追加"}
-        description="任务额度仍受运行总额度约束。原消耗、完成产物和历史保留；追加审批不会自动恢复执行。" />
+      {current && used >= current && <Alert type="warning" showIcon message="运行总预算已耗尽，需要人工追加后再恢复" />}
       {active && <Alert type="warning" showIcon message="请先在自动执行面板点击停止，等待任务结束并刷新，再提交额度审批。" />}
       <section className="automation-budget-card" aria-label="运行总额度">
         <strong>运行总额度</strong>
         <div className="automation-budget-metrics"><span>累计消耗 <b>{fmt(used)}</b></span><span>当前上限 <b>{current ? fmt(current) : "未设上限"}</b></span><span>剩余 <b>{current ? fmt(Math.max(0, current - used)) : "未设上限"}</b></span></div>
+        {after > 0 && <div className="automation-budget-meter" role="progressbar" aria-label="运行总额度使用进度" aria-valuenow={Math.min(100, Math.round(used / after * 100))} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${Math.min(100, used / after * 100)}%` }} /></div>}
         <label>本次追加运行总额度（tokens）</label>
         <InputNumber aria-label="追加运行总额度" min={0} max={1e12} precision={0} step={1000000} value={extraRun} disabled={busy || !current} onChange={value => setExtraRun(Number(value) || 0)} />
         <strong>追加后总上限：{after ? fmt(after) : "未设上限"} tokens；追加后剩余：{after ? fmt(Math.max(0, after - used)) : "未设上限"}</strong>
@@ -90,7 +80,7 @@ export function RunBudgetDialog({ run: currentRun, onClose, onChange, initialTas
       <section className="automation-budget-card" aria-label="任务追加额度">
         <strong>任务追加额度</strong>
         <p className="hint">可选择任何未完成任务，不必等到它报预算错误。已批准额度计入当前上限，不会重复追加。</p>
-        <Select mode="multiple" showSearch aria-label="选择追加额度的任务" placeholder="搜索任务编号或名称" optionFilterProp="label" value={selected}
+        <Select mode="multiple" showSearch aria-label="选择追加额度的任务" placeholder="搜索任务编号或名称" optionFilterProp="label" classNames={{ popup: { root: "run-budget-select" } }} value={selected}
           disabled={busy} onChange={setSelected} options={tasks.filter(task => !finished(task)).map(task => ({ value: task.task_code, label: `${task.task_code} ${task.title || ""}` }))} />
         {tasks.filter(task => selected.includes(task.task_code)).map(task => <div className="automation-task-credit" key={task.task_code} id={`task-credit-${run.id}-${task.task_code}`}>
           <strong>{task.task_code} {task.title}</strong>

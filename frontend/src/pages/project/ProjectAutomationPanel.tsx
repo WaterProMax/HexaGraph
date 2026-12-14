@@ -164,15 +164,16 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
           <ExportOutlined /> 打开 {service.name}
         </a>)}
     </div>}
-    {(waitingForNewConfirmation || localRevisionTasks.length > 0) && <Alert type="info" showIcon role="status" data-testid="automation-revision-wait"
-      message={waitingForNewConfirmation ? "新计划等待当前执行会话结束后确认" : "存在待处理的局部修订"}
-      description={<div className="automation-progress-detail">
+    {(waitingForNewConfirmation || localRevisionTasks.length > 0) && <div role="status" className="automation-revision-wait" data-testid="automation-revision-wait">
+      <strong>{waitingForNewConfirmation ? "新计划等待当前执行会话结束后确认" : "存在待处理的局部修订"}</strong>
+      <div className="automation-progress-detail">
         {currentTasks.length > 0 && <span>当前任务：{currentTasks.map(task => task.code).join("、")}。</span>}
         {localRevisionTasks.length > 0 && <span>待处理局部修订：{localRevisionTasks.join("、")}。请在“查看局部修订”中核对候选生成、差异与审批状态。</span>}
         <span>{waitingForNewConfirmation ? "当前任务继续执行。会话结束后将打开新计划的确认窗口，届时请核对执行范围。"
           : pending ? "当前任务继续执行；上述局部修订需单独处理，请查看对应的审查进度。"
             : "请先完成待处理的局部修订及审批，之后再确认恢复执行。"}</span>
-      </div>} />}
+      </div>
+    </div>}
     {((pending && state?.plan_hash === run.plan_hash) || (receipt && receipt.runId === run.id && receipt.planHash === run.plan_hash && receipt.approvedAt !== state?.approved_at)) && <Alert
       type="success" showIcon role="status" data-testid="automation-start-receipt"
       message={pending && state?.plan_hash === run.plan_hash ? (run.recovery_pending || receipt?.recovery ? "恢复确认已生效" : "执行已启动") : receipt?.recovery ? "恢复请求已接收，正在刷新执行状态" : "执行请求已接收，正在刷新执行状态"}

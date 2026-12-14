@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import type { ReworkProblem } from "../../../api/types";
 
 type Gate = { id: string; kind: string; status: string; payload?: {
@@ -53,18 +52,29 @@ export function RevisionInbox({ rows, busy, onOpen }: {
   if (!rows.length) return null;
   const review = rows.find(r => r.state === "review");
   const labels = { review: "审查计划差异", draft: "查看修订建议", diagnose: "核对失败原因", approved: "已批准，待恢复" };
-  return <section aria-label="修订与返工" style={{ padding: 16, borderRadius: 18, background: "#fff", color: "#16354d" }}>
-    <strong>修订与返工 · {rows.filter(r => r.state !== "approved").length} 项待处理</strong>
-    {rows.map(row => <div key={row.id} style={{ borderTop: "1px solid #dbe6ef", marginTop: 10, paddingTop: 10 }}>
-      <div style={{ fontWeight: 650, overflowWrap: "anywhere", marginBottom: 6 }}>{row.codes.join("、")}</div>
-      {row.state === "approved" ? <span style={{ color: "#147047" }}>{labels.approved}</span>
-        : <Button size="small" type={row.state === "review" ? "primary" : "default"}
-            disabled={busy} aria-label={labels[row.state] + " " + row.codes.join("、")}
-            onClick={() => onOpen(row.id)}>{labels[row.state]}</Button>}
-    </div>)}
-    <div style={{ fontSize: 13, marginTop: 10, lineHeight: 1.6 }}>
-      {review ? "同一份计划只需审查一次。请先处理计划差异，再处理其余建议。" : "已批准的任务无需重复审批。"}
-      恢复执行需要单独确认。
-    </div>
-  </section>;
+  const pending = rows.filter(r => r.state !== "approved").length;
+  return (
+    <section className="revision-inbox glass-panel" aria-label="修订与返工">
+      <h2 className="revision-inbox-title">修订与返工 · {pending} 项待处理</h2>
+      <ul className="revision-inbox-list">
+        {rows.map(row => (
+          <li key={row.id}>
+            <div className="revision-inbox-code">{row.codes.join("、")}</div>
+            {row.state === "approved" ? <span className="revision-inbox-approved">{labels.approved}</span>
+              : <button
+                  type="button"
+                  className={row.state === "review" ? "revision-inbox-primary" : "revision-inbox-action"}
+                  disabled={busy}
+                  aria-label={labels[row.state] + " " + row.codes.join("、")}
+                  onClick={() => onOpen(row.id)}
+                >{labels[row.state]}</button>}
+          </li>
+        ))}
+      </ul>
+      <p className="revision-inbox-hint">
+        {review ? "同一份计划只需审查一次。请先处理计划差异，再处理其余建议。" : "已批准的任务无需重复审批。"}
+        恢复执行需要单独确认。
+      </p>
+    </section>
+  );
 }
