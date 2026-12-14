@@ -261,4 +261,5 @@ const pageConfig = {
   }
 };
 
+if (typeof Page === 'function') Page(pageConfig);
 module.exports = pageConfig;

@@ -32,7 +32,7 @@
  *   两者互斥；本函数不写存储、不修改 input。
  */
 
-const crypto = require('node:crypto');
+let sequence = 0;
 
 /** 备注最大长度（按 Unicode 码点计） */
 const NOTE_MAX_LENGTH = 50;
@@ -112,15 +112,12 @@ function isValidAmountCents(value) {
 }
 
 /**
- * 生成记录 id（随机 UUID，跨进程/重启不冲突）。
+ * 本地记录编号：时间、进程内序号及随机后缀，不依赖 Node 内置模块。
  *
  * @returns {string}
  */
 function generateId() {
-  if (typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return crypto.randomBytes(16).toString('hex');
+  return [Date.now().toString(36), (++sequence).toString(36), Math.random().toString(36).slice(2)].join('-');
 }
 
 /**

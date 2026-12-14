@@ -376,11 +376,6 @@ function createPanelPage(options) {
   return page;
 }
 
-// 小程序运行时：注册页面
-if (typeof Page === 'function') {
-  Page(createPanelPage());
-}
-
 module.exports = {
   createPanelPage,
   formatAmountText,
