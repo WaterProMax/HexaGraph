@@ -171,13 +171,13 @@
     },
     {
       "code": "W4-03",
-      "state": "verifying",
-      "revision": 14
+      "state": "done",
+      "revision": 15
     },
     {
       "code": "W4-04",
-      "state": "pending",
-      "revision": 4
+      "state": "ready",
+      "revision": 5
     },
     {
       "code": "W4-05",
