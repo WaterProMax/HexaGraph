@@ -11,7 +11,8 @@ async def test_assignment_failure_is_redacted_and_releases_authorization(tmp_pat
     secret = "private-diagnostic-test-value"
     (tmp_path / ".env").write_text(f"API_KEY={secret}\n", encoding="utf-8")
     run = SimpleNamespace(
-        id="diagnostic-run", project_id="project", tasks={"W2-09": {}},
+        id="diagnostic-run", project_id="project",
+        tasks={"W2-09": {"state": "pending", "assignment": {}}},
         artifacts={"automation": {"status": "preparing"}},
     )
     bench = SimpleNamespace(

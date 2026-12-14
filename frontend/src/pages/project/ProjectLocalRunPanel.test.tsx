@@ -19,6 +19,23 @@ function respond(value: unknown) { return new Response(JSON.stringify(value)); }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("ProjectLocalRunPanel", () => {
+  it("opens the registered mini program only on click", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posts.push(url);
+        expect(JSON.parse(String(init.body))).toEqual({confirm_open:true});
+        return respond({message:"已请求打开项目"});
+      }
+      return respond({...stopped, delivery:{kind:"wechat",issues:[],pages:["home"],root:"test",tool_available:false}});
+    }));
+    render(<ProjectLocalRunPanel projectId="one" />);
+    const button = await screen.findByText("用微信开发者工具打开");
+    expect(posts).toEqual([]);
+    fireEvent.click(button);
+    await screen.findByText("已请求打开项目");
+    expect(posts).toEqual(["/api/projects/one/local-run/wechat"]);
+  });
   it("accepts a slow response without issuing overlapping polls", async () => {
     vi.useFakeTimers();
     let resolve!: (value: Response) => void;

@@ -27,12 +27,14 @@
 | GET | `/health` | `{status: ok, schedule_mode: auto|manual}`。`schedule_mode` 由进程是否启动 5 秒调度循环决定，不能从 `provenance.generation=preset` 推断。离线演示服务器为 `manual`；`make dev-backend` 默认 `auto`。 |
 | POST/GET | `/projects` | 建项目 / 列表；默认隐藏已归档，`?include_archived=true` 返回全部 |
 | GET | `/projects/{id}/repository?limit=50` | 只读项目 Git 历史：分支、完整提交 SHA、父提交、作者、时间、说明和引用；`limit` 为 1–200，未知项目 404 |
-| POST | `/projects/{id}/repository/sync` | 同步项目专属分支并核验远端 SHA；失败返回 `status: failed`，本地数据保留；未知项目 404 |
+| POST | `/projects/{id}/repository/review` | 在临时索引中生成本地代码差异，返回 `branch`、`head`、`files`、`diff` 和 `revision`。不修改用户暂存区。已有暂存内容或改动无法完整展示时返回 409。 |
+| POST | `/projects/{id}/repository/sync` | 空请求按原流程同步项目分支。提交审查过的代码需传 `revision` 和 `confirm_commit: true`。版本变化返回 409。推送后核验远端 SHA，推送失败返回 `status: failed` 并保留本地提交。 |
 | POST | `/projects/{id}/environment/prepare` | 本地环境准备兼容入口；与 `local-run/prepare` 相同，需要显式确认与源码指纹 |
 | GET | `/projects/{id}/local-run` | 只读运行状态、环境方案、服务、脱敏日志与确认指纹，不调用模型、不启动应用 |
 | POST | `/projects/{id}/local-run/prepare` | 后台模型规划并准备所需语言环境，不启动应用 |
 | POST | `/projects/{id}/local-run/start` | 后台模型规划、安装依赖、启动服务、健康检查 |
 | POST | `/projects/{id}/local-run/stop` | 取消分析/安装/启动，停止本次拥有的进程树 |
+| POST | `/projects/{id}/local-run/wechat` | 仅接受本机明确确认的 `{"confirm_open":true}`。检查小程序入口并调用微信开发者工具打开已登记的项目目录。成功表示打开请求已发出，实际编译结果以开发者工具为准。 |
 | PUT | `/projects/{id}/local-run/config` | 校验并保存手动 `RunConfig`；活动会话中拒绝修改 |
 | POST | `/projects/{id}/archive` | 归档项目：保留全部记录，仅从默认列表隐藏 |
 | POST | `/projects/{id}/restore` | 取消归档 |
@@ -746,4 +748,84 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 - 本问题自己的 blocker 可由 `purpose=repair|reverify` 通道豁免；其他问题、人工暂停、预算和授权仍然阻挡。
 - 基线变更后的 `spec_change`/`design_change`/`plan_rework` 必须先有候选/CR 且批准基线已更新，旧 grant 不跨版本生效。
 - `route-preview`/`GET` 只读：不调模型、不执行、不改状态、不增加修复轮。
+
+### 自动失败与历史运行恢复（2026-12-10）
+
+- 终止的任务失败自动写入脱敏证据并登记问题、诊断和规则路线；同一基线与失败签名幂等。自动执行器的意外异常另建人工诊断问题，不静默重试。
+- `POST /api/runs/{run_id}/reworks/inspect`，要求人工 `X-Actor`，返回 `{run_id,reported,plan_problem_id,changes,executed:false}`。仅整理历史失败与依赖建议，不调用模型、不执行、不采用计划；执行中返回冲突。
+- `route-preview` 增加 `plan_changes:[{task_code,title,before,after,added,removed,reason}]` 和 `candidate:{candidate_id,status,gate_id,gate_status,run_revision}|null`。已识别的依赖修正通过 `decisions` 生成冻结候选，再以 `gate_id` 和 `expected_revision` 单独批准。旧任务记录、代码和累计消耗保留。
+- `POST /api/runs/{run_id}/automation/start` 增加 `resume_failed_tasks:boolean=false`、`additional_task_tokens:{task_code:非负整数}={}`。需原有 `confirm_local_execution=true`、当前 `plan_hash`、`gate_id` 和 `expected_revision`。恢复仅覆盖已整理的自动失败，计划类问题须先采用其候选；其它未处理问题、人工暂停及未知根因仍阻塞。额外额度绑定当前计划和任务，不改变运行总预算、不清零历史消耗。
+- `GET /api/runs/{run_id}` 增加 `recoverable_tasks`、`task_budget_usage`，用于显示恢复范围与预算人工确认。失败后的执行器状态为 `waiting_decision`；新失败立即重新进入等待，不能借用上轮恢复豁免。
+- 整轮恢复核实所有相关任务的成功尝试、命令验收、独立评审和集成提交后才关闭问题，然后继续最终验收及应用启动。重启不恢复旧本机执行授权。
+- 在阶段 `8` 全部任务为 `done` 且无中断尝试时，页面“继续最终验收”沿用上述授权接口，发送 `resume_failed_tasks=true`，不要求勾选中断任务。跳过开发环境规划、Bot 派发和调度。核对历史记录时 `automation.status=accepting`，`task_code` 指示正在核对的任务。仍须通过整体验收，人工验收项仍等待确认。
+- 只有持有本轮授权的自动执行器可以核实旧版 PLAN 的成功记录。要求其余基线一致、已批准的计划变更链完整、任务与上游任务卡未改变，且原提交有可验证的 Git 记录。相关文件未变可复用；变更文件须匹配已评审并合并的提交，并在当前集成分支按任务卡复验。复验日志保存在运行目录的 `evidence/reverification/`，核验范围记录在 `recovery_session.verification_scopes`。不改写旧尝试，也不允许公开验证接口提交过期证明。
+- 兼容旧版最终验收异常：仅当运行、基线、自动会话签名、验收检查点和最新控制器日志均匹配原历史证明错误时，才随本次确认重新核实该任务。无关异常仍须诊断。
+- 重启保护发现旧基线未结束尝试时，恢复请求另须 `reconcile_obsolete_attempts=true`。仅允许已采用的 `dependency_repair` 候选所覆盖任务，且旧尝试基线必须等于候选父基线；记录 `mark_obsolete_safe_retry`、原基线、新基线、原因、风险范围和操作者。默认不勾选；保留尝试记录，不能复用旧证据，也不放宽原有 `accept_evidence` 或 `mark_failed_safe_retry` 的同基线要求。
+
+### 页面自助恢复与超时收尾（2026-12-11）
+
+- 新版启动时修正旧自动会话的遗留状态：中断任务转为待核实，不能仅凭任务分支已汇入就计为完成；不自动创建执行授权或重放任务。
+- `GET /api/runs/{id}` 返回 `reconciliation_tasks`、`recovery_pending`、`execution_budget:{used,limit}`；`task_budget_usage` 增加 `approved_extra` 与 `effective_limit`，区分此前已批准额度和本次新增额度。
+- 工作台点击“恢复执行”，弹窗列出中断尝试、累计消耗和已批准额度。未勾选人工确认时提交按钮禁用；新增额度默认零，已有额度不会重复增加。
+- 对当前基线且已知的执行/准备阶段 `TimeoutError` 问题，可随 `confirm_local_execution=true`、`resume_failed_tasks=true`、`reconcile_obsolete_attempts=true` 记录负责人批准并取得新会话。其它未知问题、基线冲突和预算不足仍阻塞，不能通过此入口绕过。
+- 超时问题不会在点击时被标为解决。恢复范围冻结为 `recovery_session.resume_checks`，全部相关任务具备新验收、独立评审及集成证明后才关闭；授权编号、人工决定与旧恢复会话保留审计。
+- 关闭某个旧中断尝试时，如果同任务已有更新的成功尝试，须通过真实 Git 完成证明才能保留该完成结果；不重做已验证任务，不删除旧尝试或清零消耗。
+
+### Agent 局部任务修订与人工审批（2026-12-11）
+
+`POST /api/runs/{run_id}/task-revisions` 接收人工 `X-Actor` 或项目 Bot 的 `X-Bot-Id`，返回 201 `{candidate_id,changes,adopted:false,executed:false}`。请求格式：
+
+```json
+{
+  "expected_revision": 100,
+  "expected_plan_hash": "当前 PLAN 的 64 位 SHA-256",
+  "problem_ids": ["问题 ID"],
+  "reason": "本次局部修改的原因",
+  "patches": [{
+    "task_code": "W1-06",
+    "expected_card_hash": "当前任务卡的 64 位 SHA-256",
+    "description": "明确输入输出、边界与完成定义",
+    "write_set": ["src/record.js", "tests/record.test.js"],
+    "acceptance": [{"cmd": ["node", "--test", "tests/record.test.js"], "pass_criteria": "真实模块行为断言通过", "from_criterion": "F-08"}]
+  }]
+}
+```
+
+- 只支持停止的 `failed/needs_human` 任务；每张卡必须关联本次运行的未关闭问题。运行、PLAN 和任务卡均检查版本；有执行中任务或已有待确认候选时返回 409，不覆盖其它候选。
+- patch 只能修改 `description/write_set/acceptance`。保留原写集，仅允许新增 `tests/` 或 `test/` 下的具体测试文件；禁止通配符、绝对路径、越界与生产目录扩权。其它生产范围、需求与设计变更走 CR。命令仍须通过平台策略；审批不扩大命令白名单。
+- 执行工具 `request_task_revision(reason,description,test_file)` 将建议存入任务 `revision_request` 并立即停止本任务，登记 `plan_gap`。JS 文件生成 `node --test`，Python 文件生成 `python -m pytest`；完整能力边界通过 `execution_policy` 传入 Agent。已有获准测试文件直接使用，不需要反复申请。
+- `route-preview.plan_changes` 可包含 `field_changes:[{field,before,after}]`，同时展示任务说明、写集、验收差异。页面“生成修订计划候选”采用 Agent 的受限建议，不再次调用全量规划；人工可在理由中补充要求，复杂范围走原 CR 流程。
+- `mode=task_revision` 候选只变更明确的任务卡，保留其余任务、历史和消耗。Bot 调用其基线批准接口返回 403；人工用 `gate_id/expected_revision` 单独批准，然后重新确认本机执行。批准候选不启动任务；旧“重排提案”引导至局部审查，新的任务问题关卡禁止直接全量重排。
+- 已采用的建议转入 `revision_request_history`，不会在后续失败中重复使用旧卡建议。局部 PLAN 变更中完全相同的任务卡可保留其原有已批准额外额度，记录 `carried_from_plan`；这不是新增额度，运行总预算不变。
+
+### 运行与任务额度追加审批（2026-12-11）
+
+`POST /api/runs/{run_id}/budget/approvals` 是独立的本机人工额度审批入口，要求 `X-Actor: owner`，拒绝同时携带 `X-Bot-Id`、跨站请求和未明确确认的请求。与现有本机执行入口一致，这属于本地身份声明，不替代多用户认证。
+
+请求字段：`request_id`（8–100 字符，重试沿用）、`plan_hash`、`expected_revision`、`expected_run_limit`、`additional_run_tokens`（默认 0）、`additional_task_tokens`（默认空对象）、`reason`（选填备注，默认空）、`confirm_budget_increase:true`。空备注自动记为“人工确认追加额度”，不取消明确额度与勾选确认。额度必须是非负整数且单次各项不超过 1e12；至少一项大于零。禁止修改已结束运行或给已完成/取消/跳过任务追加额度。需先停止自动执行并等待当前任务结束。
+
+总额度追加修改本运行 `limits.orchestrator.run_token_budget`；任务追加绑定当前 PLAN，计入原有 `task_budget_extensions`。当前有限总额度追加后必须高于累计消耗，且剩余额度须覆盖本次任务追加值；每个追加任务的新上限也必须高于其累计消耗。两级额度独立，任务额度不是额外的运行额度。
+
+响应：`{approval, run, executed:false}`。审批记录保存原上限、新上限、任务调整、原累计消耗、人工身份、理由、当前 PLAN 和时间；同步持久化快照并递增运行 revision。同一 `request_id` 和完全相同请求的重试返回已有记录，不重复加额；编号复用但内容不同返回 409。版本、计划、原上限不匹配或可用额度不足返回 409，身份/确认不满足返回 403，非整数等参数错误返回 422。
+
+`GET /api/runs/{id}` 的 `task_budget_usage` 现在返回全部任务的 `task_code,title,state,used,base_limit,approved_extra,effective_limit`，不再只返回 `last_error=token_budget` 的任务。新增 `budget_approvals` 为审批历史（不包含内部请求回放字段）。
+
+审批不重置消耗、不改任务状态/尝试历史/完成结果、不生成新的 PLAN，也不创建执行会话、解除人工暂停或启动应用。用户须关闭额度窗口，再单独确认恢复。预算耗尽导致的自动暂停会结束执行会话，避免只剩“停止”按钮；环境配置的错误文案明确指出耗尽的是运行总预算。
+
+运行总预算中断的恢复：`automation/start` 仍要求人工重新确认本机执行与 `reconcile_obsolete_attempts=true`。仅在问题绑定当前批准基线、自动会话签名与检查点吻合，且受信控制器日志明确证明是预算耗尽、当前总额度已有余额时，允许记录人工恢复决定而无需补写未知根因诊断。日志证据冻结保存，原问题保持 fixing，须由新尝试及独立验收证明关闭；其它 LocalRunError、基线变化、额度不足、未知执行仍阻塞。恢复弹窗将 LocalRunError/AutomationError 中断纳入必选确认，不把这项勾选当作所有未知问题的通行证。
+
+### 局部候选生成等待安全边界（2026-12-11）
+
+`POST /api/problems/{id}/decisions` 在写锁忙时，仅对人工明确提交的 `approve + plan_rework`、具有有效 Agent 字段修订且尚无候选的请求返回 **202**：`{queued:true,run_id,request_id,status,message,candidate_id?,executed:false,adopted:false}`。它登记的是生成候选，不是新 PLAN 的最终批准。其它决策不借用此队列。
+
+请求冻结问题版本、批准基线、人工身份和完整决策参数，以原子文件持久化；相同请求去重，冲突内容不能覆盖已登记请求。调度器完成当前 gather 后检查队列，让出共享运行写锁再处理请求，不再让候选等待整个剩余任务图。后台处理器独立获取锁，不继承调度器的重入上下文或执行授权；问题/基线/任务卡失效则记录失败，不静默重放新版本。
+
+`POST /api/problems/{id}/route-preview` 的只读响应增加 `generation_request:{request_id,status,message,candidate_id?}|null`。状态为 `waiting|running|succeeded|failed`，页面在等待期间轮询预览，关闭或刷新后仍可查看；成功后展示原候选差异和人工批准按钮。服务重启可恢复已授权的待生成请求，已提交决策通过记录去重，避免重复生成。正常等待不计为执行失败，也不会自动批准候选或恢复业务执行。
+
+### 旧尝试与连续已批准 PLAN 的关联（2026-12-11）
+
+`mark_obsolete_safe_retry` 识别从原尝试到当前基线的连续已采用 `task_revision|dependency_repair` 链，而非只匹配最新一次候选。除 PLAN 外的基线必须一致，父子哈希须相接。某一条修订未影响该任务时，用冻结计划正文与哈希证明任务及依赖契约未变；没有证明、未批准或断链仍拒绝。核实记录增加 `approved_plan_chain`，保存对应候选编号。
+
+关闭旧尝试不能抹掉已完成结果：仅在任务/依赖契约与相关 Git 内容均未变、原完成证明有效时保留成功任务，原尝试基线不重写。此前已核实的超时，以及有受信日志证明的预算中断，可沿同一已批准链授权新的恢复会话；用户仍需新确认本机执行及中断范围，接口不自动开始业务执行。
+- 恢复每批任务后，以当前基线的新尝试、验收、独立评审和真实集成证明逐项关闭已完成的问题。采用下一次局部 PLAN 前，也先复验具备上述证明的旧恢复问题；未完成的检查与超时范围继续保留，绝不跨基线直接套用旧证明。先前人工核实的 Timeout 可通过有父基线关联的局部 PLAN 候选延续恢复，新异常仍须单独处理。
 

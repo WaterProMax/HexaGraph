@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { LocalRunConfig, LocalRunStatus } from "../../api/types";
 import "./projectLocalRun.css";
+import { NativePreview } from "./NativePreview";
 
 const active = new Set(["analyzing", "preparing", "starting", "running", "stopping"]);
 const labels: Record<string, string> = {
@@ -114,6 +115,9 @@ export function ProjectLocalRunPanel({ projectId, automationActive = false, onCh
     ["failed", "prepared", "interrupted"].includes(state.status) || state.logs.length || state.services.length
   ));
   const startLabel = restart ? "重新启动" : "启动预览";
+  if (state?.delivery && !isActive) return <section className="project-local-run" aria-label="应用预览">
+    <NativePreview delivery={state.delivery} projectId={projectId} />
+  </section>;
   return (
     <section className="project-local-run" aria-label="应用预览" data-status={state?.status}>
       <header className="local-run-heading">

@@ -5,11 +5,11 @@ import json
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StrictInt, ValidationError
 
 from app.api.routes_local_run import LocalRunStart, _local_write, local_run_prepare
 from app.docs.checks import plan_schedule as compute_plan_schedule
@@ -77,11 +77,31 @@ class ScheduleRequest(BaseModel):
     task_codes: list[str] | None = None
 
 
+_TOKEN_CREDIT = Annotated[StrictInt, Field(ge=0, le=1_000_000_000_000)]
+
+
 class AutomationStart(BaseModel):
     gate_id: str
     plan_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
     expected_revision: int
     confirm_local_execution: bool = False
+    resume_failed_tasks: bool = False
+    additional_task_tokens: dict[str, _TOKEN_CREDIT] = Field(
+        default_factory=dict,
+        description="兼容恢复入口的任务额度追加；正式审批请使用 /budget/approvals",
+    )
+    reconcile_obsolete_attempts: bool = False
+
+
+class BudgetApproval(BaseModel):
+    request_id: str = Field(min_length=8, max_length=100)
+    plan_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expected_revision: StrictInt
+    expected_run_limit: Annotated[StrictInt, Field(ge=0)]
+    additional_run_tokens: _TOKEN_CREDIT = 0
+    additional_task_tokens: dict[str, _TOKEN_CREDIT] = Field(default_factory=dict)
+    reason: str = Field(default="", max_length=2000)
+    confirm_budget_increase: bool = False
 
 
 class AssignmentBody(BaseModel):
@@ -183,15 +203,36 @@ async def list_projects(request: Request, include_archived: bool = False) -> lis
 @router.get("/projects/{project_id}/repository")
 async def project_repository(project_id: str, request: Request, limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
     try:
-        return wb(request).project_repository(project_id, limit)
+        return await asyncio.to_thread(wb(request).project_repository, project_id, limit)
     except KeyError as exc:
         raise HTTPException(404, "project not found") from exc
 
 
-@router.post("/projects/{project_id}/repository/sync")
-async def sync_project_repository(project_id: str, request: Request) -> dict[str, Any]:
+class ProjectSync(BaseModel):
+    revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    confirm_commit: bool = False
+
+
+@router.post("/projects/{project_id}/repository/review")
+async def review_project_repository(project_id: str, request: Request):
+    from app.workspace.project_review import review_changes
+    _local_write(request)
     try:
-        return await wb(request).sync_project_repository(project_id)
+        project = wb(request)._local_project(project_id)
+        return await asyncio.to_thread(review_changes, project)
+    except KeyError as exc:
+        raise HTTPException(404, "project not found") from exc
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/projects/{project_id}/repository/sync")
+async def sync_project_repository(project_id: str, request: Request, body: ProjectSync | None = None) -> dict[str, Any]:
+    _local_write(request)
+    if body and bool(body.revision) != body.confirm_commit:
+        raise HTTPException(403, "请核对当前文件差异并明确确认提交")
+    try:
+        return await wb(request).sync_project_repository(project_id, body.revision if body else None)
     except KeyError as exc:
         raise HTTPException(404, "project not found") from exc
     except ValidationFailed as exc:
@@ -278,6 +319,8 @@ async def start_automation(run_id: str, body: AutomationStart, request: Request)
     try:
         state = await bench.automation.start(
             run, gate_id=body.gate_id, plan_hash=body.plan_hash, expected_revision=body.expected_revision,
+            resume_failed_tasks=body.resume_failed_tasks, additional_task_tokens=body.additional_task_tokens,
+            reconcile_obsolete_attempts=body.reconcile_obsolete_attempts,
         )
         return {"run_id": run.id, "automation": state}
     except DeepSeekRetired as exc:
@@ -292,6 +335,25 @@ async def stop_automation(run_id: str, request: Request) -> dict[str, Any]:
     bench = wb(request)
     run = _run(request, run_id)
     return {"run_id": run.id, "automation": await bench.automation.stop(run)}
+
+
+@router.post("/runs/{run_id}/budget/approvals")
+async def approve_run_budget(run_id: str, body: BudgetApproval, request: Request) -> dict[str, Any]:
+    from app.workflow.budget_approval import approve_budget
+
+    _local_write(request)
+    if request.headers.get("X-Actor") != "owner" or request.headers.get("X-Bot-Id") or not body.confirm_budget_increase:
+        raise HTTPException(403, "仅项目所有者可明确确认追加额度；Bot 不能自批")
+    bench = wb(request)
+    run = _run(request, run_id)
+    try:
+        async with bench.automation.lock:
+            approval = approve_budget(bench, run, body)
+        return {"approval": approval, "run": _run_view(run), "executed": False}
+    except DeepSeekRetired as exc:
+        raise _retired(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.get("/runs/{run_id}/monitor")
@@ -396,6 +458,10 @@ async def resolve_gate(gate_id: str, body: GateResolve, request: Request) -> dic
     run = next((r for r in bench.runs.values() if any(g["id"] == gate_id for g in r.gates)), None)
     if not run:
         raise HTTPException(404, "gate not found")
+    gate = next(g for g in run.gates if g["id"] == gate_id)
+    candidate = bench._candidate_gate_binding(run, gate)
+    if candidate and candidate.get("mode") == "task_revision" and request.headers.get("X-Bot-Id"):
+        raise HTTPException(403, "Agent 只能提出局部修订，必须由人工批准候选")
     try:
         return await bench.resolve_gate(run, gate_id, body.decision, body.payload, expected_revision=body.expected_revision)
     except DeepSeekRetired as exc:
@@ -891,8 +957,21 @@ def _run(request: Request, run_id: str):
     return run
 
 
+def _task_budget_view(run, code: str, task: dict[str, Any]) -> dict[str, Any]:
+    from app.execution.baseline import hash_artifact
+
+    base = int(task["card"].get("points") or 1) * int((run.limits.get("orchestrator") or {}).get("tokens_per_point") or 1_500_000)
+    plan_hash = hash_artifact(run.artifacts.get("plan") or {})
+    extra = sum(int(item.get("additional_tokens") or 0) for item in run.artifacts.get("task_budget_extensions", [])
+                if item.get("task_code") == code and item.get("plan_hash") == plan_hash)
+    return {"task_code": code, "title": task["card"].get("title", ""), "state": task.get("state"),
+            "used": int(task.get("tokens_used") or 0), "base_limit": base,
+            "approved_extra": extra, "effective_limit": base + extra}
+
+
 def _run_view(run) -> dict[str, Any]:
     from app.execution.baseline import hash_artifact
+    from app.workflow.automation import interrupted_task_codes
 
     provenance = run.artifacts.get("provenance") or {}
     retired = provenance.get("mode") == "deepseek"
@@ -910,6 +989,15 @@ def _run_view(run) -> dict[str, Any]:
         "provenance": provenance,
         "plan_hash": hash_artifact(run.artifacts["plan"]) if run.artifacts.get("plan") else "",
         "automation": run.artifacts.get("automation"),
+        "recoverable_tasks": [code for code, task in run.tasks.items() if task.get("state") in {"failed", "needs_human"}],
+        "reconciliation_tasks": interrupted_task_codes(run),
+        "recovery_pending": (run.artifacts.get("recovery_session") or {}).get("status") == "executing",
+        "execution_budget": {"used": run.tokens_used, "limit": int((run.limits.get("orchestrator") or {}).get("run_token_budget") or 0)},
+        "task_budget_usage": [
+            _task_budget_view(run, code, task)
+            for code, task in run.tasks.items()
+        ],
+        "budget_approvals": [{k: v for k, v in item.items() if k != "request"} for item in run.artifacts.get("budget_approvals", [])],
         # Read-only compatibility for snapshots captured by the retired DeepSeek
         # entry. ``provenance.mode`` is returned unchanged; this flag only marks it.
         "read_only": retired,

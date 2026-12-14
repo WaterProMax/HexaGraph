@@ -83,7 +83,7 @@ class ExecutionEnvironment:
         budget = self.bench.budget(self.run)
         pending = sum((USAGE_ACCUMULATOR.get() or {}).values())
         if budget["limit"] and budget["used"] + pending >= budget["limit"]:
-            raise LocalRunError("环境配置已达到本次运行的模型预算")
+            raise LocalRunError("运行总模型预算已耗尽，已停止环境配置；请在额度管理中人工追加后重新确认恢复")
 
     def commands(self):
         return [

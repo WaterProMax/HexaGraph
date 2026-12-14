@@ -567,19 +567,68 @@ class ReworkService:
                         f"请求路线 {request.route} 与规则结果 {plan.route} 不一致；以规则为准。 "
                         + plan.reason
                     )
+            recovery = self._recovery_preview(run, problem, plan)
             return {
                 "problem": problem.model_dump(mode="json"),
                 "diagnosis": diagnosis.model_dump(mode="json"),
                 "plan": plan.model_dump(mode="json"),
                 "impact": plan.impact.model_dump(mode="json"),
                 "read_only": True,
+                **recovery,
             }
+
+    def _recovery_preview(self, run: Any, problem: ProblemRecord, plan: Any) -> dict[str, Any]:
+        candidate_id = (run.artifacts.get("rework_candidate_links") or {}).get(problem.problem_id)
+        candidate = (run.artifacts.get("workflow_candidates") or {}).get(candidate_id) or {}
+        gate = next((gate for gate in run.gates if (gate.get("payload") or {}).get("candidate_id") == candidate_id), None) if candidate_id else None
+        changes = candidate.get("task_revision_changes") or candidate.get("dependency_changes", [])
+        if not candidate:
+            from app.schemas.docs import TaskGraph
+            from app.workflow.rework.task_revision import TaskRevisionPatch, build_revision
+
+            for ref in problem.source_refs:
+                task = run.tasks.get(ref.id) if ref.kind == "task" else None
+                request = (task or {}).get("revision_request") or {}
+                if request:
+                    try:
+                        changes = build_revision(self.bench, run, TaskGraph.model_validate(run.artifacts["plan"]),
+                                                 TaskRevisionPatch.model_validate(request["patch"]), request["reason"])
+                    except ValueError:
+                        pass
+        if plan.route == "plan_rework" and not candidate and not changes:
+            from app.schemas.docs import DesignDoc, TaskGraph
+            from app.workflow.rework.plan_repair import repair_plan_dependencies
+
+            if run.artifacts.get("plan") and run.artifacts.get("design"):
+                _, changes = repair_plan_dependencies(
+                    TaskGraph.model_validate(run.artifacts["plan"]), DesignDoc.model_validate(run.artifacts["design"])
+                )
+        from app.workflow.rework.task_revision import current_issue
+
+        return {
+            "current_revision_source": bool(problem.task_code and problem.task_code in run.tasks
+                                            and current_issue(run, problem, problem.task_code)),
+            "plan_changes": changes,
+            "generation_request": getattr(self.bench, "_rework_decision_queue", None).preview(run.id, problem.problem_id)
+                if getattr(self.bench, "_rework_decision_queue", None) else None,
+            "candidate": {
+                "candidate_id": candidate_id, "status": candidate.get("status"),
+                "gate_id": gate["id"] if gate else None, "gate_status": gate["status"] if gate else None,
+                "run_revision": run.revision,
+                "carryable_credits": {
+                    code: sum(row["additional_tokens"] for row in run.artifacts.get("task_budget_extensions", [])
+                              if row["task_code"] == code and row["plan_hash"] == candidate["parent_approved_baseline_hashes"].get("PLAN"))
+                    for code in candidate.get("affected", []) if code in run.tasks
+                } if candidate.get("mode") == "task_revision" and candidate.get("status") == "pending" else {},
+            } if candidate else None,
+        }
 
     async def _prepare_baseline_candidate(
         self,
         run: Any,
         problem: ProblemRecord,
         plan: Any,
+        reason: str = "",
     ) -> str:
         """Create the CR/candidate that a baseline route must adopt first.
 
@@ -588,8 +637,50 @@ class ReworkService:
         existing change-request gate; its adoption callback creates the linked
         baseline candidate.  Neither path moves the live baseline by itself.
         """
-        description = (problem.title or problem.detail or problem.problem_id)[:2000]
+        source_tasks = [run.tasks[ref.id] for ref in problem.source_refs if ref.kind == "task" and ref.id in run.tasks]
+        description = "\n".join([reason, problem.title, problem.detail,
+                                  *[str(issue.get("text") or "") for task in source_tasks for issue in task.get("review_issues", [])]])[:10000]
         if plan.route == "plan_rework":
+            linked = (run.artifacts.get("rework_candidate_links") or {}).get(problem.problem_id)
+            existing = (run.artifacts.get("workflow_candidates") or {}).get(linked) or {}
+            if existing.get("status") in {"pending", "adopted"}:
+                return str(existing["candidate_id"])
+            requests = [task["revision_request"] for task in source_tasks if task.get("revision_request")]
+            if requests:
+                from app.execution.baseline import hash_artifact
+                from app.workflow.rework.task_revision import TaskRevisionProposal, propose_revision
+
+                result = await propose_revision(self.bench, run, TaskRevisionProposal(
+                    expected_revision=run.revision, expected_plan_hash=hash_artifact(run.artifacts["plan"]),
+                    problem_ids=[problem.problem_id], patches=[request["patch"] for request in requests], reason=description[:4000],
+                ), actor="owner")
+                return result["candidate_id"]
+            from app.schemas.docs import DesignDoc, TaskGraph
+            from app.workflow.rework.plan_repair import repair_plan_dependencies
+
+            graph, changes = repair_plan_dependencies(
+                TaskGraph.model_validate(run.artifacts["plan"]), DesignDoc.model_validate(run.artifacts["design"])
+            )
+            if changes:
+                errors = self.bench._check_plan_doc(run, graph)
+                if errors:
+                    raise ReworkInvalid("修订计划未通过检查：" + "；".join(errors[:5]))
+                candidate = self.bench._create_candidate(
+                    run, {"plan": graph.model_dump()}, ["PLAN"], source_kind="rework",
+                    mode="dependency_repair", affected={item["task_code"] for item in changes},
+                    rework_problem_id=problem.problem_id,
+                )
+                candidate["dependency_changes"] = changes
+                # The reviewed replacement owns these old task-issue gates;
+                # leave unrelated human gates intact.
+                covered = {item["task_code"] for item in changes}
+                for gate in run.gates:
+                    if (gate["kind"] == "重排提案" and gate["status"] == "pending"
+                            and (gate.get("payload") or {}).get("task") in covered):
+                        gate["status"] = "superseded"
+                        gate["decision"] = {"superseded_by": candidate["candidate_id"]}
+                self.bench._persist_snapshot(run)
+                return str(candidate["candidate_id"])
             cr = {
                 "code": f"RW-{problem.problem_id[:8]}",
                 "description": description,
@@ -693,7 +784,7 @@ class ReworkService:
                     raise ReworkForbidden(f"missing approvals: {', '.join(missing)}")
                 if plan.route in {"spec_change", "design_change", "plan_rework"}:
                     prepared_candidate_id = await self._prepare_baseline_candidate(
-                        run, problem, plan
+                        run, problem, plan, reason=data.reason
                     )
                 event = "decision_approved"
                 if problem.workflow_state == "diagnosing":
@@ -1359,10 +1450,20 @@ class ReworkService:
                         if key in current_baselines and current_baselines[key] != value
                     )
                     if stale_keys:
-                        raise ReworkConflict(
-                            "attempt was produced against a stale baseline: "
-                            + ", ".join(stale_keys)
-                        )
+                        from app.workflow.rework.acceptance_recovery import HistoricalVerification
+
+                        # Only an in-process proof generated under the current driver
+                        # lease can bind an older attempt to a new acceptance check.
+                        if not (stale_keys == ["PLAN"] and isinstance(data, HistoricalVerification)
+                                and actor_kind == "automation" and execution is None
+                                and data.baseline_hashes == current_baselines
+                                and data.attempt_id == (task.get("attempt") or {}).get("attempt_id")
+                                and problem_id in (run.artifacts.get("recovery_session") or {}).get("problem_ids", [])
+                                and self.bench.automation.authorized(run)):
+                            raise ReworkConflict(
+                                "attempt was produced against a stale baseline: "
+                                + ", ".join(stale_keys)
+                            )
                     target_codes = set(execution.repair_task_codes if execution is not None else [])
                     source_codes = _ref_task_codes(
                         list(problem.source_refs), getattr(run, "tasks", None) or {}

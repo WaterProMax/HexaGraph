@@ -15,6 +15,24 @@ import type {
 
 export const CLOSED_PROBLEM_STATES: ReworkProblemState[] = ["resolved", "rejected", "accepted_risk"];
 
+/** Bind a review entry to its gate, never to the first historical task failure. */
+export function reviewProblemForGate(
+  problems: ReworkProblem[],
+  payload: { task?: string; rework_problem_id?: string; problem_id?: string; local_revision_required?: boolean },
+  candidateProblemId?: string,
+): ReworkProblem | undefined {
+  const explicitId = candidateProblemId || payload.rework_problem_id || payload.problem_id;
+  if (explicitId) return problems.find(problem => problem.problem_id === explicitId);
+  if (!payload.task) return undefined;
+  const matching = problems.filter(problem => !CLOSED_PROBLEM_STATES.includes(problem.workflow_state)
+    && problem.source_refs?.some(ref => ref.kind === "task" && ref.id === payload.task));
+  const revisions = payload.local_revision_required ? matching.filter(problem => problem.kind === "plan_gap") : [];
+  return [...(revisions.length ? revisions : matching)].sort((a, b) =>
+    (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)
+    || (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0)
+    || b.revision - a.revision)[0];
+}
+
 export const PROBLEM_STATE_LABELS: Record<ReworkProblemState, string> = {
   reported: "已报告",
   diagnosing: "诊断中",

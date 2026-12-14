@@ -11,6 +11,7 @@ import {
   isClosed,
   problemCounts,
   revisionConflictAction,
+  reviewProblemForGate,
   sortProblems,
   taskValidity,
 } from "./reworkProjection";
@@ -63,6 +64,25 @@ function emptyImpact(): ReworkImpact {
 }
 
 describe("reworkProjection", () => {
+  it("opens the latest local revision instead of a recovered historical code failure", () => {
+    const old = problem({ problem_id: "old", kind: "implementation_defect", workflow_state: "fixing", updated_at: "2026-12-11T23:00:00+08:00" });
+    const latest = problem({ problem_id: "latest", kind: "plan_gap", workflow_state: "needs_decision", created_at: "2026-12-11T22:00:00+08:00" });
+    expect(reviewProblemForGate([old, latest], { task: "T-01", local_revision_required: true })?.problem_id).toBe("latest");
+    expect(reviewProblemForGate([old, latest], { task: "T-01" })?.problem_id).toBe("latest");
+  });
+
+  it("keeps a frozen candidate or explicit gate problem binding instead of choosing a newer unrelated problem", () => {
+    const bound = problem({ problem_id: "bound" });
+    const latest = problem({ problem_id: "latest", created_at: "2026-12-12T00:00:00+08:00" });
+    expect(reviewProblemForGate([bound, latest], { task: "T-01", problem_id: "bound" })?.problem_id).toBe("bound");
+    expect(reviewProblemForGate([bound, latest], { task: "T-01" }, "bound")?.problem_id).toBe("bound");
+    expect(reviewProblemForGate([latest], { task: "T-01", problem_id: "bound" })).toBeUndefined();
+  });
+
+  it("does not open a resolved or different task's problem for a current review gate", () => {
+    expect(reviewProblemForGate([problem({ workflow_state: "resolved" }), problem({ source_refs: [{ kind: "task", id: "OTHER" }] })],
+      { task: "T-01", local_revision_required: true })).toBeUndefined();
+  });
   it("keeps stale separate from skipped in completion statistics", () => {
     const tasks = [
       { state: "done" },

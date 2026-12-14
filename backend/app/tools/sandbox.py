@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import shutil
 import signal
@@ -112,6 +113,20 @@ def _project_environment(cwd: Path) -> Path | None:
     return None
 
 
+def command_executable(name: str, *, path: str | None = None) -> str | None:
+    """Resolve installed tools without adding shell behavior or changing argv."""
+    found = shutil.which(name, path=path)
+    if found:
+        return found
+    if os.name == "nt" and name in {"grep", "test"}:
+        git = shutil.which("git")
+        if git:
+            candidate = Path(git).resolve().parent.parent / "usr" / "bin" / f"{name}.exe"
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
 async def run_command(
     cmd: list[str],
     *,
@@ -152,6 +167,19 @@ async def run_command(
             resolved[0] = str(venv_python)
     elif resolved and resolved[0] in {"pytest", "ruff"} and environment != Path(sys.prefix):
         resolved = [str(environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")), "-m", *resolved]
+    if resolved:
+        executable = command_executable(resolved[0], path=env.get("PATH"))
+        if not executable:
+            return {
+                "exit_code": 127, "output": f"当前主机找不到命令：{resolved[0]}；请修订任务命令或准备工具。",
+                "error_category": "command_unavailable", "cmd": list(cmd), "cwd": str(cwd),
+                "timeout": False, "truncated": False,
+            }
+        resolved[0] = executable
+    launch_input = None
+    if os.name == "nt":
+        resolved = [sys.executable, "-I", str(Path(__file__).with_name("_windows_command.py")), json.dumps(resolved)]
+        launch_input = b"run\n"
     # 不把 __pycache__ 写进工作树：并发 merge 时 dirty 工作区会被误判成合并冲突。
     env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
     proc = await asyncio.create_subprocess_exec(
@@ -160,6 +188,7 @@ async def run_command(
         env=env,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
+        stdin=asyncio.subprocess.PIPE if launch_input is not None else None,
         start_new_session=True,
     )
     job = None
@@ -182,7 +211,7 @@ async def run_command(
 
             job = WindowsJob(proc.pid)
         try:
-            raw, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            raw, _ = await asyncio.wait_for(proc.communicate(input=launch_input), timeout=timeout)
         except TimeoutError:
             await terminate()
             return {"exit_code": -1, "output": "timeout", "timeout": True, "truncated": False}

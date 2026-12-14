@@ -375,6 +375,61 @@ async def test_old_baseline_attempt_cannot_be_resolved(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["dependency_repair", "task_revision"])
+async def test_obsolete_attempt_requires_adopted_candidate_and_explicit_risk_scope(tmp_path, mode) -> None:
+    bench, run, task = _seed_started(tmp_path)
+    try:
+        previous = dict(run_approved_baseline_hashes(run))
+        bench._record_approved_baseline(run, "PLAN", {"tasks": [], "work_packages": []})
+        candidate = {
+            "status": "pending", "mode": mode, "affected": ["T-01"],
+            "parent_approved_baseline_hashes": previous, "hashes": dict(run_approved_baseline_hashes(run)),
+        }
+        run.artifacts.update(workflow_candidate="C1", workflow_candidates={"C1": candidate})
+        args = dict(actor="owner", reason="reviewed old incomplete attempt", verified_safe_scope="task-only test files", risk_accepted=True)
+        with pytest.raises(Exception, match="requires_adopted_dependency_candidate"):
+            await bench.resolve_reconciliation(run, "T-01", "mark_obsolete_safe_retry", task["revision"], **args)
+        candidate["status"] = "adopted"
+        # Adoption clears the pending-candidate pointer in production.
+        run.artifacts.pop("workflow_candidate")
+        with pytest.raises(Exception, match="risk_accepted"):
+            await bench.resolve_reconciliation(run, "T-01", "mark_obsolete_safe_retry", task["revision"], **{**args, "risk_accepted": False})
+        await bench.resolve_reconciliation(run, "T-01", "mark_obsolete_safe_retry", task["revision"], **args)
+        assert not task["needs_reconciliation"]
+        assert task["state"] == "failed"
+        assert task["attempt"]["status"] == "started"
+        record = task["reconciliation_resolutions"][0]
+        assert record["attempt_baseline_hashes"] == previous
+        assert record["baseline_hashes"] == run_approved_baseline_hashes(run)
+        assert bench._unresolved_attempts(run, "T-01", task) == []
+    finally:
+        await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_closing_older_interruption_preserves_a_proven_newer_completed_attempt(tmp_path):
+    bench, run, task = _seed_merged_accept(tmp_path)
+    try:
+        task["state"] = "done"
+        good = dict(task["attempt"])
+        old = {**good, "attempt_id": "OLDER-INTERRUPTED", "status": "started", "commit": ""}
+        task["attempt_history"].insert(0, old)
+        task["tokens_used"] = 123
+        await bench.resolve_reconciliation(
+            run, "T-01", "mark_failed_safe_retry", task["revision"], actor="owner", attempt_id=old["attempt_id"],
+            reason="核实旧尝试已中断，保留后来真实通过的结果", verified_safe_scope="task files only", risk_accepted=True,
+        )
+        assert task["state"] == "done"
+        assert not task["needs_reconciliation"]
+        assert task["attempt"]["attempt_id"] == good["attempt_id"]
+        assert task["tokens_used"] == 123
+        assert task["attempt_history"][0]["status"] == "started"
+        assert task["reconciliation_resolutions"][-1]["retained_verified_attempt_id"] == good["attempt_id"]
+    finally:
+        await bench.close()
+
+
+@pytest.mark.asyncio
 async def test_continue_and_manual_pause_are_preserved(tmp_path) -> None:
     bench, run, task = _seed_started(tmp_path)
     run.paused = True
@@ -396,6 +451,75 @@ async def test_continue_and_manual_pause_are_preserved(tmp_path) -> None:
         risk_accepted=True,
     )
     assert run.paused is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("obsolete", [False, True])
+async def test_closing_interrupted_attempt_preserves_blocked_task_and_blocker_owners(tmp_path, obsolete):
+    import copy
+
+    bench, run, task = _seed_started(tmp_path)
+    try:
+        task.update(state="blocked", blocked_by=["UPSTREAM"], rework_blocked_by=["P-owner"], last_error="original diagnostic", tokens_used=123)
+        bench.rework_blockers[run.id] = {"T-01": {"P-owner": "await review"}}
+        if obsolete:
+            parent = dict(run_approved_baseline_hashes(run))
+            bench._record_approved_baseline(run, "PLAN", {"tasks": [], "work_packages": []})
+            run.artifacts["workflow_candidates"] = {"approved": {"status": "adopted", "mode": "task_revision", "affected": ["T-01"],
+                "parent_approved_baseline_hashes": parent, "hashes": dict(run_approved_baseline_hashes(run))}}
+        history = copy.deepcopy(task["attempt_history"])
+        owners = copy.deepcopy(bench.rework_blockers)
+        decision = "mark_obsolete_safe_retry" if obsolete else "mark_failed_safe_retry"
+        args = dict(actor="owner", reason="核实超时中断", verified_safe_scope="task files only", risk_accepted=True)
+        with pytest.raises(Exception, match="risk_accepted"):
+            await bench.resolve_reconciliation(run, "T-01", decision, task["revision"], **{**args, "risk_accepted": False})
+        assert task["needs_reconciliation"]
+        await bench.resolve_reconciliation(run, "T-01", decision, task["revision"], **args)
+        assert task["state"] == "blocked"
+        assert task["blocked_by"] == ["UPSTREAM"] and task["rework_blocked_by"] == ["P-owner"]
+        assert bench.rework_blockers == owners
+        assert not task["needs_reconciliation"] and task["last_error"] == "original diagnostic"
+        assert task["tokens_used"] == 123 and task["attempt_history"] == history
+        assert task["reconciliation_resolutions"][-1]["decision"] == decision
+        assert bench._unresolved_attempts(run, "T-01", task) == []
+        bench._mark_unknown_executions(run, {})
+        assert not task["needs_reconciliation"]
+    finally:
+        await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_recovery_preflight_reports_all_invalid_tasks_without_mutations(tmp_path):
+    import copy
+
+    from app.workflow.reconciliation import preflight_retry_reconciliation
+
+    bench, run, task = _seed_started(tmp_path)
+    try:
+        task["state"] = "cancelled"
+        other = copy.deepcopy(task)
+        other.update(code="T-02", state="stale")
+        run.tasks["T-02"] = other
+        before = copy.deepcopy(run.tasks)
+        issues = preflight_retry_reconciliation(bench, run)
+        assert any("T-01" in issue and "cancelled" in issue for issue in issues)
+        assert any("T-02" in issue and "stale" in issue for issue in issues)
+        assert run.tasks == before
+    finally:
+        await bench.close()
+
+
+@pytest.mark.asyncio
+async def test_blocked_task_cannot_accept_evidence_or_bypass_blockers(tmp_path):
+    bench, run, task = _seed_merged_accept(tmp_path)
+    try:
+        task.update(state="blocked", blocked_by=["UPSTREAM"])
+        with pytest.raises(Exception, match="T-01.*blocked.*task_state_not_acceptable"):
+            await bench.resolve_reconciliation(run, "T-01", "accept_evidence", task["revision"], actor="owner")
+        assert task["state"] == "blocked" and task["needs_reconciliation"]
+        assert not task.get("reconciliation_resolutions")
+    finally:
+        await bench.close()
 
 
 @pytest.mark.asyncio

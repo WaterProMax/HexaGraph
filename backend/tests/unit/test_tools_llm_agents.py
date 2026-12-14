@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -76,15 +77,22 @@ def test_split_simple_command_only_without_shell_meta() -> None:
     assert split_simple_command(["pytest", "-q", "tests/x.py"]) == ["pytest", "-q", "tests/x.py"]
 
 
-def test_resolve_node_cli_on_windows(monkeypatch) -> None:
+def test_resolve_node_cli_leaves_posix_and_node_commands(monkeypatch) -> None:
     from app.tools.sandbox import _resolve_node_cli
 
-    # 非 Windows / 非 npm 前缀不动
     monkeypatch.setattr("app.tools.sandbox.os.name", "posix")
     assert _resolve_node_cli(["npm", "install"]) == ["npm", "install"]
     monkeypatch.setattr("app.tools.sandbox.os.name", "nt")
     assert _resolve_node_cli(["node", "--check", "a.js"]) == ["node", "--check", "a.js"]
-    # npm/npx 解析成 node + cli 脚本，绕过 .cmd 无法被 CreateProcess 执行的问题
+    monkeypatch.setattr("app.tools.sandbox.shutil.which", lambda name: None)
+    assert _resolve_node_cli(["npm", "install"]) == ["npm", "install"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="WindowsPath cannot be constructed on POSIX Python")
+def test_resolve_node_cli_on_windows(monkeypatch) -> None:
+    from app.tools.sandbox import _resolve_node_cli
+
+    monkeypatch.setattr("app.tools.sandbox.os.name", "nt")
     monkeypatch.setattr("app.tools.sandbox.shutil.which", lambda name: r"C:\nvm4w\nodejs\node.exe" if name == "node" else None)
     resolved = _resolve_node_cli(["npm", "install", "--no-audit"])
     assert resolved[0].endswith("node.exe")
@@ -92,9 +100,6 @@ def test_resolve_node_cli_on_windows(monkeypatch) -> None:
     assert resolved[2:] == ["install", "--no-audit"]
     resolved = _resolve_node_cli(["npx", "jest"])
     assert resolved[1].endswith(r"node_modules\npm\bin\npx-cli.js")
-    # node 不在 PATH 时保持原样（随后由执行失败暴露）
-    monkeypatch.setattr("app.tools.sandbox.shutil.which", lambda name: None)
-    assert _resolve_node_cli(["npm", "install"]) == ["npm", "install"]
 
 
 def test_toolset_command_args_accepts_model_variants(tmp_path: Path) -> None:
@@ -192,6 +197,18 @@ def test_tap_test_results(tests, passed, failed, skipped, expected) -> None:
     else:
         assert result[expected]
         assert result["passed"] == (expected == "passed")
+
+
+def test_node_spec_reporter_counts_are_not_all_skipped() -> None:
+    output = (
+        "✔ real sum (0.689083ms)\n"
+        "ℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\n"
+        "ℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 43.100625\n"
+    )
+    result = judge_output(0, output)
+    assert result["passed"]
+    assert not result["zero_tests"]
+    assert not result["all_skipped"]
 
 
 @pytest.mark.asyncio

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
@@ -70,3 +72,18 @@ async def local_run_prepare(project_id: str, body: LocalRunStart, request: Reque
 async def local_run_stop(project_id: str, request: Request):
     _local_write(request)
     return await _call(request, project_id, "stop_project_local")
+
+
+@router.post("/wechat")
+async def open_wechat_preview(project_id: str, request: Request, body: dict):
+    from app.workspace.wechat_preview import open_wechat
+    _local_write(request)
+    if body != {"confirm_open": True}:
+        raise HTTPException(403, "请确认打开当前小程序")
+    try:
+        project = request.app.state.workbench._local_project(project_id)
+        return await asyncio.to_thread(open_wechat, Path(project["repo_path"]))
+    except KeyError as exc:
+        raise HTTPException(404, "project not found") from exc
+    except LocalRunError as exc:
+        raise HTTPException(409, str(exc)) from exc
