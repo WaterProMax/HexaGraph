@@ -47,7 +47,7 @@ HexaGraph 的 Test3 多体工作流工作台：FastAPI 后端 + React/Vite 前�
 
 - Python 3.11+（本机验证为 3.12 + `uv` 0.13.7）
 - Node.js 18+（前端）
-- 可选：`DASHSCOPE_API_KEY`（只放本机 `.env`，不要提交）
+- 可选：`DASHSCOPE_API_KEY`（只放本机 `.env`，不要提交）；配额或余额不足时可再配 `DASHSCOPE_API_KEY_2`、`DASHSCOPE_API_KEY_3`
 
 ## 安装
 
@@ -62,7 +62,9 @@ cp .env.example .env   # 按需填写密钥
 
 | 变量 | 作用 |
 |---|---|
-| `DASHSCOPE_API_KEY` | 百炼 OpenAI 兼容接口密钥 |
+| `DASHSCOPE_API_KEY` | 百炼 OpenAI 兼容接口密钥，优先使用 |
+| `DASHSCOPE_API_KEY_2` | 可选第二把密钥。第一把因余额不足、欠费或配额耗尽失败时重试同一次调用 |
+| `DASHSCOPE_API_KEY_3` | 可选第三把密钥。前两把都因余额或额度失败后才使用。未配置的密钥会跳过；网络、鉴权和参数错误不会切换 |
 | `FEEDBACK_HASH_KEY` | 反馈作者 HMAC；未设置时 `POST /api/runs/{id}/feedback/import` 返回 400 |
 | `TEST3_LLM_PROVIDER` | `scripted`（默认）/ `replay` / `dashscope` |
 | `TEST3_SCRIPTED_FIXTURE` | `scripted` 时默认 `study-room`，灌入自习室 M1 队列 |

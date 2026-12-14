@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=str(ROOT / ".env"), extra="ignore")
 
     dashscope_api_key: str = ""
+    dashscope_api_key_2: str = ""
+    dashscope_api_key_3: str = ""
     # 本机 shell 常导出 all_proxy=http(s):// 或 socks5h://；httpx 默认读取这些变量，
     # 未安装 socksio 时会在建连接前直接报 ImportError。本地工作台默认直连，
     # 确需走代理时在 .env 设 TEST3_HTTP_TRUST_ENV=1。

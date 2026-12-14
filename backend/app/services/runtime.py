@@ -3069,7 +3069,12 @@ class Workbench:
         try:
             text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
             settings = get_settings()
-            for key in (settings.dashscope_api_key, settings.feedback_hash_key):
+            for key in (
+                settings.dashscope_api_key,
+                getattr(settings, "dashscope_api_key_2", ""),
+                getattr(settings, "dashscope_api_key_3", ""),
+                settings.feedback_hash_key,
+            ):
                 if key:
                     text = text.replace(key, "[REDACTED]")
             folder = self.run_directory(run)

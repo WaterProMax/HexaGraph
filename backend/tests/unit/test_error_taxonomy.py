@@ -125,8 +125,13 @@ async def test_gateway_connection_failure_keeps_category() -> None:
 def test_dashscope_missing_key_classifies_as_auth(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.settings import get_settings
 
-    monkeypatch.setattr(get_settings(), "dashscope_api_key", "")
+    settings = get_settings()
+    monkeypatch.setattr(settings, "dashscope_api_key", "")
+    monkeypatch.setattr(settings, "dashscope_api_key_2", "")
+    monkeypatch.setattr(settings, "dashscope_api_key_3", "")
     monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+    monkeypatch.delenv("DASHSCOPE_API_KEY_2", raising=False)
+    monkeypatch.delenv("DASHSCOPE_API_KEY_3", raising=False)
     provider = DashScopeProvider(load_models())
     with pytest.raises(Exception) as caught:  # noqa: BLE001
         provider._client_obj()

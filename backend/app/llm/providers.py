@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from app.errors import AgentOutputError, ReplayMissing, classified_llm_error
+from app.llm.dashscope_keys import first_dashscope_key, invoke_with_dashscope_failover
 from app.llm.types import LLMResult
 from app.settings import ModelsFile, get_settings
 
@@ -154,6 +155,7 @@ class DashScopeProvider:
     def __init__(self, models: ModelsFile) -> None:
         self.models = models
         self._client = None
+        self._clients: dict[str, Any] = {}
         self._bot_clients: dict[tuple[str, str], Any] = {}
 
     def _bot_client(self, base_url: str, api_key: str) -> Any:
@@ -178,29 +180,37 @@ class DashScopeProvider:
             self._bot_clients[cache_key] = client
         return client
 
+    def _client_for_key(self, key: str) -> Any:
+        cached = self._clients.get(key)
+        if cached is not None:
+            return cached
+        from openai import AsyncOpenAI
+
+        settings = get_settings()
+        # Default to a direct connection: do not inherit shell http(s)_proxy / all_proxy,
+        # so a socks5h:// proxy without socksio cannot fail before the request is built.
+        # 读超时 180s 配合流式请求：字节持续到达时不会被误杀，
+        # 服务端卡死（连接挂起、无任何字节）会在 3 分钟内失败，
+        # 让 Gateway 有机会在 10 分钟看门狗内重试并切换备用模型。
+        client = AsyncOpenAI(
+            base_url=self.models.base_url,
+            api_key=key,
+            max_retries=0,
+            http_client=httpx.AsyncClient(
+                timeout=httpx.Timeout(180.0, connect=10.0),
+                trust_env=bool(settings.test3_http_trust_env),
+            ),
+        )
+        self._clients[key] = client
+        return client
+
     def _client_obj(self) -> Any:
         if self._client is None:
-            from openai import AsyncOpenAI
-
-            settings = get_settings()
-            key = settings.dashscope_api_key
+            key = first_dashscope_key()
             # 【修改点】没有密钥时显式报错，不要带 "missing" 去发请求
             if not key:
                 raise AgentOutputError("模型配置或凭据不可用", category="auth")
-            # Default to a direct connection: do not inherit shell http(s)_proxy / all_proxy,
-            # so a socks5h:// proxy without socksio cannot fail before the request is built.
-            # 读超时 180s 配合流式请求：字节持续到达时不会被误杀，
-            # 服务端卡死（连接挂起、无任何字节）会在 3 分钟内失败，
-            # 让 Gateway 有机会在 10 分钟看门狗内重试并切换备用模型。
-            self._client = AsyncOpenAI(
-                base_url=self.models.base_url,
-                api_key=key,
-                max_retries=0,
-                http_client=httpx.AsyncClient(
-                    timeout=httpx.Timeout(180.0, connect=10.0),
-                    trust_env=bool(settings.test3_http_trust_env),
-                ),
-            )
+            self._client = self._client_for_key(key)
         return self._client
 
     async def complete(
@@ -249,31 +259,36 @@ class DashScopeProvider:
                 # 【修改点】不支持 tool calls 的模型必须显式报错，不能静默忽略
                 raise ValueError(f"Model {cfg.model} for slot {slot} does not support tool_calls (cfg.tool_calls is false).")
 
+        request_kwargs = {
+            "model": kwargs.get("model") or cfg.model,
+            "messages": messages,
+            "temperature": kwargs.get("temperature", cfg.temperature),
+            "max_tokens": cfg.max_tokens,
+        }
         try:
-            client = (
-                self._bot_client(endpoint["base_url"], endpoint["api_key"]) if own_endpoint else self._client_obj()
-            )
             if own_endpoint:
+                client = self._bot_client(endpoint["base_url"], endpoint["api_key"])
                 # Bot 自带的第三方端点能力未知，保守走非流式请求。
-                completion = await client.chat.completions.create(
-                    model=kwargs.get("model") or cfg.model,
-                    messages=messages,
-                    temperature=kwargs.get("temperature", cfg.temperature),
-                    max_tokens=cfg.max_tokens,
-                    **extra,
-                )
+                completion = await client.chat.completions.create(**request_kwargs, **extra)
             else:
-                # 工作台端点走流式请求：百炼兼容接口在生成期间持续下发字节，
-                # 180s 读超时只对"服务端卡死"生效，不会误杀长生成。
-                async with client.chat.completions.stream(
-                    model=kwargs.get("model") or cfg.model,
-                    messages=messages,
-                    temperature=kwargs.get("temperature", cfg.temperature),
-                    max_tokens=cfg.max_tokens,
-                    stream_options={"include_usage": True},
-                    **extra,
-                ) as stream:
-                    completion = await stream.get_final_completion()
+
+                async def _workbench_call(api_key: str) -> Any:
+                    # Keep _client_obj() on the primary path so existing tests can stub it.
+                    client = self._client_obj() if api_key == primary else self._client_for_key(api_key)
+                    # 工作台端点走流式请求：百炼兼容接口在生成期间持续下发字节，
+                    # 180s 读超时只对"服务端卡死"生效，不会误杀长生成。
+                    async with client.chat.completions.stream(
+                        **request_kwargs,
+                        stream_options={"include_usage": True},
+                        **extra,
+                    ) as stream:
+                        return await stream.get_final_completion()
+
+                primary = first_dashscope_key()
+                if not primary:
+                    # Keep the existing missing-key auth error; tests also stub _client_obj.
+                    self._client_obj()
+                completion = await invoke_with_dashscope_failover(_workbench_call, primary_key=primary)
         except AgentOutputError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -299,8 +314,21 @@ class DashScopeProvider:
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         cfg = self.models.slots["embedding"]
-        result = await self._client_obj().embeddings.create(model=cfg.model, input=texts)
-        return [item.embedding for item in result.data]
+
+        async def _embed(api_key: str) -> list[list[float]]:
+            client = self._client_obj() if api_key == primary else self._client_for_key(api_key)
+            result = await client.embeddings.create(model=cfg.model, input=texts)
+            return [item.embedding for item in result.data]
+
+        primary = first_dashscope_key()
+        if not primary:
+            self._client_obj()
+        try:
+            return await invoke_with_dashscope_failover(_embed, primary_key=primary)
+        except AgentOutputError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise classified_llm_error(exc) from exc
 
 
 def _dashscope_tool_calls(message: Any) -> list[dict[str, Any]]:

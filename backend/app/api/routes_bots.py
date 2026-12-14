@@ -29,6 +29,7 @@ from app.bots.registry import (
 from app.errors import AgentOutputError
 from app.llm.bot_secrets import BotSecretStore
 from app.llm.catalog import PROVIDER_KEY_ENVS, endpoint_for, is_known_provider
+from app.llm.dashscope_keys import first_dashscope_key, invoke_with_dashscope_failover
 from app.memory.injection import build_memory_slot
 from app.memory.organizer import contains_secret
 from app.schemas.bot import BotCreate, BotPatch
@@ -137,7 +138,14 @@ async def list_llm_models(
     if cached is not None and now - cached[0] < _MODEL_CACHE_TTL_SECONDS:
         return {"provider_ref": provider_ref, "items": cached[1], "source": "cache"}
     try:
-        items = await _fetch_provider_models(base_url, api_key)
+        # Bot-owned keys stay on that bot credential. Workbench DashScope catalog
+        # reads may fail over through later configured keys on quota/balance errors only.
+        allow_failover = provider_ref == "dashscope" and api_key == first_dashscope_key()
+
+        async def _catalog(key: str) -> list[str]:
+            return await _fetch_provider_models(base_url, key)
+
+        items = await invoke_with_dashscope_failover(_catalog, primary_key=api_key, allow_failover=allow_failover)
     except (httpx.HTTPError, ValueError):
         return {"provider_ref": provider_ref, "items": [], "source": "unavailable"}
     _MODEL_CACHE[cache_key] = (now, items)

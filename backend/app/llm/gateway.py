@@ -166,8 +166,13 @@ def _retryable(exc: Exception) -> bool:
 def _redact(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     settings = get_settings()
     blob = json.dumps(messages, ensure_ascii=False)
-    if settings.dashscope_api_key:
-        blob = blob.replace(settings.dashscope_api_key, "[REDACTED]")
+    for key in (
+        settings.dashscope_api_key,
+        getattr(settings, "dashscope_api_key_2", ""),
+        getattr(settings, "dashscope_api_key_3", ""),
+    ):
+        if key:
+            blob = blob.replace(key, "[REDACTED]")
     return json.loads(blob)
 
 
