@@ -20,6 +20,7 @@ export type LocalServiceConfig = {
 };
 export type LocalRunConfig = { version: 1; services: LocalServiceConfig[] };
 export type LocalRunStatus = {
+  delivery?: { kind: "wechat" | "electron"; issues: string[]; root?: string; pages?: string[]; tool_available?: boolean };
   status: "stopped" | "analyzing" | "preparing" | "starting" | "running" | "stopping" | "prepared" | "failed" | "interrupted";
   available: boolean; reason: string; error: string; source: string;
   config: LocalRunConfig | null; config_hash: string; source_hash: string;
@@ -32,7 +33,10 @@ export type LocalRunConfirmation = {
   confirm_local_execution: boolean; config_hash: string; source_hash: string; reanalyze?: boolean;
 };
 
+export type ProjectReview = { revision: string; head: string; branch: string; files: string[]; diff: string };
 export type ProjectRepository = {
+  changes?: { count: number; head: string };
+  progress?: { done: number; total: number; accepted: boolean; passed: number; checks: number };
   project_id: string;
   directory: string;
   repo_path: string;
@@ -42,7 +46,7 @@ export type ProjectRepository = {
   remote_url: string;
   branch_url: string;
   sync: { status: "pending" | "syncing" | "synced" | "failed"; sha?: string; verified_at?: string; error?: string };
-  environment: { status: string; python?: string; languages?: string[] };
+  environment: { status: string; kind?: string; python?: string; languages?: string[] };
   development_environment?: {
     status: "not_configured" | "preparing" | "verified" | "incomplete";
     languages: string[]; automation_active: boolean;
@@ -162,6 +166,17 @@ export type DiscussionSessionStatus =
   | "rejected"
   | "budget_exhausted"
   | "terminated";
+
+export type BudgetApprovalRequest = {
+  request_id: string;
+  plan_hash: string;
+  expected_revision: number;
+  expected_run_limit: number;
+  additional_run_tokens: number;
+  additional_task_tokens: Record<string, number>;
+  reason: string;
+  confirm_budget_increase: boolean;
+};
 
 export type DiscussionBudget = {
   max_rounds: number;
@@ -807,11 +822,15 @@ export type ReworkDetailResponse = {
 };
 
 export type ReworkPreviewResponse = {
+  current_revision_source?: boolean;
   problem: ReworkProblem;
   diagnosis: ReworkDiagnosis;
   plan: ReworkRoutePlan;
   impact: ReworkImpact;
   read_only: true;
+  generation_request?: { request_id: string; status: "waiting" | "running" | "succeeded" | "failed"; message: string; candidate_id?: string } | null;
+  plan_changes?: { task_code: string; title: string; before: string[]; after: string[]; added: string[]; removed: string[]; reason: string; field_changes?: { field: string; before: unknown; after: unknown }[] }[];
+  candidate?: { candidate_id: string; status: string; gate_id: string | null; gate_status: string | null; run_revision: number; carryable_credits?: Record<string, number> } | null;
 };
 
 export type ReworkFeedbackEdgeData = {

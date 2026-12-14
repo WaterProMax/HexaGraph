@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from app.bots.snapshot import freeze_bot_pins
-from app.errors import GrantRejected
+from app.errors import GrantRejected, ValidationFailed
 from app.execution.baseline import hash_artifact
 from app.execution.run_profile import PROFILE_LEGACY, run_execution_profile
 from app.schemas.docs import TaskGraph
@@ -27,6 +27,12 @@ from app.workspace.local_run import ACTIVE, LocalRunError
 _DRIVER: ContextVar[str | None] = ContextVar("local_automation_driver", default=None)
 ACTIVE_STATES = {"preparing", "executing", "accepting", "starting", "paused", "waiting_rework"}
 logger = logging.getLogger(__name__)
+
+
+def interrupted_task_codes(run: Any) -> list[str]:
+    stopped = (run.artifacts.get("automation") or {}).get("status") in {"blocked", "interrupted"}
+    return [code for code, task in run.tasks.items()
+            if task.get("needs_reconciliation") or (stopped and task.get("state") in {"running", "verifying"})]
 
 
 class AutomationError(ValueError):
@@ -67,6 +73,18 @@ class ProjectAutomation:
             if record and record.get("status") in ACTIVE_STATES:
                 record.update(status="interrupted", error="工作台已重启，请重新确认自动执行")
                 bench._persist_snapshot(run)
+            if record and record.get("status") in {"blocked", "interrupted"}:
+                self._mark_interrupted_tasks(run)
+
+    def _mark_interrupted_tasks(self, run: Any) -> None:
+        pending = {code: task["state"] for code, task in run.tasks.items()
+                   if task.get("state") in {"running", "verifying"}}
+        if not pending:
+            return
+        self.bench._mark_unknown_executions(run, pending)
+        for code in pending:
+            self.bench._set_state(run, run.tasks[code], "interrupted", reason="自动执行已停止，等待人工确认未完成尝试", actor="system")
+        self.bench._persist_snapshot(run)
 
     def authorized(self, run: Any) -> bool:
         lease = self.leases.get(run.id)
@@ -101,11 +119,17 @@ class ProjectAutomation:
         self.bench.emit(run, "automation.state_changed", run.id, {"status": status, **fields})
         self.bench._persist_snapshot(run)
 
-    async def start(self, run: Any, *, gate_id: str, plan_hash: str, expected_revision: int) -> dict[str, Any]:
+    async def start(
+        self, run: Any, *, gate_id: str, plan_hash: str, expected_revision: int,
+        resume_failed_tasks: bool = False, additional_task_tokens: dict[str, int] | None = None,
+        reconcile_obsolete_attempts: bool = False,
+    ) -> dict[str, Any]:
         bench = self.bench
         async with self.lock:
             existing = self.tasks.get(run.id)
             if existing and not existing.done():
+                if (run.artifacts.get("automation") or {}).get("status") not in ACTIVE_STATES:
+                    raise AutomationError("上次执行正在收尾，请稍后刷新重试")
                 if plan_hash != self.leases[run.id]["plan_hash"]:
                     raise AutomationError("计划已改变，请刷新后重新确认")
                 return self.state(run)
@@ -134,7 +158,8 @@ class ProjectAutomation:
             gate = next((g for g in reversed(run.gates) if g["kind"] == "PLAN基线确认"), None)
             if not gate or gate["id"] != gate_id or gate["status"] not in {"pending", "approved"}:
                 raise AutomationError("请先确认当前任务计划")
-            if bench._candidate_gate_binding(run, gate) is not None:
+            candidate = bench._candidate_gate_binding(run, gate)
+            if candidate is not None and (gate["status"] != "approved" or candidate.get("status") != "adopted"):
                 raise AutomationError("请先完成候选基线的审批，再授权自动执行")
             if any(g["status"] == "pending" and g["id"] != gate_id for g in run.gates):
                 raise AutomationError("请先处理其他待确认事项")
@@ -155,8 +180,63 @@ class ProjectAutomation:
                     {"reason": "批准当前计划并授权本机自动执行"},
                     expected_revision=expected_revision,
                 )
-            if not run.tasks or any(t.get("needs_reconciliation") for t in run.tasks.values()):
+            interrupted = interrupted_task_codes(run)
+            if not run.tasks or (interrupted and not (resume_failed_tasks and reconcile_obsolete_attempts)):
                 raise AutomationError("没有可执行任务，或上次任务需要人工核实")
+            additions = additional_task_tokens or {}
+            if not resume_failed_tasks and any(task.get("state") in {"failed", "needs_human"} for task in run.tasks.values()):
+                raise AutomationError("存在失败任务，请明确确认恢复范围后重试")
+            for code, amount in additions.items():
+                if not resume_failed_tasks or code not in run.tasks or type(amount) is not int or amount < 0:
+                    raise AutomationError("额外任务预算必须绑定本次恢复的有效任务和非负整数")
+            global_limit = int((run.limits.get("orchestrator") or {}).get("run_token_budget") or 0)
+            if global_limit and (run.tokens_used >= global_limit or sum(additions.values()) > global_limit - run.tokens_used):
+                raise AutomationError("运行总预算不足，未扩大总预算或清除历史消耗")
+            if (candidate and candidate.get("source_kind") == "delivery") or (
+                run.tasks and all(t["state"] == "done" for t in run.tasks.values()) and run.engine.current == "8"
+            ):
+                resume_failed_tasks = True
+            if resume_failed_tasks:
+                for code, task in run.tasks.items():
+                    if task.get("state") not in {"failed", "needs_human"}:
+                        continue
+                    if task.get("paused") and not (task.get("needs_reconciliation") and reconcile_obsolete_attempts):
+                        raise AutomationError(f"{code} 仍被人工暂停，请先处理")
+                    if int(task.get("tokens_used") or 0) >= bench.task_token_limit(run, task) + additions.get(code, 0):
+                        raise AutomationError(f"{code} 任务预算不足，请明确批准额外任务预算；原消耗保留")
+                from app.workflow.rework.failures import authorize_recovery
+
+                try:
+                    self._mark_interrupted_tasks(run)
+                    if reconcile_obsolete_attempts:
+                        from app.workflow.reconciliation import preflight_retry_reconciliation
+
+                        issues = preflight_retry_reconciliation(bench, run)
+                        if issues:
+                            raise AutomationError("恢复预检查未通过：" + "；".join(issues) + "。尚未核实任何旧尝试，请处理后重新确认恢复。")
+                        for code, task in run.tasks.items():
+                            if not task.get("needs_reconciliation"):
+                                continue
+                            for attempt in list(bench._unresolved_attempts(run, code, task)):
+                                same_baseline = dict(attempt.get("baseline_hashes") or {}) == dict(run.approved_baseline_hashes)
+                                await bench.resolve_reconciliation(
+                                    run, code, "mark_failed_safe_retry" if same_baseline else "mark_obsolete_safe_retry", task["revision"], actor="owner",
+                                    attempt_id=attempt["attempt_id"], reason="人工确认旧尝试未完成，按已批准的局部任务计划重新执行",
+                                    verified_safe_scope="保留原分支、代码和消耗；只重试已批准候选覆盖的任务写入范围：" + ", ".join(task["card"].get("write_set", [])),
+                                    risk_accepted=True,
+                                )
+                    await authorize_recovery(bench, run, confirmed_interruption=reconcile_obsolete_attempts)
+                except ValueError as exc:
+                    raise AutomationError(str(exc)) from exc
+                for code, amount in additions.items():
+                    if amount:
+                        run.artifacts.setdefault("task_budget_extensions", []).append({
+                            "task_code": code, "additional_tokens": amount, "plan_hash": plan_hash,
+                            "actor": "owner", "approved_at": bench.clock(),
+                        })
+                for task in run.tasks.values():
+                    if task["state"] in {"failed", "needs_human"}:
+                        bench._set_state(run, task, "recovery_approved", reason="人工确认本次恢复范围；历史预算保留", actor="owner")
             run.paused = False
             record = {
                 "status": "preparing", "plan_hash": plan_hash, "gate_id": gate_id,
@@ -181,10 +261,16 @@ class ProjectAutomation:
 
             async with self.bench.db_session() as session:
                 problems = await ProblemRepository(session).list(run.id, include_closed=False)
+            recovery = run.artifacts.get("recovery_session") or {}
+            owned = set(recovery.get("problem_ids", [])) if (
+                recovery.get("status") == "executing" and self.authorized(run)
+                and recovery.get("baseline_hashes") == dict(run.approved_baseline_hashes)
+            ) else set()
             return {
                 "problems": [
                     {"problem_id": item.problem_id, "state": item.workflow_state}
                     for item in problems
+                    if item.problem_id not in owned
                 ]
             }
         except Exception:  # noqa: BLE001 - legacy fixture DBs may not be ready
@@ -192,6 +278,9 @@ class ProjectAutomation:
 
     async def _wait_unpaused(self, run: Any, status: str) -> None:
         while run.paused and run.status != "terminated":
+            budget = self.bench.budget(run)
+            if budget["limit"] and budget["used"] >= budget["limit"]:
+                raise AutomationError("运行总模型预算已耗尽；请在额度管理中人工追加后重新确认恢复")
             if (run.artifacts["automation"]).get("status") != "paused":
                 self.update(run, "paused")
             await asyncio.sleep(.1)
@@ -208,26 +297,61 @@ class ProjectAutomation:
         try:
             async with asyncio.timeout(self.timeout_s):
                 self.check(run)
-                await bench.prepare_automation_environment(run, bench._ensure_run_repo(run), initial=True)
-                phase = "assigning_bots"
-                for code in run.tasks:
-                    task_code = code
-                    await bench._auto_assign_task(run, code)
-                    if not (run.tasks[code].get("assignment") or {}).get("assignee_bot_id"):
-                        raise AutomationError(f"{code} 没有可用的项目 Bot")
-                phase = "freezing_bot_pins"
-                task_code = ""
-                await freeze_bot_pins(
-                    run.id,
-                    sorted({t["assignment"]["assignee_bot_id"] for t in run.tasks.values()}),
-                    db_path=bench.db_path,
-                )
-                self.update(run, "executing")
-                phase = "executing_tasks"
+                # Older approved plans may predate producer/verification edge
+                # validation. Stop before spending model tokens on an invalid
+                # execution order; expose a reviewable PLAN recovery instead.
+                from app.schemas.docs import DesignDoc
+                from app.workflow.rework.plan_repair import repair_plan_dependencies
+
+                if run.artifacts.get("design"):
+                    _, dependency_changes = repair_plan_dependencies(
+                        TaskGraph.model_validate(run.artifacts["plan"]), DesignDoc.model_validate(run.artifacts["design"])
+                    )
+                    if dependency_changes:
+                        from app.workflow.rework.failures import inspect_failed_run
+
+                        await inspect_failed_run(bench, run)
+                        self.update(run, "waiting_decision", error="计划存在联调依赖问题，请审查退回建议并批准修订计划")
+                        return
+                repo = bench._ensure_run_repo(run)
+                if run.artifacts.get("workflow_adopted_candidates"):
+                    from app.workspace.gitops import sync_approved_plan
+
+                    await asyncio.to_thread(sync_approved_plan, repo, run.id, run.artifacts["plan"], run.approved_baseline_hashes["PLAN"])
+                if any(t["state"] != "done" for t in run.tasks.values()):
+                    await bench.prepare_automation_environment(run, repo, initial=True)
+                    phase = "assigning_bots"
+                    for code in run.tasks:
+                        task_code = code
+                        await bench._auto_assign_task(run, code)
+                        if not (run.tasks[code].get("assignment") or {}).get("assignee_bot_id"):
+                            raise AutomationError(f"{code} 没有可用的项目 Bot")
+                    phase = "freezing_bot_pins"
+                    task_code = ""
+                    await freeze_bot_pins(
+                        run.id,
+                        sorted({t["assignment"]["assignee_bot_id"] for t in run.tasks.values()}),
+                        db_path=bench.db_path,
+                    )
+                    self.update(run, "executing")
+                    phase = "executing_tasks"
                 while any(t["state"] != "done" for t in run.tasks.values()):
                     await self._wait_unpaused(run, "executing")
                     started = await bench.schedule_once(run)
                     self.check(run)
+                    queue = getattr(bench, "_rework_decision_queue", None)
+                    from app.workflow.rework.task_revision import stage_revision_batch
+
+                    await stage_revision_batch(bench, run)
+                    pending_local_candidate = any(candidate.get("status") == "pending" and candidate.get("mode") == "task_revision"
+                                                  for candidate in (run.artifacts.get("workflow_candidates") or {}).values())
+                    if (queue and queue.has_pending(run.id)) or pending_local_candidate:
+                        self.update(run, "waiting_decision", error="", pending_local_revision=True)
+                        return
+                    if run.artifacts.get("recovery_session"):
+                        from app.workflow.rework.failures import verify_recovered_run
+
+                        await verify_recovered_run(bench, run, partial=True)
                     if run.paused:
                         await self._wait_unpaused(run, "executing")
                         continue
@@ -267,9 +391,22 @@ class ProjectAutomation:
                     ):
                         raise AutomationError("任务执行受阻，请查看任务错误与日志")
                 phase = "accepting"
-                self.update(run, "accepting")
+                self.update(run, "accepting", phase=phase, task_code="")
                 await self._wait_unpaused(run, "accepting")
-                result = await bench.accept(run)
+                if run.artifacts.get("recovery_session"):
+                    from app.workflow.rework.failures import verify_recovered_run
+
+                    await verify_recovered_run(bench, run)
+                if run.artifacts["automation"].get("task_code"):
+                    self.update(run, "accepting", task_code="")
+                await self._wait_unpaused(run, "accepting")
+                try:
+                    result = await bench.accept(run)
+                except ValidationFailed as exc:
+                    raise AutomationError(str(exc)) from exc
+                if result["status"] == "delivery_repair":
+                    self.update(run, "waiting_decision", error="交付入口检查未通过，已生成局部返工计划。请核对新增任务并批准。")
+                    return
                 gate = result["gate"]
                 report = gate.get("payload", {}).get("report") or {}
                 if any(item.get("manual") for item in [*report.get("features", []), *report.get("nonfunc", [])]):
@@ -290,6 +427,12 @@ class ProjectAutomation:
                 except RuntimeError as exc:
                     raise AutomationError("验收已通过，但代码尚未汇入项目分支，未启动旧代码") from exc
                 state = await bench.project_local_status(run.project_id)
+                delivery = state.get("delivery")
+                if delivery:
+                    if delivery["issues"]:
+                        raise AutomationError("项目交付检查未通过：" + "；".join(delivery["issues"][:4]))
+                    self.update(run, "completed", phase="external_preview", delivery=delivery, services=[])
+                    return
                 if state["status"] in ACTIVE:
                     raise AutomationError("已有应用会话，未接管或替换")
                 await bench.start_project_local(run.project_id, state["config_hash"], state["source_hash"])
@@ -305,9 +448,11 @@ class ProjectAutomation:
                         raise AutomationError(state.get("error") or "应用未能启动")
                     await asyncio.sleep(.1)
         except asyncio.CancelledError:
+            self._mark_interrupted_tasks(run)
             self.update(run, "interrupted", error="自动执行已停止；不会自动重放未确认的操作")
             raise
         except Exception as exc:
+            self._mark_interrupted_tasks(run)
             from app.workspace.environment_plan import project_secrets, safe_text
 
             error = (
@@ -331,6 +476,13 @@ class ProjectAutomation:
                     handle.write(diagnostic + "\n")
             except OSError:
                 logger.warning("Could not save automation diagnostic for run %s", run.id)
+            if not isinstance(exc, (AutomationError, GrantRejected)):
+                from app.workflow.rework.failures import record_automation_failure
+
+                try:
+                    await record_automation_failure(bench, run, phase=phase, error_type=type(exc).__name__, evidence=diagnostic_path)
+                except Exception:
+                    logger.exception("Could not register automation failure for run %s", run.id)
             self.update(
                 run, "blocked", error=safe_text(error, secrets)[:1200],
                 error_type=type(exc).__name__, phase=phase, task_code=task_code,

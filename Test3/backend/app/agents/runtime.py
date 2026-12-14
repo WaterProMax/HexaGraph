@@ -667,7 +667,12 @@ async def run_tool_agent(
         ))
         if memory:
             messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + memory}
-    for _ in range(max_steps):
+    for turn in range(max_steps):
+        if (max_steps >= 10 and turn in {max_steps // 2, max_steps - 4}
+                and getattr(toolset, "request_revision", None)):
+            messages.append({"role": "user", "content":
+                f"本轮只剩 {max_steps - turn} 轮。停止无关目录扫描，优先运行任务卡验收，依据具体失败做最小修复。"
+                "保留完整测试，不得以临时诊断替换正式交付。若受上游或权限阻塞，请提交修订和失败证据。"})
         if before_step:
             await before_step()
         llm_started = time.perf_counter()

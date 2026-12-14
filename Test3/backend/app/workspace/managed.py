@@ -18,12 +18,14 @@ from urllib.parse import quote
 
 from pypinyin import Style, lazy_pinyin
 
+from app.workspace.atomic import write_text_atomic
 from app.workspace.projects import checked_git, ensure_project_repository
 
 PROJECT_REMOTE = "https://github.com/WaterProMax/HexaGraph.git"
 PROJECT_WEB = "https://github.com/WaterProMax/HexaGraph"
 _PUBLISH_LOCK = threading.Lock()
 _IGNORES = (
+    "**/project.private.config.json",
     "/runs/", "/.venv/", "/node_modules/", "/.env", "/.env.*", "!/.env.example",
     "/secrets/", "/.hexagraph/sync.json", "/.hexagraph/environment-local.json",
     "/.hexagraph/local-runtime.json",
@@ -65,10 +67,7 @@ def _development_dependency(name: str, minimum: str) -> str:
 
 
 def _write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
 def copy_repository(source: Path, destination: Path) -> None:
@@ -328,6 +327,9 @@ def publish_project(
     sources = list(integrations or [])
     if run_repo and (run_repo / ".git").exists():
         sources.append((run_repo, checked_git(run_repo, "rev-parse", "HEAD")))
+    from app.workspace.project_review import changes_summary
+    if changes_summary(repo)["count"]:
+        raise ValueError("项目有未提交改动，请先审查差异并确认提交。")
     local_sha = record_project_progress(project, sources)
     # Inspect the entire reachable history, not just HEAD, before publishing.
     for line in checked_git(repo, "rev-list", "--objects", local_sha).splitlines():
@@ -340,7 +342,7 @@ def publish_project(
                 "local-runtime.json", "environment-local.json", "go", "go-cache", "cargo", "dotnet", "nuget", "m2",
                 "npm-cache", "pip-cache", "uv-cache",
             } for index, part in enumerate(parts))
-            or leaf in {"master.key", "bot_keys.json"} or leaf.endswith((".pem", ".key"))
+            or leaf in {"master.key", "bot_keys.json", "project.private.config.json"} or leaf.endswith((".pem", ".key"))
             or (leaf.startswith(".env") and leaf not in {".env.example", ".env.sample"})
         ):
             raise RuntimeError("publication blocked: private environment or runtime files exist in Git history")

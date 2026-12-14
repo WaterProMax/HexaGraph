@@ -16,6 +16,9 @@ visible_types:
   - task_card
   - interfaces
   - dependency_outputs
+  - provider_outputs
+  - execution_policy
+  - reused_artifacts
   - diff
   - command_output
   - change_request
@@ -241,21 +244,21 @@ roles:
     temperature: 0.2
     prompt: prompts/execute/coder.md
     output_schema: CoderDone
-    visible: [task_card, interfaces, dependency_outputs, prev_output, review_issues]
+    visible: [task_card, interfaces, dependency_outputs, provider_outputs, prev_output, review_issues, execution_policy]
     tools: [read_file, write_file, list_dir, search, run_command]
   tester:
     slot: design_author
     temperature: 0.2
     prompt: prompts/execute/tester.md
     output_schema: CoderDone
-    visible: [task_card, interfaces, dependency_outputs, prev_output, review_issues]
+    visible: [task_card, interfaces, dependency_outputs, provider_outputs, prev_output, review_issues, execution_policy]
     tools: [read_file, write_file, list_dir, search, run_command]
   code_reviewer:
     slot: design_author
     temperature: 0.1
     prompt: prompts/execute/reviewer.md
     output_schema: CodeReview
-    visible: [task_card, interfaces, diff, command_output]
+    visible: [task_card, interfaces, diff, command_output, reused_artifacts]
     tools: []
   acceptor:
     slot: flagship

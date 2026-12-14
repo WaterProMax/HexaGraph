@@ -16,8 +16,8 @@ from app.schemas.rework import (
     ExecuteSubmit,
     ExecutionReconcileSubmit,
     ProblemCreate,
-    RoutePreviewRequest,
     ReverifySubmit,
+    RoutePreviewRequest,
     VerificationSubmit,
 )
 from app.storage.models import ProjectMembershipRow
@@ -161,6 +161,10 @@ async def _check_diagnosis_role(
 
 
 def _map_error(exc: Exception) -> JSONResponse:
+    from app.execution.run_lock import RunLockBusy
+
+    if isinstance(exc, RunLockBusy):
+        return _error(409, "run_busy", "运行正在更新，请稍后刷新重试")
     if isinstance(exc, ReworkNotFound):
         return _error(404, "not_found", str(exc))
     if isinstance(exc, ReworkForbidden):
@@ -258,7 +262,7 @@ async def preview_route(problem_id: str, request: Request) -> Any:
     return result
 
 
-@router.post("/problems/{problem_id}/decisions", status_code=201)
+@router.post("/problems/{problem_id}/decisions", status_code=201, responses={202: {"description": "局部候选生成请求已登记，等待安全批次边界"}})
 async def decide(problem_id: str, request: Request) -> Any:
     identity = _actor(request)
     if identity is None:
@@ -276,9 +280,21 @@ async def decide(problem_id: str, request: Request) -> Any:
     except ValidationError as exc:
         return _error(400, "validation_error", str(exc))
     try:
-        result = await _service(request).decide(
-            problem_id, body, actor=actor, actor_kind="human"
-        )
+        service = _service(request)
+        detail = await service.get(problem_id)
+        bench = request.app.state.workbench
+        from app.execution.run_lock import RunLockBusy
+
+        try:
+            async with bench._run_locks.write_scope(detail["problem"]["run_id"], busy_timeout=.5):
+                result = await service.decide(problem_id, body, actor=actor, actor_kind="human")
+        except RunLockBusy:
+            if body.decision != "approve":
+                raise
+            from app.workflow.rework.decision_queue import queue_for
+
+            queued = await queue_for(bench).enqueue(problem_id, body, actor)
+            return JSONResponse(status_code=202, content=queued)
     except Exception as exc:  # noqa: BLE001
         return _map_error(exc)
     return JSONResponse(status_code=201, content=result)
@@ -400,6 +416,48 @@ async def list_reworks(run_id: str, request: Request, include_closed: bool = Tru
     try:
         return await _service(request).list_for_run(run_id, include_closed=include_closed)
     except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+
+
+@router.post("/runs/{run_id}/reworks/inspect")
+async def inspect_recovery(run_id: str, request: Request) -> Any:
+    identity = _actor(request)
+    if identity is None or identity[1] != "human":
+        return _error(403, "forbidden", "需要项目负责人整理失败与恢复建议")
+    bench = request.app.state.workbench
+    run = bench.runs.get(run_id)
+    if run is None:
+        return _error(404, "run_not_found", run_id)
+    from app.workflow.rework.failures import inspect_failed_run
+
+    try:
+        async with bench._run_locks.write_scope(run_id, busy_timeout=.5):
+            return await inspect_failed_run(bench, run)
+    except Exception as exc:
+        return _map_error(exc)
+
+
+@router.post("/runs/{run_id}/task-revisions", status_code=201)
+async def propose_task_revision(run_id: str, request: Request) -> Any:
+    from app.workflow.rework.task_revision import TaskRevisionProposal, propose_revision
+
+    identity = _actor(request)
+    if identity is None:
+        return _error(403, "forbidden", "需要负责人或项目 Agent 身份")
+    bench = request.app.state.workbench
+    run = bench.runs.get(run_id)
+    if run is None:
+        return _error(404, "run_not_found", run_id)
+    denied = await _check_bot_member(bench, run, *identity)
+    if denied is not None:
+        return denied
+    try:
+        body = TaskRevisionProposal.model_validate(await _body(request))
+        async with bench._run_locks.write_scope(run_id, busy_timeout=.5):
+            return await propose_revision(bench, run, body, actor=identity[0])
+    except ValidationError as exc:
+        return _error(422, "invalid_structure", str(exc))
+    except Exception as exc:
         return _map_error(exc)
 
 

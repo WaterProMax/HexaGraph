@@ -156,3 +156,6 @@
   :is(.ws, .ws-page) .project-repository :is(.repo-status, .repo-button, .repo-directory, .repo-environment) { border: 1px solid CanvasText; }
   :is(.ws, .ws-page) .repo-commit::after { background: CanvasText; box-shadow: none; }
 }
+.repo-review-diff { max-height: 48vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; background: #f4f7fa; color: #193349; border-radius: 8px; font-size: 12px; }
+.repo-progress { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 12px; }
+.repo-progress span { padding: 5px 10px; border-radius: 8px; background: #e7f4ff; color: #15466b; font-size: 13px; }

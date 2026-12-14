@@ -260,13 +260,15 @@ def _acceptance_cmd_error(cmd: list[str]) -> str | None:
     与执行期共用 profile 与 command_allowed，避免生成后才被白名单拒绝。
     """
     from app.settings import load_profile
-    from app.tools.sandbox import command_allowed, split_simple_command
+    from app.tools.sandbox import command_allowed, command_executable, split_simple_command
 
     if not cmd:
         return "命令为空"
     normalized = split_simple_command(cmd)
     profile = load_profile()
     if command_allowed(normalized, profile["whitelist_prefixes"], profile.get("forbidden_prefixes")):
+        if normalized[0] in {"grep", "test"} and not command_executable(normalized[0]):
+            return f"当前执行主机缺少 {normalized[0]}；请用 node --test 或 python -m pytest 的测试文件表达检查"
         return None
     detail = f"命令不在执行白名单或含 shell 元字符: {str(normalized[:2])[:120]}"
     return (

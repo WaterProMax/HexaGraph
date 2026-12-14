@@ -166,6 +166,64 @@ async def test_local_accepted_code_is_updated_even_when_remote_has_failed(manage
     assert project["sync"]["status"] == "failed"
 
 
+async def test_reviewed_sync_is_exact_and_rejects_stale_or_staged_content(managed, tmp_path, monkeypatch):
+    remote = tmp_path / "local.git"
+    subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+    monkeypatch.setattr("app.services.runtime.publish_project",
+                        lambda project, **kw: publish_project(project, remote=str(remote), **kw))
+    project = managed.create_project("Review")
+    root = Path(project["directory"])
+    url = "/api/projects/" + project["id"] + "/repository"
+    app = create_app()
+    app.state.workbench = managed
+    (root / "app.js").write_text("App({})")
+    (root / "README.md").unlink()
+    (root / ".env").write_text("local")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        before = head_sha(root)
+        assert (await client.post(url+"/sync", json={})).json()["status"] == "failed"
+        first = (await client.post(url+"/review")).json()
+        assert set(first["files"]) == {"app.js", "README.md"} and "App({})" in first["diff"]
+        assert checked_git(root, "diff", "--cached", "--name-only") == ""
+        (root / "app.js").write_text("App({data:{}})")
+        body = {"revision": first["revision"], "confirm_commit": True}
+        assert (await client.post(url+"/sync", json=body)).status_code == 409
+        assert head_sha(root) == before
+        body["revision"] = (await client.post(url+"/review")).json()["revision"]
+        assert (await client.post(url+"/sync", json=body, headers={"origin":"https://example.com"})).status_code == 403
+        result = (await client.post(url+"/sync", json=body)).json()
+        assert result["status"] == "synced", result
+        assert checked_git(remote, "rev-parse", project["git_branch"]) == result["sha"] == head_sha(root)
+        assert checked_git(root, "status", "--porcelain") == ""
+        assert (root / ".env").read_text() == "local"
+        (root / "app.js").write_text("changed")
+        checked_git(root, "add", "app.js")
+        assert (await client.post(url+"/review")).status_code == 409
+        assert checked_git(root, "diff", "--cached", "--name-only") == "app.js"
+
+
+async def test_wechat_requires_local_confirmation_and_registered_path(managed, monkeypatch):
+    project = managed.create_project("Mini")
+    root = Path(project["directory"])
+    (root / "project.config.json").write_text('{"compileType":"miniprogram"}')
+    (root / "app.json").write_text('{"pages":["home"]}')
+    (root / "app.js").write_text("App({})")
+    (root / "home.js").write_text("Page({})")
+    (root / "home.wxml").write_text("<view>hello</view>")
+    (root / ".hexagraph/environment-local.json").write_text('{"status":"failed"}')
+    assert managed.project_repository(project["id"])["environment"]["status"] == "external_preview"
+    url = "/api/projects/" + project["id"] + "/local-run/wechat"
+    app = create_app()
+    app.state.workbench = managed
+    paths = []
+    monkeypatch.setattr("app.workspace.wechat_preview.open_wechat", lambda path: paths.append(path) or {"message":"ok"})
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.post(url, json={})).status_code == 403
+        assert (await client.post(url, json={"confirm_open": True, "path": "../"})).status_code == 403
+        assert (await client.post(url, json={"confirm_open": True})).status_code == 200
+        assert paths == [root]
+
+
 async def test_restart_does_not_commit_existing_user_staged_changes(managed):
     project = managed.create_project("Staged")
     root = Path(project["directory"])
