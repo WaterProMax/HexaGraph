@@ -276,23 +276,23 @@
     },
     {
       "code": "W6-05",
-      "state": "ready",
-      "revision": 5
+      "state": "running",
+      "revision": 7
     },
     {
       "code": "W6-06",
-      "state": "running",
-      "revision": 10
+      "state": "failed",
+      "revision": 11
     },
     {
       "code": "W6-07",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W6-08",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W6-09",
