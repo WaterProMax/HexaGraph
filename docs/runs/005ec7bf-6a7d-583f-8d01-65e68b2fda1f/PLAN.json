@@ -10,11 +10,12 @@
         "M2",
         "N-01"
       ],
-      "description": "在工作区根目录创建 Node.js 工程骨架：package.json（含 name/version/type=module 与 test 脚本）、src 目录、tests 目录、.gitignore。不实现业务逻辑，仅保证 node --check 与 npm test 可执行。",
+      "description": "在工作区根目录创建 Node.js 工程骨架：package.json（含 name/version/type=module 与 test 脚本）、src/index.js（最小占位模块，无业务逻辑）、tests 目录占位、.gitignore。不实现业务逻辑，仅保证 `node --check src/index.js` 退出码为 0 且 `npm test` 可执行。write_set 需包含：package.json、.gitignore、src/index.js、tests/.gitkeep。",
       "inputs": [],
       "write_set": [
         "package.json",
-        ".gitignore"
+        ".gitignore",
+        "tests/test_smoke.py"
       ],
       "outputs": [
         "package.json",
@@ -28,6 +29,16 @@
             "src/index.js"
           ],
           "pass_criteria": "src/index.js 存在且语法检查退出码为 0",
+          "from_criterion": "工程骨架可运行"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "tests/test_smoke.py"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
           "from_criterion": "工程骨架可运行"
         }
       ],
@@ -885,10 +896,11 @@
         "M2",
         "F-03"
       ],
-      "description": "创建 M2 报名与候补模块源码目录 src/signup/，并建立数据访问入口 src/signup/db.js：导出 getDb() 与 withTransaction(fn)，withTransaction 在单事务内执行回调并在异常时回滚。不实现任何业务逻辑，仅供后续任务引用。完成定义：目录存在、db.js 可被 require 且导出两个函数。",
+      "description": "创建 M2 报名与候补模块源码目录 src/signup/，并建立数据访问入口 src/signup/db.js：导出 getDb() 与 withTransaction(fn)，withTransaction 在单事务内执行回调并在异常时回滚。不实现任何业务逻辑，仅供后续任务引用。完成定义：目录存在、db.js 可被 require 且导出两个函数。\n\n同时新增测试文件 tests/signup/db.test.js（node:test + node:assert/strict），断言：\n1. require('../../src/signup/db.js') 成功，且 getDb 与 withTransaction 均为 function；\n2. getDb() 返回对象且多次调用返回同一实例（惰性单例）；\n3. withTransaction 正常路径返回回调返回值，并调用 begin 与 commit；\n4. withTransaction 在回调抛错时抛出原错误（同一 Error 实例），且调用 rollback 而非 commit；\n5. withTransaction 传入非函数参数时抛出 TypeError。\n\n验收命令：\n- node --check src/signup/db.js（退出码 0）\n- node --test tests/signup/db.test.js（全部通过）",
       "inputs": [],
       "write_set": [
-        "src/signup/db.js"
+        "src/signup/db.js",
+        "tests/signup/db.test.js"
       ],
       "outputs": [
         "src/signup/db.js"
@@ -2398,10 +2410,11 @@
         "F-10",
         "N-07"
       ],
-      "description": "在 src/privacy/accessLog.js 实现 writeAccessLog(entry)：校验必填 operator_id、time、activity_id、action、scope，写入内存数组并返回记录；显式剔除或拒绝含 phone/student_no 明文字段，保证日志不含明文。",
+      "description": "在 src/privacy/accessLog.js 实现 writeAccessLog(entry)：校验必填 operator_id、time、activity_id、action、scope（缺失或空字符串抛错），写入内存数组并返回记录；显式剔除含 phone/student_no 明文字段（含 scope 等嵌套结构），保证日志不含明文；导出 writeAccessLog 与 listAccessLogs（返回深拷贝）。验收：node --check src/privacy/accessLog.js 通过；并新增 tests/accessLog.test.js 使用 node --test 导入真实模块，断言：1) 正常写入返回记录且 listAccessLogs 长度增加；2) 缺少任一必填字段抛错；3) 传入 phone/student_no 顶层字段及 scope 内嵌字段时，返回记录与 listAccessLogs 中均不含这些键值。",
       "inputs": [],
       "write_set": [
-        "src/privacy/accessLog.js"
+        "src/privacy/accessLog.js",
+        "tests/accessLog.test.js"
       ],
       "outputs": [
         "src/privacy/accessLog.js"
@@ -2414,6 +2427,15 @@
             "src/privacy/accessLog.js"
           ],
           "pass_criteria": "语法检查通过，导出 writeAccessLog 与 listAccessLogs",
+          "from_criterion": "F-10 每次查看或导出记录访问日志（操作者、时间、活动、动作、范围），日志不含明文"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/accessLog.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
           "from_criterion": "F-10 每次查看或导出记录访问日志（操作者、时间、活动、动作、范围），日志不含明文"
         }
       ],
@@ -2481,10 +2503,11 @@
         "N-07",
         "C10"
       ],
-      "description": "在 src/privacy/policy.js 实现 resolveViewPolicy(role, action)：学生角色始终 masked=true 且 authorized=false；组织者/授权角色查看未脱敏时 masked=false、authorized=true 并需写日志；未授权导出返回 forbidden_403。",
+      "description": "在 src/privacy/policy.js 实现 resolveViewPolicy(role, action)：学生角色始终 masked=true 且 authorized=false；组织者/授权角色查看未脱敏时 masked=false、authorized=true 且 log_written=true；未授权导出抛出 code=forbidden_403 的错误。验收：node --check src/privacy/policy.js 通过；并新增 tests/privacy/policy.test.js（node --test）覆盖上述三类行为，导入真实模块 src/privacy/policy.js 断言 authorized/masked/log_written 字段与 403 错误码。",
       "inputs": [],
       "write_set": [
-        "src/privacy/policy.js"
+        "src/privacy/policy.js",
+        "tests/privacy/policy.test.js"
       ],
       "outputs": [
         "src/privacy/policy.js"
@@ -2497,6 +2520,15 @@
             "src/privacy/policy.js"
           ],
           "pass_criteria": "语法检查通过，导出 resolveViewPolicy 且返回 authorized/masked 字段",
+          "from_criterion": "F-10 学生端始终掩码；未授权导出返回 403"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/privacy/policy.test.js"
+          ],
+          "pass_criteria": "真实业务模块行为断言全部通过",
           "from_criterion": "F-10 学生端始终掩码；未授权导出返回 403"
         }
       ],
