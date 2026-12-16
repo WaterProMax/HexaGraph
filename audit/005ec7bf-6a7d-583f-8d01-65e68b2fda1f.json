@@ -271,13 +271,13 @@
     },
     {
       "code": "W6-04",
-      "state": "running",
-      "revision": 5
+      "state": "needs_human",
+      "revision": 6
     },
     {
       "code": "W6-05",
-      "state": "pending",
-      "revision": 2
+      "state": "blocked",
+      "revision": 3
     },
     {
       "code": "W6-06",
@@ -291,8 +291,8 @@
     },
     {
       "code": "W6-08",
-      "state": "pending",
-      "revision": 2
+      "state": "blocked",
+      "revision": 3
     },
     {
       "code": "W6-09",
