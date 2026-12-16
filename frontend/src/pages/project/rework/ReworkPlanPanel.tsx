@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Alert, Button, Checkbox } from "antd";
+import { Alert, Button } from "antd";
 import { CheckOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import type { ReworkPreviewResponse } from "../../../api/types";
 import "./reworkPlan.css";
@@ -27,20 +26,13 @@ export function scopedReview(preview: ReworkPreviewResponse | undefined, run: an
 }
 
 export function ReworkPlanActions({ preview, busy, onApprove, onContinue, run, tasks }: ApprovalProps) {
-  const [carryFor, setCarryFor] = useState<string>();
   if (preview?.plan && preview.plan.route !== "plan_rework" && !scopedReview(preview, run)) return null;
   const candidate = preview?.candidate;
-  const credits = Object.entries(candidate?.carryable_credits || {}).filter(([, amount]) => amount > 0);
-  const creditKey = JSON.stringify([candidate?.candidate_id, candidate?.run_revision, credits]);
   if (candidate?.status === "pending" && candidate.gate_id) return <div className="rework-plan-actions">
-    {credits.length ? <Checkbox checked={carryFor === creditKey} disabled={busy}
-      onChange={e => setCarryFor(e.target.checked ? creditKey : undefined)}>
-      沿用原已批准的追加额度（{credits.map(([code, value]) => code + " +" + value.toLocaleString()).join("、")} tokens）。
-      消耗保留，总预算不变。未勾选时，修订任务按基础额度计算。
-    </Checkbox> : <span className="rework-plan-action-note">确认本次修改后，再确认恢复任务。</span>}
+    <span className="rework-plan-action-note">本次任务修订已保留历史消耗，系统将根据新计划重新评估任务预算，项目总预算保持不变。</span>
     <Button type="primary" size="large" icon={<CheckOutlined />} loading={busy} disabled={busy}
       aria-label={busy ? "正在批准新计划" : "确认差异并批准新计划"}
-      data-testid="approve-rework-plan" onClick={() => carryFor === creditKey ? onApprove(candidate.gate_id!, candidate.run_revision, true) : onApprove(candidate.gate_id!, candidate.run_revision)}>
+      data-testid="approve-rework-plan" onClick={() => onApprove(candidate.gate_id!, candidate.run_revision)}>
       {busy ? "正在批准新计划…" : "确认差异并批准新计划"}
     </Button>
   </div>;

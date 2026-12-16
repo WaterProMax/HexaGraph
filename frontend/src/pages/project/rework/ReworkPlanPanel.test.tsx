@@ -116,17 +116,13 @@ it("shows contract, test scope and executable acceptance before human approval",
   expect(screen.queryByTestId("approve-rework-plan")).toBeNull();
 });
 
-it("requires an explicit choice to carry previous credits and resets it for another candidate", () => {
+it("keeps historical spend without asking the owner to carry task credit", () => {
   const approve = vi.fn();
-  const props = { busy: false, onApprove: approve };
   const data = { ...preview, candidate: { candidate_id: "A", status: "pending", gate_id: "GA",
     gate_status: "pending", run_revision: 12, carryable_credits: { T1: 5000000 } } };
-  const { rerender } = render(<ReworkPlanActions {...props} preview={data} />);
-  const option = screen.getByRole("checkbox") as HTMLInputElement;
-  expect(option.checked).toBe(false);
-  fireEvent.click(option);
+  render(<ReworkPlanActions busy={false} onApprove={approve} preview={data} />);
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.getByText(/已保留历史消耗/)).toBeTruthy();
   fireEvent.click(screen.getByTestId("approve-rework-plan"));
-  expect(approve).toHaveBeenCalledWith("GA", 12, true);
-  rerender(<ReworkPlanActions {...props} preview={{ ...data, candidate: { ...data.candidate, candidate_id: "B" } }} />);
-  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  expect(approve).toHaveBeenCalledWith("GA", 12);
 });

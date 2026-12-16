@@ -181,14 +181,24 @@
 .ws-left .revision-inbox-approved { padding: 4px 10px; border-radius: 999px; background: #ddf3e9; color: #21643f; font-size: 12px; font-weight: 600; }
 .ws-left .revision-inbox-hint { margin: 0; color: var(--glass-ink); font-size: 14px; line-height: 1.65; }
 
-.ws-left .project-automation { align-items: stretch; }
-.ws-left .automation-revision-wait { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--glass-ink); }
+.ws-left .project-automation { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 10px; padding: 12px 14px; border-radius: 16px; background: rgba(249, 252, 253, 0.66); color: var(--glass-ink); }
+.ws-left .project-automation > .ant-alert { flex: none; width: 100%; }
+.ws-left .automation-revision-wait { flex: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--glass-ink); }
 .ws-left .automation-revision-wait > strong { font-size: 14px; font-weight: 650; line-height: 1.45; }
 .ws-left .automation-progress-detail { gap: 6px; color: var(--glass-ink); font-size: 14px; line-height: 1.65; }
-.ws-left .automation-budget-overview { flex-direction: column; align-items: stretch; gap: 10px; margin: 0; padding: 2px 0 0; border: 0; border-radius: 0; background: transparent; }
-.ws-left .automation-budget-overview > span { flex: none; color: var(--glass-ink); font-size: 14px; line-height: 1.5; }
-.ws-left .automation-budget-overview > span strong { font-variant-numeric: tabular-nums; }
-.ws-left .automation-budget-overview > .ant-btn { width: 100%; justify-content: center; background: rgba(255, 255, 255, 0.82); color: #0054c9; font-size: 13px; }
+.ws-left .automation-budget-overview { gap: 8px; margin: 0; padding: 0; border: 0; background: transparent; }
+.ws-left .automation-budget-label { color: var(--glass-ink); font-size: 13px; font-weight: 650; }
+.ws-left .automation-budget-percent { color: var(--glass-secondary); }
+.ws-left .automation-budget-head > .ant-btn { width: auto; min-height: 28px; padding: 2px 10px; background: rgba(255, 255, 255, 0.82); color: #0054c9; font-size: 12px; font-weight: 600; }
+.ws-left .automation-budget-head > .ant-btn-primary:not(:disabled) { background: var(--glass-accent); color: #fff; }
+.ws-left .automation-budget-figures { color: var(--glass-secondary); }
+.ws-left .automation-budget-figures strong { color: var(--glass-ink); }
+.ws-left .automation-budget-figures span { color: var(--glass-muted); }
+.ws-left .meter.automation-budget-meter { height: 8px; margin: 0; background: #d5e4ef; }
+.ws-left .meter.automation-budget-meter > span { background: var(--glass-accent); }
+.ws-left .meter.automation-budget-meter.is-high > span { background: #d48806; }
+.ws-left .meter.automation-budget-meter.is-exhausted > span { background: #cf1322; }
+.ws-left .automation-actions > .ant-btn-primary { width: 100%; min-height: 36px; justify-content: center; font-size: 13px; font-weight: 650; }
 
 /* Compact progress: one-line items, quiet phase separators, no repeated cards. */
 .ws-left .progress-section { display: flex; flex-direction: column; gap: 8px; }

@@ -13,15 +13,19 @@ from app.llm.types import LLMResult
 from app.settings import ModelsFile, get_settings
 
 
+class LocalRequestError(ValueError):
+    request_sent = False
+
+
 def validate_tool_protocol(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> None:
     if tools:
         for spec in tools:
             fn = spec.get("function") if isinstance(spec, dict) else None
             params = (fn or spec or {}).get("parameters") if isinstance(fn or spec, dict) else None
             if not isinstance(params, dict) or "properties" not in params:
-                raise ValueError("tool schema missing properties")
+                raise LocalRequestError("tool schema missing properties")
             if params.get("type") != "object":
-                raise ValueError("tool schema type must be object")
+                raise LocalRequestError("tool schema type must be object")
     pending_ids: set[str] | None = None
     for message in messages:
         role = message.get("role")
@@ -30,23 +34,23 @@ def validate_tool_protocol(messages: list[dict[str, Any]], tools: list[dict[str,
             for call in message["tool_calls"]:
                 call_id = str(call.get("id") or "")
                 if not call_id:
-                    raise ValueError("assistant tool_calls missing id")
+                    raise LocalRequestError("assistant tool_calls missing id")
                 pending_ids.add(call_id)
             continue
         if role == "tool":
             if not pending_ids:
-                raise ValueError("tool message without assistant tool_calls")
+                raise LocalRequestError("tool message without assistant tool_calls")
             call_id = str(message.get("tool_call_id") or "")
             if not call_id:
-                raise ValueError("tool message missing tool_call_id")
+                raise LocalRequestError("tool message missing tool_call_id")
             if call_id not in pending_ids:
-                raise ValueError("tool_call_id mismatch")
+                raise LocalRequestError("tool_call_id mismatch")
             pending_ids.discard(call_id)
             if not pending_ids:
                 pending_ids = None
             continue
         if pending_ids:
-            raise ValueError("missing tool responses for assistant tool_calls")
+            raise LocalRequestError("missing tool responses for assistant tool_calls")
         pending_ids = None
 
 
@@ -92,6 +96,7 @@ class ScriptedProvider:
                 model=slot,
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
+                usage_reported=("tokens_in" in item or "tokens_out" in item),
             )
         if isinstance(item, dict):
             tokens_in, tokens_out = _item_tokens(item)
@@ -104,8 +109,9 @@ class ScriptedProvider:
                 model=slot,
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
+                usage_reported=("tokens_in" in item or "tokens_out" in item),
             )
-        return LLMResult(text=str(item), model=slot)
+        return LLMResult(text=str(item), model=slot, usage_reported=False)
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if self.queue and isinstance(self.queue[0], list):
@@ -140,6 +146,7 @@ class ReplayProvider:
             tokens_in=data.get("tokens_in", 0),
             tokens_out=data.get("tokens_out", 0),
             model=data.get("model", slot),
+            usage_reported=("tokens_in" in data or "tokens_out" in data),
         )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
@@ -186,7 +193,9 @@ class DashScopeProvider:
             key = settings.dashscope_api_key
             # 【修改点】没有密钥时显式报错，不要带 "missing" 去发请求
             if not key:
-                raise AgentOutputError("模型配置或凭据不可用", category="auth")
+                error = AgentOutputError("模型配置或凭据不可用", category="auth")
+                error.request_sent = False
+                raise error
             # Default to a direct connection: do not inherit shell http(s)_proxy / all_proxy,
             # so a socks5h:// proxy without socksio cannot fail before the request is built.
             # 读超时 180s 配合流式请求：字节持续到达时不会被误杀，
@@ -247,7 +256,7 @@ class DashScopeProvider:
                 extra["tools"] = tools
             else:
                 # 【修改点】不支持 tool calls 的模型必须显式报错，不能静默忽略
-                raise ValueError(f"Model {cfg.model} for slot {slot} does not support tool_calls (cfg.tool_calls is false).")
+                raise LocalRequestError(f"Model {cfg.model} for slot {slot} does not support tool_calls (cfg.tool_calls is false).")
 
         try:
             client = (
@@ -278,6 +287,16 @@ class DashScopeProvider:
             raise
         except Exception as exc:  # noqa: BLE001
             raise classified_llm_error(exc) from exc
+        try:
+            return self._parse_completion(completion, started)
+        except Exception as exc:
+            # Even a malformed choice may have a valid final usage block.
+            error = classified_llm_error(exc)
+            error.provider_usage = getattr(completion, "usage", None)
+            raise error from exc
+
+    @staticmethod
+    def _parse_completion(completion: Any, started: float) -> LLMResult:
         choice = completion.choices[0]
         text = choice.message.content or ""
         parsed = None
@@ -295,12 +314,23 @@ class DashScopeProvider:
             latency_ms=int((time.perf_counter() - started) * 1000),
             model=completion.model,
             finish_reason=getattr(choice, "finish_reason", "") or "",
+            usage_reported=usage is not None,
         )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        vectors, _tin, _tout, _reported = await self.embed_with_usage(texts)
+        return vectors
+
+    async def embed_with_usage(self, texts: list[str]) -> tuple[list[list[float]], int, int, bool]:
         cfg = self.models.slots["embedding"]
         result = await self._client_obj().embeddings.create(model=cfg.model, input=texts)
-        return [item.embedding for item in result.data]
+        usage = getattr(result, "usage", None)
+        return (
+            [item.embedding for item in result.data],
+            int(getattr(usage, "prompt_tokens", 0) or 0),
+            int(getattr(usage, "completion_tokens", 0) or 0),
+            usage is not None,
+        )
 
 
 def _dashscope_tool_calls(message: Any) -> list[dict[str, Any]]:

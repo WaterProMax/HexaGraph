@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import uuid
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,8 @@ from app.llm.types import LLMResult
 from app.settings import ModelsFile, get_settings
 
 USAGE_ACCUMULATOR: ContextVar[dict[str, int] | None] = ContextVar("usage_acc", default=None)
+# Set by the workbench around model work. Each provider attempt checks and settles it.
+MODEL_CALL_GUARD: ContextVar[Any] = ContextVar("model_call_guard", default=None)
 
 
 def record_usage(tokens_in: int, tokens_out: int) -> None:
@@ -76,7 +79,28 @@ class Gateway:
             )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
-        return await self.provider.embed(texts)
+        guard = MODEL_CALL_GUARD.get()
+        if guard is None:
+            return await self.provider.embed(texts)
+        call_id = uuid.uuid4().hex
+        guard.before(call_id)
+        tokens_in = tokens_out = 0
+        reported = False
+        try:
+            with_usage = getattr(self.provider, "embed_with_usage", None)
+            if callable(with_usage):
+                result, tokens_in, tokens_out, reported = await with_usage(texts)
+            else:
+                result = await self.provider.embed(texts)
+        except asyncio.CancelledError:
+            guard.after(call_id, 0, 0, "cancelled")
+            raise
+        except Exception as exc:
+            if not getattr(exc, "budget_stop", None):
+                _settle_error(guard, call_id, exc)
+            raise
+        guard.after(call_id, tokens_in, tokens_out, "completed", usage_reported=reported)
+        return result
 
     async def _complete_with_retry(
         self,
@@ -95,14 +119,13 @@ class Gateway:
         self.last_provider_ref = provider_ref or ""
         for attempt in range(3):
             try:
-                result = await self.provider.complete(slot, messages, model=chosen_model, **kwargs)
-                self.stats["tokens_in"] += result.tokens_in
-                self.stats["tokens_out"] += result.tokens_out
-                self.stats["calls"] += 1
-                record_usage(result.tokens_in, result.tokens_out)
-                self._persist(slot, messages, result)
+                result = await self._guarded_complete(slot, messages, model=chosen_model, **kwargs)
                 return result
+            except asyncio.CancelledError:
+                raise
             except Exception as exc:  # noqa: BLE001
+                if getattr(exc, "budget_stop", None):
+                    raise
                 last_error = exc
                 if not _retryable(exc) or attempt == 2:
                     break
@@ -111,20 +134,46 @@ class Gateway:
         # Fallback models belong to the configured provider; a bot on another
         # provider's endpoint must not be silently re-routed to them.
         foreign_endpoint = isinstance(endpoint, dict) and endpoint.get("base_url") != self.models.base_url
-        if cfg.fallback and not foreign_endpoint:
+        if cfg.fallback and not foreign_endpoint and not getattr(last_error, "budget_stop", None):
             self.stats["fallbacks"] += 1
             self.events.append({"kind": "llm.fallback", "slot": slot, "fallback": cfg.fallback})
             try:
-                result = await self.provider.complete(slot, messages, model=cfg.fallback, **kwargs)
-                self.stats["tokens_in"] += result.tokens_in
-                self.stats["tokens_out"] += result.tokens_out
-                self.stats["calls"] += 1
-                record_usage(result.tokens_in, result.tokens_out)
-                self._persist(slot, messages, result)
-                return result
+                return await self._guarded_complete(slot, messages, model=cfg.fallback, **kwargs)
+            except asyncio.CancelledError:
+                raise
             except Exception as exc:  # noqa: BLE001
+                if getattr(exc, "budget_stop", None):
+                    raise
                 last_error = exc
         raise classified_llm_error(last_error) from last_error
+
+    async def _guarded_complete(self, slot: str, messages: list[dict[str, Any]], **kwargs: Any) -> LLMResult:
+        """One provider request. Budget is checked before it and settled before the next one."""
+        guard = MODEL_CALL_GUARD.get()
+        call_id = uuid.uuid4().hex
+        if guard is not None:
+            guard.before(call_id)
+        try:
+            result = await self.provider.complete(slot, messages, **kwargs)
+        except asyncio.CancelledError:
+            if guard is not None:
+                guard.after(call_id, 0, 0, "cancelled")
+            raise
+        except Exception as exc:
+            if guard is not None and not getattr(exc, "budget_stop", None):
+                _settle_error(guard, call_id, exc)
+            raise
+        self.stats["tokens_in"] += result.tokens_in
+        self.stats["tokens_out"] += result.tokens_out
+        self.stats["calls"] += 1
+        record_usage(result.tokens_in, result.tokens_out)
+        if guard is not None:
+            guard.after(
+                call_id, result.tokens_in, result.tokens_out, "completed",
+                usage_reported=getattr(result, "usage_reported", None),
+            )
+        self._persist(slot, messages, result)
+        return result
 
     def _persist(self, slot: str, messages: list[dict[str, Any]], result: LLMResult) -> None:
         if not self.data_dir:
@@ -144,6 +193,38 @@ class Gateway:
             }, ensure_ascii=False),
             encoding="utf-8",
         )
+
+
+def _settle_error(guard: Any, call_id: str, exc: Exception) -> None:
+    usage = getattr(exc, "provider_usage", None)
+    if usage is not None:
+        guard.after(call_id, getattr(usage, "prompt_tokens", 0), getattr(usage, "completion_tokens", 0),
+                    "completed", usage_reported=True)
+    else:
+        guard.after(call_id, 0, 0, _unmetered_outcome(exc))
+
+
+def _unmetered_outcome(exc: Exception) -> str:
+    """Classify a call that returned no usage.
+
+    Local validation raises before anything is sent and must not spend.
+    Retryable transport failures may have been sent, so they stay unknown.
+    """
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if getattr(current, "request_sent", None) is False:
+            return "not_sent"
+        # A transport-level rejection is distinct from a decoding error on a
+        # successful stream. Retry eligibility does not determine billing.
+        status = getattr(current, "status_code", None) or getattr(current, "status", None)
+        if status in {400, 401, 403, 404, 413, 422, 429}:
+            return "rejected"
+        current = current.__cause__
+    if classify_llm_error(exc) == "timeout" or isinstance(exc, TimeoutError):
+        return "timeout"
+    return "unknown"
 
 
 def _retryable(exc: Exception) -> bool:

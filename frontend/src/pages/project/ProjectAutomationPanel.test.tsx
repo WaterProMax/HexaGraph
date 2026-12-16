@@ -195,15 +195,14 @@ describe("ProjectAutomationPanel", () => {
       task_budget_usage: [{ task_code: "T09", used: 2100000, base_limit: 1500000 }],
     }} onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "恢复执行" }));
-    const credit = screen.getByRole("spinbutton", { name: "T09 额外任务预算" });
-    expect((credit as HTMLInputElement).value).toBe("0");
+    expect(screen.queryByRole("spinbutton", { name: /额外任务/ })).toBeNull();
+    expect(screen.getByText(/T09 已消耗 2,100,000/)).toBeTruthy();
     const oldAttempt = screen.getByRole("checkbox");
     expect((oldAttempt as HTMLInputElement).checked).toBe(false);
     fireEvent.click(oldAttempt);
-    fireEvent.change(credit, { target: { value: "1500000" } });
     fireEvent.click(screen.getByRole("button", { name: "确认并恢复" }));
     await waitFor(() => expect(startAutomation).toHaveBeenCalledWith("run-1", expect.objectContaining({
-      resume_failed_tasks: true, additional_task_tokens: { T09: 1500000 }, plan_hash: run.plan_hash,
+      resume_failed_tasks: true, additional_task_tokens: {}, plan_hash: run.plan_hash,
       reconcile_obsolete_attempts: true,
     })));
   });
@@ -214,29 +213,16 @@ describe("ProjectAutomationPanel", () => {
     expect(screen.queryByRole("button", { name: "批准并自动执行" })).toBeNull();
   });
 
-  it("offers a direct task approval entry with the affected task already selected", async () => {
+  it("keeps task spend visible and does not ask the owner to type a task amount", async () => {
     render(<ProjectAutomationPanel run={{ ...run, automation: { status: "waiting_decision" },
       execution_budget: { used: 10_000_000, limit: 20_000_000 },
       task_budget_usage: [{ task_code: "W3-02", title: "面板样式", state: "needs_human", used: 3_867_231, base_limit: 1_500_000 }],
     }} onChange={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "批准 W3-02 额外任务额度" }));
-    expect(await screen.findByRole("dialog", { name: "额度管理与追加审批" })).toBeTruthy();
-    expect((screen.getByRole("spinbutton", { name: "W3-02 追加额度" }) as HTMLInputElement).value).toBe("0");
-    expect(screen.getByText(/至少追加 2,367,232/)).toBeTruthy();
-    expect(startAutomation).not.toHaveBeenCalled();
-  });
-
-  it("prevents recovery with insufficient task credit and links directly to separate approval", async () => {
-    render(<ProjectAutomationPanel run={{ ...run, automation: { status: "waiting_decision" },
-      execution_budget: { used: 10_000_000, limit: 20_000_000 },
-      task_budget_usage: [{ task_code: "W3-02", state: "needs_human", used: 3_867_231, base_limit: 1_500_000 }],
-    }} onChange={() => {}} />);
+    expect(screen.queryByRole("button", { name: /额外任务额度/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "恢复执行" }));
-    expect((screen.getByRole("button", { name: "确认并恢复" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "先批准任务额度" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "确认恢复执行" })).toBeNull());
-    expect(await screen.findByRole("dialog", { name: "额度管理与追加审批" })).toBeTruthy();
-    expect(screen.getByRole("spinbutton", { name: "W3-02 追加额度" })).toBeTruthy();
+    expect(screen.getByText(/W3-02 已消耗 3,867,231/)).toBeTruthy();
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect((screen.getByRole("button", { name: "确认并恢复" }) as HTMLButtonElement).disabled).toBe(false);
     expect(startAutomation).not.toHaveBeenCalled();
   });
 
@@ -256,8 +242,8 @@ describe("ProjectAutomationPanel", () => {
     render(<ProjectAutomationPanel run={{ ...run, automation: { status: "paused" },
       execution_budget: { used: 20_250_105, limit: 20_000_000 }, task_budget_usage: [],
     }} onChange={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "额度管理 / 追加额度" }));
-    expect(await screen.findByRole("dialog", { name: "额度管理与追加审批" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "增加总预算" }));
+    expect(await screen.findByRole("dialog", { name: "增加项目总预算" })).toBeTruthy();
     expect(startAutomation).not.toHaveBeenCalled();
   });
 
@@ -290,7 +276,7 @@ describe("ProjectAutomationPanel", () => {
     const resume = screen.getByRole("button", { name: "确认并恢复" }) as HTMLButtonElement;
     expect(resume.disabled).toBe(true);
     expect(startAutomation).not.toHaveBeenCalled();
-    expect(screen.getByText(/当前任务额度 3,000,000/)).toBeTruthy();
+    expect(screen.getByText(/当前软上限 3,000,000/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "确认核实中断任务" }));
     expect(resume.disabled).toBe(false);
     fireEvent.click(resume);

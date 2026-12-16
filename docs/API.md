@@ -730,7 +730,7 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 | 方法 | 路径 | 请求 | 响应 | 主要错误 |
 |---|---|---|---|---|
 | POST | `/api/runs/{run_id}/problems` | `{kind, detail, task_code?, source_refs[], evidence_refs[], signature?, baseline_hashes?}` | 201 `{problem, duplicate}` | 400 validation_error；404 run_not_found；422 invalid_target |
-| POST | `/api/problems/{id}/diagnoses` | `DiagnosisSubmit`（candidate_kind、target_candidates、facts、unknowns…）；空 body 或 `use_model=true` 调用 `rework_diagnosis` 真实模型 | 201 `{problem, diagnosis, plan, model?}` | 409 revision_conflict；422 invalid_target/invalid_structure |
+| POST | `/api/problems/{id}/diagnoses` | `DiagnosisSubmit`（candidate_kind、target_candidates、facts、unknowns…）；空 body 或 `use_model=true` 调用 `rework_diagnosis`，每个问题版本只可发起一次模型诊断，失败也占用该版本 | 201 `{problem, diagnosis, plan, model?}` | 409 版本冲突、重复模型诊断或额度不足；422 invalid_target/invalid_structure |
 | POST | `/api/problems/{id}/route-preview` | `{route?, target_refs?}` | 200 `{problem, diagnosis, plan, impact, read_only:true}` | 404；422 |
 | POST | `/api/problems/{id}/decisions` | `{decision, route?, target_refs[], reason, expected_revision}` | 201 `{problem, decision, plan}` | 403 仅负责人；409 revision_conflict |
 | POST | `/api/problems/{id}/execute` | `{expected_revision, idempotency_key, decision_id?}`（或 `Idempotency-Key`） | 202 `{problem, execution, plan, results}` | 403 授权缺失；409 revision/baseline/active execution；422 |
@@ -811,6 +811,16 @@ P6 前端工作台需要读取验收、缺陷、讨论会话与消息流；P6 �
 `GET /api/runs/{id}` 的 `task_budget_usage` 现在返回全部任务的 `task_code,title,state,used,base_limit,approved_extra,effective_limit`，不再只返回 `last_error=token_budget` 的任务。新增 `budget_approvals` 为审批历史（不包含内部请求回放字段）。
 
 审批不重置消耗、不改任务状态/尝试历史/完成结果、不生成新的 PLAN，也不创建执行会话、解除人工暂停或启动应用。用户须关闭额度窗口，再单独确认恢复。预算耗尽导致的自动暂停会结束执行会话，避免只剩“停止”按钮；环境配置的错误文案明确指出耗尽的是运行总预算。
+
+### 自适应任务预算（2026-12-16）
+
+普通恢复不再要求 `additional_task_tokens`。该字段仍接受非负整数，但单个任务追加后的软上限不能超过基础额度的 `max_original_strategy_ratio`（默认 2.0）；超过时 409，且不改消耗。运行总预算不足时仍 409，不会因为任务软上限还有余量而放行。
+
+`execution_budget` 增加 `reserved`、`available`、`auto_extensions`。`available = limit - used - reserved`；`limit` 为 0 时 `available` 为 null。自动提高任务软上限写入 `task_budget_extensions`，`actor` 为 `orchestrator`，并带稳定 `decision_id`。同一检查点重复评估不会再加一次。重要变化记 `budget.warning`、`budget.task_auto_extended`、`budget.task_reassessment_required`、`budget.task_stalled`、`budget.task_strategy_stopped`、`budget.run_exhausted`、`budget.run_increased`、`budget.reservation_created`、`budget.reservation_settled`、`budget.reservation_released`。未设运行上限时不为每次调用写预留事件。
+
+未变化任务卡在计划替换时自动复制原软上限，`carried_from_plan` 指向旧计划。变化的任务卡不再因为 `carry_task_credits` 继承额外上限；该请求字段不再改变结果。历史消耗留在任务和运行总账，重排不会把未完成任务的 `tokens_used` 清零。
+
+`POST /budget/approvals` 仍只提高用户确认的运行总预算或兼容的任务额度，不启动执行。任务额度同样不能越过原策略上限。同一 `request_id` 重放不重复加额。
 
 运行总预算中断的恢复：`automation/start` 仍要求人工重新确认本机执行与 `reconcile_obsolete_attempts=true`。仅在问题绑定当前批准基线、自动会话签名与检查点吻合，且受信控制器日志明确证明是预算耗尽、当前总额度已有余额时，允许记录人工恢复决定而无需补写未知根因诊断。日志证据冻结保存，原问题保持 fixing，须由新尝试及独立验收证明关闭；其它 LocalRunError、基线变化、额度不足、未知执行仍阻塞。恢复弹窗将 LocalRunError/AutomationError 中断纳入必选确认，不把这项勾选当作所有未知问题的通行证。
 

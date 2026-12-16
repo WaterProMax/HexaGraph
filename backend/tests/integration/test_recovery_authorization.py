@@ -200,17 +200,18 @@ async def test_budget_recovery_requires_explicit_credit_and_preserves_cost_and_a
         run.tokens_used = 3_100_000
         await record_failure(bench, run, task, "预算不足", "token_budget")
         fields = {k: v for k, v in body(run, gate).items() if k != "confirm_local_execution"}
-        with pytest.raises(AutomationError, match="额外任务预算"):
-            await bench.automation.start(run, **fields, resume_failed_tasks=True)
-        assert task["state"] == "needs_human"
-        assert not run.artifacts.get("recovery_session")
-        with pytest.raises(AutomationError, match="总预算"):
-            await bench.automation.start(run, **fields, resume_failed_tasks=True, additional_task_tokens={"T01": 20_000_000})
 
         async def no_execution(_run):
             return
 
         monkeypatch.setattr(bench.automation, "_drive", no_execution)
+        await bench.automation.start(run, **fields, resume_failed_tasks=True)
+        await bench.automation.tasks[run.id]
+        assert task["state"] == "needs_human"
+        assert task["tokens_used"] == 3_100_000
+        assert not any(item.get("actor") == "orchestrator" for item in run.artifacts.get("task_budget_extensions") or [])
+        with pytest.raises(AutomationError, match="总预算"):
+            await bench.automation.start(run, **fields, resume_failed_tasks=True, additional_task_tokens={"T01": 20_000_000})
         await bench.automation.start(run, **fields, resume_failed_tasks=True, additional_task_tokens={"T01": 500_000})
         await bench.automation.tasks[run.id]
         assert task["tokens_used"] == run.tokens_used == 3_100_000

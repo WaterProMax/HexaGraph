@@ -403,6 +403,8 @@ class ReworkService:
             run = self._run(problem.run_id)
             self._bind(problem, run)
             initial_revision = problem.revision
+            if problem.workflow_state not in {"reported", "needs_triage", "reverifying", "diagnosing", "needs_decision"}:
+                raise ReworkConflict(f"problem is not diagnosable in state {problem.workflow_state}")
             initial_baseline = dict(problem.baseline_hashes or _baselines(run))
             task_cards = {
                 ref.id: dict((run.tasks.get(ref.id) or {}).get("card") or {})
@@ -442,19 +444,31 @@ class ReworkService:
         role = "rework_diagnosis"
         configured = (getattr(run, "limits", None) or {}).get("workflow_rework") or {}
         timeout = float(configured.get("diagnosis_timeout_s") or 120)
+        # Diagnosis is bounded by the run budget and by this problem revision,
+        # not by the stopped original task strategy it exists to analyze.
         gateway = self.bench._gateway_for(run)
+        from app.workflow.budget.accounting import (
+            BudgetAccountingUnavailable,
+            ReservationUnavailable,
+            RunBudgetExhausted,
+            TaskBudgetStopped,
+        )
+
         try:
-            result = await asyncio.wait_for(
-                call_agent(
-                    role,
-                    inputs,
-                    registry=self.bench.registry,
-                    gateway=gateway,
-                ),
-                timeout=timeout,
-            )
+            with self.bench._usage_scope(run, diagnosis_key=f"{problem_id}:{initial_revision}"):
+                result = await asyncio.wait_for(
+                    call_agent(
+                        role,
+                        inputs,
+                        registry=self.bench.registry,
+                        gateway=gateway,
+                    ),
+                    timeout=timeout,
+                )
+        except (RunBudgetExhausted, ReservationUnavailable, TaskBudgetStopped, BudgetAccountingUnavailable) as exc:
+            raise ReworkConflict(str(exc)) from exc
         except TimeoutError as exc:
-            raise ReworkConflict(f"模型诊断超时（{timeout:.0f}s），请补证据或重试") from exc
+            raise ReworkConflict(f"模型诊断超时（{timeout:.0f}s），请补充证据后再诊断") from exc
         except Exception as exc:  # noqa: BLE001 - model/network failure is not a silent pass
             raise ReworkInvalid(f"模型诊断失败：{type(exc).__name__}: {str(exc)[:300]}") from exc
         # A diagnosis computed from an older revision/baseline must not advance
@@ -972,8 +986,9 @@ class ReworkService:
                     )
                 if task.get("paused"):
                     raise ReworkConflict(f"task {code} is manually paused")
-                if self.bench._task_over_budget(run, task):
-                    raise ReworkConflict(f"task {code} has exhausted its token budget")
+                run_limit = int(((getattr(run, "limits", None) or {}).get("orchestrator") or {}).get("run_token_budget") or 0)
+                if run_limit and int(getattr(run, "tokens_used", 0) or 0) >= run_limit:
+                    raise ReworkConflict("运行总预算已用完")
             max_rounds = int(((getattr(run, "limits", None) or {}).get("orchestrator") or {}).get("max_repair_rounds") or 6)
             prior_rounds = len(await executions.list(problem_id))
             if prior_rounds >= max_rounds:

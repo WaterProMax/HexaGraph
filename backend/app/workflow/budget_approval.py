@@ -45,6 +45,13 @@ def approve_budget(bench: Any, run: Any, body: Any) -> dict:
         current = bench.task_token_limit(run, task)
         if current + amount <= int(task.get("tokens_used") or 0):
             raise ValueError(f"{code} 追加后仍无可用额度，请核对消耗与上限")
+        from app.workflow.budget.service import TaskBudgetService
+
+        budget = TaskBudgetService(bench)
+        base = budget.base_limit(run, task)
+        ceiling = int(base * float(budget.rules(run)["max_original_strategy_ratio"]))
+        if base and current + amount > ceiling:
+            raise ValueError(f"{code} 的任务额度追加超过原策略上限，不能绕过预算策略；原消耗保留")
         task_changes.append({"task_code": code, "before": current, "additional_tokens": amount, "after": current + amount})
     record = {"request_id": body.request_id, "request": payload, "actor": "owner", "actor_kind": "human",
               "reason": body.reason.strip() or "人工确认追加额度", "plan_hash": body.plan_hash, "approved_at": bench.clock(),
@@ -58,6 +65,7 @@ def approve_budget(bench: Any, run: Any, body: Any) -> dict:
             run.artifacts.setdefault("task_budget_extensions", []).append({
                 "task_code": code, "additional_tokens": amount, "plan_hash": body.plan_hash,
                 "actor": "owner", "approved_at": record["approved_at"], "budget_approval_id": body.request_id,
+                "decision_id": f"owner:{body.request_id}:{code}:{amount}",
             })
         run.artifacts.setdefault("budget_approvals", []).append(record)
         run.revision += 1
@@ -70,4 +78,8 @@ def approve_budget(bench: Any, run: Any, body: Any) -> dict:
         run.revision = old_revision
         raise
     bench.emit(run, "budget.approved", "", {k: v for k, v in record.items() if k != "request"}, "owner")
+    if body.additional_run_tokens:
+        bench.emit(run, "budget.run_increased", "", {
+            "before": old_limit, "after": new_limit, "additional_tokens": body.additional_run_tokens, "used": run.tokens_used,
+        }, "owner")
     return record

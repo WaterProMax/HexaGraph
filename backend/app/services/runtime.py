@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 import logging
+import os
 import shutil
 import time
 import traceback
@@ -97,7 +98,7 @@ from app.listening.distill import validate_distill
 from app.listening.known import match_known
 from app.listening.mask import hash_author, mask_text
 from app.listening.route import route as route_feedback
-from app.llm.gateway import USAGE_ACCUMULATOR, Gateway
+from app.llm.gateway import MODEL_CALL_GUARD, USAGE_ACCUMULATOR, Gateway
 from app.orchestrator.budget import check_budget, tokens_budget
 from app.orchestrator.classify import classify, failure_signature
 from app.orchestrator.control import require_control
@@ -235,6 +236,17 @@ _SNAPSHOT_KINDS = {
     "stage.started",
     "stage.changed",
     "budget.exceeded",
+    "budget.call_settled",
+    "budget.reservation_created",
+    "budget.reservation_settled",
+    "budget.reservation_released",
+    "budget.task_auto_extended",
+    "budget.task_reassessment_required",
+    "budget.run_exhausted",
+    "budget.run_increased",
+    "budget.warning",
+    "budget.task_stalled",
+    "budget.task_strategy_stopped",
     "runtime.recovery_failed",
     "design_input.received",
     "design_input.rejected",
@@ -297,6 +309,46 @@ def _git_head(repo: Path) -> str:
 
 def _atomic_write(path: Path, text: str) -> None:
     write_text_atomic(path, text)
+
+
+class _RunBoundGateway:
+    """A gateway tied to one run. Calls without a budget guard enter a usage scope."""
+
+    def __init__(self, bench: Any, run: RunState, gateway: Gateway, task: dict[str, Any] | None = None) -> None:
+        object.__setattr__(self, "_bench", bench)
+        object.__setattr__(self, "_run", run)
+        object.__setattr__(self, "_gateway", gateway)
+        object.__setattr__(self, "_task", task)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(object.__getattribute__(self, "_gateway"), name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        setattr(object.__getattribute__(self, "_gateway"), name, value)
+
+    def _guarded(self) -> bool:
+        guard = MODEL_CALL_GUARD.get()
+        return guard is not None and getattr(guard, "run", None) is object.__getattribute__(self, "_run")
+
+    async def complete(self, *args: Any, **kwargs: Any) -> Any:
+        gateway = object.__getattribute__(self, "_gateway")
+        if self._guarded():
+            return await gateway.complete(*args, **kwargs)
+        bench = object.__getattribute__(self, "_bench")
+        run = object.__getattribute__(self, "_run")
+        task = object.__getattribute__(self, "_task")
+        with bench._usage_scope(run, task):
+            return await gateway.complete(*args, **kwargs)
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        gateway = object.__getattribute__(self, "_gateway")
+        if self._guarded():
+            return await gateway.embed(texts)
+        bench = object.__getattribute__(self, "_bench")
+        run = object.__getattribute__(self, "_run")
+        task = object.__getattribute__(self, "_task")
+        with bench._usage_scope(run, task):
+            return await gateway.embed(texts)
 
 
 class Workbench:
@@ -718,6 +770,8 @@ class Workbench:
                 logger.warning("skip orphaned discussion design events for %s", run_dir.name)
                 continue
             run = self._deserialize_run(data)
+            self._overlay_live_task_budget_policy(run)
+            self._replay_budget_ledger(run, run_dir / "budget-ledger.jsonl")
             if self.projects_root and run.project_id in self.projects:
                 destination = self.run_directory(run)
                 if destination != run_dir:
@@ -729,6 +783,9 @@ class Workbench:
             self._migrate_legacy_candidate(run)
             self._ensure_tasks_from_events(run)
             self._rebuild_task_states(run)
+            from app.workflow.budget.service import TaskBudgetService
+
+            TaskBudgetService(self).release_restart(run)
             release = run_dir / "release"
             if (
                 run.engine.current == "done"
@@ -1409,14 +1466,19 @@ class Workbench:
         return self._run_locks.lock_for(run.id)
 
     @contextmanager
-    def _usage_scope(self, run: RunState, task: dict[str, Any] | None = None):
-        acc = {"tokens_in": 0, "tokens_out": 0}
+    def _usage_scope(self, run: RunState, task: dict[str, Any] | None = None, *, diagnosis_key: str = ""):
+        from app.workflow.budget.service import ModelCallGuard
+
+        guard = ModelCallGuard(self, run, task, diagnosis_key=diagnosis_key)
+        guard_token = MODEL_CALL_GUARD.set(guard)
+        acc = {"tokens_in": 0, "tokens_out": 0, "settled": 0}
         stats = getattr(getattr(self, "gateway", None), "stats", None) or {}
         calls_before = int(stats.get("calls") or 0)
         token = USAGE_ACCUMULATOR.set(acc)
         try:
             yield acc
         finally:
+            MODEL_CALL_GUARD.reset(guard_token)
             USAGE_ACCUMULATOR.reset(token)
             self._apply_usage(run, task, acc)
             calls_after = int(stats.get("calls") or 0)
@@ -1426,13 +1488,164 @@ class Workbench:
                 )
 
     def _apply_usage(self, run: RunState, task: dict[str, Any] | None, acc: dict[str, int]) -> None:
-        delta = int(acc.get("tokens_in") or 0) + int(acc.get("tokens_out") or 0)
-        if delta:
-            run.tokens_used += delta
-            if task is not None:
-                task["tokens_used"] = int(task.get("tokens_used") or 0) + delta
+        if run.artifacts.get("budget_ledger_failed"):
+            self._drain_gateway(run)
+            return
+        settled = int(acc.get("settled") or 0)
+        delta = int(acc.get("tokens_in") or 0) + int(acc.get("tokens_out") or 0) - settled
+        if delta > 0:
+            self.commit_model_spend(run, task, delta, f"scope:{uuid.uuid4().hex}", "completed")
         self._drain_gateway(run)
         self._emit_budget(run, task)
+
+    def commit_model_spend(
+        self,
+        run: RunState,
+        task: dict[str, Any] | None,
+        amount: int,
+        call_id: str,
+        outcome: str,
+    ) -> None:
+        """Persist one model charge before any later request is allowed to start."""
+        from app.workflow.budget.accounting import BudgetAccountingUnavailable
+
+        call_id = str(call_id or "")
+        amount = max(0, int(amount or 0))
+        if not call_id:
+            run.paused = True
+            run.artifacts["budget_ledger_failed"] = True
+            raise BudgetAccountingUnavailable("预算结算缺少调用编号，已停止新的模型调用")
+        if call_id in self._ledger_seen_ids(run):
+            return
+        row = {
+            "call_id": call_id,
+            "amount": amount,
+            "outcome": outcome,
+            "basis": "estimated" if outcome in {"timeout", "unknown", "cancelled", "restart_unknown", "failed"} else "actual",
+            "task_code": str((task or {}).get("code") or ""),
+            "at": self.clock(),
+        }
+        try:
+            self._append_budget_ledger(run, row)
+        except OSError as exc:
+            run.paused = True
+            run.artifacts["budget_ledger_failed"] = True
+            settlements = run.artifacts.setdefault("budget_pending_settlements", {})
+            if not isinstance(settlements, dict):
+                settlements = {}
+                run.artifacts["budget_pending_settlements"] = settlements
+            settlements[call_id] = row
+            run.artifacts.pop("budget_pending_settlement", None)
+            try:
+                self._persist_snapshot(run)
+            except Exception:
+                logger.warning("pending budget settlement for %s could not be snapshotted", call_id, exc_info=True)
+            raise BudgetAccountingUnavailable("预算结算未能写入磁盘，已停止新的模型调用") from exc
+        run.artifacts.setdefault("budget_ledger", []).append(row)
+        self._ledger_seen_ids(run).add(call_id)
+        if amount:
+            run.tokens_used += amount
+            if task is not None:
+                task["tokens_used"] = int(task.get("tokens_used") or 0) + amount
+        try:
+            self.emit(run, "budget.call_settled", row["task_code"], {
+                "call_id": call_id, "amount": amount, "outcome": outcome,
+            }, "orchestrator")
+        except Exception:
+            logger.warning("budget settlement event was not saved for %s", call_id, exc_info=True)
+
+    def _append_budget_ledger(self, run: RunState, row: dict[str, Any]) -> None:
+        folder = self.run_directory(run)
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / "budget-ledger.jsonl"
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+
+    def _ledger_seen_ids(self, run: RunState) -> set[str]:
+        cache: dict[str, set[str]] = getattr(self, "_budget_ledger_seen", None) or {}
+        self._budget_ledger_seen = cache
+        seen = cache.get(run.id)
+        if seen is None:
+            seen = {
+                str(item.get("call_id") or "")
+                for item in run.artifacts.get("budget_ledger") or []
+                if item.get("call_id")
+            }
+            cache[run.id] = seen
+        return seen
+
+    def _replay_budget_ledger(self, run: RunState, path: Path) -> None:
+        seen = self._ledger_seen_ids(run)
+        for row in self._read_jsonl(path):
+            call_id = str(row.get("call_id") or "")
+            if not call_id or call_id in seen:
+                continue
+            amount = max(0, int(row.get("amount") or 0))
+            run.tokens_used += amount
+            code = str(row.get("task_code") or "")
+            task = run.tasks.get(code) if code else None
+            if task is not None:
+                task["tokens_used"] = int(task.get("tokens_used") or 0) + amount
+            run.artifacts.setdefault("budget_ledger", []).append(row)
+            seen.add(call_id)
+        legacy = run.artifacts.pop("budget_pending_settlement", None)
+        settlements = run.artifacts.get("budget_pending_settlements")
+        if not isinstance(settlements, dict):
+            settlements = {}
+        if isinstance(legacy, dict) and legacy.get("call_id"):
+            settlements.setdefault(str(legacy["call_id"]), legacy)
+        ledger_by_id = {
+            str(item.get("call_id") or ""): item
+            for item in run.artifacts.get("budget_ledger") or []
+            if item.get("call_id")
+        }
+
+        def sync_reservation(call_id: str, amount: int, estimated: bool) -> None:
+            for reservation in run.artifacts.get("budget_reservations") or []:
+                if str(reservation.get("id") or "") == call_id:
+                    reservation["status"] = "charged" if estimated else "settled"
+                    reservation["actual"] = amount
+
+        for call_id in sorted(settlements, key=lambda cid: float((settlements.get(cid) or {}).get("at") or 0)):
+            pending = settlements.get(call_id)
+            if not isinstance(pending, dict):
+                settlements.pop(call_id, None)
+                continue
+            if call_id in seen:
+                known = ledger_by_id.get(call_id) or pending
+                sync_reservation(call_id, int(known.get("amount") or 0), known.get("basis") == "estimated")
+                settlements.pop(call_id, None)
+                continue
+            try:
+                self._append_budget_ledger(run, pending)
+            except OSError:
+                continue
+            amount = max(0, int(pending.get("amount") or 0))
+            run.tokens_used += amount
+            code = str(pending.get("task_code") or "")
+            task = run.tasks.get(code) if code else None
+            if task is not None:
+                task["tokens_used"] = int(task.get("tokens_used") or 0) + amount
+            run.artifacts.setdefault("budget_ledger", []).append(pending)
+            ledger_by_id[call_id] = pending
+            seen.add(call_id)
+            sync_reservation(call_id, amount, pending.get("basis") == "estimated")
+            settlements.pop(call_id, None)
+        if settlements:
+            run.artifacts["budget_pending_settlements"] = settlements
+            run.artifacts["budget_ledger_failed"] = True
+        else:
+            run.artifacts.pop("budget_pending_settlements", None)
+            run.artifacts.pop("budget_ledger_failed", None)
+
+    def _overlay_live_task_budget_policy(self, run: RunState) -> None:
+        """Policy mode follows the process config. The approved run ceiling stays on the snapshot."""
+        live = (self.limits.get("orchestrator") or {}).get("task_budget_policy")
+        if not isinstance(live, dict):
+            return
+        run.limits.setdefault("orchestrator", {})["task_budget_policy"] = copy.deepcopy(live)
 
     def create_project(
         self, name: str, profile: str = "python-pytest", abbreviation: str = "",
@@ -2994,12 +3207,12 @@ class Workbench:
             "model": model,
         }
 
-    def _gateway_for(self, run: RunState) -> Gateway:
+    def _gateway_for(self, run: RunState, task: dict[str, Any] | None = None) -> _RunBoundGateway:
         # Historical ``mode=deepseek`` snapshots are read-only. Never fall back to
         # DashScope or scripted here: the caller asked for a model this build no
         # longer ships, so reject before constructing any client or reading keys.
         self._reject_retired(run)
-        return self.gateway
+        return _RunBoundGateway(self, run, self.gateway, task)
 
     def _active_import_run(self, project_id: str) -> RunState | None:
         for run in self.runs.values():
@@ -3393,13 +3606,9 @@ class Workbench:
             self.emit(run, "budget.exceeded", "", info)
         if task is None:
             return
-        limit = self.task_token_limit(run, task)
-        tinfo = check_budget(int(task.get("tokens_used") or 0), limit, warn_ratio=float(orch.get("warn_ratio") or 0.8))
-        if tinfo["exceeded"]:
-            task["last_error"] = "token_budget"
-            if can_transition(task["state"], "budget_or_stuck"):
-                self._set_state(run, task, "budget_or_stuck", extra=tinfo)
-            self.emit(run, "budget.exceeded", task["code"], tinfo)
+        from app.workflow.budget.service import TaskBudgetService
+
+        TaskBudgetService(self).prepare(run, task)
 
     def _judge_patterns(self) -> dict[str, list[str]]:
         return {
@@ -3720,6 +3929,7 @@ class Workbench:
                     run.artifacts.pop("workflow_candidate", None)
                 self._clear_baseline_block(run)
                 if candidate.get("mode") == "replan":
+                    old_plan = copy.deepcopy((backup.get("artifacts") or {}).get("plan") or {})
                     for task in run.tasks.values():
                         if task["state"] not in {"done", "skipped", "cancelled"} and can_transition(
                             task["state"], "cancel"
@@ -3728,6 +3938,9 @@ class Workbench:
                     if "plan" in documents:
                         run.artifacts["plan"] = copy.deepcopy(documents["plan"])
                     self._materialize_tasks(run)
+                    from app.workflow.budget.recovery import carry_budget_records
+
+                    carry_budget_records(run, old_plan, run.artifacts.get("plan") or {})
                 else:
                     self._sync_affected_task_cards(run, set(candidate.get("affected") or []))
                     if candidate.get("mode") == "task_revision":
@@ -4327,38 +4540,53 @@ class Workbench:
         run.artifacts["plan_materialized"] = fingerprint
         # 重排/重生成计划后，旧计划里有而新计划没有的任务必须移除，
         # 否则孤儿任务残留在任务板与状态统计里（也不属于任何工作包）。
+        from app.workflow.budget.recovery import inherit_lineage, merge_rebuilt_task, note_removed_spend, remember_removed_task
+        from app.workflow.budget.service import TaskBudgetService
+
+        budget_service = TaskBudgetService(self)
+        rules = budget_service.rules(run)
         graph_codes = {task.code for task in graph.tasks}
-        for stale_code in [code for code in run.tasks if code not in graph_codes]:
+        removed = [code for code in run.tasks if code not in graph_codes]
+        for stale_code in removed:
+            stale = run.tasks.get(stale_code) or {}
+            base = budget_service.base_limit(run, stale) if stale.get("card") else 0
+            closed = budget_service.auto_extension_count(run, stale_code) >= int(rules["max_auto_extensions"])
+            used = int(stale.get("tokens_used") or 0) + int(stale.get("lineage_tokens_used") or 0)
+            if base and used >= int(base * float(rules["max_original_strategy_ratio"])):
+                closed = True
+            remember_removed_task(run.artifacts, stale, strategy_closed=closed)
+            note_removed_spend(run.artifacts, stale_code, int(stale.get("tokens_used") or 0))
             run.tasks.pop(stale_code, None)
         for task in graph.tasks:
             existing = run.tasks.get(task.code)
             if existing and existing["state"] == "done":
                 continue
+            inherited = inherit_lineage(
+                run.artifacts, task.code, task.write_set, parent=task.parent, removed=set(removed),
+            ) if existing is None else {}
             rebuilt = {
                 "id": f"{run.id}:{task.code}",
                 "code": task.code,
                 "state": "pending",
                 "revision": int((existing or {}).get("revision") or 1),
                 "card": task.model_dump(),
-                "repair_rounds": 0,
-                "signatures": [],
+                "repair_rounds": inherited.get("repair_rounds", 0),
+                "signatures": inherited.get("signatures", []),
                 "evidence": [],
                 "paused": False,
                 "locked_by": "",
                 "tokens_used": 0,
                 "prev_output": "",
                 "review_issues": [],
+                "lineage_id": (inherited or {}).get("lineage_id") or (existing or {}).get("lineage_id") or task.code,
             }
+            if inherited and inherited.get("strategy_closed"):
+                rebuilt["budget_strategy_closed"] = True
+            if inherited and inherited.get("lineage_tokens_used"):
+                rebuilt["lineage_tokens_used"] = int(inherited["lineage_tokens_used"])
             # Task/role memory is a leader-authored artifact, not derived state.
             # Rebuilding tasks on replan must not silently erase it.
-            memory = (existing or {}).get("role_memory")
-            if isinstance(memory, dict) and memory:
-                rebuilt["role_memory"] = copy.deepcopy(memory)
-            # The A1 dispatch overlay is leader-authored too: replan keeps it.
-            assignment = (existing or {}).get("assignment")
-            if isinstance(assignment, dict) and assignment:
-                rebuilt["assignment"] = copy.deepcopy(assignment)
-            run.tasks[task.code] = rebuilt
+            run.tasks[task.code] = merge_rebuilt_task(existing, rebuilt)
             for src in task.sources:
                 run.trace.link(src, task.code, "spec_item → task")
         self._sync_task_ids(run)
@@ -4407,16 +4635,25 @@ class Workbench:
                 self._set_state(run, task, "deps_met")
 
     def _task_over_budget(self, run: RunState, task: dict[str, Any]) -> bool:
-        return int(task.get("tokens_used") or 0) >= self.task_token_limit(run, task)
+        used = int(task.get("tokens_used") or 0) + int(task.get("lineage_tokens_used") or 0)
+        return used >= self.task_token_limit(run, task)
 
     def task_token_limit(self, run: RunState, task: dict[str, Any]) -> int:
+        from app.workflow.budget.policy import policy_from_limits
+
         card = TaskCard.model_validate(task["card"])
-        limit = tokens_budget(int(card.points), int((run.limits.get("orchestrator") or {}).get("tokens_per_point") or 1_500_000))
+        per = int((run.limits.get("orchestrator") or {}).get("tokens_per_point") or 1_500_000)
+        base = tokens_budget(int(card.points), per)
+        limit = base
         current_plan = hash_artifact(run.artifacts.get("plan") or {})
         for approval in run.artifacts.get("task_budget_extensions", []):
             if approval.get("plan_hash") == current_plan and approval.get("task_code") == task.get("code"):
                 limit += int(approval.get("additional_tokens") or 0)
-        return limit
+        if base <= 0:
+            return limit
+        rules = policy_from_limits(run.limits.get("orchestrator") or {})
+        ceiling = int(base * float(rules["max_original_strategy_ratio"]))
+        return min(limit, ceiling)
 
     async def _granted_scope(self, run: RunState, task_codes: set[str] | None) -> set[str] | None:
         """Validate the active grant before a granted_v1 run may execute.
@@ -4527,10 +4764,60 @@ class Workbench:
         )
         return views
 
+    async def _open_budget_rework(self, run: RunState, task: dict[str, Any], decision: Any) -> None:
+        """A budget hold has to enter the existing rework queue, not only change the task state."""
+        if getattr(decision, "reason_code", "") in {"await_reservation", "run_budget_exhausted", "protected_reserve"}:
+            return
+        if getattr(decision, "decision", "") not in {"REWORK_REQUIRED", "STOP_ORIGINAL_STRATEGY", "REASSESS", "HUMAN_DECISION_REQUIRED"}:
+            return
+        existing_id = str(task.get("budget_problem_id") or "")
+        if existing_id:
+            try:
+                from app.workflow.rework.repository import ProblemRepository
+
+                async with self.db_session() as session:
+                    current = await ProblemRepository(session).get(existing_id)
+                if current.workflow_state not in {"resolved", "rejected", "accepted_risk"}:
+                    return
+            except Exception:
+                pass
+            task.pop("budget_problem_id", None)
+        try:
+            from app.workflow.rework.failures import record_failure
+
+            reason_code = str(getattr(decision, "reason_code", "") or "")
+            if reason_code == "environment_blocked":
+                kind = "环境故障"
+            elif reason_code == "task_definition":
+                kind = "任务描述问题"
+            else:
+                kind = "预算受阻"
+            detail = f"[budget:{reason_code}] {getattr(decision, 'reason', '') or reason_code}"
+            result = await record_failure(self, run, task, kind, detail)
+        except Exception:
+            logger.warning("budget hold did not open a rework problem for %s", task.get("code"), exc_info=True)
+            return
+        problem_id = (result or {}).get("problem_id")
+        if problem_id:
+            task["budget_problem_id"] = problem_id
+
     async def _schedule_once_locked(self, run: RunState, *, allowed: set[str] | None = None) -> list[str]:
         if run.paused:
             return []
         if run.status in {"done", "terminated"}:
+            return []
+        from app.workflow.budget.service import TaskBudgetService
+
+        budget_service = TaskBudgetService(self)
+        held: list[tuple[dict[str, Any], Any]] = []
+        for task in list(run.tasks.values()):
+            if task.get("state") in {"ready", "running", "verifying"}:
+                decision = budget_service.prepare(run, task)
+                if decision.blocks_execution:
+                    held.append((task, decision))
+        for task, decision in held:
+            await self._open_budget_rework(run, task, decision)
+        if run.paused:
             return []
         rework_blockers = (getattr(self, "rework_blockers", {}) or {}).get(run.id, {}) or {}
         projection_pending = bool(((run.artifacts.get("rework") or {}).get("projection_pending")))
@@ -4557,6 +4844,7 @@ class Workbench:
                 self._set_state(run, task, "change_approved")
         self._refresh_ready(run)
         started: list[str] = []
+        awaited: set[str] = set()
         while not run.paused:
             if getattr(self, "_rework_decision_queue", None) and self._rework_decision_queue.has_pending(run.id):
                 # Yield the shared write lock after the current gather, before
@@ -4574,11 +4862,16 @@ class Workbench:
                 and not rework_blockers.get("")
                 and not projection_pending
                 and t["code"] not in started
+                and t["code"] not in awaited
                 and (allowed is None or t["code"] in allowed)
             ]
             if conflict_ready:
-                await asyncio.gather(*(self.execute_task(run, card.code) for card in conflict_ready))
-                started.extend(card.code for card in conflict_ready)
+                results = await asyncio.gather(*(self.execute_task(run, card.code) for card in conflict_ready))
+                for card, res in zip(conflict_ready, results):
+                    if isinstance(res, dict) and res.get("kind") == "await_reservation":
+                        awaited.add(card.code)
+                    else:
+                        started.append(card.code)
                 self._refresh_ready(run)
                 continue
             graph = TaskGraph.model_validate(run.artifacts["plan"])
@@ -4606,21 +4899,57 @@ class Workbench:
                     budget_exhausted={c for c, t in run.tasks.items() if self._task_over_budget(run, t)},
                     skip_continue=run.skip_continue,
                 )
-                if card.code not in started and (allowed is None or card.code in allowed)
+                if card.code not in started and card.code not in awaited and (allowed is None or card.code in allowed)
             ]
             if not picked:
                 break
-            await asyncio.gather(*(self.execute_task(run, card.code) for card in picked))
-            started.extend(card.code for card in picked)
+            results = await asyncio.gather(*(self.execute_task(run, card.code) for card in picked))
+            for card, res in zip(picked, results):
+                if isinstance(res, dict) and res.get("kind") == "await_reservation":
+                    awaited.add(card.code)
+                else:
+                    started.append(card.code)
             self._refresh_ready(run)
         self._maybe_tasks_complete(run)
         return started
 
+    async def _task_budget_hold(self, run: RunState, code: str) -> dict[str, Any]:
+        from app.workflow.budget.service import TaskBudgetService
+
+        task = run.tasks[code]
+        decision = TaskBudgetService(self).prepare(run, task)
+        await self._open_budget_rework(run, task, decision)
+        return {"state": task.get("state"), "kind": decision.reason_code or "budget_task_stopped"}
+
     async def execute_task(self, run: RunState, code: str) -> dict[str, Any]:
         # P5: all real task writes for a run go through one lock.  Nested calls
         # from the schedule loop re-enter instead of deadlocking.
+        from app.workflow.budget.accounting import (
+            BudgetAccountingUnavailable,
+            ReservationUnavailable,
+            RunBudgetExhausted,
+            TaskBudgetStopped,
+        )
+
         async with self._run_locks.write_scope(run.id):
-            result = await self._execute_task_locked(run, code)
+            try:
+                result = await self._execute_task_locked(run, code)
+            except ReservationUnavailable:
+                task = run.tasks.get(code) or {}
+                task["last_error"] = "await_reservation"
+                if can_transition(task.get("state"), "interrupted"):
+                    self._set_state(run, task, "interrupted", reason="await_reservation", actor="orchestrator")
+                result = {"state": (run.tasks.get(code) or {}).get("state"), "kind": "await_reservation"}
+            except TaskBudgetStopped:
+                result = await self._task_budget_hold(run, code)
+            except BudgetAccountingUnavailable:
+                run.paused = True
+                self.emit(run, "budget.accounting_unavailable", code, {"reason": "预算账本未能写入"}, "orchestrator")
+                result = {"state": (run.tasks.get(code) or {}).get("state"), "kind": "budget_accounting_unavailable"}
+            except RunBudgetExhausted as exc:
+                run.paused = True
+                self.emit(run, "budget.run_exhausted", code, {"reason": str(exc)}, "orchestrator")
+                result = {"state": (run.tasks.get(code) or {}).get("state"), "kind": "运行总预算不足"}
             self._finish_attempt(run, code)
             return result
 
@@ -4883,16 +5212,19 @@ class Workbench:
         if self.projects_root and run_execution_profile(run) != PROFILE_GRANTED and not self.automation.authorized(run):
             dependency_root = self.run_directory(run) / "repo"
             await self.prepare_project_environment(run.project_id, dependency_root if dependency_root.exists() else None)
+        from app.workflow.budget.accounting import RunBudgetExhausted
+        from app.workflow.budget.service import TaskBudgetService
+
+        decision = TaskBudgetService(self).prepare(run, task)
+        if decision.reason_code == "run_budget_exhausted":
+            raise RunBudgetExhausted(decision.reason)
+        if decision.blocks_execution:
+            task["last_error"] = decision.reason_code
+            await self._open_budget_rework(run, task, decision)
+            return {"state": task["state"], "kind": decision.reason_code}
         task["revision"] = int(task.get("revision") or 1) + 1
         if task["state"] == "ready":
             self._set_state(run, task, "scheduled")
-        if self._task_over_budget(run, task):
-            task["last_error"] = "token_budget"
-            if can_transition(task["state"], "budget_or_stuck"):
-                self._set_state(run, task, "budget_or_stuck")
-            self.emit(run, "budget.exceeded", code, {"used": task.get("tokens_used")})
-            await self._record_execution_failure(run, task, "预算耗尽", "token_budget")
-            return {"state": task["state"], "kind": "预算耗尽"}
         repo = self._ensure_run_repo(run)
         attempt_branch = self._task_branch(run, code)
         integration_hint = ""
@@ -5056,7 +5388,15 @@ class Workbench:
                     break
                 except Exception as exc:  # noqa: BLE001
                     from app.tools.taskset import SearchStalled, TaskRevisionRequested
+                    from app.workflow.budget.accounting import (
+                        BudgetAccountingUnavailable,
+                        ReservationUnavailable,
+                        RunBudgetExhausted,
+                        TaskBudgetStopped,
+                    )
 
+                    if isinstance(exc, (ReservationUnavailable, RunBudgetExhausted, BudgetAccountingUnavailable, TaskBudgetStopped)):
+                        raise
                     if isinstance(exc, SearchStalled):
                         return await self._finish_failure(run, task, card, "代码缺陷", str(exc), {"search_stalled": True})
                     if isinstance(exc, TaskRevisionRequested):
@@ -5255,6 +5595,17 @@ class Workbench:
             if code_i != 0:
                 exit_code = code_i
         judged = judge_output(exit_code, output, self._judge_patterns())
+        # Verified acceptance evidence must exist before the review model call,
+        # because the budget guard evaluates the task before that call. Passing
+        # tests are budget evidence only; review and merge still decide completion.
+        from app.workflow.budget.progress import record_attempt_evidence
+
+        record_attempt_evidence(
+            task,
+            output,
+            accepted=bool(judged.get("passed")),
+            skipped_checks=bool(judged.get("zero_tests") or judged.get("all_skipped")),
+        )
 
         # Compare the complete task branch with its integration ancestor. HEAD~1
         # loses earlier repair commits; diffing the working tree after commit
@@ -5321,6 +5672,9 @@ class Workbench:
         if judged["passed"] and verdict == "pass" and not blocking:
             regression_fail = ""
             async with self._merge_lock_for(run):
+                from app.workflow.budget.service import TaskBudgetService
+
+                TaskBudgetService(self).check_strategy_ceiling(run, task)
                 if run.artifacts.get("automation"):
                     self.automation.check(run)
                 merged = merge(repo, self._task_branch(run, code))
@@ -5349,6 +5703,9 @@ class Workbench:
                         task["evidence"].append({"kind": "command", "summary": output, "path": str(wt)})
                         task["evidence"].append({"kind": "review", "summary": "pass", "path": ""})
                         task["evidence"].append({"kind": "merge", "summary": sha, "path": ""})
+                        from app.workflow.budget.progress import record_attempt_evidence
+
+                        record_attempt_evidence(task, output, blocking_issues=0, accepted=True)
                         self._unlock_origin_after_conflict(run, task)
                         self._refresh_ready(run)
                         self._maybe_tasks_complete(run)
@@ -5369,6 +5726,7 @@ class Workbench:
             return self._spawn_conflict_task(run, code, merged)
         fields = {
             "exit_code": judged["exit_code"],
+            "passed": judged["passed"],
             "review_blocking": blocking,
             "zero_tests": judged["zero_tests"],
             "all_skipped": judged["all_skipped"],
@@ -5469,6 +5827,19 @@ class Workbench:
             # before this failure handler mutates signatures/repair rounds/state.
             await self._authorize_granted_execution(run, str(task.get("code") or ""))
         output = str(output or "").strip() or "\n".join(str(issue.get("text") or "") for issue in task.get("review_issues", [])) or kind
+        # Only real acceptance-command results may become progress evidence.
+        if "passed" in fields:
+            from app.workflow.budget.progress import record_attempt_evidence
+
+            record_attempt_evidence(
+                task,
+                output,
+                blocking_issues=(
+                    sum(bool(issue.get("blocking")) for issue in task.get("review_issues") or [])
+                    if "review_blocking" in fields else None
+                ),
+                skipped_checks=bool(fields.get("zero_tests") or fields.get("all_skipped")),
+            )
         sig = failure_signature(output)
         # Repetition is evidence of a stuck repair, not evidence that the PLAN
         # is wrong. Preserve the diagnosed category and bounded repair limit.
@@ -5636,8 +6007,12 @@ class Workbench:
         for task in run.tasks.values():
             if task["state"] not in {"done", "skipped", "cancelled"} and can_transition(task["state"], "cancel"):
                 self._set_state(run, task, "cancel")
+        old_plan = copy.deepcopy(run.artifacts.get("plan") or {})
         run.artifacts["plan"] = graph.model_dump()
         self._materialize_tasks(run)
+        from app.workflow.budget.recovery import carry_budget_records
+
+        carry_budget_records(run, old_plan, run.artifacts.get("plan") or {})
         return {"status": "replanned", "tasks": list(run.tasks)}
 
     async def control_task(
@@ -6015,8 +6390,13 @@ class Workbench:
             task["takeover_workspace"] = str(wt)
         if task["state"] == "ready":
             self._set_state(run, task, "scheduled")
-        with self._usage_scope(run, task):
-            return await self._accept_review_merge(run, code, wt, None)
+        from app.workflow.budget.accounting import TaskBudgetStopped
+
+        try:
+            with self._usage_scope(run, task):
+                return await self._accept_review_merge(run, code, wt, None)
+        except TaskBudgetStopped:
+            return await self._task_budget_hold(run, code)
 
     def todos(self, run: RunState) -> list[dict[str, Any]]:
         items = [g for g in run.gates if g["status"] == "pending"]
@@ -6059,10 +6439,23 @@ class Workbench:
     def budget(self, run: RunState) -> dict[str, Any]:
         orch = run.limits.get("orchestrator") or {}
         limit = int(orch.get("run_token_budget") or 0)
+        from app.workflow.budget.accounting import outstanding_tokens
+
         info = check_budget(run.tokens_used, limit, warn_ratio=float(orch.get("warn_ratio") or 0.8))
+        reserved = outstanding_tokens(run.artifacts)
         info["used"] = run.tokens_used
         info["limit"] = limit
+        info["reserved"] = reserved
+        info["available"] = None if not limit else max(0, limit - int(run.tokens_used or 0) - reserved)
+        info["estimated_tokens"] = sum(
+            int(row.get("amount") or 0)
+            for row in run.artifacts.get("budget_ledger") or []
+            if row.get("basis") == "estimated" or row.get("outcome") in {"timeout", "unknown", "cancelled", "restart_unknown"}
+        )
+        from app.workflow.budget.decisions import count_auto_extensions
+
         info["per_point"] = int(orch.get("tokens_per_point") or 1_500_000)
+        info["auto_extensions"] = count_auto_extensions(run.artifacts)
         return info
 
     async def accept(self, run: RunState) -> dict[str, Any]:

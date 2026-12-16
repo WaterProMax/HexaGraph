@@ -430,8 +430,8 @@ export default function Workstation() {
       setReworkBusy(false);
     }
   };
-  const approvePlanRevision = (gateId: string, revision: number, carryCredits?: boolean) => void runReworkCommand(async () => {
-    await api.resolveGate(gateId, "approve", { reason: "人工审查并确认任务计划修订差异", ...(carryCredits ? { carry_task_credits: true } : {}) }, revision);
+  const approvePlanRevision = (gateId: string, revision: number) => void runReworkCommand(async () => {
+    await api.resolveGate(gateId, "approve", { reason: "人工审查并确认任务计划修订差异" }, revision);
     qc.setQueriesData({ queryKey: ["workstation-local-revision", activeRunId] }, (previous: any) =>
       previous?.candidate?.gate_id === gateId ? { ...previous, candidate: { ...previous.candidate, status: "adopted", gate_status: "approved" } } : previous);
     const others = (run?.gates || []).filter((gate: any) => gate.status === "pending" && gate.id !== gateId);
