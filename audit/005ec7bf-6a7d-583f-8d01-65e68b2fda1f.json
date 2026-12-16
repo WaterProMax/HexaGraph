@@ -11,8 +11,8 @@
     },
     {
       "code": "W1-02",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W1-03",
@@ -111,13 +111,13 @@
     },
     {
       "code": "W3-02",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W3-03",
-      "state": "pending",
-      "revision": 4
+      "state": "blocked",
+      "revision": 5
     },
     {
       "code": "W3-04",
@@ -271,13 +271,13 @@
     },
     {
       "code": "W6-04",
-      "state": "verifying",
-      "revision": 11
+      "state": "done",
+      "revision": 12
     },
     {
       "code": "W6-05",
-      "state": "pending",
-      "revision": 4
+      "state": "ready",
+      "revision": 5
     },
     {
       "code": "W6-06",
