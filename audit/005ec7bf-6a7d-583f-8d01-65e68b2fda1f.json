@@ -6,8 +6,8 @@
   "tasks": [
     {
       "code": "W1-01",
-      "state": "needs_human",
-      "revision": 6
+      "state": "pending",
+      "revision": 7
     },
     {
       "code": "W1-02",
@@ -106,8 +106,8 @@
     },
     {
       "code": "W3-01",
-      "state": "needs_human",
-      "revision": 6
+      "state": "pending",
+      "revision": 7
     },
     {
       "code": "W3-02",
@@ -271,8 +271,8 @@
     },
     {
       "code": "W6-04",
-      "state": "needs_human",
-      "revision": 6
+      "state": "pending",
+      "revision": 7
     },
     {
       "code": "W6-05",
@@ -281,8 +281,8 @@
     },
     {
       "code": "W6-06",
-      "state": "needs_human",
-      "revision": 6
+      "state": "pending",
+      "revision": 7
     },
     {
       "code": "W6-07",
