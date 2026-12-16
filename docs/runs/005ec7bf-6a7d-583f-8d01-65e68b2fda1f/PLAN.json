@@ -1,0 +1,3825 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "初始化项目工程骨架与依赖清单",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-01"
+      ],
+      "description": "在工作区根目录创建 Node.js 工程骨架：package.json（含 name/version/type=module 与 test 脚本）、src 目录、tests 目录、.gitignore。不实现业务逻辑，仅保证 node --check 与 npm test 可执行。",
+      "inputs": [],
+      "write_set": [
+        "package.json",
+        ".gitignore"
+      ],
+      "outputs": [
+        "package.json",
+        ".gitignore"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/index.js"
+          ],
+          "pass_criteria": "src/index.js 存在且语法检查退出码为 0",
+          "from_criterion": "工程骨架可运行"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "编写数据库连接与迁移脚本骨架",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-03",
+        "N-01"
+      ],
+      "description": "创建 src/db.js 提供内存/文件型数据库连接抽象（本版可用 Node 内置或轻量实现），并创建 migrations/001_init.sql 定义报名记录表 D2 的 (activity_id, student_id) 唯一约束。不实现业务接口。",
+      "inputs": [
+        "package.json"
+      ],
+      "write_set": [
+        "src/db.js",
+        "migrations/001_init.sql"
+      ],
+      "outputs": [
+        "src/db.js",
+        "migrations/001_init.sql"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/db.js"
+          ],
+          "pass_criteria": "src/db.js 语法检查退出码为 0，迁移文件包含 UNIQUE(activity_id, student_id) 约束声明",
+          "from_criterion": "开发前确认数据库唯一约束或行锁支持"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "编写唯一约束与事务能力确认文档",
+      "parent": "W1",
+      "kind": "doc",
+      "module": "M2",
+      "sources": [
+        "N-01",
+        "F-03"
+      ],
+      "description": "编写 docs/db-constraints.md，记录所选数据库对唯一约束与事务的支持结论、超卖判定以约束/事务为准的决策（DEC-01），以及开发前压测计划（100 并发 / 1000 报名）留档位置。",
+      "inputs": [
+        "migrations/001_init.sql"
+      ],
+      "write_set": [
+        "docs/db-constraints.md"
+      ],
+      "outputs": [
+        "docs/db-constraints.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "UNIQUE",
+            "docs/db-constraints.md"
+          ],
+          "pass_criteria": "文档存在且包含唯一约束与事务确认结论、压测留档说明",
+          "from_criterion": "开发前确认数据库唯一约束或行锁支持，确认后再补并发验收"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "搭建测试基座与测试运行脚本",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-01"
+      ],
+      "description": "创建 tests/helpers.js 提供测试用数据库初始化与清理工具，并在 package.json 中补充 test 脚本使用 node --test 运行 tests 目录。不写业务断言。",
+      "inputs": [
+        "src/db.js"
+      ],
+      "write_set": [
+        "tests/helpers.js",
+        "package.json"
+      ],
+      "outputs": [
+        "tests/helpers.js",
+        "package.json"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/helpers.test.js"
+          ],
+          "pass_criteria": "测试基座自检用例通过，退出码为 0",
+          "from_criterion": "测试基座可运行"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "编写报名与候补模块接口桩与数据结构",
+      "parent": "W1",
+      "kind": "stub",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "C4",
+        "C5"
+      ],
+      "description": "创建 src/signup.js，定义 D2 报名记录与 D3 候补队列的数据访问函数签名（createSignup、cancelSignup、listConfirmed、listWaitlist、getSignupStatus），返回未实现标记，供后续任务填充。",
+      "inputs": [
+        "src/db.js",
+        "migrations/001_init.sql"
+      ],
+      "write_set": [
+        "src/signup.js"
+      ],
+      "outputs": [
+        "src/signup.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/signup.js"
+          ],
+          "pass_criteria": "src/signup.js 语法检查退出码为 0，导出 C3/C4/C5 对应函数签名",
+          "from_criterion": "报名与候补接口契约可对接"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "实现报名提交与重复报名幂等",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "N-01",
+        "C4"
+      ],
+      "description": "在 src/signup.js 实现 submitSignup：截止前在容量内以唯一约束/事务原子占位，满员且开启候补则入候补，重复提交返回已有状态不新增记录。",
+      "inputs": [
+        "src/signup.js"
+      ],
+      "write_set": [
+        "src/signup.js"
+      ],
+      "outputs": [
+        "src/signup.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup.test.js"
+          ],
+          "pass_criteria": "重复报名不新增记录并返回已有状态；容量满时返回已满或已候补",
+          "from_criterion": "给定某学生已报名，当其再次提交同一活动报名，则不新增记录并返回已有状态"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "实现取消报名与同事务候补递补",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-03",
+        "C4"
+      ],
+      "description": "在 src/signup.js 实现 cancelSignup：截止前取消已确认报名，状态变已取消、报名数减一；同一事务内按候补顺序把队首递补为已确认，位次前移，不通知不设时限。",
+      "inputs": [
+        "src/signup.js"
+      ],
+      "write_set": [
+        "src/signup.js"
+      ],
+      "outputs": [
+        "src/signup.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup.test.js"
+          ],
+          "pass_criteria": "取消后队首自动递补为已确认，位次整体前移，无重复确认；重复取消被拒绝",
+          "from_criterion": "给定候补队列有 K 人，当连续取消 1 个确认报名，则队首 1 人自动转为已确认并即时生效"
+        }
+      ],
+      "depends_on": [
+        "W1-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "编写报名与候补单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-05",
+        "C3",
+        "C4",
+        "C5"
+      ],
+      "description": "创建 tests/signup.test.js，覆盖：重复报名幂等、满员入候补、取消后队首递补与位次前移、重复取消拒绝、剩余名额不为负。",
+      "inputs": [
+        "src/signup.js"
+      ],
+      "write_set": [
+        "tests/signup.test.js"
+      ],
+      "outputs": [
+        "tests/signup.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖报名幂等、候补递补与取消拒绝",
+          "from_criterion": "候补顺序与递补一致性可验证"
+        }
+      ],
+      "depends_on": [
+        "W1-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "编写并发不超卖压测脚本骨架",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "N-01",
+        "F-03"
+      ],
+      "description": "创建 scripts/loadtest.js，按 100 并发 / 1000 报名对 submitSignup 发起压测，统计确认报名总数与是否超过容量，输出到控制台并写入 docs/loadtest-report.md 占位。",
+      "inputs": [
+        "src/signup.js"
+      ],
+      "write_set": [
+        "scripts/loadtest.js"
+      ],
+      "outputs": [
+        "scripts/loadtest.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "scripts/loadtest.js"
+          ],
+          "pass_criteria": "脚本语法检查退出码为 0，包含 100 并发与 1000 报名参数及超卖断言",
+          "from_criterion": "开发前用 100 并发 / 1000 报名压测一次并留档"
+        }
+      ],
+      "depends_on": [
+        "W1-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "编写工程骨架与测试基座 README",
+      "parent": "W1",
+      "kind": "doc",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-01",
+        "N-09"
+      ],
+      "description": "编写 README.md，说明目录结构、运行测试命令、数据库约束确认结论与压测留档位置，便于后续模块接入与排查。",
+      "inputs": [
+        "package.json"
+      ],
+      "write_set": [
+        "README.md"
+      ],
+      "outputs": [
+        "README.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "node --test",
+            "README.md"
+          ],
+          "pass_criteria": "README 存在且包含测试运行命令与目录结构说明",
+          "from_criterion": "可维护性：规则与状态变更需有明确文档"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "搭建活动管理模块目录与数据模型定义",
+      "parent": "W2",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "M1"
+      ],
+      "description": "创建 src/activity 目录与活动数据模型定义文件，定义活动实体字段（activity_id、title、start_time、location、capacity、signup_deadline、waitlist_enabled、checkin_code、checkin_code_generated_at）及字段类型校验规则，不实现业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/activity/model.js"
+      ],
+      "outputs": [
+        "src/activity/model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/activity/model.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出活动字段定义常量，包含 D1 全部字段",
+          "from_criterion": "F-01 组织者创建活动时可填写标题、时间、地点、容量、报名截止时间、是否开启候补"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W3-06",
+        "W3-07",
+        "W3-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "实现活动创建与字段校验",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C2"
+      ],
+      "description": "实现 createActivity：校验标题、时间、地点、容量（正整数）、报名截止时间、是否开启候补均存在且合法，返回带 activity_id 的活动对象；非法输入返回字段级错误。",
+      "inputs": [],
+      "write_set": [
+        "src/activity/create.js"
+      ],
+      "outputs": [
+        "src/activity/create.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/activity_create.test.js"
+          ],
+          "pass_criteria": "合法输入创建成功并含 activity_id；缺字段或容量非正数被拒绝并返回错误码",
+          "from_criterion": "组织者创建活动时可填写标题、时间、地点、容量、报名截止时间、是否开启候补"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "实现活动编辑与容量下限校验（C1）",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C1"
+      ],
+      "description": "实现 updateActivity：仅允许修改未开始活动字段；容量改为小于当前已确认报名数时返回 accepted=false 与错误码 capacity_below_confirmed，并返回 confirmed_count；否则接受修改。",
+      "inputs": [],
+      "write_set": [
+        "src/activity/update.js"
+      ],
+      "outputs": [
+        "src/activity/update.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/activity_update.test.js"
+          ],
+          "pass_criteria": "容量小于已确认报名数时 accepted=false 且错误码为 capacity_below_confirmed；容量合法时 accepted=true 且字段已更新",
+          "from_criterion": "容量改为小于当前已报名人数时被拒绝并提示"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "实现活动详情查询（C2）",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-02",
+        "M1",
+        "C2"
+      ],
+      "description": "实现 getActivity：按 activity_id 返回 title、start_time、location、capacity、signup_deadline、waitlist_enabled；不存在时返回 activity_not_found。",
+      "inputs": [],
+      "write_set": [
+        "src/activity/query.js"
+      ],
+      "outputs": [
+        "src/activity/query.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/activity_query.test.js"
+          ],
+          "pass_criteria": "已存在活动返回 C2 全部字段；不存在活动返回 activity_not_found",
+          "from_criterion": "学生可查看活动列表与详情，显示剩余名额、报名截止状态、是否可候补及报名状态"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "实现剩余名额与报名状态计算（C3 视图数据）",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-02",
+        "M1",
+        "C3"
+      ],
+      "description": "实现 computeRemaining 与 computeSignupStatus：剩余名额 = 容量 − 已确认报名数且不小于 0；根据剩余名额、截止时间、是否开启候补、学生当前记录状态得出可报名/已满/候补中/已截止。",
+      "inputs": [],
+      "write_set": [
+        "src/activity/status.js"
+      ],
+      "outputs": [
+        "src/activity/status.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/activity_status.test.js"
+          ],
+          "pass_criteria": "容量小于已确认数时剩余为 0 不为负；截止后返回已截止；满员且开候补返回候补中；满员未开候补返回已满",
+          "from_criterion": "剩余名额 = 容量 − 已确认报名数，且不为负"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "实现活动列表与详情同源输出",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-02",
+        "M1",
+        "C2",
+        "C3"
+      ],
+      "description": "实现 listActivities 与 getActivityDetail：列表与详情均调用同一剩余名额与状态计算函数，保证同源一致；列表项含剩余名额与报名状态。",
+      "inputs": [],
+      "write_set": [
+        "src/activity/list.js"
+      ],
+      "outputs": [
+        "src/activity/list.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/activity_list.test.js"
+          ],
+          "pass_criteria": "同一活动在列表与详情中的剩余名额与报名状态完全一致",
+          "from_criterion": "列表与详情的剩余名额同源一致"
+        }
+      ],
+      "depends_on": [
+        "W2-04",
+        "W2-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "编写活动创建与编辑单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1"
+      ],
+      "description": "编写 tests/activity_create.test.js 与 tests/activity_update.test.js 之外的补充用例文件，覆盖创建必填校验、未开始活动可编辑、容量低于已确认数被拒绝并提示。使用 node --test 执行。",
+      "inputs": [],
+      "write_set": [
+        "tests/activity_edit.test.js"
+      ],
+      "outputs": [
+        "tests/activity_edit.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/activity_edit.test.js"
+          ],
+          "pass_criteria": "覆盖创建必填校验、未开始可编辑、容量低于已确认数被拒绝三类用例且全部通过",
+          "from_criterion": "未开始活动的上述字段可修改；容量改为小于当前已报名人数时被拒绝并提示"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "编写活动浏览与状态单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-02",
+        "M1"
+      ],
+      "description": "编写 tests/activity_view.test.js，覆盖剩余名额非负、四种报名状态判定、列表与详情同源一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/activity_view.test.js"
+      ],
+      "outputs": [
+        "tests/activity_view.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/activity_view.test.js"
+          ],
+          "pass_criteria": "剩余名额非负、四种状态判定、列表与详情一致性用例全部通过",
+          "from_criterion": "学生可查看活动列表与详情，显示剩余名额、报名截止状态、是否可候补及报名状态"
+        }
+      ],
+      "depends_on": [
+        "W2-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "编写容量调整边界测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "C1",
+        "M1"
+      ],
+      "description": "编写 tests/activity_capacity.test.js，覆盖容量等于已确认数可接受、容量小于已确认数被拒绝且不修改原值、容量调大正常接受。",
+      "inputs": [],
+      "write_set": [
+        "tests/activity_capacity.test.js"
+      ],
+      "outputs": [
+        "tests/activity_capacity.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/activity_capacity.test.js"
+          ],
+          "pass_criteria": "容量等于已确认数接受、小于被拒绝且原值不变、调大接受三类用例通过",
+          "from_criterion": "容量改为小于当前已报名人数时被拒绝并提示"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "编写活动管理模块接口文档",
+      "parent": "W2",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "N-09",
+        "M1",
+        "C1",
+        "C2"
+      ],
+      "description": "编写 docs/activity-module.md，说明 C1、C2 接口输入输出、错误码、容量校验规则与状态判定规则，满足可维护性要求。",
+      "inputs": [],
+      "write_set": [
+        "docs/activity-module.md"
+      ],
+      "outputs": [
+        "docs/activity-module.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "capacity_below_confirmed",
+            "docs/activity-module.md"
+          ],
+          "pass_criteria": "文档包含 C1、C2 接口说明、错误码 capacity_below_confirmed 与状态判定规则",
+          "from_criterion": "签到码规则、候补顺序规则、报名与签到状态变更需有明确文档与可追溯记录"
+        }
+      ],
+      "depends_on": [
+        "W2-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "初始化报名模块目录与数据访问基座",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-03"
+      ],
+      "description": "创建 M2 报名与候补模块源码目录 src/signup/，并建立数据访问入口 src/signup/db.js：导出 getDb() 与 withTransaction(fn)，withTransaction 在单事务内执行回调并在异常时回滚。不实现任何业务逻辑，仅供后续任务引用。完成定义：目录存在、db.js 可被 require 且导出两个函数。",
+      "inputs": [],
+      "write_set": [
+        "src/signup/db.js"
+      ],
+      "outputs": [
+        "src/signup/db.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/signup/db.js"
+          ],
+          "pass_criteria": "node --check 退出码为 0，语法无误",
+          "from_criterion": "M2 模块数据访问基座可加载"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/db.test.js"
+          ],
+          "pass_criteria": "测试断言 db.js 导出 getDb 与 withTransaction 两个函数，且 withTransaction 在回调抛错时抛出原错误，测试全部通过",
+          "from_criterion": "N-03 事务能力可用"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "编写报名记录与候补队列表结构迁移",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-03"
+      ],
+      "description": "在 src/signup/schema.sql 中定义报名记录表（activity_id, student_id, status, waitlist_seq, created_at, updated_at），带 (activity_id, student_id) 唯一约束；定义候补队列所需字段 waitlist_seq 与 joined_at 及排序索引。迁移脚本需可重复执行（IF NOT EXISTS）。完成定义：SQL 文件存在且包含唯一约束与索引定义。",
+      "inputs": [
+        "src/signup/db.js"
+      ],
+      "write_set": [
+        "src/signup/schema.sql"
+      ],
+      "outputs": [
+        "src/signup/schema.sql"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "UNIQUE",
+            "src/signup/schema.sql"
+          ],
+          "pass_criteria": "输出计数大于等于 1，表明 (activity_id, student_id) 唯一约束已定义",
+          "from_criterion": "F-03 超卖判定以数据库唯一约束为准"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/schema.test.js"
+          ],
+          "pass_criteria": "测试读取 schema.sql 并断言包含 UNIQUE(activity_id, student_id)、waitlist_seq、joined_at 字段定义，测试通过",
+          "from_criterion": "D2/D3 字段与约束齐全"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现报名状态常量与状态机校验",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-03",
+        "F-04",
+        "F-05"
+      ],
+      "description": "在 src/signup/status.js 定义报名状态常量（CONFIRMED、WAITLISTED、CANCELLED）及 canTransition(from,to) 校验函数，仅允许 CONFIRMED→CANCELLED、WAITLISTED→CONFIRMED、WAITLISTED→CANCELLED 等合法迁移，其余返回 false。不涉及数据库读写。",
+      "inputs": [],
+      "write_set": [
+        "src/signup/status.js"
+      ],
+      "outputs": [
+        "src/signup/status.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/signup/status.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "N-09 状态变更规则明确"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/status.test.js"
+          ],
+          "pass_criteria": "测试断言合法迁移返回 true、非法迁移（如 CANCELLED→CONFIRMED）返回 false，全部通过",
+          "from_criterion": "F-04/F-05 状态迁移受控"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "实现报名提交（容量内原子占位与重复幂等）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C4",
+        "F-03",
+        "N-01"
+      ],
+      "description": "在 src/signup/enroll.js 实现 enroll(activityId, studentId)：在 withTransaction 内先按唯一键查已有记录，存在则直接返回已有状态（幂等）；否则统计已确认数，若小于容量则插入 CONFIRMED，否则返回已满结果。结果枚举为 已确认/已候补/已满不可候补/已截止。截止判断依赖传入的活动截止时间参数。不实现候补入队（由 L5 负责）。",
+      "inputs": [
+        "src/signup/schema.sql",
+        "src/signup/status.js"
+      ],
+      "write_set": [
+        "src/signup/enroll.js"
+      ],
+      "outputs": [
+        "src/signup/enroll.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/signup/enroll.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "C4 报名接口可加载"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/enroll.test.js"
+          ],
+          "pass_criteria": "测试覆盖：容量未满返回已确认；同一学生再次提交不新增记录且返回已有状态；已过截止返回已截止；全部通过",
+          "from_criterion": "F-03 重复报名不新增记录并返回已有状态"
+        }
+      ],
+      "depends_on": [
+        "W3-02",
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "实现候补入队与位次计算",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "F-05"
+      ],
+      "description": "在 src/signup/waitlist.js 实现 joinWaitlist(activityId, studentId) 与 getWaitlistPosition(activityId, studentId)：入队时分配严格递增 waitlist_seq 并记录 joined_at；位次按 joined_at 升序、同一时刻以 waitlist_seq 决胜计算，结果稳定可复现。仅处理候补入队与位次查询，不处理递补。",
+      "inputs": [
+        "src/signup/schema.sql"
+      ],
+      "write_set": [
+        "src/signup/waitlist.js"
+      ],
+      "outputs": [
+        "src/signup/waitlist.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/signup/waitlist.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "F-05 候补排队可加载"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/waitlist.test.js"
+          ],
+          "pass_criteria": "测试断言：连续入队 3 人位次为 1/2/3；同一 joined_at 时按 waitlist_seq 决胜且重复查询结果一致；全部通过",
+          "from_criterion": "F-05 位次稳定可复现"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现取消报名与同事务自动递补",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-04",
+        "F-05",
+        "N-03"
+      ],
+      "description": "在 src/signup/cancel.js 实现 cancel(activityId, studentId)：在 withTransaction 内将 CONFIRMED 记录置为 CANCELLED，再取候补队首（joined_at 升序、waitlist_seq 决胜）置为 CONFIRMED 并写 updated_at；重复取消返回明确失败结果且不改变计数；递补与名额释放在同一事务内完成，不触发通知。",
+      "inputs": [
+        "src/signup/waitlist.js"
+      ],
+      "write_set": [
+        "src/signup/cancel.js"
+      ],
+      "outputs": [
+        "src/signup/cancel.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/signup/cancel.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "F-04 取消报名可加载"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/cancel.test.js"
+          ],
+          "pass_criteria": "测试断言：取消后确认数减一且队首递补为已确认、位次整体前移、无重复确认；同一学生重复取消返回失败且计数不变；全部通过",
+          "from_criterion": "F-04/F-05 递补即时生效且无重复确认"
+        }
+      ],
+      "depends_on": [
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "实现 C3 报名状态视图数据组装",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "F-02",
+        "F-05"
+      ],
+      "description": "在 src/signup/view.js 实现 getSignupView(activityId, studentId)：返回 confirmed_count、remaining（容量减已确认数且不小于 0）、signup_status（可报名/已满/候补中/已截止）、waitlist_position（非候补时为空）。数据来源复用 enroll/waitlist 查询，不重复实现写入逻辑。",
+      "inputs": [
+        "src/signup/enroll.js",
+        "src/signup/waitlist.js"
+      ],
+      "write_set": [
+        "src/signup/view.js"
+      ],
+      "outputs": [
+        "src/signup/view.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/signup/view.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "C3 视图接口可加载"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/view.test.js"
+          ],
+          "pass_criteria": "测试断言：满员时 remaining 为 0 不为负、状态为已满；候补学生 waitlist_position 非空；截止后状态为已截止；全部通过",
+          "from_criterion": "F-02 剩余名额不为负且状态正确"
+        }
+      ],
+      "depends_on": [
+        "W3-04",
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "实现 C5 名单查询接口",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C5",
+        "F-08"
+      ],
+      "description": "在 src/signup/roster.js 实现 getRoster(activityId)：返回 confirmed_students（已确认学生列表）、waitlist_students（候补学生及位次）、confirmed_count。仅读查询，供 M5 名单统计消费；活动不存在时返回 activity_not_found 错误。",
+      "inputs": [
+        "src/signup/waitlist.js"
+      ],
+      "write_set": [
+        "src/signup/roster.js"
+      ],
+      "outputs": [
+        "src/signup/roster.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/signup/roster.js"
+          ],
+          "pass_criteria": "语法检查退出码为 0",
+          "from_criterion": "C5 名单接口可加载"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/roster.test.js"
+          ],
+          "pass_criteria": "测试断言：confirmed_count 等于 confirmed_students 长度；候补列表带位次且按序；不存在活动返回 activity_not_found；全部通过",
+          "from_criterion": "F-08 名单口径一致"
+        }
+      ],
+      "depends_on": [
+        "W3-04",
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "编写并发不超卖与不重复集成测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-03",
+        "N-01"
+      ],
+      "description": "在 tests/signup/concurrency.test.js 中通过真实调用 enroll 并发提交：容量 N 已有 N 人时并发 M 个不同学生请求，断言确认总数不超过 N、无重复 (activity_id, student_id) 记录、其余请求得到已满或已候补明确结果；同一学生并发重复提交只产生一条记录。测试消费 L4/L5 实现，不重写业务逻辑。",
+      "inputs": [
+        "src/signup/enroll.js",
+        "src/signup/waitlist.js"
+      ],
+      "write_set": [
+        "tests/signup/concurrency.test.js"
+      ],
+      "outputs": [
+        "tests/signup/concurrency.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/concurrency.test.js"
+          ],
+          "pass_criteria": "测试全部通过：并发后确认数不超过容量、无重复记录、每个请求返回明确结果",
+          "from_criterion": "F-03 并发下不超卖不重复"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "assert",
+            "tests/signup/concurrency.test.js"
+          ],
+          "pass_criteria": "断言计数大于 0，确认测试含真实断言",
+          "from_criterion": "N-01 并发逻辑正确性验证"
+        }
+      ],
+      "depends_on": [
+        "W3-04",
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "编写取消递补与截止边界测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-04",
+        "F-05",
+        "N-03"
+      ],
+      "description": "在 tests/signup/cancel-waitlist.test.js 中覆盖：候补队列 K 人时取消 1 个确认报名，队首递补为已确认、位次整体前移、无跳位无重复确认；截止后报名返回已截止且不新增记录；重复取消返回失败。测试消费 L4/L6/L7 实现。",
+      "inputs": [
+        "src/signup/cancel.js",
+        "src/signup/view.js"
+      ],
+      "write_set": [
+        "tests/signup/cancel-waitlist.test.js"
+      ],
+      "outputs": [
+        "tests/signup/cancel-waitlist.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/signup/cancel-waitlist.test.js"
+          ],
+          "pass_criteria": "测试全部通过：递补后队首为已确认、剩余候补位次连续前移、无重复确认；截止后报名被拒",
+          "from_criterion": "F-04/F-05 递补一致性与截止边界"
+        }
+      ],
+      "depends_on": [
+        "W3-06",
+        "W3-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "初始化签到模块目录与数据表迁移脚本",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "M3"
+      ],
+      "description": "创建 src/checkin 目录与 migrations 下签到相关表结构脚本：签到码表（activity_id、code、generated_at、valid_date）与签到记录表（activity_id、student_id、server_time、client_time、operator_id、device_id、source），签到记录表建立 (activity_id, student_id) 唯一约束。仅建表与目录，不写业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "migrations/002_checkin.sql"
+      ],
+      "outputs": [
+        "migrations/002_checkin.sql"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "UNIQUE",
+            "migrations/002_checkin.sql"
+          ],
+          "pass_criteria": "迁移脚本存在且包含签到记录表 (activity_id, student_id) 唯一约束声明",
+          "from_criterion": "F-06 同一学生对同一活动重复签到只保留一条有效记录"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W3-06",
+        "W3-07",
+        "W3-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "实现 6 位签到码生成与重新生成",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "C6"
+      ],
+      "description": "在 src/checkin/code.js 实现 generateCheckinCode(activityId)：生成固定 6 位数字码并写入签到码表，记录 generated_at 与 valid_date（活动当天）；重复调用即重新生成，覆盖旧码使旧码失效。不实现签到校验。",
+      "inputs": [
+        "migrations/002_checkin.sql"
+      ],
+      "write_set": [
+        "src/checkin/code.js"
+      ],
+      "outputs": [
+        "src/checkin/code.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/checkin/code.js"
+          ],
+          "pass_criteria": "文件语法通过检查，导出 generateCheckinCode 函数",
+          "from_criterion": "F-06 组织者在活动当天生成/查看活动绑定的固定 6 位签到码"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "实现签到码查看与当天有效性校验",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "C6"
+      ],
+      "description": "在 src/checkin/code.js 增加 getActiveCode(activityId, now) 与 validateCode(activityId, code, now)：仅当 code 与当前有效码一致且 now 属于活动当天时返回有效，否则返回 invalid_code 或 code_expired。重新生成后旧码必须判为无效。",
+      "inputs": [
+        "src/checkin/code.js"
+      ],
+      "write_set": [
+        "src/checkin/code.js"
+      ],
+      "outputs": [
+        "src/checkin/code.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/checkin/code.js"
+          ],
+          "pass_criteria": "文件语法通过，导出 validateCode 且能区分 invalid_code 与 code_expired",
+          "from_criterion": "F-06 签到码仅活动当天有效，重新生成后旧码立即失效"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "实现凭码签到与重复签到幂等",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "N-02",
+        "C6"
+      ],
+      "description": "在 src/checkin/signin.js 实现 signIn(activityId, studentId, code, clientTime)：校验码有效后写入签到记录，server_time 取服务端接收时间、client_time 作参考字段；以 (activity_id, student_id) 唯一键幂等，重复提交返回“已签到”且不新增记录；错误码被拒绝且不产生记录。",
+      "inputs": [
+        "src/checkin/code.js"
+      ],
+      "write_set": [
+        "src/checkin/signin.js"
+      ],
+      "outputs": [
+        "src/checkin/signin.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/checkin/signin.js"
+          ],
+          "pass_criteria": "文件语法通过，导出 signIn，重复签到返回已签到且不新增记录",
+          "from_criterion": "F-06 同一学生对同一活动重复签到只保留一条有效记录"
+        }
+      ],
+      "depends_on": [
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "实现签到接口限流与连续失败锁定",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "C6"
+      ],
+      "description": "在 src/checkin/ratelimit.js 实现按来源（学生/IP）的失败计数与锁定：连续失败达到阈值后锁定该来源，锁定期间即使正确码也返回 locked_out 且不产生签到记录；成功签到清零计数。提供 isLocked 与 recordFailure 接口供 signin 调用。",
+      "inputs": [
+        "src/checkin/signin.js"
+      ],
+      "write_set": [
+        "src/checkin/ratelimit.js"
+      ],
+      "outputs": [
+        "src/checkin/ratelimit.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/checkin/ratelimit.js"
+          ],
+          "pass_criteria": "文件语法通过，导出 isLocked 与 recordFailure，达到阈值后 isLocked 返回 true",
+          "from_criterion": "F-06 签到接口限流并对连续失败锁定，锁定期间正确码也不产生签到记录"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "实现 C7 已签到名单与计数查询",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "F-08",
+        "C7"
+      ],
+      "description": "在 src/checkin/query.js 实现 listCheckedIn(activityId)：返回 checked_in_students 与 checked_in_count，供 M5 统计与缺席名单使用；活动不存在返回 activity_not_found。只读查询，不修改签到状态。",
+      "inputs": [
+        "src/checkin/signin.js"
+      ],
+      "write_set": [
+        "src/checkin/query.js"
+      ],
+      "outputs": [
+        "src/checkin/query.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/checkin/query.js"
+          ],
+          "pass_criteria": "文件语法通过，导出 listCheckedIn 并返回学生列表与计数",
+          "from_criterion": "C7 提供已签到学生列表与已签到数"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "签到码生成与重新生成失效单测",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-06"
+      ],
+      "description": "编写 tests/checkin_code.test.js：断言生成码为 6 位数字、重新生成后旧码 validateCode 返回无效、非活动当天返回 code_expired。测试消费 src/checkin/code.js 真实实现。",
+      "inputs": [
+        "src/checkin/code.js"
+      ],
+      "write_set": [
+        "tests/checkin_code.test.js"
+      ],
+      "outputs": [
+        "tests/checkin_code.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/checkin_code.test.js"
+          ],
+          "pass_criteria": "测试全部通过，覆盖旧码失效与当天有效性两类断言",
+          "from_criterion": "F-06 重新生成签到码后旧码立即失效"
+        }
+      ],
+      "depends_on": [
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "签到幂等与错误码拒绝单测",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "N-02"
+      ],
+      "description": "编写 tests/checkin_signin.test.js：断言首次签到成功、重复签到返回已签到且记录数仍为 1、错误码签到被拒绝且不产生记录、server_time 与 client_time 字段均被记录。测试消费 src/checkin/signin.js 真实实现。",
+      "inputs": [
+        "src/checkin/signin.js"
+      ],
+      "write_set": [
+        "tests/checkin_signin.test.js"
+      ],
+      "outputs": [
+        "tests/checkin_signin.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/checkin_signin.test.js"
+          ],
+          "pass_criteria": "测试全部通过，重复签到后有效记录数为 1，错误码不产生记录",
+          "from_criterion": "F-06 重复签到只保留一条有效记录且错误码不产生签到记录"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "连续失败锁定单测",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "C6"
+      ],
+      "description": "编写 tests/checkin_lock.test.js：断言连续失败达到阈值后来源被锁定，锁定期间使用正确码签到返回 locked_out 且签到记录数不增加；成功签到后失败计数清零。测试消费 src/checkin/ratelimit.js 与 src/checkin/signin.js 真实实现。",
+      "inputs": [
+        "src/checkin/ratelimit.js"
+      ],
+      "write_set": [
+        "tests/checkin_lock.test.js"
+      ],
+      "outputs": [
+        "tests/checkin_lock.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/checkin_lock.test.js"
+          ],
+          "pass_criteria": "测试全部通过，锁定期间正确码不产生签到记录",
+          "from_criterion": "F-06 连续失败达到阈值则锁定，锁定期间正确码也不产生签到记录"
+        }
+      ],
+      "depends_on": [
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "签到模块文档与规则说明",
+      "parent": "W4",
+      "kind": "doc",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "N-09",
+        "C6",
+        "C7"
+      ],
+      "description": "编写 docs/checkin.md：说明签到码规则（活动级固定 6 位、仅当天有效、重新生成即失效）、签到幂等键（活动, 学生）、限流与锁定阈值、C6/C7 接口输入输出与错误码，便于排查重复签到。",
+      "inputs": [
+        "src/checkin/query.js"
+      ],
+      "write_set": [
+        "docs/checkin.md"
+      ],
+      "outputs": [
+        "docs/checkin.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "locked_out",
+            "docs/checkin.md"
+          ],
+          "pass_criteria": "文档存在且包含签到码规则、幂等键、锁定规则与错误码说明",
+          "from_criterion": "N-09 签到码规则与签到状态变更需有明确文档与可追溯记录"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "搭建离线签到模块目录与本地存储骨架",
+      "parent": "W5",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-04",
+        "M4"
+      ],
+      "description": "创建 src/offline/ 目录与 local-store.js，实现基于内存 Map 的本地待同步签到存储接口（put/list/clearPending），字段含 activity_id、student_id、operator_id、device_id、client_time、pending。仅做存储骨架，不含同步逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/offline/local-store.js"
+      ],
+      "outputs": [
+        "src/offline/local-store.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/offline/local-store.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出 put/list/clearPending 三个函数",
+          "from_criterion": "F-07 本地记录需持久化并标记待同步"
+        }
+      ],
+      "depends_on": [
+        "W4-05",
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "实现本地待同步签到记录写入与持久化标记",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-04"
+      ],
+      "description": "在 local-store.js 中实现按（活动, 学生）写入本地待同步记录，绑定 operator_id 与 device_id，pending 置 true；重复写入同一（活动, 学生）不新增条目。",
+      "inputs": [],
+      "write_set": [
+        "src/offline/local-store.js"
+      ],
+      "outputs": [
+        "src/offline/local-store.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/offline-local-store.test.js"
+          ],
+          "pass_criteria": "测试断言写入 3 条记录后 list 返回 3 条且 pending 均为 true，重复写入同一键仍为 3 条",
+          "from_criterion": "F-07 组织者按名单代记签到并标记为待同步"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "编写本地存储单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-04"
+      ],
+      "description": "新建 tests/offline-local-store.test.js，用 node:test 覆盖：写入待同步记录、重复键不新增、pending 标记、同步后 clearPending 清零。",
+      "inputs": [],
+      "write_set": [
+        "tests/offline-local-store.test.js"
+      ],
+      "outputs": [
+        "tests/offline-local-store.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/offline-local-store.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖写入、去重、pending 与清零四类断言",
+          "from_criterion": "N-04 本地记录持久化，同步成功后 pending 清零"
+        }
+      ],
+      "depends_on": [
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现离线代记签到服务端同步接口（幂等合并）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-02",
+        "M4",
+        "C8"
+      ],
+      "description": "新建 src/offline/sync.js，实现 mergeCheckin(record)，按（活动, 学生）唯一键合并到签到记录集合，已存在则 merged=false 且不新增，新记录以服务端接收时间作 server_time、保留 client_time 参考字段。",
+      "inputs": [],
+      "write_set": [
+        "src/offline/sync.js"
+      ],
+      "outputs": [
+        "src/offline/sync.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/offline/sync.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 mergeCheckin 且返回含 merged 与 server_time 字段",
+          "from_criterion": "F-07 服务端按（活动, 学生）幂等合并"
+        }
+      ],
+      "depends_on": [
+        "W4-05",
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "实现同步失败重试与待同步清零流程",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-04",
+        "N-05",
+        "C8"
+      ],
+      "description": "在 sync.js 中实现 syncPending(store, mergeFn)：遍历本地待同步记录调用 mergeCheckin，成功（含重复忽略）后 clearPending，失败保留 pending 以便重试；连续同步 3 次结果一致。",
+      "inputs": [],
+      "write_set": [
+        "src/offline/sync.js"
+      ],
+      "outputs": [
+        "src/offline/sync.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/offline-sync.test.js"
+          ],
+          "pass_criteria": "测试断言 P 条待同步连续同步 3 次后服务端签到数为 P、本地 pending 全部清零",
+          "from_criterion": "F-07 恢复后连续同步 3 次服务端签到数为 P 且本地待同步标识清零"
+        }
+      ],
+      "depends_on": [
+        "W5-04",
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "编写离线同步幂等与重试单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-02",
+        "N-04"
+      ],
+      "description": "新建 tests/offline-sync.test.js，覆盖：首次同步新增、重复上传不新增、同步失败保留 pending 后重试成功、client_time 保留且 server_time 为服务端时间。",
+      "inputs": [],
+      "write_set": [
+        "tests/offline-sync.test.js"
+      ],
+      "outputs": [
+        "tests/offline-sync.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/offline-sync.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖幂等合并、失败重试、时间字段三类断言",
+          "from_criterion": "N-02 同步接口对重复请求返回相同结果"
+        }
+      ],
+      "depends_on": [
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "实现离线代记权限边界（仅组织者，无学生自助入口）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "C8"
+      ],
+      "description": "在 sync.js 中实现 canRecordOffline(role)，仅组织者角色可代记与同步，学生调用返回拒绝；不提供学生自助离线签到函数。",
+      "inputs": [],
+      "write_set": [
+        "src/offline/sync.js"
+      ],
+      "outputs": [
+        "src/offline/sync.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/offline-permission.test.js"
+          ],
+          "pass_criteria": "测试断言组织者返回 true、学生返回 false，且模块未导出学生自助离线签到入口",
+          "from_criterion": "F-07 仅由组织者代记，不支持学生自助离线签到"
+        }
+      ],
+      "depends_on": [
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "编写离线权限边界测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-07"
+      ],
+      "description": "新建 tests/offline-permission.test.js，验证组织者可代记、学生被拒绝、模块导出清单中不存在学生自助离线签到接口。",
+      "inputs": [],
+      "write_set": [
+        "tests/offline-permission.test.js"
+      ],
+      "outputs": [
+        "tests/offline-permission.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/offline-permission.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖组织者允许、学生拒绝、无自助入口三类断言",
+          "from_criterion": "F-07 学生自助离线签到入口不存在"
+        }
+      ],
+      "depends_on": [
+        "W5-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "编写离线签到与同步规则文档",
+      "parent": "W5",
+      "kind": "doc",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-04",
+        "N-05",
+        "N-09"
+      ],
+      "description": "新建 docs/offline-checkin.md，说明离线代记流程、本地持久化与 pending 语义、幂等键（活动, 学生）、服务端接收时间与客户端参考时间口径、同设备同会话能力边界。",
+      "inputs": [],
+      "write_set": [
+        "docs/offline-checkin.md"
+      ],
+      "outputs": [
+        "docs/offline-checkin.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "（活动, 学生）",
+            "docs/offline-checkin.md"
+          ],
+          "pass_criteria": "文档存在且包含幂等键、时间口径、能力边界三节内容",
+          "from_criterion": "N-09 规则与状态变更需有明确文档"
+        }
+      ],
+      "depends_on": [
+        "W5-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "离线同步与签到记录联调集成测试",
+      "parent": "W5",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-02",
+        "N-04",
+        "N-05",
+        "C8"
+      ],
+      "description": "新建 tests/offline-integration.test.js，串联 local-store 与 sync：断网代记 P 条（含与线上重复者），恢复后连续同步 3 次，断言服务端签到数正确、pending 清零、server_time 为服务端时间且 client_time 保留。",
+      "inputs": [],
+      "write_set": [
+        "tests/offline-integration.test.js"
+      ],
+      "outputs": [
+        "tests/offline-integration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/offline-integration.test.js"
+          ],
+          "pass_criteria": "集成用例通过，验证 P 条代记去重后服务端签到数与本地状态最终一致",
+          "from_criterion": "F-07 本地与服务端最终一致，重复上传不新增记录"
+        }
+      ],
+      "depends_on": [
+        "W5-06",
+        "W5-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "初始化隐私模块目录与模块入口骨架",
+      "parent": "W6",
+      "kind": "scaffold",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "M6",
+        "C10"
+      ],
+      "description": "创建 src/privacy/ 目录与 src/privacy/index.js 模块入口骨架，导出空对象占位，不含业务逻辑，仅保证可被 require。",
+      "inputs": [],
+      "write_set": [
+        "src/privacy/index.js"
+      ],
+      "outputs": [
+        "src/privacy/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/privacy/index.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过，可被 require 不抛错",
+          "from_criterion": "F-10 隐私模块可独立加载"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "实现手机号与学号掩码函数",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-07"
+      ],
+      "description": "在 src/privacy/mask.js 实现 maskPhone 与 maskStudentNo：手机号保留前 3 后 4，中间以 * 替换；学号保留前 2 后 2，中间以 * 替换；空值返回空串，不抛异常。",
+      "inputs": [],
+      "write_set": [
+        "src/privacy/mask.js"
+      ],
+      "outputs": [
+        "src/privacy/mask.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/privacy/mask.js"
+          ],
+          "pass_criteria": "语法检查通过且导出 maskPhone、maskStudentNo 两个函数",
+          "from_criterion": "F-10 手机号与学号按最小必要原则默认脱敏"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "编写掩码函数单元测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-07"
+      ],
+      "description": "在 tests/privacy/mask.test.js 用 node:test 覆盖 maskPhone、maskStudentNo 的正常值、短值、空值场景，断言输出不含原始中间位数字。",
+      "inputs": [],
+      "write_set": [
+        "tests/privacy/mask.test.js"
+      ],
+      "outputs": [
+        "tests/privacy/mask.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/privacy/mask.test.js"
+          ],
+          "pass_criteria": "全部用例通过，掩码输出不含完整手机号或学号",
+          "from_criterion": "F-10 默认以掩码呈现"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "实现访问日志写入器（不含明文）",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-07"
+      ],
+      "description": "在 src/privacy/accessLog.js 实现 writeAccessLog(entry)：校验必填 operator_id、time、activity_id、action、scope，写入内存数组并返回记录；显式剔除或拒绝含 phone/student_no 明文字段，保证日志不含明文。",
+      "inputs": [],
+      "write_set": [
+        "src/privacy/accessLog.js"
+      ],
+      "outputs": [
+        "src/privacy/accessLog.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/privacy/accessLog.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 writeAccessLog 与 listAccessLogs",
+          "from_criterion": "F-10 每次查看或导出记录访问日志（操作者、时间、活动、动作、范围），日志不含明文"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "编写访问日志单元测试（含明文剔除断言）",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-07"
+      ],
+      "description": "在 tests/privacy/accessLog.test.js 验证写入后可按操作者/活动查询，字段齐全，且传入含 phone、student_no 的对象后日志中不出现明文。",
+      "inputs": [],
+      "write_set": [
+        "tests/privacy/accessLog.test.js"
+      ],
+      "outputs": [
+        "tests/privacy/accessLog.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/privacy/accessLog.test.js"
+          ],
+          "pass_criteria": "用例全部通过，日志记录不含明文手机号与学号",
+          "from_criterion": "F-10 日志不含明文"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "实现角色判定与视图脱敏策略",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-07",
+        "C10"
+      ],
+      "description": "在 src/privacy/policy.js 实现 resolveViewPolicy(role, action)：学生角色始终 masked=true 且 authorized=false；组织者/授权角色查看未脱敏时 masked=false、authorized=true 并需写日志；未授权导出返回 forbidden_403。",
+      "inputs": [],
+      "write_set": [
+        "src/privacy/policy.js"
+      ],
+      "outputs": [
+        "src/privacy/policy.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/privacy/policy.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 resolveViewPolicy 且返回 authorized/masked 字段",
+          "from_criterion": "F-10 学生端始终掩码；未授权导出返回 403"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "编写角色策略单元测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-07",
+        "C10"
+      ],
+      "description": "在 tests/privacy/policy.test.js 覆盖学生查看/导出始终掩码、组织者与授权角色可看未脱敏、未授权导出返回 forbidden_403 三类场景。",
+      "inputs": [],
+      "write_set": [
+        "tests/privacy/policy.test.js"
+      ],
+      "outputs": [
+        "tests/privacy/policy.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/privacy/policy.test.js"
+          ],
+          "pass_criteria": "用例全部通过，学生端 masked 恒为 true，未授权导出错误码为 forbidden_403",
+          "from_criterion": "F-10 学生端始终掩码；未授权导出返回 403"
+        }
+      ],
+      "depends_on": [
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "实现 C10 隐私访问入口（查看/导出）",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-07",
+        "M6",
+        "C10"
+      ],
+      "description": "在 src/privacy/service.js 实现 C10 接口函数：输入 operator_id、activity_id、action、scope、role 与待输出行数据，按策略决定掩码或未脱敏，授权未脱敏查看/导出时调用 writeAccessLog 写日志，未授权导出返回 forbidden_403 错误对象。",
+      "inputs": [],
+      "write_set": [
+        "src/privacy/service.js"
+      ],
+      "outputs": [
+        "src/privacy/service.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/privacy/service.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 handlePrivacyAccess 并返回 authorized/masked/log_written",
+          "from_criterion": "C10 输出 authorized、masked、log_written"
+        }
+      ],
+      "depends_on": [
+        "W6-04",
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "编写 C10 集成测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-07",
+        "C10"
+      ],
+      "description": "在 tests/privacy/service.test.js 调用 handlePrivacyAccess 验证：学生查看返回掩码行；组织者查看未脱敏返回明文且 log_written=true 并可在 listAccessLogs 查到一条不含明文日志；未授权导出返回 forbidden_403 且不写日志。",
+      "inputs": [],
+      "write_set": [
+        "tests/privacy/service.test.js"
+      ],
+      "outputs": [
+        "tests/privacy/service.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/privacy/service.test.js"
+          ],
+          "pass_criteria": "用例全部通过，未脱敏访问产生一条日志且不含明文，未授权导出返回 403",
+          "from_criterion": "F-10 授权角色查看未脱敏值或执行导出则产生一条不含明文的访问日志；未授权导出返回 403"
+        }
+      ],
+      "depends_on": [
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "编写隐私模块规则文档",
+      "parent": "W6",
+      "kind": "doc",
+      "module": "M6",
+      "sources": [
+        "F-10",
+        "N-07",
+        "N-09"
+      ],
+      "description": "在 docs/privacy.md 记录掩码规则、角色与授权矩阵、访问日志字段与不含明文约束、未授权导出 403 行为，便于排查与追溯。",
+      "inputs": [],
+      "write_set": [
+        "docs/privacy.md"
+      ],
+      "outputs": [
+        "docs/privacy.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "403",
+            "docs/privacy.md"
+          ],
+          "pass_criteria": "文档存在且包含掩码规则、角色矩阵、日志字段、403 行为说明",
+          "from_criterion": "N-09 规则与状态变更需有明确文档与可追溯记录"
+        }
+      ],
+      "depends_on": [
+        "W6-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-01",
+      "title": "定义名单统计与导出模块的领域模型与常量",
+      "parent": "W7",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "F-09",
+        "M5",
+        "C9"
+      ],
+      "description": "在 src/modules/roster/model.js 中定义视图类型常量（roster/checkin/absent）、CSV 固定字段顺序常量、以及统计结果结构（confirmedCount、checkedInCount、absentCount、rows）的构造函数与校验。不实现查询逻辑，仅提供被后续任务复用的纯数据定义。",
+      "inputs": [],
+      "write_set": [
+        "src/modules/roster/model.js"
+      ],
+      "outputs": [
+        "src/modules/roster/model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/modules/roster/model.js"
+          ],
+          "pass_criteria": "文件语法通过，导出 VIEW_TYPES 含 roster/checkin/absent 三个值，CSV_FIELDS 为固定顺序数组",
+          "from_criterion": "F-09 字段顺序固定"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/roster_model.test.js"
+          ],
+          "pass_criteria": "测试断言 VIEW_TYPES 与 CSV_FIELDS 内容与顺序，全部通过",
+          "from_criterion": "F-08 三视图口径"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-02",
+      "title": "编写领域模型常量单测",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "F-09",
+        "M5"
+      ],
+      "description": "新建 tests/roster_model.test.js，使用 node:test 断言 model.js 导出的 VIEW_TYPES、CSV_FIELDS 与统计结构构造函数的字段与顺序，覆盖非法视图类型抛错。",
+      "inputs": [],
+      "write_set": [
+        "tests/roster_model.test.js"
+      ],
+      "outputs": [
+        "tests/roster_model.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/roster_model.test.js"
+          ],
+          "pass_criteria": "测试文件执行成功，至少 3 个用例通过，含非法视图类型抛错用例",
+          "from_criterion": "F-09 字段顺序固定"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-03",
+      "title": "实现报名名单数据源查询",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "M5",
+        "C5",
+        "C9"
+      ],
+      "description": "在 src/modules/roster/rosterSource.js 中实现 listConfirmed(activityId)：消费 M2 提供的 C5（confirmed_students）获取已确认报名学生列表，返回统一行结构（student_id、name、phone、student_no、status）。不处理脱敏，脱敏由 M6 负责。",
+      "inputs": [],
+      "write_set": [
+        "src/modules/roster/rosterSource.js"
+      ],
+      "outputs": [
+        "src/modules/roster/rosterSource.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/modules/roster/rosterSource.js"
+          ],
+          "pass_criteria": "语法通过，导出 listConfirmed 函数，且内部调用注入的 C5 提供者而非自行查库",
+          "from_criterion": "F-08 组织者可查看报名名单"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-04",
+      "title": "实现签到名单与缺席名单数据源",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "M5",
+        "C7",
+        "C9"
+      ],
+      "description": "在 src/modules/roster/rosterSource.js 追加 listCheckedIn(activityId) 与 listAbsent(activityId)：签到名单消费 C7（checked_in_students），缺席名单为已确认报名减去已签到，保持与报名名单同源。缺席不得包含未确认报名者。",
+      "inputs": [],
+      "write_set": [
+        "src/modules/roster/rosterSource.js"
+      ],
+      "outputs": [
+        "src/modules/roster/rosterSource.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/modules/roster/rosterSource.js"
+          ],
+          "pass_criteria": "语法通过，导出 listCheckedIn 与 listAbsent，listAbsent 基于 listConfirmed 与 listCheckedIn 之差",
+          "from_criterion": "F-08 已签到数+缺席数=已确认报名数"
+        }
+      ],
+      "depends_on": [
+        "W7-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-05",
+      "title": "实现统计汇总（已签到/缺席/已确认计数）",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "N-06",
+        "M5",
+        "C9"
+      ],
+      "description": "在 src/modules/roster/stats.js 中实现 computeStats(activityId)，调用 rosterSource 三个列表计算 confirmedCount、checkedInCount、absentCount，并断言 checkedInCount + absentCount === confirmedCount，不一致时抛错以便暴露口径问题。",
+      "inputs": [],
+      "write_set": [
+        "src/modules/roster/stats.js"
+      ],
+      "outputs": [
+        "src/modules/roster/stats.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/modules/roster/stats.js"
+          ],
+          "pass_criteria": "语法通过，导出 computeStats，且存在计数一致性断言",
+          "from_criterion": "F-08 三个视图互相吻合"
+        }
+      ],
+      "depends_on": [
+        "W7-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-06",
+      "title": "实现 CSV 流式生成器",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "N-06",
+        "M5",
+        "C9"
+      ],
+      "description": "在 src/modules/roster/csv.js 中实现 createCsvStream(viewType, rowIterator)：按 CSV_FIELDS 固定顺序写表头，逐行从异步迭代器读取并写出，不一次性加载全表；处理逗号、双引号、换行的转义。",
+      "inputs": [],
+      "write_set": [
+        "src/modules/roster/csv.js"
+      ],
+      "outputs": [
+        "src/modules/roster/csv.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/modules/roster/csv.js"
+          ],
+          "pass_criteria": "语法通过，导出 createCsvStream，实现按行消费异步迭代器且含转义逻辑",
+          "from_criterion": "N-06 导出为流式生成"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-07",
+      "title": "实现 C9 对外接口（视图与导出统一入口）",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "F-09",
+        "M5",
+        "C9"
+      ],
+      "description": "在 src/modules/roster/index.js 中实现 C9：getRoster(activityId, viewType, format)。format=view 返回 {rows,row_count}；format=csv 返回流对象。视图与 CSV 共用同一数据源，保证行数一致；activity 不存在时抛 activity_not_found。",
+      "inputs": [],
+      "write_set": [
+        "src/modules/roster/index.js"
+      ],
+      "outputs": [
+        "src/modules/roster/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/modules/roster/index.js"
+          ],
+          "pass_criteria": "语法通过，导出 getRoster，支持 view 与 csv 两种 format 且共用数据源",
+          "from_criterion": "F-09 行数与对应视图一致"
+        }
+      ],
+      "depends_on": [
+        "W7-05",
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-08",
+      "title": "编写三视图口径一致性单测",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "M5",
+        "C9"
+      ],
+      "description": "新建 tests/roster_stats.test.js，用内存假数据（A 人确认报名、B 人签到）驱动 rosterSource 与 stats，断言 confirmedCount=A、checkedInCount=B、absentCount=A-B，且三视图行数互相对应；并覆盖签到或取消后计数更新。",
+      "inputs": [],
+      "write_set": [
+        "tests/roster_stats.test.js"
+      ],
+      "outputs": [
+        "tests/roster_stats.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/roster_stats.test.js"
+          ],
+          "pass_criteria": "测试通过，含 A/B 计数断言与三视图行数对应断言各至少 1 例",
+          "from_criterion": "F-08 给定 A 人确认、B 人签到则统计显示 B 与 A−B"
+        }
+      ],
+      "depends_on": [
+        "W7-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-09",
+      "title": "编写 CSV 导出单测（字段顺序、转义、行数一致）",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-09",
+        "N-06",
+        "M5",
+        "C9"
+      ],
+      "description": "新建 tests/roster_csv.test.js，通过 getRoster 的 csv 分支导出三种视图，断言表头字段顺序与 CSV_FIELDS 一致、行数等于对应视图 row_count、含逗号与引号的字段被正确转义、流式输出可被逐行解析。",
+      "inputs": [],
+      "write_set": [
+        "tests/roster_csv.test.js"
+      ],
+      "outputs": [
+        "tests/roster_csv.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/roster_csv.test.js"
+          ],
+          "pass_criteria": "测试通过，覆盖三种视图行数一致、表头顺序、转义三类断言",
+          "from_criterion": "F-09 行数与对应视图一致，字段顺序固定"
+        }
+      ],
+      "depends_on": [
+        "W7-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-10",
+      "title": "编写名单统计与导出接口文档",
+      "parent": "W7",
+      "kind": "doc",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "F-09",
+        "N-06",
+        "M5",
+        "C9"
+      ],
+      "description": "在 docs/modules/M5-roster.md 中记录 C9 接口输入输出、三种视图定义、CSV 固定字段顺序、计数一致性规则（已签到+缺席=已确认）、流式导出说明与错误码 activity_not_found，供集成与排查使用。",
+      "inputs": [],
+      "write_set": [
+        "docs/modules/M5-roster.md"
+      ],
+      "outputs": [
+        "docs/modules/M5-roster.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "C9",
+            "docs/modules/M5-roster.md"
+          ],
+          "pass_criteria": "文档存在且包含 C9 接口说明、三视图定义、CSV 字段顺序与一致性规则",
+          "from_criterion": "N-09 规则需有明确文档"
+        }
+      ],
+      "depends_on": [
+        "W7-07"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-01",
+      "title": "搭建端到端验收测试基座与夹具",
+      "parent": "W8",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "F-03",
+        "F-08",
+        "M5"
+      ],
+      "description": "创建 tests/e2e 目录与共享测试夹具文件 tests/e2e/fixtures.js：提供内存数据库/仓储装配、造活动、造学生、造报名等辅助函数，供后续端到端用例复用。只做夹具与目录，不写业务断言。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/fixtures.js"
+      ],
+      "outputs": [
+        "tests/e2e/fixtures.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "tests/e2e/fixtures.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出造活动/造学生/装配仓储的辅助函数",
+          "from_criterion": "端到端验收需要可复用的测试基座"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-02",
+      "title": "编写并发报名不超卖与重复报名端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-03",
+        "N-01",
+        "M2"
+      ],
+      "description": "在 tests/e2e/signup-concurrency.test.js 中消费真实报名服务：容量 N 已满时并发 M 个请求，断言确认数不超过 N 且其余得到已满/候补明确结果；同一学生重复报名不新增记录并返回已有状态。",
+      "inputs": [
+        "tests/e2e/fixtures.js"
+      ],
+      "write_set": [
+        "tests/e2e/signup-concurrency.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/signup-concurrency.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/signup-concurrency.test.js"
+          ],
+          "pass_criteria": "用例通过：确认报名数不超过容量，无重复记录，重复报名返回已有状态",
+          "from_criterion": "给定活动容量 N、已有确认报名 N 人，当同时发起 M 个报名请求，则确认报名总数不超过 N（F-03）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W2-03",
+        "W2-06",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W5-07",
+        "W6-08",
+        "W7-07",
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-03",
+      "title": "编写候补递补一致性端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-03",
+        "M2"
+      ],
+      "description": "在 tests/e2e/waitlist-promotion.test.js 中验证：候补队列按加入顺序稳定排序，取消一个确认报名后队首自动递补为已确认、位次整体前移、无跳位无重复确认，且不触发通知。",
+      "inputs": [
+        "tests/e2e/fixtures.js"
+      ],
+      "write_set": [
+        "tests/e2e/waitlist-promotion.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/waitlist-promotion.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/waitlist-promotion.test.js"
+          ],
+          "pass_criteria": "用例通过：取消后队首递补为已确认，位次前移，无重复确认",
+          "from_criterion": "给定候补队列有 K 人，当连续取消 1 个确认报名，则队首 1 人自动转为已确认并即时生效（F-04、F-05）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W2-03",
+        "W2-06",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W5-07",
+        "W6-08",
+        "W7-07",
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-04",
+      "title": "编写签到码失效与重复签到幂等端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "N-02",
+        "M3"
+      ],
+      "description": "在 tests/e2e/checkin-code.test.js 中验证：重新生成签到码后旧码签到被拒绝且不产生记录；同一学生重复签到有效记录仍为 1 条并返回已签到而非报错。",
+      "inputs": [
+        "tests/e2e/fixtures.js"
+      ],
+      "write_set": [
+        "tests/e2e/checkin-code.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/checkin-code.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/checkin-code.test.js"
+          ],
+          "pass_criteria": "用例通过：旧码被拒无记录，重复签到记录数为 1 且返回已签到",
+          "from_criterion": "当组织者重新生成签到码，则旧码立即失效；当同一学生已签到再次提交，则有效签到记录仍为 1 条（F-06）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W2-03",
+        "W2-06",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W5-07",
+        "W6-08",
+        "W7-07",
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-05",
+      "title": "编写签到失败锁定端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "M3"
+      ],
+      "description": "在 tests/e2e/checkin-lockout.test.js 中验证：连续错误码签到达到阈值后对该来源锁定，锁定期间即使提交正确码也不产生签到记录。",
+      "inputs": [
+        "tests/e2e/fixtures.js"
+      ],
+      "write_set": [
+        "tests/e2e/checkin-lockout.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/checkin-lockout.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/checkin-lockout.test.js"
+          ],
+          "pass_criteria": "用例通过：达到阈值后锁定，锁定期间正确码也不产生签到记录",
+          "from_criterion": "给定签到接口连续失败达到阈值，则对该来源锁定，锁定期间正确码也不产生签到记录（F-06）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W2-03",
+        "W2-06",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W5-07",
+        "W6-08",
+        "W7-07",
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-06",
+      "title": "编写离线代记与恢复同步幂等端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-07",
+        "N-02",
+        "N-04",
+        "N-05",
+        "M4"
+      ],
+      "description": "在 tests/e2e/offline-sync.test.js 中验证：断网期间组织者代记 P 条本地签到（绑定设备与操作者），恢复后连续同步 3 次，服务端签到数为 P（去除线上重复），本地待同步标识清零；确认学生自助离线签到入口不存在。",
+      "inputs": [
+        "tests/e2e/fixtures.js"
+      ],
+      "write_set": [
+        "tests/e2e/offline-sync.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/offline-sync.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/offline-sync.test.js"
+          ],
+          "pass_criteria": "用例通过：三次同步后服务端签到数为 P，pending 清零，无学生自助离线入口",
+          "from_criterion": "当恢复后连续同步 3 次，则服务端该活动签到数为 P，本地待同步标识清零（F-07）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W2-03",
+        "W2-06",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W5-07",
+        "W6-08",
+        "W7-07",
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-07",
+      "title": "编写三视图与 CSV 导出行数一致端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-08",
+        "F-09",
+        "N-06",
+        "M5"
+      ],
+      "description": "在 tests/e2e/views-export.test.js 中验证：活动有 A 人确认报名、B 人签到，统计页显示已签到 B、缺席 A−B，报名名单/签到名单/缺席名单三视图与导出 CSV 行数互相对应，CSV 字段顺序固定。",
+      "inputs": [
+        "tests/e2e/fixtures.js"
+      ],
+      "write_set": [
+        "tests/e2e/views-export.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/views-export.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/views-export.test.js"
+          ],
+          "pass_criteria": "用例通过：已签到 B、缺席 A−B，三视图与 CSV 行数一致",
+          "from_criterion": "给定活动有 A 人确认报名、B 人签到，则统计页显示已签到 B、缺席 A−B，三个视图与导出 CSV 行数互相对应（F-08、F-09）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W2-03",
+        "W2-06",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W5-07",
+        "W6-08",
+        "W7-07",
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-08",
+      "title": "编写脱敏展示与访问留痕端到端用例",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-10",
+        "N-07",
+        "M6"
+      ],
+      "description": "在 tests/e2e/privacy-audit.test.js 中验证：含手机号/学号的名单视图与导出默认掩码，学生端始终掩码；授权角色查看未脱敏或导出产生一条不含明文的访问日志；未授权导出返回 403。",
+      "inputs": [
+        "tests/e2e/fixtures.js"
+      ],
+      "write_set": [
+        "tests/e2e/privacy-audit.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/privacy-audit.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/privacy-audit.test.js"
+          ],
+          "pass_criteria": "用例通过：默认掩码，授权查看/导出写不含明文日志，未授权导出返回 403",
+          "from_criterion": "当授权角色查看未脱敏值或执行导出，则产生一条不含明文的访问日志；当未授权用户导出，则返回 403（F-10）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W2-03",
+        "W2-06",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W5-07",
+        "W6-08",
+        "W7-07",
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-09",
+      "title": "编写并发压测脚本并留档结果",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "N-01",
+        "F-03",
+        "M2"
+      ],
+      "description": "创建 scripts/loadtest-signup.js：以 100 并发 / 1000 报名对真实报名服务压测一次，输出确认数、超卖数、重复数等指标到 docs/loadtest-report.md 留档。脚本只做压测与统计，不改业务实现。",
+      "inputs": [],
+      "write_set": [
+        "scripts/loadtest-signup.js",
+        "docs/loadtest-report.md"
+      ],
+      "outputs": [
+        "scripts/loadtest-signup.js",
+        "docs/loadtest-report.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "scripts/loadtest-signup.js"
+          ],
+          "pass_criteria": "脚本语法通过且 docs/loadtest-report.md 存在并记录 100 并发/1000 报名的压测结果",
+          "from_criterion": "开发前用 100 并发 / 1000 报名压测一次并留档（N-01）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-09",
+        "W2-03",
+        "W2-06",
+        "W3-06",
+        "W3-07",
+        "W3-08",
+        "W4-05",
+        "W4-06",
+        "W5-07",
+        "W6-08",
+        "W7-07",
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-10",
+      "title": "汇总端到端验收报告并核对覆盖",
+      "parent": "W8",
+      "kind": "doc",
+      "module": "M5",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-10",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06",
+        "N-07",
+        "M5"
+      ],
+      "description": "编写 docs/e2e-acceptance-report.md：逐条列出验收标准与对应测试文件、执行命令与结果，确认 F-03 至 F-10 及 N-01 至 N-07 均有端到端覆盖，标注未覆盖项与原因。",
+      "inputs": [
+        "docs/loadtest-report.md"
+      ],
+      "write_set": [
+        "docs/e2e-acceptance-report.md"
+      ],
+      "outputs": [
+        "docs/e2e-acceptance-report.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "F-0",
+            "docs/e2e-acceptance-report.md"
+          ],
+          "pass_criteria": "报告存在且覆盖 F-03 至 F-10 每条验收标准与对应测试文件、执行命令",
+          "from_criterion": "按验收标准做端到端验证并留档（W8 集成与端到端验收）"
+        }
+      ],
+      "depends_on": [
+        "W8-02",
+        "W8-03",
+        "W8-04",
+        "W8-05",
+        "W8-06",
+        "W8-07",
+        "W8-08",
+        "W8-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "工程骨架与测试基座",
+      "module": "M2",
+      "summary": "搭建项目工程骨架、数据库连接与迁移、唯一约束与事务能力的确认（DEC-01 前置），以及测试基座（单元/集成测试、并发压测脚本骨架）。",
+      "sources": [
+        "N-01",
+        "F-03",
+        "M2",
+        "C4"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "活动管理模块实现",
+      "module": "M1",
+      "summary": "实现活动创建与编辑、容量校验（不得小于已确认报名数）、活动列表与详情视图数据，对外提供 C1、C2。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "M1",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "报名与候补模块实现",
+      "module": "M2",
+      "summary": "实现报名提交（并发不超卖、重复幂等）、取消报名、候补排队与同事务自动递补，提供 C3、C4、C5。",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-05",
+        "N-01",
+        "N-03",
+        "M2",
+        "C3",
+        "C4",
+        "C5"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "签到码与在线签到模块实现",
+      "module": "M3",
+      "summary": "实现 6 位签到码生成/查看与重新生成失效、凭码签到校验、重复签到幂等、限流与连续失败锁定，提供 C6、C7。",
+      "sources": [
+        "F-06",
+        "M3",
+        "C6",
+        "C7"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "离线签到与恢复同步模块实现",
+      "module": "M4",
+      "summary": "实现组织者离线代记签到、本地持久化与待同步标记、恢复后按（活动, 学生）幂等合并同步，提供 C8。",
+      "sources": [
+        "F-07",
+        "N-02",
+        "N-04",
+        "N-05",
+        "M4",
+        "C8"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "隐私脱敏与访问控制模块实现",
+      "module": "M6",
+      "summary": "实现手机号与学号默认掩码、学生端始终掩码、未脱敏查看与导出的访问日志（不含明文）、未授权导出 403，提供 C10。",
+      "sources": [
+        "F-10",
+        "N-07",
+        "M6",
+        "C10"
+      ]
+    },
+    {
+      "code": "W7",
+      "title": "名单统计与 CSV 导出模块实现",
+      "module": "M5",
+      "summary": "实现报名名单、签到统计与缺席名单视图（口径一致），以及流式 CSV 导出，提供 C9。",
+      "sources": [
+        "F-08",
+        "F-09",
+        "N-06",
+        "M5",
+        "C9"
+      ]
+    },
+    {
+      "code": "W8",
+      "title": "集成与端到端验收",
+      "module": "M5",
+      "summary": "打通各模块接口，按验收标准做端到端验证：并发不超卖压测留档、候补递补一致性、签到幂等与锁定、离线同步、三视图与导出行数一致、脱敏与留痕。",
+      "sources": [
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-10",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06",
+        "N-07",
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
