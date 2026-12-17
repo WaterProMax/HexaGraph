@@ -1,0 +1,1986 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "创建单文件 HTML 骨架",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-06",
+        "C1"
+      ],
+      "description": "在工作区根目录创建 index.html，只写文档骨架：DOCTYPE、lang、charset UTF-8、viewport、title，以及样式段 / 页面结构段 / 脚本段三段占位注释，顺序固定为样式在前、结构居中、脚本在后。不引入任何外部资源，不写内联事件属性。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "DOCTYPE html",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码 0 且输出计数不小于 1，index.html 存在并以 DOCTYPE html 开头",
+          "from_criterion": "F-04 原生单文件实现"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "viewport",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，说明移动端视口元信息已写入",
+          "from_criterion": "N-03 浏览器兼容性（桌面与移动端）"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "写入内联样式段",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-04",
+        "N-06"
+      ],
+      "description": "在 index.html 的 head 内填写 style 段：页面居中布局、数值区域大号字、按钮基础可读样式与足够对比度；不引入外部字体、动画、主题切换或深浅色模式。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "text-align",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，样式段已包含居中相关声明",
+          "from_criterion": "F-04 全部功能由单文件内原生 CSS 构成"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "prefers-color-scheme",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码非 0（无匹配），确认未引入主题切换",
+          "from_criterion": "N-06 不做主题与品牌视觉"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "写入数值区域与唯一按钮结构",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-04",
+        "C1"
+      ],
+      "description": "在 index.html 的 body 中写入静态结构：一个带 aria-live=\"polite\" 的数值文本容器，初始文本恰为 0；一个原生 button 元素，文本为 +1，全页仅此一个按钮。不使用内联 onclick。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "aria-live=\"polite\"",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，数值区域带 aria-live=\"polite\"",
+          "from_criterion": "N-04 计数区域使用 aria-live=\"polite\""
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "button",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，页面存在原生 button 承载 +1",
+          "from_criterion": "F-01 存在唯一一个可点击的 +1 按钮"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "写入脚本段占位与元素引用",
+      "parent": "W1",
+      "kind": "stub",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-06",
+        "C2"
+      ],
+      "description": "在 index.html 末尾写入内联 script 段：通过 getElementById 取得数值容器与按钮两个引用并存于变量，留出后续递增函数的位置。本任务不实现任何递增行为，仅建立 C1 到 C2 的接线点。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "getElementById",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，脚本段已取得 C1 暴露的两个元素引用",
+          "from_criterion": "C1 提供 counter_display 与 increment_button"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "onclick",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码非 0（无匹配），确认未使用内联事件属性",
+          "from_criterion": "N-06 不使用内联事件属性"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "编写手工验收清单文档",
+      "parent": "W1",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-05",
+        "N-06"
+      ],
+      "description": "新建 docs/manual-verification.md，逐条列出 W1 的手工检查步骤：本地双击打开文件、断网后重新打开、开发者工具 Network 面板确认无请求、确认源码无外部 script src 与 link href、确认无权限弹窗。只写检查步骤，不改动 index.html。",
+      "inputs": [],
+      "write_set": [
+        "docs/manual-verification.md"
+      ],
+      "outputs": [
+        "docs/manual-verification.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "Network",
+            "docs/manual-verification.md"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，清单含 Network 面板无请求的检查步骤",
+          "from_criterion": "F-04 开发者工具 Network 面板无任何网络请求"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "断网",
+            "docs/manual-verification.md"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，清单含断网离线打开步骤",
+          "from_criterion": "N-05 不发起任何网络请求"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "编写单文件与段顺序断言测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-06"
+      ],
+      "description": "新建 tests/test_single_file.py，用 pytest 读取 index.html 断言：文件唯一且为单文件交付、不出现指向外部地址的 script src 与 link href、不出现 http 或 https 字面量、style 段位置早于 body、script 段位置晚于 body。不得在测试内重写被测页面。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_single_file.py"
+      ],
+      "outputs": [
+        "tests/test_single_file.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_single_file.py"
+          ],
+          "pass_criteria": "退出码 0，全部断言通过，证明无外部资源引用且三段顺序为样式、结构、脚本",
+          "from_criterion": "F-04 源码中不存在指向外部地址的 script src、link href"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "def test_",
+            "tests/test_single_file.py"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 2，确认覆盖外部引用与段顺序两类断言",
+          "from_criterion": "N-06 结构顺序为样式、页面结构、脚本"
+        }
+      ],
+      "depends_on": [
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "编写可访问性标记断言测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-04",
+        "C1",
+        "F-01"
+      ],
+      "description": "新建 tests/test_a11y_markup.py，用 pytest 断言 index.html 的静态标记：数值容器带 aria-live=\"polite\"、页面恰好一个 button 元素、按钮文本含 +1、数值容器初始文本为 0、无 tabindex 负值阻断键盘聚焦。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_a11y_markup.py"
+      ],
+      "outputs": [
+        "tests/test_a11y_markup.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_a11y_markup.py"
+          ],
+          "pass_criteria": "退出码 0，全部断言通过，证明 C1 的两项输出均按 N-04 交付",
+          "from_criterion": "N-04 使用原生 button 承载 +1 且计数区域使用 aria-live=\"polite\""
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "def test_",
+            "tests/test_a11y_markup.py"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 3，覆盖 aria-live、按钮唯一、初始文本为 0",
+          "from_criterion": "F-01 页面显示的数值文本恰为 0 且按钮唯一"
+        }
+      ],
+      "depends_on": [
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "编写无网络与无持久化断言测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-05",
+        "N-02",
+        "F-04"
+      ],
+      "description": "新建 tests/test_no_network_persist.py，用 pytest 扫描 index.html 的内联脚本，断言不出现 fetch、XMLHttpRequest、sendBeacon、WebSocket、localStorage、sessionStorage、document.cookie 等标识符，保证离线可用且不残留本地数据。",
+      "inputs": [],
+      "write_set": [
+        "tests/test_no_network_persist.py"
+      ],
+      "outputs": [
+        "tests/test_no_network_persist.py"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_no_network_persist.py"
+          ],
+          "pass_criteria": "退出码 0，全部断言通过，证明脚本无网络请求与持久化写入",
+          "from_criterion": "N-05 无埋点、无外部脚本，不采集不上报数据"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "localStorage",
+            "tests/test_no_network_persist.py"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，确认持久化关键字已被显式覆盖",
+          "from_criterion": "N-02 不写入 localStorage 等持久化存储"
+        }
+      ],
+      "depends_on": [
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "编写交付打开方式说明",
+      "parent": "W1",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-03"
+      ],
+      "description": "新建 README.md，说明交付物为单个 index.html、验收以本地双击 file 方式打开、支持 Chrome/Edge/Firefox/Safari 当前主流版本、IE11 不承诺、无任何外部依赖。不改动任何源码文件。",
+      "inputs": [],
+      "write_set": [
+        "README.md"
+      ],
+      "outputs": [
+        "README.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "index.html",
+            "README.md"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，说明文档指明交付物为单个 index.html",
+          "from_criterion": "F-04 单文件交付形态"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "Safari",
+            "README.md"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，说明文档写明目标浏览器范围",
+          "from_criterion": "N-03 支持 Chrome、Edge、Firefox、Safari 当前主流版本"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "汇总运行全部结构与离线校验测试",
+      "parent": "W1",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-05",
+        "C1"
+      ],
+      "description": "在完整 index.html 与三个测试文件就位后，一次性运行 tests 目录全部用例，确认单文件形态、段顺序、可访问性标记、无网络与无持久化四类校验在同一份交付物上同时通过，作为 W2/W3 动手前的验证基座。",
+      "inputs": [],
+      "write_set": [
+        "docs/verification-report.md"
+      ],
+      "outputs": [
+        "docs/verification-report.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests"
+          ],
+          "pass_criteria": "退出码 0，tests 目录全部用例通过且无失败与错误",
+          "from_criterion": "F-04 F-01 至 F-03 在离线单文件下成立的前提基座"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "通过",
+            "docs/verification-report.md"
+          ],
+          "pass_criteria": "命令退出码 0 且计数不小于 1，报告记录了本次全量校验的通过结论",
+          "from_criterion": "N-05 离线打开无网络请求的核验留痕"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-07",
+        "W1-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "创建单文件 index.html 骨架（样式/结构/脚本三段占位）",
+      "parent": "W2",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-06",
+        "C1"
+      ],
+      "description": "新建 index.html，写入 HTML5 文档类型、lang=\"zh-CN\"、charset 与 viewport meta，并按 N-06 要求预留三段顺序占位注释（style 段、body 结构段、script 段）。此任务只建骨架，不写具体样式、DOM 与脚本逻辑，不引入任何外部资源引用。完成定义：文件存在且可被 grep 找到 DOCTYPE 声明。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "DOCTYPE",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码为 0，index.html 存在并含 HTML5 DOCTYPE 声明",
+          "from_criterion": "N-06 交付为单个 HTML 文件"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "写入内联样式：居中布局、大号数字、按钮基础样式与可读对比度",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "N-04",
+        "N-06",
+        "F-01"
+      ],
+      "description": "在 index.html 的内联 style 段实现：页面居中容器 .counter-panel、大号数字文本样式、按钮基础样式（内边距、圆角、可点击尺寸），文字色与背景色使用高对比度取值（深色文字浅色背景）并定义为可读取的自定义属性。不添加动画、主题切换或品牌视觉。完成定义：style 段含 .counter-panel 规则且页面无外部样式引用。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "counter-panel",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码为 0，index.html 中存在 .counter-panel 居中容器样式规则",
+          "from_criterion": "N-04 数值文本与背景对比度满足正常阅读，不依赖颜色单独传达信息"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "写入页面结构：唯一 +1 按钮与 aria-live 数值区域",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-04",
+        "C1"
+      ],
+      "description": "在 body 结构段写入：数值显示元素 id=\"counter\"，带 aria-live=\"polite\" 与 role=\"status\"，初始文本恰为 0；唯一一个原生 button，id=\"increment\"，type=\"button\"，可读文本为「+1」。不使用内联事件属性（不写 onclick），不额外添加其他按钮或控件。完成定义：两个元素按 C1 契约存在且属性齐全。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "aria-live",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码为 0，数值区域带 aria-live 属性",
+          "from_criterion": "F-01 页面显示数值文本恰为 0 且存在唯一可点击的「+1」按钮"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "id=\\\"increment\\\"",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码为 0，存在 id 为 increment 的按钮元素",
+          "from_criterion": "N-04 使用原生 button 元素承载「+1」"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "补齐全键盘可达与焦点可见样式",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "N-04",
+        "F-01"
+      ],
+      "description": "为 #increment 增加 :focus-visible 可见焦点轮廓样式，确保不使用 tabindex 改动原生 Tab 顺序、不使用 div 冒充按钮、数值区域不设 aria-hidden，按钮具备可读文本且可被 Enter/Space 触发（原生 button 语义）。完成定义：样式表含 focus-visible 规则，且结构层无 tabindex 与 aria-hidden 干扰。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "focus-visible",
+            "index.html"
+          ],
+          "pass_criteria": "命令退出码为 0，样式表中存在 focus-visible 焦点可见规则",
+          "from_criterion": "N-04 可 Tab 聚焦、键盘触发，计数区域使用 aria-live=polite"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "编写页面结构断言测试 tests/page-structure.test.mjs",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-04",
+        "C1"
+      ],
+      "description": "新建 tests/page-structure.test.mjs，用 node:test + node:fs 读取真实 index.html 并断言：页面恰好一个 button 元素；该按钮文本为 +1 且含 type=\"button\"；存在 id=\"counter\" 的元素且其初始文本为 0；该元素含 aria-live=\"polite\"。测试只做结构与文本断言，不在测试内重建被测页面。完成定义：测试文件存在且全部用例通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/page-structure.test.mjs"
+      ],
+      "outputs": [
+        "tests/page-structure.test.mjs"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/page-structure.test.mjs"
+          ],
+          "pass_criteria": "全部用例通过、退出码为 0，输出显示通过数与失败数为 0",
+          "from_criterion": "F-01 页面显示数值文本恰为 0 且存在唯一一个可点击的「+1」按钮"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "编写无外部资源与无网络依赖测试 tests/no-external-resources.test.mjs",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-05",
+        "N-02"
+      ],
+      "description": "新建 tests/no-external-resources.test.mjs，读取真实 index.html 并断言：不含 http:// 或 https:// 字样；不含带 src 的 script 标签；不含带 href 的 link 标签；不含 fetch、XMLHttpRequest、localStorage、sessionStorage、document.cookie 等调用。完成定义：断言全部通过，证明页面离线可打开且无持久化写入。",
+      "inputs": [],
+      "write_set": [
+        "tests/no-external-resources.test.mjs"
+      ],
+      "outputs": [
+        "tests/no-external-resources.test.mjs"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/no-external-resources.test.mjs"
+          ],
+          "pass_criteria": "全部用例通过、退出码为 0，无外部地址与存储调用断言均成立",
+          "from_criterion": "F-04 源码中不存在指向外部地址的 script src / link href，且无网络请求"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "编写结构顺序与无内联事件测试 tests/structure-order.test.mjs",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-06",
+        "F-04"
+      ],
+      "description": "新建 tests/structure-order.test.mjs，断言 index.html 中 style 段起始位置早于 body 结构段、body 结构段早于 script 段起始位置；并断言标签上不存在 on 开头的内联事件属性（如 onclick、onkeydown）。完成定义：顺序与内联事件两类断言全部通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/structure-order.test.mjs"
+      ],
+      "outputs": [
+        "tests/structure-order.test.mjs"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/structure-order.test.mjs"
+          ],
+          "pass_criteria": "全部用例通过、退出码为 0，顺序断言与无内联事件断言均成立",
+          "from_criterion": "N-06 交付为单个 HTML 文件，结构顺序为样式、页面结构、脚本，不使用内联事件属性"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "编写可访问性对比度与语义测试 tests/accessibility.test.mjs",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-04",
+        "F-01"
+      ],
+      "description": "新建 tests/accessibility.test.mjs，从 index.html 中解析出文字色与背景色（十六进制或 rgb），按 WCAG 相对亮度公式计算对比度并断言不低于 4.5:1；同时断言按钮含可读文本、不含 tabindex=\"-1\"、数值区域含 aria-live=\"polite\"。完成定义：对比度与语义断言全部通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/accessibility.test.mjs"
+      ],
+      "outputs": [
+        "tests/accessibility.test.mjs"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/accessibility.test.mjs"
+          ],
+          "pass_criteria": "全部用例通过、退出码为 0，计算出的对比度数值不低于 4.5",
+          "from_criterion": "N-04 数值文本与背景对比度满足正常阅读，按钮可 Tab 聚焦、键盘触发，计数区域带 aria-live=polite"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "编写可访问性实现与手工核对说明 docs/w2-accessibility-notes.md",
+      "parent": "W2",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "N-04",
+        "F-01"
+      ],
+      "description": "新建 docs/w2-accessibility-notes.md，记录本包可访问性口径：原生 button 承载 +1、Tab 聚焦与 Enter/Space 触发的手工核对步骤、aria-live=\"polite\" 的读屏感知说明、对比度取值与检查方法、focus-visible 焦点样式说明。只写文档，不改代码。完成定义：文档含上述四类说明。",
+      "inputs": [],
+      "write_set": [
+        "docs/w2-accessibility-notes.md"
+      ],
+      "outputs": [
+        "docs/w2-accessibility-notes.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "可访问性",
+            "docs/w2-accessibility-notes.md"
+          ],
+          "pass_criteria": "命令退出码为 0，文档包含可访问性说明章节且覆盖键盘触发与 aria-live 核对步骤",
+          "from_criterion": "N-04 使用原生 button、可 Tab 聚焦与键盘触发、计数区域使用 aria-live=polite"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "输出 C1 接口契约说明 docs/w2-contract.md 交付 W3 使用",
+      "parent": "W2",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "C1",
+        "M1",
+        "F-01"
+      ],
+      "description": "新建 docs/w2-contract.md，明确 M1 提供给 M2 的 C1 契约：counter_display 的元素 id 为 counter、初始文本为 0、带 aria-live=\"polite\"；increment_button 的元素 id 为 increment、为页面上唯一 button、文本 +1；以及实现约束（不写持久化、不在 M1 内绑定逻辑）。文档必须能被执行 W3 的开发者直接照做。完成定义：文档含两个接口名称与对应选择器。",
+      "inputs": [],
+      "write_set": [
+        "docs/w2-contract.md"
+      ],
+      "outputs": [
+        "docs/w2-contract.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "counter_display",
+            "docs/w2-contract.md"
+          ],
+          "pass_criteria": "命令退出码为 0，文档包含 counter_display 与 increment_button 的选择器约定",
+          "from_criterion": "C1 counter_display 与 increment_button 提供给 M2 消费"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "创建计数模块骨架 src/counter.js",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "F-01",
+        "C2",
+        "M2"
+      ],
+      "description": "新建 src/counter.js，声明 createCounter 工厂并导出（CommonJS 与浏览器全局二选一，保持简单）；此时只留函数签名与默认返回值，count 初始为 0，不写任何 DOM 逻辑。完成定义：文件存在且语法检查通过。",
+      "inputs": [],
+      "write_set": [
+        "src/counter.js"
+      ],
+      "outputs": [
+        "src/counter.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/counter.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "F-01 初始显示"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W2-04",
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "实现内存计数状态与单一递增函数",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "N-02",
+        "C2"
+      ],
+      "description": "在 src/counter.js 中实现 createCounter：内部用内存变量保存 count，初始 0；increment 使 count 加一并返回新值；getText 返回 String(count)。不引入任何持久化存储与网络调用。完成定义：模块可被测试直接 require 并驱动。",
+      "inputs": [
+        "src/counter.js"
+      ],
+      "write_set": [
+        "src/counter.js"
+      ],
+      "outputs": [
+        "src/counter.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/counter.js"
+          ],
+          "pass_criteria": "退出码为 0，实现后的模块仍通过语法检查",
+          "from_criterion": "F-02 点击递增"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现按钮点击监听绑定 src/main.js",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "N-06",
+        "C2"
+      ],
+      "description": "新建 src/main.js：按 id 取数值区域与「+1」按钮，用 addEventListener('click', ...) 绑定监听，每次点击调用 increment 并调用渲染函数更新文本；不使用内联事件属性，不写持久化。完成定义：文件存在且语法正确。",
+      "inputs": [
+        "src/counter.js"
+      ],
+      "write_set": [
+        "src/main.js"
+      ],
+      "outputs": [
+        "src/main.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/main.js"
+          ],
+          "pass_criteria": "退出码为 0，且源码中通过 addEventListener 绑定 click",
+          "from_criterion": "F-02 点击递增"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "渲染入口 render 写入文本区域",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "N-04",
+        "N-06",
+        "C2"
+      ],
+      "description": "新建 src/render.js：导出 render(element, text)，把计数文本统一写入 element.textContent，并检查目标元素带 aria-live=\"polite\"，不满足时抛错。保证全页只有这一处渲染入口。完成定义：文件存在、语法正确、渲染逻辑集中。",
+      "inputs": [
+        "src/counter.js"
+      ],
+      "write_set": [
+        "src/render.js"
+      ],
+      "outputs": [
+        "src/render.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/render.js"
+          ],
+          "pass_criteria": "退出码为 0，导出单一 render 函数",
+          "from_criterion": "N-04 可访问性（aria-live=\"polite\"）"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "单测：初始为 0 与单次点击为 1",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-01",
+        "F-02",
+        "C2"
+      ],
+      "description": "新建 tests/counter_initial.test.js，用 node:test + assert 断言 createCounter 初始 getText() 为 '0'，调用一次 increment 后为 '1'。只消费 src/counter.js 的真实实现。完成定义：测试文件可被执行且全绿。",
+      "inputs": [
+        "src/counter.js"
+      ],
+      "write_set": [
+        "tests/counter_initial.test.js"
+      ],
+      "outputs": [
+        "tests/counter_initial.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/counter_initial.test.js"
+          ],
+          "pass_criteria": "全部用例通过，初始为 '0'、点击一次为 '1' 两个断言均成立",
+          "from_criterion": "F-01 初始显示为 0 且可点击递增"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "单测：连续点击 1/5/10/20 次与快速连点 10 次",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "C2"
+      ],
+      "description": "新建 tests/counter_sequence.test.js，对 N 取 1、5、10、20 各驱动一次连续点击并断言结果等于 N；再在无延迟循环中连点 10 次（模拟间隔小于 100ms）断言结果为 '10'，不丢步不重复。",
+      "inputs": [
+        "src/counter.js"
+      ],
+      "write_set": [
+        "tests/counter_sequence.test.js"
+      ],
+      "outputs": [
+        "tests/counter_sequence.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/counter_sequence.test.js"
+          ],
+          "pass_criteria": "四组 N 与快速连点 10 次的断言全部通过",
+          "from_criterion": "F-02 连续点击 N 次等于 N，快速连点 10 次为 10"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "单测：新建实例归零（对应刷新行为）",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "N-02",
+        "C2"
+      ],
+      "description": "新建 tests/counter_reset.test.js，断言两次独立 createCounter 实例互不共享状态：第一个实例点到 5 后，第二个新实例初始仍为 '0'，再点一次为 '1'，对应刷新归零语义。",
+      "inputs": [
+        "src/counter.js"
+      ],
+      "write_set": [
+        "tests/counter_reset.test.js"
+      ],
+      "outputs": [
+        "tests/counter_reset.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/counter_reset.test.js"
+          ],
+          "pass_criteria": "新实例初始为 '0'、点一次为 '1'，且与旧实例计数无关联，全部断言通过",
+          "from_criterion": "F-03 刷新或重新打开后显示 0，再点击为 1"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "单测：源码不含任何持久化存储调用",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "N-02",
+        "F-03"
+      ],
+      "description": "新建 tests/no_persistence.test.js，读取 src/counter.js 与 src/main.js 文本，断言不出现 localStorage、sessionStorage、document.cookie、indexedDB 等字样，确保 N-02 的存储边界不被破坏。",
+      "inputs": [
+        "src/counter.js",
+        "src/main.js"
+      ],
+      "write_set": [
+        "tests/no_persistence.test.js"
+      ],
+      "outputs": [
+        "tests/no_persistence.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/no_persistence.test.js"
+          ],
+          "pass_criteria": "扫描用例通过，两个源文件中均未命中任何持久化存储 API",
+          "from_criterion": "N-02 不写入任何持久化存储"
+        }
+      ],
+      "depends_on": [
+        "W3-02",
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "集成：把计数逻辑内联进单文件 index.html",
+      "parent": "W3",
+      "kind": "integration",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-04",
+        "N-06",
+        "C1",
+        "C2"
+      ],
+      "description": "将 src/counter.js、src/render.js、src/main.js 的逻辑内联进 index.html 的 <script> 段，不使用内联事件属性、不出现外部 <script src> 或 <link href>；同时新建 tests/single_file.test.js 读取 index.html 断言内联脚本含递增与事件绑定、且无外部资源引用。",
+      "inputs": [
+        "src/main.js",
+        "src/render.js"
+      ],
+      "write_set": [
+        "index.html",
+        "tests/single_file.test.js"
+      ],
+      "outputs": [
+        "index.html",
+        "tests/single_file.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/single_file.test.js"
+          ],
+          "pass_criteria": "index.html 中存在内联计数脚本与 addEventListener 绑定，且无外部 script/link 引用，用例全通过",
+          "from_criterion": "F-04 原生单文件实现，无外部资源"
+        }
+      ],
+      "depends_on": [
+        "W3-03",
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "单测：点击到渲染的耗时阈值",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "N-01",
+        "C2"
+      ],
+      "description": "新建 tests/counter_perf.test.js，使用 process.hrtime.bigint 测量一次 increment + render 的耗时，断言单次耗远小于 100ms（并给出 100 次平均），验证 N-01 的可感知延迟要求。",
+      "inputs": [
+        "src/counter.js",
+        "src/render.js"
+      ],
+      "write_set": [
+        "tests/counter_perf.test.js"
+      ],
+      "outputs": [
+        "tests/counter_perf.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/counter_perf.test.js"
+          ],
+          "pass_criteria": "耗时断言通过：单次 increment+render 小于 100ms",
+          "from_criterion": "N-01 点击到数字更新延迟在 100ms 内"
+        }
+      ],
+      "depends_on": [
+        "W3-02",
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "编写 DOM 测试夹具 tests/dom-harness.js",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "C1",
+        "C2",
+        "F-02"
+      ],
+      "description": "为后续端到端用例提供最小 DOM 夹具：提供 document.getElementById/createElement、addEventListener/dispatchEvent/click、textContent 等桩对象，并导出 loadPage(filePath) —— 读取 index.html、抽出内联 <style> 与 <script>，在桩环境中执行脚本，返回 { display, button, countButtons(), click(), keyActivate(key) }。本任务只写夹具文件，不改动 index.html，也不实现任何计数业务逻辑（业务逻辑必须来自 index.html 的真实脚本）。",
+      "inputs": [],
+      "write_set": [
+        "tests/dom-harness.js"
+      ],
+      "outputs": [
+        "tests/dom-harness.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "tests/dom-harness.js"
+          ],
+          "pass_criteria": "命令退出码为 0，文件无语法错误。",
+          "from_criterion": "C1/C2 需要可执行的 DOM 环境来驱动真实实现"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "module.exports",
+            "tests/dom-harness.js"
+          ],
+          "pass_criteria": "输出计数不小于 1，说明夹具对外导出了 loadPage，后续用例可复用。",
+          "from_criterion": "C1 提供的 counter_display / increment_button 需被测试读取"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "整合最终单文件的结构与样式段",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-04",
+        "N-04",
+        "N-06",
+        "C1",
+        "DEC-02",
+        "DEC-03"
+      ],
+      "description": "在交付文件 index.html 中按「样式 → 页面结构 → 脚本」三段顺序落地最终骨架：<style> 内联居中大号数字与按钮样式；数值区域 id=counter 且带 aria-live=\"polite\"，初始文本为 0；页面上仅有一个原生 <button id=\"increment\">+1</button>。不得出现 <script src>、<link href>、http(s) 外部地址与内联 onclick 属性。脚本段此任务只留空占位，不写计数逻辑。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "aria-live",
+            "index.html"
+          ],
+          "pass_criteria": "输出计数不小于 1，数值区域带 aria-live 属性。",
+          "from_criterion": "N-04 可访问性：计数区域使用 aria-live=\"polite\""
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "button",
+            "index.html"
+          ],
+          "pass_criteria": "输出计数不小于 1，页面存在原生 button 元素承载「+1」。",
+          "from_criterion": "F-01 验收：页面上存在唯一一个可点击的「+1」按钮"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W1-02",
+        "W1-03",
+        "W1-04",
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "内联计数脚本：单一递增函数与统一渲染",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-02",
+        "N-06",
+        "C2",
+        "DEC-01"
+      ],
+      "description": "在 index.html 的脚本段（文件末尾）实现：内存变量 count 初值 0；单一 render() 把 count 的字符串写入 #counter.textContent；单一 increment() 执行 count 加一后调用 render()；通过 addEventListener('click', …) 绑定到 #increment。不使用内联事件属性，不写 localStorage/sessionStorage/document.cookie，不做任何网络请求。刷新时脚本重新执行即回到 0。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "addEventListener",
+            "index.html"
+          ],
+          "pass_criteria": "输出计数不小于 1，点击监听以 addEventListener 绑定而非内联属性。",
+          "from_criterion": "N-06 可维护性：不使用内联事件属性"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "textContent",
+            "index.html"
+          ],
+          "pass_criteria": "输出计数不小于 1，渲染通过 textContent 写入数值文本。",
+          "from_criterion": "C2 输出 display_text 写入 counter_display"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W2-04",
+        "W3-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "初始渲染用例 tests/initial-render.test.js（F-01）",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-04",
+        "C1"
+      ],
+      "description": "用 tests/dom-harness.js 加载真实 index.html，断言：初始 #counter 的文本恰为 \"0\"；页面中可点击 button 元素数量恰为 1；该按钮文本包含 \"+1\"；#counter 带 aria-live=\"polite\"。只写测试文件，不改动 index.html。",
+      "inputs": [
+        "index.html",
+        "tests/dom-harness.js"
+      ],
+      "write_set": [
+        "tests/initial-render.test.js"
+      ],
+      "outputs": [
+        "tests/initial-render.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/initial-render.test.js"
+          ],
+          "pass_criteria": "全部用例通过：初始数值文本为 0、按钮数量为 1、按钮文本含 +1、aria-live 为 polite。",
+          "from_criterion": "F-01 验收：打开页面数值文本恰为 0 且存在唯一一个可点击的「+1」按钮"
+        }
+      ],
+      "depends_on": [
+        "W4-01",
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "连点递增与更新时延用例 tests/click-increment.test.js（F-02/N-01）",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "N-01",
+        "C2"
+      ],
+      "description": "加载真实 index.html，在夹具中派发真实 click 事件：分别点击 1、5、10、20 次后断言 #counter 文本等于对应次数；再以连续同步循环模拟小于 100ms 间隔的 10 次快速连点，断言结果仍为 \"10\"，不丢步不重复；最后断言点击到渲染在同一次调用内完成，1000 次连续渲染总耗时小于 100ms。不改动 index.html。",
+      "inputs": [
+        "index.html",
+        "tests/dom-harness.js"
+      ],
+      "write_set": [
+        "tests/click-increment.test.js"
+      ],
+      "outputs": [
+        "tests/click-increment.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/click-increment.test.js"
+          ],
+          "pass_criteria": "全部用例通过：N=1/5/10/20 结果等于 N，快速连点 10 次结果为 10，1000 次渲染耗时小于 100ms。",
+          "from_criterion": "F-02 验收：连续点击 N 次显示数字等于 N，快速连点 10 次结果同样为 10；N-01 点击到更新延迟在 100ms 内"
+        }
+      ],
+      "depends_on": [
+        "W4-01",
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "刷新归零与无持久化用例 tests/refresh-reset.test.js（F-03/N-02）",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "N-02"
+      ],
+      "description": "加载真实 index.html 并点击若干次（如 7 次）确认计数变化；随后用夹具重新加载同一文件得到新页面实例，断言数值文本回到 \"0\"，再点击一次断言为 \"1\"。同时读取 index.html 源码断言不出现 localStorage、sessionStorage、document.cookie、fetch(、XMLHttpRequest 等持久化与网络调用。不改动 index.html。",
+      "inputs": [
+        "index.html",
+        "tests/dom-harness.js"
+      ],
+      "write_set": [
+        "tests/refresh-reset.test.js"
+      ],
+      "outputs": [
+        "tests/refresh-reset.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/refresh-reset.test.js"
+          ],
+          "pass_criteria": "全部用例通过：重新加载后为 0，再点击一次为 1，源码不含持久化与网络调用关键字。",
+          "from_criterion": "F-03 验收：刷新或重新打开后显示 0，刷新后再点击一次显示 1；N-02 不写入任何持久化存储"
+        }
+      ],
+      "depends_on": [
+        "W4-01",
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "离线单文件与零外部资源用例 tests/offline-no-external.test.js（F-04/N-05）",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-04",
+        "N-05",
+        "N-06"
+      ],
+      "description": "静态扫描交付目录与 index.html 源码：断言根目录交付的 .html 文件数为 1；源码中不存在带 src 的 script 标签、带 href 的 link 标签、http:// 或 https:// 地址、fetch(、XMLHttpRequest、import( 等外部资源与网络入口；并断言页面加载后在夹具中不产生任何请求记录（夹具的网络计数为 0）。不改动 index.html。",
+      "inputs": [
+        "index.html",
+        "tests/dom-harness.js"
+      ],
+      "write_set": [
+        "tests/offline-no-external.test.js"
+      ],
+      "outputs": [
+        "tests/offline-no-external.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/offline-no-external.test.js"
+          ],
+          "pass_criteria": "全部用例通过：仅一个 HTML 交付文件，源码无外部地址与外部资源标签，页面运行期间请求计数为 0。",
+          "from_criterion": "F-04 验收：断网打开全部功能成立、无网络请求，源码中不存在指向外部地址的 script src / link href；N-05 无埋点、无外部字体与脚本"
+        }
+      ],
+      "depends_on": [
+        "W4-01",
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "键盘与可访问性用例 tests/accessibility-keyboard.test.js（N-04）",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-04",
+        "C1"
+      ],
+      "description": "加载真实 index.html，断言：承载「+1」的元素 tagName 为 BUTTON；未设置 tabindex=\"-1\" 与 disabled；具备可读文本。再通过夹具模拟浏览器默认键盘激活（Enter 与 Space 各一次），断言每次激活后计数加一，与鼠标点击结果一致。不改动 index.html。",
+      "inputs": [
+        "index.html",
+        "tests/dom-harness.js"
+      ],
+      "write_set": [
+        "tests/accessibility-keyboard.test.js"
+      ],
+      "outputs": [
+        "tests/accessibility-keyboard.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/accessibility-keyboard.test.js"
+          ],
+          "pass_criteria": "全部用例通过：按钮为原生 BUTTON、可聚焦未禁用、文本可读，Enter 与 Space 激活后计数分别为 1 和 2。",
+          "from_criterion": "N-04 验收：使用原生 button、可 Tab 聚焦与键盘触发，键盘行为与鼠标点击一致"
+        }
+      ],
+      "depends_on": [
+        "W4-01",
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "结构顺序与可维护性用例 tests/structure-maintainability.test.js（N-06）",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "N-06",
+        "F-04",
+        "DEC-01",
+        "DEC-02"
+      ],
+      "description": "读取 index.html 源码断言：style 段出现在 body 结构之前、script 段位于文件末尾（三段顺序为样式→结构→脚本）；不存在 onclick= / onkeydown= 等内联事件属性；脚本中以内存变量承载计数（出现 count 变量初始化为 0），且递增与渲染各集中一处（单一 increment 函数 + 单一 render 函数）。不改动 index.html。",
+      "inputs": [
+        "index.html"
+      ],
+      "write_set": [
+        "tests/structure-maintainability.test.js"
+      ],
+      "outputs": [
+        "tests/structure-maintainability.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/structure-maintainability.test.js"
+          ],
+          "pass_criteria": "全部用例通过：三段顺序正确、无内联事件属性、计数状态为内存变量且递增与渲染各只有一处实现。",
+          "from_criterion": "N-06 验收：结构顺序为样式、页面结构、脚本；不使用内联事件属性；逻辑集中为单一递增函数加一次状态渲染"
+        }
+      ],
+      "depends_on": [
+        "W4-02",
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "编写手工验收清单 docs/acceptance-checklist.md",
+      "parent": "W4",
+      "kind": "doc",
+      "module": "M2",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "N-01",
+        "N-03",
+        "N-04"
+      ],
+      "description": "输出可执行的人工验收清单，逐条对应验收标准：全新标签页/隐身窗口打开显示 0 且按钮唯一；连点 1/5/10/20 次与小于 100ms 快速连点 10 次；F5 刷新与关闭重开后为 0 且再点为 1；断网双击本地文件打开、开发者工具 Network 面板无任何请求；Tab 聚焦后 Enter/Space 与鼠标一致；并在 Chrome、Edge、Firefox、Safari 当前主流版本（桌面与移动端）各记录一轮结果。每条含操作步骤、预期结果与留空的结果记录栏。",
+      "inputs": [],
+      "write_set": [
+        "docs/acceptance-checklist.md"
+      ],
+      "outputs": [
+        "docs/acceptance-checklist.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "Network",
+            "docs/acceptance-checklist.md"
+          ],
+          "pass_criteria": "输出计数不小于 1，清单包含开发者工具 Network 面板无请求的检查项。",
+          "from_criterion": "F-04 验收：Network 面板无任何网络请求"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "Safari",
+            "docs/acceptance-checklist.md"
+          ],
+          "pass_criteria": "输出计数不小于 1，清单覆盖 Chrome/Edge/Firefox/Safari 多浏览器验证矩阵。",
+          "from_criterion": "N-03 验收：支持 Chrome、Edge、Firefox、Safari 当前主流版本，覆盖桌面与移动端"
+        }
+      ],
+      "depends_on": [
+        "W4-04",
+        "W4-05",
+        "W4-06",
+        "W4-07",
+        "W4-08",
+        "W4-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "单文件工程骨架与手工验证基座",
+      "module": "M1",
+      "summary": "建立交付用的单个 HTML 文件骨架（样式 / 页面结构 / 脚本三段顺序），确认无外部资源引用、可本地双击离线打开，并整理一套手工验收清单（含断网打开、Network 面板无请求的检查步骤），作为后续所有工作的验证基座。",
+      "sources": [
+        "F-04",
+        "N-05",
+        "N-06",
+        "C1"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "页面结构与可访问样式",
+      "module": "M1",
+      "summary": "实现页面的静态部分：居中显示、初始文本为 0 的数值区域（带 aria-live=\"polite\"）与唯一一个原生 <button>「+1」按钮，保证可 Tab 聚焦、键盘可触发、对比度可读，样式内联且不引入主题、动画与品牌视觉。",
+      "sources": [
+        "F-01",
+        "N-04",
+        "N-06",
+        "C1"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "计数逻辑与渲染",
+      "module": "M2",
+      "summary": "实现内存计数值（初始 0）与单一递增函数：为按钮绑定点击监听，每次点击加一并统一渲染到数值文本；不写任何持久化存储，刷新后自然回到 0，点击到更新的延迟控制在可感知阈值内。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-02",
+        "C2"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "集成与端到端验收",
+      "module": "M2",
+      "summary": "将结构、样式与计数逻辑合成最终单文件，按验收标准逐条走查：初始为 0 且按钮唯一、连续与快速点击 N 次结果准确、刷新归零后再点击为 1、断网离线打开全功能成立且无网络请求，并在 Chrome/Edge/Firefox/Safari 当前主流版本各验证一轮。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "F-04",
+        "N-03",
+        "C1",
+        "C2"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
