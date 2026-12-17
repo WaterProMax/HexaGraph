@@ -1,0 +1,18 @@
+.rework-plan-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; padding-top: 12px; }
+.rework-plan-action-note { color: #475569; font-size: 13px; }
+.rework-plan-actions .ant-btn-primary, .rework-review-footer .ant-btn-primary { min-height: 44px; font-weight: 600; box-shadow: 0 4px 12px #1677ff33; }
+.rework-plan-success { margin-bottom: 16px; }
+.rework-plan-success .ant-alert-message { font-size: 16px; font-weight: 600; }
+.rework-review-footer { display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.rework-review-footer-controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.rework-review-footer .rework-plan-actions { padding-top: 0; }
+@media (max-width: 600px) {
+  .rework-review-footer-controls { flex-wrap: wrap; }
+  .rework-review-footer-controls > .ant-btn { flex: 1; }
+  .rework-plan-actions { width: 100%; }
+  .rework-plan-actions .ant-btn { width: 100%; }
+}
+
+.revision-summary { padding: 12px 12px 12px 30px; line-height: 1.7; background: #eff6ff; color: #17395c; border-radius: 10px; overflow-wrap: anywhere; }
+.rework-plan-actions .ant-checkbox-wrapper { padding: 10px 14px; border: 1px solid #93c5fd; border-radius: 10px; background: #eff6ff; text-align: left; }
+.rework-plan-actions .ant-checkbox-wrapper-checked { background: #f0fdf4; border-color: #4ade80; }

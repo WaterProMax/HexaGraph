@@ -10,7 +10,7 @@
 - 不新增未经输入支持的第三方依赖，不假定可以访问外网或安装软件。
 - write_set 只列本任务允许修改的相对路径；存在写集重叠的任务必须用依赖串行化。
 - acceptance 必须是真实、可检查的命令参数数组，不得写 shell 字符串，不得使用管道、重定向或 shell 元字符。
-- 当前 Python  profile 只允许 pytest、python -m pytest、python -m ruff、ruff check；禁止 pip、curl、wget、bash、sh。不要用会被拒绝的命令充数。
+- 执行白名单只允许这些前缀：pytest、python -m pytest、python -m ruff、ruff check、npm、node、npx、grep、test；禁止 pip、curl、wget、bash、sh。不要用会被拒绝的命令充数。
 - 如果规格要求的技术栈无法在该边界内验证，应在对应任务描述和 pass_criteria 中明确限制，不要谎称支持。
 - code 使用 T1/T2…；points 只能为 1/2/3/5/8；priority 只能为 P0/P1/P2；role 只能为 coder/tester。
 

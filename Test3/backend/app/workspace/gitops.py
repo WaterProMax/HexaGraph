@@ -23,7 +23,7 @@ async def _git(cwd: Path, *args: str) -> tuple[int, str]:
 def _git_sync(cwd: Path, *args: str) -> tuple[int, str]:
     import subprocess
 
-    completed = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    completed = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return completed.returncode, completed.stdout + completed.stderr
 
 
@@ -87,13 +87,66 @@ def create_worktree(repo: Path, worktree: Path, branch: str, start_point: str = 
         raise RuntimeError(out)
 
 
+def sync_approved_plan(repo: Path, run_id: str, plan: dict, expected: str) -> bool:
+    """Update only the tracked run record on the managed integration branch."""
+    import json
+
+    from app.execution.baseline import hash_artifact
+    from app.workspace.atomic import write_text_atomic
+    from app.workspace.projects import checked_git
+
+    relative = f"docs/runs/{run_id}/PLAN.json"
+    path = repo / relative
+    if not (repo / ".git").is_file() or not path.exists():
+        return False
+    if not path.resolve().is_relative_to(repo.resolve()) or path.resolve() != repo.resolve() / relative:
+        raise RuntimeError("计划文件不是运行目录中的普通文件")
+    if not checked_git(repo, "ls-files", "--", relative):
+        return False
+    if (hash_artifact(plan) != expected or checked_git(repo, "branch", "--show-current") != f"run/{run_id}/main"
+            or checked_git(repo, "status", "--porcelain", "--", relative)):
+        raise RuntimeError("运行分支、计划版本不一致或计划文件有未提交改动，已保留现场")
+    previous = path.read_text(encoding="utf-8")
+    if json.loads(previous) == plan:
+        return False
+    write_text_atomic(path, json.dumps(plan, ensure_ascii=False, indent=2))
+    try:
+        checked_git(repo, "commit", "--only", "-m", "docs: sync approved task plan", "--", relative)
+    except RuntimeError:
+        write_text_atomic(path, previous)
+        raise
+    return True
+
+
+def sync_worktree_with_integration(worktree: Path, integration_sha: str) -> bool:
+    """Keep old attempts/dirty files while importing newly completed providers."""
+    if _git_sync(worktree, "merge-base", "--is-ancestor", integration_sha, "HEAD")[0] == 0:
+        return False
+    if _git_sync(worktree, "rev-parse", "--verify", "-q", "MERGE_HEAD")[0] == 0:
+        raise RuntimeError("integration_sync_conflict: 工作区已有未解决合并，保留现场等待处理")
+    code, output = _git_sync(worktree, "merge", "--no-edit", integration_sha)
+    if code:
+        # Only abort the merge started here. Never reset a task branch or clean
+        # files: dirty/untracked work from previous attempts must survive.
+        if _git_sync(worktree, "rev-parse", "--verify", "-q", "MERGE_HEAD")[0] == 0:
+            _git_sync(worktree, "merge", "--abort")
+        raise RuntimeError("integration_sync_conflict: 上游同步未完成，原产物已保留：" + output[:3000])
+    return True
+
+
 def commit(ws: Path, message: str) -> str:
     _git_sync(ws, "add", "-A")
+    # A task can legitimately write content identical to the checked-out file.
+    # Never rely on git's localized error text ("nothing to commit" / "无文件要提交").
+    code, _ = _git_sync(ws, "diff", "--cached", "--quiet")
+    if code == 0:
+        return head_sha(ws)
     code, out = _git_sync(ws, "commit", "-m", message)
-    if code != 0 and "nothing to commit" not in out:
+    if code != 0:
+        if _git_sync(ws, "diff", "--cached", "--quiet")[0] == 0:
+            return head_sha(ws)
         raise RuntimeError(out)
-    _, sha = _git_sync(ws, "rev-parse", "HEAD")
-    return sha.strip()
+    return head_sha(ws)
 
 
 def changed_files(ws: Path, base: str = "HEAD~1") -> list[str]:
@@ -137,6 +190,10 @@ def rollback_merge(repo: Path, before_sha: str) -> None:
 
 def tag_build(repo: Path, version: str) -> str:
     name = f"build-{version}"
+    if (repo / ".git").is_file():
+        code, branch = _git_sync(repo, "symbolic-ref", "--short", "HEAD")
+        if code == 0 and branch.strip().startswith("run/"):
+            name = f"{branch.strip().removesuffix('/main')}/{name}"
     code, out = _git_sync(repo, "tag", "-f", name)
     if code != 0:
         raise RuntimeError(out)

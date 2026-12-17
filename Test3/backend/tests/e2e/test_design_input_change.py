@@ -182,7 +182,7 @@ def _task(**kwargs) -> dict:
         "inputs": [],
         "write_set": ["src/app.py"],
         "outputs": ["src/app.py"],
-        "acceptance": [{"cmd": ["python", "-c", "print(1)"], "pass_criteria": "ok", "from_criterion": "F1"}],
+        "acceptance": [{"cmd": ["python", "-m", "pytest", "-q"], "pass_criteria": "ok", "from_criterion": "F1"}],
         "depends_on": [],
         "points": 2,
         "priority": "P0",
@@ -193,7 +193,7 @@ def _task(**kwargs) -> dict:
 
 
 def _ok(from_criterion: str) -> list[dict]:
-    return [{"cmd": ["python", "-c", "print(1)"], "pass_criteria": "ok", "from_criterion": from_criterion}]
+    return [{"cmd": ["python", "-m", "pytest", "-q"], "pass_criteria": "ok", "from_criterion": from_criterion}]
 
 
 PLAN_REVIEW = {

@@ -5,6 +5,7 @@ import {
   layoutLayered,
   rankGapFor,
   routePath,
+  routePathOrtho,
   sampleRoute,
   structureKey,
   type LayeredEdgeInput,
@@ -134,6 +135,22 @@ describe("layoutLayered", () => {
     const list = edges([["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]]);
     expect(layoutLayered(ids, list)).toEqual(layoutLayered(ids, list));
   });
+
+  it("keeps parallel edges between adjacent columns, each fanned to its own route", () => {
+    const ids = ["A", "B"];
+    const list = [
+      { id: "contract", source: "A", target: "B" },
+      { id: "task1", source: "A", target: "B" },
+      { id: "task2", source: "A", target: "B" },
+    ];
+    const dropped = layoutLayered(ids, list);
+    expect(dropped.dropped).toEqual(["task1", "task2"]);
+    const layout = layoutLayered(ids, list, { parallelEdges: true });
+    expect(layout.dropped).toEqual([]);
+    expect(layout.routes.contract).toEqual({ kind: "forward", lanes: [], lift: -22 });
+    expect(layout.routes.task1).toEqual({ kind: "forward", lanes: [], lift: 0 });
+    expect(layout.routes.task2).toEqual({ kind: "forward", lanes: [], lift: 22 });
+  });
 });
 
 describe("routePath", () => {
@@ -146,6 +163,58 @@ describe("routePath", () => {
     const d = routePath(layout.routes["A>B"], s, t);
     expect(d.startsWith(`M${s.x},${s.y}`)).toBe(true);
     expect(d.endsWith(`${t.x},${t.y}`)).toBe(true);
+  });
+});
+
+describe("routePathOrtho", () => {
+  it("changes lanes inside the empty column gap instead of on an intermediate node boundary", () => {
+    const path = routePathOrtho({ kind: "forward", lanes: [{ x0: 320, x1: 544, y: 180 }] }, { x: 224, y: 44 }, { x: 640, y: 260 });
+    expect(path).toContain("Q272,44");
+    expect(path).not.toContain("Q320,44");
+    expect(path).toContain("Q592,180");
+    expect(path.endsWith("L640,260")).toBe(true);
+  });
+
+  it("separates fan-in tracks and bounds them away from both node edges", () => {
+    const route = { kind: "forward" as const, lanes: [] };
+    const left = routePathOrtho(route, { x: 224, y: 44 }, { x: 396, y: 200 }, -20);
+    const right = routePathOrtho(route, { x: 224, y: 44 }, { x: 396, y: 200 }, 20);
+    expect(left).not.toBe(right);
+    expect(left).toContain("Q290,44");
+    expect(right).toContain("Q330,44");
+    const bounded = routePathOrtho(route, { x: 224, y: 44 }, { x: 396, y: 200 }, 9999);
+    expect(bounded).toContain("Q376,44");
+    expect(bounded.endsWith("L396,200")).toBe(true);
+  });
+
+  it("draws only straight segments and keeps start/end", () => {
+    const ids = ["A", "B"];
+    const list = edges([["A", "B"]]);
+    const layout = layoutLayered(ids, list);
+    const s = { x: layout.positions.A.x + W, y: layout.positions.A.y + H / 2 };
+    const t = { x: layout.positions.B.x, y: layout.positions.B.y + H / 2 };
+    const d = routePathOrtho(layout.routes["A>B"], s, t);
+    expect(d.startsWith(`M${s.x},${s.y}`)).toBe(true);
+    expect(d.endsWith(`${t.x},${t.y}`)).toBe(true);
+    // 直线折线：没有三次贝塞尔曲线命令。
+    expect(/[a-z]/i.test(d.replace(/[MLQ\d.,\s-]/g, ""))).toBe(false);
+    expect(d.includes(" C")).toBe(false);
+  });
+
+  it("offsets parallel edges with a straight vertical step", () => {
+    const ids = ["A", "B"];
+    const list = [
+      { id: "a", source: "A", target: "B" },
+      { id: "b", source: "A", target: "B" },
+    ];
+    const layout = layoutLayered(ids, list, { parallelEdges: true });
+    const s = { x: layout.positions.A.x + W, y: layout.positions.A.y + H / 2 };
+    const t = { x: layout.positions.B.x, y: layout.positions.B.y + H / 2 };
+    const d1 = routePathOrtho(layout.routes.a, s, t);
+    const d2 = routePathOrtho(layout.routes.b, s, t);
+    expect(d1.includes(" C")).toBe(false);
+    expect(d2.includes(" C")).toBe(false);
+    expect(d1).not.toBe(d2);
   });
 });
 

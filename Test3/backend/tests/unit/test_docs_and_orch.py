@@ -6,7 +6,9 @@ from app.docs.checks import (
     check_proposal,
     check_spec,
     check_task_graph,
+    check_work_packages,
     critical_path,
+    plan_schedule,
     reconcile_estimates,
     review_pass,
     route_design_review,
@@ -34,6 +36,7 @@ from app.schemas.docs import (
     SpecItem,
     TaskCard,
     TaskGraph,
+    WorkPackage,
 )
 
 
@@ -120,6 +123,7 @@ def _card(code: str, **kwargs) -> TaskCard:
     data = dict(
         code=code,
         title=code,
+        parent=kwargs.get("parent", ""),
         kind=kwargs.get("kind", "impl"),
         module="M1",
         sources=kwargs.get("sources", ["F1"]),
@@ -182,6 +186,68 @@ def test_reconcile_and_critical_path() -> None:
     assert "T-02" in path
 
 
+def test_plan_schedule_diamond() -> None:
+    diamond = TaskGraph(
+        tasks=[
+            _card("T-01", points=2),
+            _card("T-02", points=5, depends_on=["T-01"]),
+            _card("T-03", points=1, depends_on=["T-01"]),
+            _card("T-04", points=2, depends_on=["T-02", "T-03"]),
+        ]
+    )
+    result = plan_schedule(diamond)
+    assert result["span"] == 9
+    assert result["unit"] == "points"
+    assert result["critical_path"] == critical_path(diamond)
+    assert result["critical_path"] == ["T-01", "T-02", "T-04"]
+    by_code = {row["code"]: row for row in result["tasks"]}
+    assert list(by_code) == ["T-01", "T-02", "T-03", "T-04"]
+    expected = {
+        "T-01": {"es": 0, "ef": 2, "ls": 0, "lf": 2, "slack": 0, "on_critical_path": True, "points": 2},
+        "T-02": {"es": 2, "ef": 7, "ls": 2, "lf": 7, "slack": 0, "on_critical_path": True, "points": 5},
+        "T-03": {"es": 2, "ef": 3, "ls": 6, "lf": 7, "slack": 4, "on_critical_path": False, "points": 1},
+        "T-04": {"es": 7, "ef": 9, "ls": 7, "lf": 9, "slack": 0, "on_critical_path": True, "points": 2},
+    }
+    for code, values in expected.items():
+        row = by_code[code]
+        for key, value in values.items():
+            assert row[key] == value, (code, key, row[key], value)
+        assert row["slack"] == row["ls"] - row["es"]
+        assert row["slack"] == row["lf"] - row["ef"]
+        assert row["on_critical_path"] is (code in result["critical_path"])
+        assert row["depends_on"] == diamond.tasks[list(by_code).index(code)].depends_on
+        assert row["role"] in {"coder", "tester"}
+        assert row["title"]
+    assert by_code["T-03"]["slack"] == 4
+
+
+def test_plan_schedule_empty_graph() -> None:
+    result = plan_schedule(TaskGraph(tasks=[]))
+    assert result == {"span": 0, "unit": "points", "critical_path": [], "tasks": []}
+
+
+def test_plan_schedule_does_not_infer_critical_from_slack() -> None:
+    """Two equal-length branches both have slack 0; only critical_path() members are flagged."""
+    graph = TaskGraph(
+        tasks=[
+            _card("T-01", points=2),
+            _card("T-02", points=2, depends_on=["T-01"]),
+            _card("T-03", points=2, depends_on=["T-01"]),
+            _card("T-04", points=1, depends_on=["T-02", "T-03"]),
+        ]
+    )
+    result = plan_schedule(graph)
+    path = critical_path(graph)
+    by_code = {row["code"]: row for row in result["tasks"]}
+    assert result["critical_path"] == path
+    for row in result["tasks"]:
+        assert row["on_critical_path"] is (row["code"] in path)
+        assert row["slack"] == row["ls"] - row["es"]
+    zero_slack = {code for code, row in by_code.items() if row["slack"] == 0}
+    assert zero_slack == {"T-01", "T-02", "T-03", "T-04"}
+    assert set(path) < zero_slack
+
+
 def test_scheduler_rules() -> None:
     graph = TaskGraph(
         tasks=[
@@ -242,3 +308,39 @@ def test_control_table() -> None:
     assert control_allowed("pause", "running")
     for state in ("pending", "ready", "running", "verifying", "failed", "needs_human", "blocked"):
         assert control_allowed("resume", state) == control_allowed("pause", state)
+
+def test_hierarchical_work_packages() -> None:
+    spec = SpecDoc(
+        features=[SpecItem(code="F1", kind="功能", title="t", scenario="S1", priority="P0", impact="x", acceptance=["a"], sources=["初步做法"])],
+        scenarios=[{"code": "S1"}],
+    )
+    design = DesignDoc(
+        modules=[Module(code="M1", name="m", responsibility="r", sources=["F1"])],
+        interfaces=[Interface(code="C1", provider="M1", consumers=["M1"])],
+    )
+    packages = [
+        WorkPackage(code=f"W{i}", title=f"包{i}", module="M1", summary="范围", sources=["F1"])
+        for i in range(1, 4)
+    ]
+    tasks = [
+        _card("T1", parent="W1", kind="impl"),
+        _card("T2", parent="W1", kind="test"),
+        _card("T3", parent="W2"),
+        _card("T4", parent="W2", kind="test"),
+        _card("T5", parent="W3"),
+        _card("T6", parent="W3", kind="test"),
+    ]
+    assert check_work_packages(TaskGraph(tasks=[], work_packages=packages), spec, design) == []
+    graph = TaskGraph(tasks=tasks, work_packages=packages)
+    assert check_work_packages(graph, spec, design) == []
+    assert check_task_graph(graph, spec, design, 160) == []
+
+    orphan = TaskGraph(tasks=[_card("T1", kind="impl"), _card("T2", kind="test")], work_packages=packages)
+    assert any("缺少所属工作包" in e for e in check_task_graph(orphan, spec, design, 160))
+    assert any("至少需要 1 个叶子任务" in e for e in check_work_packages(orphan, spec, design))
+
+    unknown = TaskGraph(
+        tasks=[_card("T1", parent="W9", kind="impl"), _card("T2", parent="W9", kind="test")],
+        work_packages=packages,
+    )
+    assert any("工作包不存在" in e for e in check_task_graph(unknown, spec, design, 160))

@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from app.agents.runtime import RoleRegistry
-from app.errors import ValidationFailed
+from app.errors import GrantRejected, ValidationFailed
+from app.execution.simulation import ExecutionPolicy
 from app.fixtures.study_room import EXPECTED_STATUS, IDEA, QUESTIONS, scripted_m1_queue
 from app.fixtures.study_room import issues as study_issues
 from app.llm.gateway import Gateway
@@ -41,7 +42,12 @@ def _card(**kwargs) -> TaskCard:
 
 def _bench(tmp_path: Path, queue: list | None = None) -> tuple[Workbench, ScriptedProvider]:
     provider = ScriptedProvider(queue or [])
-    bench = Workbench(Gateway(load_models(), provider), RoleRegistry(load_roles()), tmp_path)
+    bench = Workbench(
+        Gateway(load_models(), provider),
+        RoleRegistry(load_roles()),
+        tmp_path,
+        execution_policy=ExecutionPolicy(local_execution_authorized=True),
+    )
     return bench, provider
 
 
@@ -78,10 +84,54 @@ async def test_denied_acceptance_cannot_be_done(tmp_path: Path) -> None:
     bench, provider = _bench(tmp_path, [{"done": True, "summary": "I finished", "files": ["tests/test_feature.py"]}])
     run = _ready_run(bench, card)
     result = await bench.execute_task(run, card.code)
-    assert run.tasks[card.code]["state"] != "done"
-    assert result.get("state") != "done"
+    assert run.tasks[card.code]["state"] == "needs_human"
     assert result["kind"] == "任务描述问题"
-    assert result.get("gate", {}).get("kind") == "重排提案"
+    assert card.code not in run.skip_continue
+    assert any(gate.get("kind") == "重排提案" and gate.get("status") == "pending" for gate in run.gates)
+
+
+@pytest.mark.asyncio
+async def test_failed_foundation_blocks_dependents_instead_of_auto_skipping(tmp_path: Path) -> None:
+    card = _card()
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, card)
+    child = _card(code="T-02", depends_on=[card.code], write_set=["tests/test_child.py"])
+    run.artifacts["plan"] = TaskGraph(tasks=[card, child]).model_dump()
+    bench._materialize_tasks(run)
+    task = run.tasks[card.code]
+    bench._set_state(run, task, "scheduled")
+    await bench._finish_failure(run, task, card, "任务描述问题", "invalid acceptance", {"exit_code": 1})
+    assert task["state"] == "needs_human"
+    assert run.tasks["T-02"]["state"] == "blocked"
+    assert run.tasks["T-02"]["blocked_by"] == [card.code]
+    assert not run.skip_continue
+    assert await bench.schedule_once(run) == []
+    await bench.close()
+
+
+@pytest.mark.parametrize("child_state", ["pending", "ready"])
+async def test_unverified_done_foundation_cannot_release_dependents(tmp_path: Path, child_state: str) -> None:
+    card = _card()
+    bench, provider = _bench(tmp_path)
+    run = _ready_run(bench, card)
+    child = _card(code="T-02", depends_on=[card.code], write_set=["tests/test_child.py"])
+    run.artifacts["plan"] = TaskGraph(tasks=[card, child]).model_dump()
+    bench._materialize_tasks(run)
+    foundation = run.tasks[card.code]
+    bench._set_state(run, foundation, "scheduled")
+    bench._set_state(run, foundation, "code_finished")
+    bench._set_state(run, foundation, "accepted")
+    foundation["needs_reconciliation"] = True
+    run.tasks["T-02"]["state"] = child_state
+    try:
+        assert await bench.schedule_once(run) == []
+        assert run.tasks["T-02"]["state"] == "blocked"
+        assert run.tasks["T-02"]["blocked_by"] == [card.code]
+        with pytest.raises(GrantRejected, match="predecessors need manual reconciliation"):
+            await bench.execute_task(run, "T-02")
+        assert not provider.calls
+    finally:
+        await bench.close()
 
 
 @pytest.mark.asyncio
@@ -164,7 +214,7 @@ async def test_accept_runs_tests_and_requires_reason(tmp_path: Path) -> None:
         await bench.resolve_gate(run, result["gate"]["id"], "approve", {})
     done = await bench.resolve_gate(run, result["gate"]["id"], "approve", {"reason": "人工确认剩余项"})
     assert done["status"] == "done"
-    assert run.artifacts.get("build_tag") == "build-1.0"
+    assert run.artifacts.get("build_tag") == f"run/{run.id}/build-1.0"
     assert (Path(run.artifacts["release_dir"]) / "acceptance.json").exists()
 
 
@@ -272,6 +322,64 @@ async def test_decide_cr_marks_applied_and_bumps_1_1(tmp_path: Path) -> None:
     second = await bench.decide_cr(run, {"code": cr2["code"], "decision": "批准"})
     assert second["applied_version"] == "1.2"
     assert run.artifacts["baseline_SPEC"] == "1.2"
+
+
+async def test_incremental_spec_resolves_only_approved_questions(tmp_path: Path) -> None:
+    before = _spec_payload()
+    before["open_questions"] = [{"code": "Q1", "text": "platform?"}, {"code": "Q2", "text": "unchanged question"}]
+    before["review_followup"] = [{"code": "R1", "text": "backup?"}, {"code": "R2", "text": "unchanged followup"}]
+    rewritten = {**copy.deepcopy(before), "open_questions": [], "review_followup": []}
+    bench, _ = _bench(tmp_path, [rewritten])
+    run = _ready_run(bench, _card())
+    run.artifacts["spec"] = copy.deepcopy(before)
+    cr = {"code": "CR-01", "description": "owner decided Q1/R1", "impact": {"codes": ["Q1", "R1"]}}
+    try:
+        await bench._apply_incremental_docs(run, cr)
+        assert run.artifacts["spec"]["open_questions"] == [before["open_questions"][1]]
+        assert run.artifacts["spec"]["review_followup"] == [before["review_followup"][1]]
+        assert run.artifacts["spec"]["features"] == before["features"]
+        assert run.artifacts["spec_1.0"] == before
+    finally:
+        await bench.close()
+
+
+async def test_checked_rewrite_preserves_approved_change_context(tmp_path: Path, monkeypatch) -> None:
+    from app.schemas.docs import SpecDoc
+
+    bench, _ = _bench(tmp_path)
+    run = _ready_run(bench, _card())
+    valid = SpecDoc.model_validate(_spec_payload())
+    seen = []
+
+    async def writer(role, inputs, **kwargs):
+        seen.append(copy.deepcopy(inputs))
+        return SpecDoc() if len(seen) == 1 else valid
+
+    monkeypatch.setattr("app.services.runtime.call_agent", writer)
+    rewrite = {"old": valid.model_dump(), "change_request": {"code": "CR-01"}, "affected": ["F1"]}
+    try:
+        result, errors = await bench._write_checked(
+            run, "spec_writer", {"rewrite": rewrite},
+            lambda doc: [] if doc.features else ["至少要有一个 P0 功能"], SpecDoc,
+        )
+        assert result == valid and not errors
+        assert seen[1]["rewrite"]["old"] == rewrite["old"]
+        assert seen[1]["rewrite"]["change_request"] == {"code": "CR-01"}
+        assert seen[1]["rewrite"]["affected"] == ["F1"]
+        assert seen[1]["rewrite"]["errors"]
+    finally:
+        await bench.close()
+
+
+def test_incremental_design_matches_named_data_and_identified_decisions(tmp_path: Path) -> None:
+    bench, _ = _bench(tmp_path)
+    before = {"data": [{"name": "D1", "value": "old"}, {"name": "D2", "value": "keep"}],
+              "decisions": [{"id": "DEC-01", "text": "old"}, {"id": "DEC-02", "text": "keep"}]}
+    rewritten = {"data": [{"name": "D1", "value": "new"}], "decisions": [{"id": "DEC-01", "text": "new"}]}
+    after = bench._splice_affected(before, rewritten, {"D1", "DEC-01"}, ("data", "decisions"))
+    bench._assert_unaffected(before, after, {"D1", "DEC-01"}, ("data", "decisions"))
+    assert after["data"] == [rewritten["data"][0], before["data"][1]]
+    assert after["decisions"] == [rewritten["decisions"][0], before["decisions"][1]]
 
 
 @pytest.mark.asyncio

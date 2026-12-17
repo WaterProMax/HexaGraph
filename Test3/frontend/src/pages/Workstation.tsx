@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Empty, Input, Segmented, Select, Switch, Tooltip, message } from "antd";
+import { Alert, Button, Empty, Input, Modal, Segmented, Switch, Tooltip, message } from "antd";
 import {
   ArrowRightOutlined,
   CheckOutlined,
@@ -9,38 +9,45 @@ import {
   ReloadOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
-import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  Handle,
-  Position,
-  ReactFlow,
-  type Edge,
-  type Node,
-  type NodeChange,
-} from "@xyflow/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, controlEnabled } from "../api/client";
+import type { GrantStatus, RunTask, TaskAssignment } from "../api/types";
 import DesignSpecInput from "../components/DesignSpecInput";
+import ProjectStorageField from "../components/ProjectStorageField";
 import DesignSpecPreview from "../components/DesignSpecPreview";
 import { designComposerForced } from "../components/designImportWait";
+import TaskGanttChart from "../components/TaskGanttChart";
 import TaskPlanPreview from "../components/TaskPlanPreview";
 import { useRunEvents } from "../hooks/useRunEvents";
 import { taskWaitReason } from "../taskWaitReason";
-import { readableFlowEdge } from "../flowEdgeStyle";
-import { useFlowNodeHover } from "../useFlowNodeHover";
-import { layoutLayered, structureKey } from "../flowLayout";
-import { layeredEdgeTypes } from "../LayeredEdge";
-import {
-  FLOW_MAX_ZOOM,
-  FLOW_MIN_ZOOM,
-  FlowAutoFit,
-  FlowResetButton,
-  useFlowViewportMemory,
-  useMeasuredElement,
-} from "../FlowViewport";
+import { TaskDependencyGraph } from "./project/TaskDependencyGraph";
+import { TaskAssignmentControl } from "./project/TaskAssignmentControl";
+import { TaskAssignmentBoard } from "./project/TaskAssignmentBoard";
+import { TaskPicker } from "./project/TaskPicker";
+import { mapTasks } from "./project/taskMapping";
+import { ApprovedSpecPanel } from "./project/ApprovedSpecPanel";
+import { DesignSpecDocument, hasDesignContent } from "./project/discussion/DesignSpecViewer";
+import { InputConstraintsPanel } from "./project/InputConstraintsPanel";
+import { RunMonitorPanel } from "./project/RunMonitorPanel";
+import { ProjectMemoryPanel } from "./project/ProjectMemoryPanel";
+import { ProjectRepositoryPanel } from "./project/ProjectRepositoryPanel";
+import { RevisionInbox, revisionRows } from "./project/rework/RevisionInbox";
+import { ProjectAutomationPanel } from "./project/ProjectAutomationPanel";
+import { DiscussionReviewPanel } from "./project/DiscussionReviewPanel";
+import { DefectList } from "./project/DefectList";
+import { ReworkListPanel } from "./project/rework/ReworkListPanel";
+import { ReworkDetailPanel } from "./project/rework/ReworkDetailPanel";
+import { agentRevisionReason, ReworkDecisionPanel } from "./project/rework/ReworkDecisionPanel";
+import { UpstreamRepairPanel } from "./project/rework/UpstreamRepairPanel";
+import { ReworkPlanActions, ReworkPlanPanel, scopedReview } from "./project/rework/ReworkPlanPanel";
+import { ReworkImpactPanel } from "./project/rework/ReworkImpactPanel";
+import { feedbackEdgesFromProblems, highlightFromImpact, reviewProblemForGate } from "./project/rework/reworkProjection";
+import { AgentEvaluationPanel } from "./project/AgentEvaluationPanel";
+import { RequirementTracePanel } from "./project/RequirementTracePanel";
+import { RunEventTimeline } from "./project/RunEventTimeline";
+import { buildTeamMembers, defaultActor } from "./project/teamMembers";
+import { isStaticProjectId, isStaticRunId, loadStaticSnapshot } from "../static/staticProject";
 import { WorkstationLayoutControls, WorkstationSplitter, LEFT_PANEL_ID } from "../components/WorkstationSplitter";
 import { useWorkstationLayout } from "../workstationLayout";
 import {
@@ -49,7 +56,11 @@ import {
   buildWorkstationItems,
   emptyGraphNotice,
   runStatusLine,
-  type ItemStatus,
+  shouldCollapseEarlyPhases,
+  stageStateLabel,
+  stageStripDisplay,
+  STATUS_META,
+  taskErrorCount,
 } from "../workstationGraph";
 import {
   autoAdvanceAllowed,
@@ -64,22 +75,50 @@ import {
 
 const DEFAULT_IDEA = "做一个帮同学在期末周找到有空位自习室的小程序。";
 
-const STATUS_META: Record<ItemStatus, { label: string }> = {
-  completed: { label: "已完成" },
-  in_progress: { label: "进行中" },
-  awaiting: { label: "待确认" },
-  pending: { label: "待开始" },
-  error: { label: "失败/需处理" },
-  skipped: { label: "不适用" },
+/**
+ * The workbench surface separates workflow views from project repository records. The six
+ * project-page tabs (详情 / 任务派发 / 执行监控 / Agent 评测 / 活动 / 任务图) were
+ * folded into these: 任务图 is absorbed by 流程图, 详情 by 任务, 任务派发 by 派发,
+ * 执行监控 + 评测 + 活动 by 执行, and 规格产物 is replaced by readable 规格.
+ */
+export const WORKSTATION_TABS = ["graph", "spec", "task", "assign", "exec", "repository"] as const;
+export type WorkstationTab = (typeof WORKSTATION_TABS)[number];
+
+export const WORKSTATION_TAB_LABELS: Record<WorkstationTab, string> = {
+  graph: "流程图",
+  spec: "规格",
+  task: "任务",
+  assign: "派发",
+  exec: "执行",
+  repository: "文件与 Git",
 };
 
-const RUN_STATUS: Record<string, string> = {
-  running: "运行中",
-  waiting: "等待确认",
-  done: "已完成",
-  terminated: "已终止",
-  stopped: "已停止",
+/**
+ * 旧 ?view=architecture 或 ?view=spec#architecture 深链接（侧栏、聊天、外部收藏）
+ * 仍落到规格栏设计节。Only the canonical key is ever written back to the URL.
+ */
+const VIEW_ALIASES: Record<string, WorkstationTab> = {
+  graph: "graph",
+  spec: "spec",
+  task: "task",
+  assign: "assign",
+  exec: "exec",
+  repository: "repository",
+  // 早先的 /workstation 六芯片
+  plan: "task",
+  details: "task",
+  specs: "spec",
+  architecture: "spec",
+  activity: "exec",
+  // 项目页旧内页（避免外部收藏失效）
+  monitor: "exec",
+  evaluation: "exec",
 };
+
+export function resolveWorkstationView(view: string | null | undefined): WorkstationTab {
+  if (!view) return "graph";
+  return VIEW_ALIASES[view] ?? "graph";
+}
 
 const TASK_ACTIONS = [
   ["pause", "暂停"],
@@ -93,68 +132,68 @@ const TASK_ACTIONS = [
 
 const PIPELINE = ["想法", "讨论", "方案", "评审", "SPEC", "DESIGN", "PLAN", "执行", "验收"];
 
-function fmtNum(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
-  return String(n);
+function readRunSelection(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
 
-function TwinTaskNode({ data }: { data: any }) {
-  const status: ItemStatus = data.status || "pending";
-  return (
-    <div
-      className={`flow-node ${data.selected ? "selected" : ""}`}
-      data-status={status}
-      title={`${data.code} · ${data.title}（${STATUS_META[status].label}）`}
-    >
-      <Handle type="target" position={Position.Left} isConnectable={false} />
-      <div className="head">
-        <span className={`dot ${status}`} />
-        <span className="code">{data.code}</span>
-        <span className="state">{data.rawState || STATUS_META[status].label}</span>
-      </div>
-      <div className="title" title={data.title}>
-        {data.title}
-      </div>
-      {data.subtitle && <div className="sub" title={data.subtitle}>{data.subtitle}</div>}
-      <Handle type="source" position={Position.Right} isConnectable={false} />
-    </div>
-  );
+function writeRunSelection(key: string, problemId: string | null): void {
+  try {
+    if (problemId) sessionStorage.setItem(key, problemId);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // sessionStorage is optional; in-memory selection still works
+  }
 }
 
-const nodeTypes = { twinTask: TwinTaskNode };
-
-/** Quantised so small container changes (splitter drags) do not reshuffle edge-less grids. */
-function aspectBucket(w: number, h: number): number {
-  if (!w || !h) return 0;
-  return Math.min(3, Math.max(1, Math.round((w / h) * 2) / 2));
-}
-
-export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: boolean }) {
+export default function Workstation() {
   const { id: routeRunId } = useParams();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const routeBase = deepSeekOnly ? "/deepseek" : "/workstation";
+  const routeBase = "/workstation";
 
   const [projectName, setProjectName] = useState("自习室空位查询小程序");
+  const [storageDirectory, setStorageDirectory] = useState("");
   const [ideaInput, setIdeaInput] = useState(DEFAULT_IDEA);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { hoveredNodeId, hoverNode, leaveNode } = useFlowNodeHover();
   const [controlReason, setControlReason] = useState("");
   const [gateReason, setGateReason] = useState("");
   const [supplementText, setSupplementText] = useState("");
-  const [activeTab, setActiveTab] = useState("graph");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const activeTab = resolveWorkstationView(searchParams.get("view"));
+  function setActiveTab(tab: WorkstationTab) {
+    if (tab === activeTab) return;
+    setSearchParams((params) => {
+      const next = new URLSearchParams(params);
+      if (tab === "graph") next.delete("view");
+      else next.set("view", tab);
+      return next;
+    }, { replace: true });
+  }
   const [autoAdvance, setAutoAdvance] = useState(false);
-  const [flowMode, setFlowMode] = useState<"idea" | "design" | "deepseek">(deepSeekOnly ? "deepseek" : "idea");
+  const [flowMode, setFlowMode] = useState<"idea" | "design">("idea");
   const [designResult, setDesignResult] = useState<any>(null);
   const [sessionProjectId, setSessionProjectId] = useState<string | undefined>();
-  const [canvasAspect, setCanvasAspect] = useState(0);
-  // The aspect is taken from the first measurement only (it just shapes edge-less grids), so later
-  // container changes - splitter drags, window resizes - never re-lay-out or refit the view.
-  const graphBox = useMeasuredElement((w, h) => setCanvasAspect((previous) => previous || aspectBucket(w, h)));
-  const layout = useWorkstationLayout();
-  const viewport = useFlowViewportMemory();
+  const [openedPackage, setOpenedPackage] = useState<string | null>(null);
+  // Optimistic echo of a successful dispatch write; replaced by server data on the next poll.
+  const [assignmentOverrides, setAssignmentOverrides] = useState<
+    Record<string, { assignment: TaskAssignment | null; revision: number }>
+  >({});
+  const layout = useWorkstationLayout(activeTab === "assign" || activeTab === "repository");
   const [editSourceSignal, setEditSourceSignal] = useState(0);
+  // In-memory note on the 任务 tab: never persisted, never part of task context.
+  const [taskNote, setTaskNote] = useState("");
+  const [eventTaskFilter, setEventTaskFilter] = useState("");
+
+  // 旧 ?view=architecture 或 ?view=spec#architecture 深链接仍落到规格栏的设计规格。
+  useEffect(() => {
+    if (activeTab !== "spec" || (location.hash !== "#architecture" && location.hash !== "#design-spec")) return;
+    document.getElementById("design-spec")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [activeTab, location.hash]);
 
   const { data: runsList } = useQuery({
     queryKey: ["runs"],
@@ -163,18 +202,19 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
   });
 
   const availableRuns = useMemo(
-    () => (Array.isArray(runsList)
-      ? runsList.filter((item: any) => (item.provenance?.mode === "deepseek") === deepSeekOnly)
-      : runsList),
-    [runsList, deepSeekOnly],
+    () => (Array.isArray(runsList) ? runsList : []),
+    [runsList],
   );
 
   const activeRunId = useMemo(() => {
     if (routeRunId) return routeRunId;
-    if (Array.isArray(availableRuns) && availableRuns.length > 0) {
-      return availableRuns[availableRuns.length - 1].id;
-    }
-    return undefined;
+    if (!Array.isArray(availableRuns)) return undefined;
+    // Default to a run this build can still operate. Retired DeepSeek snapshots stay
+    // reachable from the sidebar/selector but must not take over the main workbench.
+    const operable = availableRuns.filter(
+      (item: any) => !(item.read_only || item.provenance?.mode === "deepseek"),
+    );
+    return operable.length > 0 ? operable[operable.length - 1].id : undefined;
   }, [routeRunId, availableRuns]);
 
   const {
@@ -189,15 +229,19 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
     refetchInterval: 2000,
   });
 
-  useEffect(() => {
-    if (!routeRunId || !run) return;
-    const isDeepSeekRun = run.provenance?.mode === "deepseek";
-    if (isDeepSeekRun !== deepSeekOnly) {
-      nav(`${isDeepSeekRun ? "/deepseek" : "/workstation"}/${routeRunId}`, { replace: true });
-    }
-  }, [routeRunId, run, deepSeekOnly, nav]);
+  const { data: projectList } = useQuery({
+    queryKey: ["projects"],
+    queryFn: () => api.projects(true),
+    staleTime: 30_000,
+  });
 
-  const { data: artifacts } = useQuery({
+  const summaryTitle = useMemo(() => {
+    const items = Array.isArray(projectList) ? projectList : [];
+    const match = items.find((project: any) => project.id === run?.project_id);
+    return match?.name || "未命名项目";
+  }, [projectList, run?.project_id]);
+
+  const { data: artifacts, isPending: artifactsPending, isError: artifactsFailed } = useQuery({
     queryKey: ["arts", activeRunId],
     queryFn: () => api.artifacts(activeRunId!),
     enabled: !!activeRunId,
@@ -211,12 +255,230 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
     refetchInterval: 2000,
   });
 
-  const { data: budget } = useQuery({
-    queryKey: ["budget", activeRunId],
-    queryFn: () => api.budget(activeRunId!),
-    enabled: !!activeRunId,
-    refetchInterval: 4000,
+  const assignmentUsage = useQuery({
+    queryKey: ["assignment-usage", activeRunId],
+    queryFn: () => api.monitor(activeRunId!),
+    enabled: !!activeRunId && activeTab === "assign",
+    refetchInterval: activeTab === "assign" && !isStaticRunId(activeRunId) ? 2000 : false,
+    retry: false,
   });
+
+  const { data: planSchedule } = useQuery({
+    queryKey: ["plan-schedule", activeRunId],
+    queryFn: () => api.planSchedule(activeRunId!),
+    enabled: !!activeRunId,
+    refetchInterval: 2500,
+  });
+
+  // Dispatch needs the run's project members and the bot directory (same data as
+  // the project board). Static runs read the snapshot bots and stay read-only.
+  const projectId = run?.project_id ? String(run.project_id) : undefined;
+  const staticReadOnly = isStaticRunId(activeRunId) || isStaticProjectId(projectId || "");
+
+  const { data: membershipRes } = useQuery({
+    queryKey: ["memberships", projectId],
+    queryFn: () => api.memberships(projectId!),
+    enabled: !!projectId,
+  });
+
+  const { data: botRes } = useQuery({
+    queryKey: ["bots", staticReadOnly ? "static" : "live"],
+    queryFn: () =>
+      staticReadOnly ? loadStaticSnapshot().then((snap) => snap.bots) : api.bots(),
+    enabled: !!projectId,
+  });
+
+  const teamMembers = useMemo(() => buildTeamMembers(membershipRes, botRes), [membershipRes, botRes]);
+  const actorBotId = defaultActor(teamMembers);
+  const actorIsLeader = Boolean(teamMembers.find((member) => member.bot_id === actorBotId)?.is_leader);
+  const bots = useMemo(() => (Array.isArray(botRes?.items) ? botRes.items : []), [botRes]);
+
+  // Read-only context for the 规格 / 执行 tabs. Each read degrades to empty
+  // instead of blanking the workbench, mirroring the old project page.
+  const { data: sessionRes } = useQuery({
+    queryKey: ["workstation-sessions", projectId, actorBotId],
+    queryFn: () => api.discussionSessions(projectId!, actorBotId!),
+    enabled: !!projectId && !!actorBotId,
+    retry: false,
+  });
+  const sessions = useMemo(
+    () => (Array.isArray(sessionRes?.items) ? sessionRes.items : []),
+    [sessionRes],
+  );
+
+  const { data: grantRes } = useQuery({
+    queryKey: ["workstation-grants", activeRunId],
+    queryFn: () => api.executionGrants(activeRunId!),
+    enabled: !!activeRunId,
+    retry: false,
+  });
+  const grantStatus = useMemo(() => {
+    const items = Array.isArray(grantRes?.items) ? grantRes.items : [];
+    const active = items[items.length - 1];
+    return active?.status as GrantStatus | undefined;
+  }, [grantRes]);
+  const grantErrorCategory = grantStatus === "stale" ? "baseline_stale" : null;
+
+  const { data: defectRes } = useQuery({
+    queryKey: ["workstation-defects", activeRunId, actorBotId],
+    queryFn: () => api.defects(activeRunId!, actorBotId!),
+    enabled: !!activeRunId && !!actorBotId,
+    retry: false,
+  });
+  const defects = useMemo(
+    () => (Array.isArray(defectRes?.items) ? defectRes.items : []),
+    [defectRes],
+  );
+
+  const { data: reworkRes, refetch: refetchReworks } = useQuery({
+    queryKey: ["workstation-reworks", activeRunId],
+    queryFn: () => api.reworks(activeRunId!),
+    enabled: !!activeRunId,
+    retry: false,
+  });
+  const reworkProblems = useMemo(
+    () => (Array.isArray(reworkRes?.items) ? reworkRes.items : []),
+    [reworkRes],
+  );
+  const reworkSelectionKey = `hexagraph:rework:selected:${activeRunId || ""}`;
+  const [selectedProblemId, setSelectedProblemId] = useState<string | null>(() =>
+    readRunSelection(reworkSelectionKey),
+  );
+  const selectProblem = (problemId: string | null) => {
+    // Persist at the moment of selection.  A separate save effect would run
+    // before the run-key load effect and copy the previous run's selection
+    // into the new run's slot when switching runs.
+    writeRunSelection(reworkSelectionKey, problemId);
+    setSelectedProblemId(problemId);
+  };
+  const [reworkError, setReworkError] = useState<string | null>(null);
+  const [showFeedback, setShowFeedback] = useState(true);
+  const [reworkBusy, setReworkBusy] = useState(false);
+  const [revisionDialog, setRevisionDialog] = useState<{ runId: string; problemId: string | null } | null>(null);
+  const [revisionLookupError, setRevisionLookupError] = useState<string | null>(null);
+  const [executionConfirmation, setExecutionConfirmation] = useState<{ runId: string; nonce: number; planHash?: string } | undefined>();
+  const revisionDialogOpen = Boolean(activeRunId && revisionDialog?.runId === activeRunId);
+  const selectedProblem = useMemo(
+    () => reworkProblems.find((problem: any) => problem.problem_id === selectedProblemId) || null,
+    [reworkProblems, selectedProblemId],
+  );
+  const { data: reworkDetail, refetch: refetchReworkDetail } = useQuery({
+    queryKey: ["workstation-rework-detail", selectedProblemId],
+    queryFn: () => api.rework(selectedProblemId!),
+    enabled: !!selectedProblemId,
+    retry: false,
+  });
+  const { data: reworkPreview } = useQuery({
+    queryKey: ["workstation-rework-preview", selectedProblemId, selectedProblem?.revision, run?.revision],
+    queryFn: () => api.reworkPreview(selectedProblemId!),
+    enabled: !!selectedProblemId && ["reported", "diagnosing", "needs_triage", "needs_decision", "planned"].includes(selectedProblem?.workflow_state || ""),
+    refetchInterval: query => ["waiting", "running"].includes(query.state.data?.generation_request?.status || "") ? 1000 : false,
+    retry: false,
+  });
+  const revisionDialogQuery = useQuery({
+    queryKey: ["workstation-local-revision", activeRunId, revisionDialog?.problemId, run?.revision],
+    queryFn: () => api.reworkPreview(revisionDialog!.problemId!),
+    enabled: revisionDialogOpen && !!revisionDialog?.problemId,
+    refetchInterval: query => ["waiting", "running"].includes(query.state.data?.generation_request?.status || "") ? 1000 : false,
+    retry: false,
+  });
+  const reworkFeedbackEdges = useMemo(
+    () =>
+      feedbackEdgesFromProblems(reworkProblems)
+        .filter((edge: any) => edge.source_ref.kind === "task")
+        .map((edge: any) => {
+          const source = edge.source_ref.id as string;
+          const targetKnown = edge.target_ref.kind === "task";
+          return {
+            id: edge.id,
+            source,
+            // A non-task target is shown as a controlled badge on the source
+            // node; no guessed dependency edge is drawn.
+            target: targetKnown ? edge.target_ref.id : source,
+            problemId: edge.problem_id,
+            label: targetKnown ? edge.label : `待诊断 ${edge.target_ref.kind}:${edge.target_ref.id}`,
+            state: edge.state,
+          };
+        }),
+    [reworkProblems],
+  );
+  const reworkHighlight = useMemo(
+    () => highlightFromImpact((reworkPreview as any)?.impact || selectedProblem?.route_plan?.impact),
+    [reworkPreview, selectedProblem],
+  );
+  useEffect(() => {
+    setSelectedProblemId(readRunSelection(reworkSelectionKey));
+  }, [reworkSelectionKey]);
+  // Local human owner identity; never forward a Bot id as X-Actor.
+  const reworkActor = "owner";
+  const refreshRework = async () => {
+    await refetchReworks();
+    if (selectedProblemId) await refetchReworkDetail();
+    await qc.invalidateQueries({ queryKey: ["workstation-rework-preview"] });
+    await qc.invalidateQueries({ queryKey: ["workstation-local-revision"] });
+  };
+  const runReworkCommand = async (command: () => Promise<unknown>) => {
+    setReworkBusy(true);
+    setReworkError(null);
+    try {
+      await command();
+      await refreshRework();
+    } catch (error: any) {
+      setReworkError(error?.message || "操作失败");
+      if (error?.status === 409) await refreshRework();
+    } finally {
+      setReworkBusy(false);
+    }
+  };
+  const approvePlanRevision = (gateId: string, revision: number, carryCredits?: boolean) => void runReworkCommand(async () => {
+    await api.resolveGate(gateId, "approve", { reason: "人工审查并确认任务计划修订差异", ...(carryCredits ? { carry_task_credits: true } : {}) }, revision);
+    qc.setQueriesData({ queryKey: ["workstation-local-revision", activeRunId] }, (previous: any) =>
+      previous?.candidate?.gate_id === gateId ? { ...previous, candidate: { ...previous.candidate, status: "adopted", gate_status: "approved" } } : previous);
+    const others = (run?.gates || []).filter((gate: any) => gate.status === "pending" && gate.id !== gateId);
+    message.success(others.length ? "本次计划已批准。还有 " + others.length + " 项待确认，请继续处理。"
+      : "审批成功，新计划已生效。下一步请确认恢复执行。");
+    refreshAll();
+  });
+  const continueAfterRevision = () => {
+    if (!activeRunId) return;
+    setRevisionDialog(null);
+    setExecutionConfirmation(previous => ({ runId: activeRunId, nonce: (previous?.nonce || 0) + 1, planHash: run?.plan_hash }));
+  };
+
+  const proposeUpstream = async (proposal: unknown, problemId: string) => {
+    if (!activeRunId || reworkBusy) return;
+    setReworkBusy(true);
+    setReworkError(null);
+    try {
+      await api.proposeTaskRevision(activeRunId, proposal);
+      setRevisionLookupError(null);
+      refreshAll();
+      await refreshRework();
+      setRevisionDialog({ runId: activeRunId, problemId });
+      message.success("补修候选已生成，请核对差异。尚未批准或启动。");
+    } finally {
+      setReworkBusy(false);
+    }
+  };
+  const upstreamProps = {
+    run, busy: reworkBusy, tasks: Array.isArray(tasks) ? tasks : [],
+    contracts: artifacts?.design?.interfaces || [], onSubmit: proposeUpstream,
+  };
+  const reviewSessionId = sessions[0]?.session_id;
+  const { data: reviewRes } = useQuery({
+    queryKey: ["workstation-reviews", reviewSessionId, actorBotId],
+    queryFn: () => api.discussionReviews(reviewSessionId!, actorBotId!),
+    enabled: !!reviewSessionId && !!actorBotId,
+    retry: false,
+  });
+  const ballots = useMemo(
+    () => (Array.isArray(reviewRes?.items) ? reviewRes.items : []),
+    [reviewRes],
+  );
+  const dissentItems = useMemo(
+    () => ballots.flatMap((ballot: any) => (Array.isArray(ballot.dissent_items) ? ballot.dissent_items : [])),
+    [ballots],
+  );
 
   const { data: health } = useQuery({
     queryKey: ["health"],
@@ -231,7 +493,6 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
       qc.invalidateQueries({ queryKey: ["run", activeRunId] });
       qc.invalidateQueries({ queryKey: ["arts", activeRunId] });
       qc.invalidateQueries({ queryKey: ["tasks", activeRunId] });
-      qc.invalidateQueries({ queryKey: ["budget", activeRunId] });
     }
   };
 
@@ -242,24 +503,37 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
     reconnect: reconnectEvents,
   } = useRunEvents(activeRunId, refreshAll);
 
+  const reworkEventToken = useMemo(
+    () =>
+      events
+        .filter((event: any) => String(event.kind || "").startsWith("rework.") || event.kind === "gate.created" || event.kind === "automation.state_changed")
+        .map((event: any) => `${event.seq ?? ""}:${event.kind ?? ""}`)
+        .join("|"),
+    [events],
+  );
+  useEffect(() => {
+    if (!reworkEventToken) return;
+    void refetchReworks();
+    if (selectedProblemId) void refetchReworkDetail();
+  }, [reworkEventToken, refetchReworkDetail, refetchReworks, selectedProblemId]);
+  useEffect(() => {
+    if (eventConnection === "live") void refetchReworks();
+  }, [eventConnection, refetchReworks]);
+
   const startRunMut = useMutation({
     mutationFn: async (opts: { autoToExec?: boolean }) => {
       const pName = projectName.trim() || "Workstation Project";
       const idea = ideaInput.trim() || DEFAULT_IDEA;
-      const proj = await api.createProject(pName);
+      const proj = await api.createProject(pName, "", storageDirectory.trim());
       const created = await api.createRun(proj.id, idea);
       let currentRunId: string = created.run.id;
 
       if (opts.autoToExec) {
         for (let step = 0; step < 8; step++) {
           const r = await api.run(currentRunId);
-          const pendingGate = (r.gates || []).find((g: any) => g.status === "pending");
-          if (!pendingGate) break;
+          const pendingGate = [...(r.gates || [])].reverse().find((g: any) => g.status === "pending");
+          if (!pendingGate || ["文档检查失败", "PLAN基线确认", "重排提案"].includes(pendingGate.kind)) break;
           await api.resolveGate(pendingGate.id, "approve", { reason: "Workstation 一键推进基线确认" });
-          if (pendingGate.kind === "PLAN基线确认") {
-            await api.schedule(currentRunId);
-            break;
-          }
         }
       }
       return currentRunId;
@@ -275,9 +549,42 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
   });
 
   const pendingGate = useMemo(
-    () => (run?.gates || []).find((g: any) => g.status === "pending"),
+    () => [...(run?.gates || [])].reverse().find((g: any) => g.status === "pending"),
     [run?.gates],
   );
+  const localRevisionCandidate = pendingGate?.payload?.candidate_id
+    ? artifacts?.workflow_candidates?.[pendingGate.payload.candidate_id]
+    : null;
+  const reviewTaskProblem = pendingGate ? reviewProblemForGate(reworkProblems, pendingGate.payload || {},
+    localRevisionCandidate?.mode === "task_revision" ? localRevisionCandidate.rework_problem_id : undefined) : undefined;
+  const inboxRows = revisionRows(run?.gates || [], reworkProblems, Array.isArray(tasks) ? tasks : []);
+  const openRevisionDialog = async (selectedId?: string) => {
+    if (!activeRunId || (!pendingGate && !selectedId)) return;
+    // A task can fail again while its previous approval remains cached.
+    const knownProblemId = selectedId || pendingGate?.payload?.problem_id || localRevisionCandidate?.rework_problem_id
+      || (pendingGate?.payload?.local_revision_required ? null : reviewTaskProblem?.problem_id);
+    setRevisionDialog({ runId: activeRunId, problemId: knownProblemId || null });
+    setRevisionLookupError(null);
+    setReworkError(null);
+    setActiveTab("exec");
+    try {
+      let problemId = knownProblemId;
+      if (!problemId && pendingGate) {
+        const result = await refetchReworks();
+        if (result.isError) throw result.error;
+        const fresh = reviewProblemForGate(result.data?.items || [], pendingGate.payload || {},
+          localRevisionCandidate?.mode === "task_revision" ? localRevisionCandidate.rework_problem_id : undefined);
+        if (pendingGate.payload?.local_revision_required && fresh?.baseline_hashes?.PLAN && run?.plan_hash
+            && fresh.baseline_hashes.PLAN !== run.plan_hash) throw new Error("正在同步本轮修订，请重试读取。");
+        problemId = fresh?.problem_id;
+      }
+      if (!problemId) throw new Error("没有找到此关卡关联的返工问题，请刷新运行状态后重试。");
+      selectProblem(problemId);
+      setRevisionDialog({ runId: activeRunId, problemId });
+    } catch (error: any) {
+      setRevisionLookupError(error?.message || "无法定位局部修订，请重试。");
+    }
+  };
 
   const designView = designResult && designResult.run_id === activeRunId ? designResult : null;
   const isDesignRun = run?.origin === "design_spec";
@@ -287,21 +594,22 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
     activeRunId,
   });
   const waitingForRun = Boolean(activeRunId) && runPending && !run;
-  const composerMode: "idea" | "design" | "deepseek" = deepSeekOnly
-    ? "deepseek"
-    : designComposerForced(artifacts, run) && flowMode === "idea"
-      ? "design"
-      : flowMode;
+  const composerMode: "idea" | "design" = designComposerForced(artifacts, run) && flowMode === "idea"
+    ? "design"
+    : flowMode;
+  const legacyRetired = Boolean(run?.read_only || run?.provenance?.mode === "deepseek");
   const showDesignPreview = Boolean(
     activeRunId && (isDesignRun || designView || artifacts?.design_input_status),
   );
   const designProjectId = run?.project_id || sessionProjectId;
   const controlOpts = { importing: importingDesign, statusQueryFailed: runQueryFailed };
-  const runPauseKind = pauseResumeKind(run);
-  const runPauseEnabled = pauseResumeEnabled(run, controlOpts);
-  const canSchedule = scheduleEnabled(run, controlOpts);
+  const runPauseKind = legacyRetired ? null : pauseResumeKind(run);
+  const runPauseEnabled = !legacyRetired && pauseResumeEnabled(run, controlOpts);
+  const canSchedule = !legacyRetired && scheduleEnabled(run, controlOpts);
   const scheduleMode = health?.schedule_mode;
-  const persistentProvenance = provenanceMarks(artifacts?.provenance || run?.provenance);
+  // Existing idea/discussion runs already carry their input; only new runs and
+  // design-spec runs (which support source editing) need the composer.
+  const showComposer = !activeRunId || isDesignRun || legacyRetired;
 
   const handleDesignCreated = (result: any) => {
     if (result?.project_id) setSessionProjectId(result.project_id);
@@ -319,15 +627,30 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
   const resolveGateMut = useMutation({
     mutationFn: async ({ decision }: { decision: "approve" | "reject" }) => {
       if (!pendingGate) throw new Error("没有待确认关卡");
+      if (decision === "approve" && pendingGate.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id) {
+        throw new Error("请使用“批准并自动执行”确认本次执行范围");
+      }
       const payload: Record<string, any> = {};
       if (gateReason.trim()) payload.reason = gateReason.trim();
       if (pendingGate.kind === "想法补充" && supplementText.trim()) {
         payload.text = supplementText.trim();
       }
+      if (pendingGate.payload?.delivery_repair) return api.resolveGate(pendingGate.id, decision, payload, run.revision);
       return api.resolveGate(pendingGate.id, decision, payload);
     },
-    onSuccess: (_data, vars) => {
-      message.success(vars.decision === "approve" ? "已批准并推进" : "已驳回");
+    onSuccess: (data, vars) => {
+      if (data?.status === "rewrite_failed") {
+        const errors = Array.isArray(data.errors) ? data.errors.join("；") : "";
+        message.error(`变更已批准，但文档重写失败${errors ? `：${errors}` : "，请查看运行状态并重试"}`);
+      } else if (data?.status === "awaiting_baseline_reapproval") {
+        message.success("变更已批准，更新后的文档等待基线确认");
+      } else {
+        message.success(
+          vars.decision === "approve"
+            ? pendingGate?.kind === "文档检查失败" ? "重试已完成，请查看最新关卡" : "已批准并推进"
+            : "已驳回",
+        );
+      }
       setGateReason("");
       setSupplementText("");
       refreshAll();
@@ -396,11 +719,16 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
     statusQueryFailed: runQueryFailed,
   });
 
+  const autoAdvanceActive = autoAdvance && !legacyRetired && !run?.automation;
   useEffect(() => {
     if (!activeRunId || !run) return;
     if (
+      pendingGate?.kind === "文档检查失败" ||
+      pendingGate?.kind === "重排提案" ||
+      pendingGate?.payload?.delivery_repair ||
+      (pendingGate?.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id) ||
       !autoAdvanceAllowed({
-        autoAdvance,
+        autoAdvance: autoAdvanceActive,
         hasPendingGate: Boolean(pendingGate),
         gatesLocked,
       })
@@ -411,14 +739,49 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
       resolveGateMut.mutate({ decision: "approve" });
     }, 600);
     return () => clearTimeout(timer);
-  }, [autoAdvance, activeRunId, run, pendingGate, gatesLocked]);
+  }, [autoAdvanceActive, activeRunId, run, pendingGate, gatesLocked]);
 
-  const { phases, allItems } = useMemo(
-    () => buildWorkstationItems({ run, artifacts, tasks, pendingGate, isDesignRun }),
-    [run, artifacts, tasks, pendingGate, isDesignRun],
+  const effectiveTasks = useMemo(
+    () =>
+      (Array.isArray(tasks) ? tasks : []).map((task: any) => {
+        const override = assignmentOverrides[task.code];
+        if (!override) return task;
+        const revision = Number(task.revision ?? 0);
+        // Server data wins as soon as it catches up with the optimistic revision.
+        if (revision >= override.revision) return task;
+        return { ...task, assignment: override.assignment, revision: override.revision };
+      }),
+    [tasks, assignmentOverrides],
+  );
+
+  // Shared mapping for the 任务 / 派发 / 执行 tabs: the same card fields the
+  // project page used to show, without inventing states.
+  const mappedTasks = useMemo(() => mapTasks(effectiveTasks as any), [effectiveTasks]);
+
+  useEffect(() => {
+    setAssignmentOverrides({});
+  }, [activeRunId]);
+
+  const { phases, allItems, workPackages } = useMemo(
+    () => buildWorkstationItems({ run, artifacts, tasks: effectiveTasks, pendingGate, isDesignRun }),
+    [run, artifacts, effectiveTasks, pendingGate, isDesignRun],
   );
   const overview = useMemo(() => buildStageOverview(allItems, run), [allItems, run]);
-  const mainGraph = useMemo(() => buildMainGraph(allItems), [allItems]);
+  const mainGraph = useMemo(
+    () => buildMainGraph(allItems, workPackages, openedPackage),
+    [allItems, workPackages, openedPackage],
+  );
+  const openedPackageItem = workPackages.find((item) => item.id === openedPackage);
+
+  useEffect(() => {
+    setOpenedPackage(null);
+  }, [activeRunId]);
+
+  useEffect(() => {
+    if (openedPackage && !workPackages.some((item) => item.id === openedPackage)) {
+      setOpenedPackage(null);
+    }
+  }, [workPackages, openedPackage]);
 
   const progressItems = allItems.filter((i) => i.status !== "skipped");
   const completedCount = progressItems.filter((i) => i.status === "completed").length;
@@ -430,49 +793,61 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
     [allItems, mainGraph, selectedId],
   );
 
-  const graphIds = useMemo(() => mainGraph.items.map((item) => item.id), [mainGraph]);
-  const graphStructure = structureKey(graphIds, mainGraph.edges);
-  // Re-layout only when the structure (or the quantised container shape) changes, not on status polls.
-  const layered = useMemo(
-    () => layoutLayered(graphIds, mainGraph.edges, { aspect: canvasAspect || undefined }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [graphStructure, canvasAspect],
-  );
-
-  const flowNodes = useMemo<Node[]>(
-    () =>
-      mainGraph.items.map((item) => ({
-        id: item.id,
-        type: "twinTask",
-        position: layered.positions[item.id] || { x: 0, y: 0 },
-        draggable: false,
-        connectable: false,
-        ariaLabel: `${item.code} ${item.title}，${STATUS_META[item.status].label}`,
-        data: { ...item, selected: selectedItem?.id === item.id },
-      })),
-    [mainGraph, layered, selectedItem?.id],
-  );
-
-  const flowEdges = useMemo<Edge[]>(
-    () =>
-      mainGraph.edges.map((edge) => ({
-        ...readableFlowEdge({
-          id: edge.id,
-          source: edge.source,
-          target: edge.target,
-          type: "layered",
-          focusNodeId: hoveredNodeId || selectedId,
-        }),
-        data: { route: layered.routes[edge.id] },
-      })),
-    [mainGraph, layered, hoveredNodeId, selectedId],
-  );
-
-  const onNodesChange = (changes: NodeChange[]) => {
-    // Keyboard selection (Enter on a focused node) arrives as a select change; nothing else is applied.
-    for (const change of changes) {
-      if (change.type === "select" && change.selected) setSelectedId(change.id);
-    }
+  // v5：有 PLAN 且 Phase 1/2 全部 completed/skipped 时，列表早期组默认收起。
+  // 只改列表渲染；allItems/进度/主图/selectedItem 口径不变。
+  const collapseEarlyPhases = shouldCollapseEarlyPhases(phases, artifacts);
+  const earlyPhases = phases.filter((p) => p.key === "phase1" || p.key === "phase2");
+  const laterPhases = phases.filter((p) => p.key !== "phase1" && p.key !== "phase2");
+  const earlyGroupSelected = selectedItem?.phaseKey === "phase1" || selectedItem?.phaseKey === "phase2";
+  // v7：阶段条前缀收短只问纯函数，不在 UI 重写下标规则。
+  const stageDisplay = stageStripDisplay(overview, collapseEarlyPhases);
+  // v8：执行段带需要处理的开发任务数（原状态行同一口径）。
+  const errorTaskCount = taskErrorCount(allItems);
+  const renderPhase = (phase: (typeof phases)[number]) => {
+    const countable = phase.items.filter((i) => i.status !== "skipped");
+    const doneCnt = countable.filter((i) => i.status === "completed").length;
+    return (
+      <section className="phase glass-panel" key={phase.key} aria-labelledby={`${phase.key}-heading`}>
+        <div className="phase-head">
+          <span className="phase-no">{phase.no}</span>
+          <h3 className="phase-title" id={`${phase.key}-heading`}>{phase.title}</h3>
+          <span className="phase-pct">
+            {doneCnt}/{countable.length || phase.items.length}
+          </span>
+        </div>
+        <div className="phase-items">
+        {phase.items.length === 0 && <div className="phase-empty">尚无条目</div>}
+        {phase.items.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            className={`row ${selectedItem?.id === item.id ? "active" : ""}`}
+            aria-pressed={selectedItem?.id === item.id}
+            data-status={item.status}
+            onClick={() => {
+              setSelectedId(item.id);
+              if (item.kind === "task" && item.parent) setOpenedPackage(item.parent);
+            }}
+          >
+            <span className={`dot ${item.status}`} aria-hidden="true" />
+            <span className="row-main">
+              <span className="row-title">
+                <span className="code">{item.code}</span>
+                <span className="text" title={item.title}>
+                  {item.title}
+                </span>
+              </span>
+              {item.subtitle && (
+                <span className="row-sub" title={item.subtitle}>
+                  {item.subtitle}
+                </span>
+              )}
+            </span>
+          </button>
+        ))}
+        </div>
+      </section>
+    );
   };
 
   const designImportStatus: string | undefined = artifacts?.design_input_status;
@@ -486,17 +861,19 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
     allItems,
     isDesignRun,
   });
-  const modeBadge =
-    deepSeekOnly || run?.provenance?.mode === "deepseek" || composerMode === "deepseek"
-      ? "DeepSeek"
-      : isDesignRun || composerMode === "design"
-        ? "设计规格"
-        : "完整流程";
-  const graphCaption =
-    mainGraph.kind === "tasks"
+  const modeBadge = legacyRetired
+    ? "已下线 · 只读"
+    : isDesignRun || composerMode === "design"
+      ? "设计规格"
+      : "完整流程";
+  const graphCaption = workPackages.length > 0
+    ? openedPackage
+      ? `${openedPackageItem?.title || openedPackage} · ${mainGraph.items.length} 个子任务`
+      : `工作包 · ${workPackages.length} 个`
+    : mainGraph.kind === "tasks"
       ? `任务依赖图 · ${mainGraph.items.length} 个任务`
       : mainGraph.kind === "modules"
-        ? `设计模块 · ${mainGraph.items.length} 个（仅属于 DESIGN）`
+        ? `设计模块 · ${mainGraph.items.length} 个（${mainGraph.edges.length ? "仅属于 DESIGN" : "未声明模块依赖"}）`
         : "暂无可展示的图";
 
   const hasReadyTasks = useMemo(
@@ -505,11 +882,52 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
   );
 
   const taskByCode = useMemo(
-    () => new Map<string, any>((tasks || []).map((t: any) => [t.code, t])),
-    [tasks],
+    () => new Map<string, any>(effectiveTasks.map((t: any) => [t.code, t])),
+    [effectiveTasks],
+  );
+
+  // Only real task nodes carry dispatch data; packages/stages/modules keep the
+  // badge hidden (`undefined`), while task nodes show the assignee or 未派发.
+  // A plan-only task with no runtime row has no assignment data yet, so it also
+  // stays `undefined` instead of pretending to be unassigned.
+  const graphItems = useMemo(
+    () =>
+      mainGraph.items.map((item) => {
+        if (item.kind !== "task") return item;
+        const runtime = taskByCode.get(item.code);
+        if (!runtime) return item;
+        const assignment = (runtime.assignment as TaskAssignment | null | undefined) ?? null;
+        return {
+          ...item,
+          assignee: assignment
+            ? assignment.assignee_display_name || assignment.assignee_bot_id
+            : null,
+        };
+      }),
+    [mainGraph.items, taskByCode],
   );
 
   const selectedRuntime = selectedItem?.kind === "task" ? taskByCode.get(selectedItem.code) : undefined;
+  const selectedMappedTask = useMemo(
+    () => mappedTasks.find((task) => task.code === selectedItem?.code),
+    [mappedTasks, selectedItem],
+  );
+  // Before PLAN confirmation the task list is empty, but the plan card is already
+  // on the graph item. Keep the same detail heading the architecture chip opens.
+  const selectedPlanTask = useMemo(() => {
+    if (selectedMappedTask || selectedItem?.kind !== "task") return null;
+    const detail = (selectedItem.detail ?? {}) as { state?: unknown; card?: RunTask["card"] };
+    if (!detail.card || typeof detail.card !== "object") return null;
+    const [mapped] = mapTasks([
+      {
+        code: selectedItem.code,
+        state: typeof detail.state === "string" ? detail.state : "pending",
+        card: detail.card,
+      },
+    ]);
+    return mapped ?? null;
+  }, [selectedMappedTask, selectedItem]);
+  const detailTask = selectedMappedTask ?? selectedPlanTask;
 
   const selectedWaitReason = useMemo(
     () => taskWaitReason(selectedRuntime, selectedItem || { dependsOn: [] }, taskByCode),
@@ -517,17 +935,13 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
   );
 
   const isTaskSelected = selectedItem?.kind === "task" && selectedItem.detail?.revision !== undefined;
-  const budgetUsed = budget?.used ?? 0;
-  const budgetLimit = budget?.limit ?? 0;
-  const budgetPct = budgetLimit ? Math.min(100, (budgetUsed / budgetLimit) * 100) : 0;
-
-  const tabs = [
-    { key: "graph", label: "流程图" },
-    { key: "plan", label: "任务计划", count: artifacts?.plan?.tasks?.length },
-    { key: "details", label: "节点详情" },
-    { key: "specs", label: "规格产物" },
-    { key: "activity", label: "活动", count: events.length },
-  ];
+  // The dispatch surface has one gate, shared by the dock shell, the details
+  // shell and the control itself: an explicitly selected task node only.
+  // (selectedItem may fall back to the first child after a package click.)
+  const assignmentSurfaceOpen = Boolean(
+    isTaskSelected && selectedRuntime && selectedId && selectedItem?.id === selectedId,
+  );
+  const tabs = WORKSTATION_TABS.map((key) => ({ key, label: WORKSTATION_TAB_LABELS[key] }));
 
   const renderControls = (compact: boolean) => (
     <>
@@ -544,7 +958,7 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
           <Button
             size="small"
             type={compact ? "text" : "default"}
-            disabled={!controlEnabled(action, selectedItem!.detail.state)}
+            disabled={legacyRetired || !controlEnabled(action, selectedItem!.detail.state)}
             loading={controlMut.isPending && controlMut.variables?.action === action}
             onClick={() =>
               controlMut.mutate({
@@ -561,99 +975,38 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
     </>
   );
 
+  // A2 dispatch: only real task nodes with a runtime revision can be assigned.
+  // The write updates the badge immediately, then the 2s task poll replaces it.
+  const renderAssignment = (compact: boolean) => {
+    if (!assignmentSurfaceOpen) return null;
+    return (
+      <TaskAssignmentControl
+        runId={activeRunId}
+        taskCode={selectedItem!.code}
+        taskRevision={selectedRuntime.revision}
+        assignment={(selectedRuntime.assignment as TaskAssignment | null) ?? null}
+        members={teamMembers}
+        actorBotId={actorBotId}
+        actorIsLeader={actorIsLeader}
+        runStatus={run?.status}
+        staticReadOnly={staticReadOnly}
+        readOnly={legacyRetired}
+        compact={compact}
+        showNote
+        showPermissionHint
+        onAssigned={(assignment, revision) =>
+          setAssignmentOverrides((current) => ({
+            ...current,
+            [selectedItem!.code]: { assignment, revision },
+          }))
+        }
+        onRefresh={refreshAll}
+      />
+    );
+  };
+
   return (
     <div className="ws">
-      <header className="topbar">
-        <div className="topbar-left">
-          <span className="crumb">
-            {deepSeekOnly ? "DeepSeek" : "工作台"} <span style={{ color: "var(--ink-4)" }}>/</span>
-            <strong>{run ? `运行 #${String(run.id).slice(0, 6)}` : "新运行"}</strong>
-          </span>
-          {Array.isArray(availableRuns) && availableRuns.length > 0 && (
-            <Select
-              size="small"
-              aria-label="选择历史运行"
-              classNames={{ popup: { root: "glass-select-popup" } }}
-              variant="filled"
-              style={{ width: 220 }}
-              value={activeRunId}
-              placeholder="选择历史运行"
-              onChange={(val) => nav(`${routeBase}/${val}`)}
-              options={[...availableRuns].reverse().map((r: any) => ({
-                value: r.id,
-                label: `#${r.id.slice(0, 6)} · 阶段 ${r.stage} · ${RUN_STATUS[r.status] || r.status}`,
-              }))}
-            />
-          )}
-        </div>
-
-        {run && (
-          <div className="topbar-right">
-            <span className="pill">
-              <span className={`dot ${run.status === "done" ? "completed" : run.paused || pendingGate ? "error" : "in_progress"}`} />
-              阶段 {run.stage} · {run.paused ? "已暂停" : RUN_STATUS[run.status] || run.status}
-            </span>
-            <Tooltip title={`令牌 ${budgetUsed.toLocaleString()} / ${budgetLimit.toLocaleString()}`}>
-              <span className="pill" style={{ gap: 8 }}>
-                <span className="mono">
-                  {fmtNum(budgetUsed)} / {fmtNum(budgetLimit)}
-                </span>
-                <span className="meter brand" style={{ width: 48 }}>
-                  <span style={{ width: `${budgetPct}%` }} />
-                </span>
-              </span>
-            </Tooltip>
-            <Tooltip title="自动批准当前挂起关卡以快速推进">
-              <span className="pill auto-advance">
-                <Switch size="small" aria-label="自动过关" checked={autoAdvance} onChange={setAutoAdvance} />
-                自动过关
-              </span>
-            </Tooltip>
-            {run.stage === "7" && (
-              <Button
-                size="small"
-                type="primary"
-                aria-label="调度执行"
-                icon={<PlayCircleOutlined />}
-                loading={scheduleMut.isPending}
-                disabled={!canSchedule}
-                onClick={() => scheduleMut.mutate()}
-              >
-                调度执行
-              </Button>
-            )}
-            {run.stage === "8" && run.status !== "done" && !pendingGate && (
-              <Button
-                size="small"
-                type="primary"
-                icon={<CheckOutlined />}
-                loading={acceptMut.isPending}
-                disabled={runQueryFailed || importingDesign}
-                onClick={() => acceptMut.mutate()}
-              >
-                生成验收报告
-              </Button>
-            )}
-            {runPauseKind && (
-              <Button
-                size="small"
-                icon={runPauseKind === "resume" ? <CaretRightOutlined /> : <PauseOutlined />}
-                aria-label={runPauseKind === "resume" ? "恢复" : "暂停"}
-                data-testid="run-pause-resume"
-                disabled={!runPauseEnabled || runCtrlMut.isPending}
-                loading={runCtrlMut.isPending}
-                onClick={() => runCtrlMut.mutate(runPauseKind)}
-              >
-                {runPauseKind === "resume" ? "恢复" : "暂停"}
-              </Button>
-            )}
-            <Tooltip title="刷新">
-              <Button size="small" type="text" aria-label="刷新" icon={<ReloadOutlined />} onClick={refreshAll} />
-            </Tooltip>
-          </div>
-        )}
-      </header>
-
       <div className={layout.bodyClassName} style={layout.bodyStyle} ref={layout.bodyRef}>
         <aside
           className="ws-left"
@@ -665,10 +1018,21 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
           {activeRunId && (
             <section className="ws-summary" aria-label="运行摘要" data-testid="run-summary">
               <div className="ws-summary-head">
-                <strong className="ws-summary-name" title={run?.idea || projectName}>
-                  {run?.idea || projectName}
+                <strong className="ws-summary-name" title={summaryTitle}>
+                  {summaryTitle}
                 </strong>
-                <span className="mode-badge" data-testid="mode-badge">{modeBadge}</span>
+                {/* v6：「完整流程」badge 的位置换成「回到项目讨论」；设计规格/已下线徽章保留。 */}
+                {!(modeBadge === "完整流程" && projectId && !staticReadOnly) && (
+                  <span className="mode-badge" data-testid="mode-badge">{modeBadge}</span>
+                )}
+                {projectId && !staticReadOnly && (
+                  <Link className="ws-back-to-project" data-testid="back-to-project" to={`/projects/${projectId}`}>
+                    回到项目讨论
+                  </Link>
+                )}
+                <Tooltip title="刷新">
+                  <Button size="small" type="text" aria-label="刷新" icon={<ReloadOutlined />} onClick={refreshAll} />
+                </Tooltip>
               </div>
               <div className={`ws-status-line tone-${statusLine.tone}`} role="status" data-testid="run-status-line">
                 <span
@@ -677,23 +1041,86 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                 />
                 {statusLine.text}
               </div>
+              {run && (
+                <div className="ws-run-actions" data-testid="run-actions">
+                  <Tooltip title="自动批准当前挂起关卡以快速推进">
+                    <span className="pill auto-advance">
+                      <Switch size="small" aria-label="自动过关" checked={autoAdvanceActive} disabled={legacyRetired || Boolean(run?.automation)} onChange={setAutoAdvance} />
+                      自动过关
+                    </span>
+                  </Tooltip>
+                  {run.stage === "7" && (
+                    <Button
+                      size="small"
+                      type="primary"
+                      aria-label="调度执行"
+                      icon={<PlayCircleOutlined />}
+                      loading={scheduleMut.isPending}
+                      disabled={!canSchedule}
+                      onClick={() => scheduleMut.mutate()}
+                    >
+                      调度执行
+                    </Button>
+                  )}
+                  {run.stage === "8" && run.status !== "done" && !pendingGate && (
+                    <Button
+                      size="small"
+                      type="primary"
+                      icon={<CheckOutlined />}
+                      loading={acceptMut.isPending}
+                      disabled={legacyRetired || runQueryFailed || importingDesign}
+                      onClick={() => acceptMut.mutate()}
+                    >
+                      生成验收报告
+                    </Button>
+                  )}
+                  {runPauseKind && (
+                    <Button
+                      size="small"
+                      icon={runPauseKind === "resume" ? <CaretRightOutlined /> : <PauseOutlined />}
+                      aria-label={runPauseKind === "resume" ? "恢复" : "暂停"}
+                      data-testid="run-pause-resume"
+                      disabled={!runPauseEnabled || runCtrlMut.isPending}
+                      loading={runCtrlMut.isPending}
+                      onClick={() => runCtrlMut.mutate(runPauseKind)}
+                    >
+                      {runPauseKind === "resume" ? "恢复" : "暂停"}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {run?.idea && (
+                <div className="ws-idea-bubble" data-testid="run-idea">
+                  <p>{run.idea}</p>
+                </div>
+              )}
             </section>
           )}
+          {showComposer && (
           <section className="composer glass-panel" aria-labelledby="composer-heading">
             <div className="panel-heading">
               <span className="panel-icon"><ThunderboltOutlined /></span>
               <h2 id="composer-heading">
-                {waitingForRun && composerMode === "idea"
-                  ? "运行加载中"
-                  : composerMode === "deepseek"
-                    ? "DeepSeek"
+                {legacyRetired
+                  ? "历史运行（只读）"
+                  : waitingForRun && composerMode === "idea"
+                    ? "运行加载中"
                     : composerMode === "design"
                       ? "设计规格输入"
                       : "想法输入"}
               </h2>
             </div>
-            {!deepSeekOnly && (
-              <Segmented
+            {legacyRetired ? (
+              <Alert
+                type="warning"
+                showIcon
+                data-testid="retired-run-notice"
+                message="已下线，只读，不支持继续调用"
+                description="该历史运行由已下线的 DeepSeek 专用入口创建。历史产物、事件与任务快照仍可查看；新建、重试、恢复或继续生成 PLAN 均不会发往模型。"
+              />
+            ) : (
+              <>
+            <Segmented
                 block
                 size="small"
                 aria-label="选择流程入口"
@@ -705,10 +1132,9 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                   { label: "从设计规格开始", value: "design" },
                 ]}
               />
-            )}
             {waitingForRun && composerMode === "idea" ? (
               <div className="mono muted">正在加载运行…</div>
-            ) : composerMode !== "idea" ? (
+            ) : composerMode === "design" ? (
               <DesignSpecInput
                 projectName={projectName}
                 onProjectName={setProjectName}
@@ -718,7 +1144,6 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                 projectId={designProjectId}
                 onProjectId={setSessionProjectId}
                 runId={activeRunId}
-                provider={composerMode === "deepseek" ? "deepseek" : "existing"}
                 editSourceSignal={editSourceSignal}
               />
             ) : (
@@ -731,6 +1156,7 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                     onChange={(e) => setProjectName(e.target.value)}
                     placeholder="项目名称"
                   />
+                  <ProjectStorageField value={storageDirectory} onChange={setStorageDirectory} disabled={startRunMut.isPending} />
                   <textarea
                     aria-label="产品想法"
                     rows={3}
@@ -748,7 +1174,7 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                       loading={startRunMut.isPending}
                       onClick={() => startRunMut.mutate({ autoToExec: true })}
                     >
-                      一键推进到执行
+                      生成待审批计划
                     </Button>
                   </Tooltip>
                   <Button
@@ -762,7 +1188,10 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                 </div>
               </>
             )}
+              </>
+            )}
           </section>
+          )}
 
           {runQueryFailed && (
             <Alert
@@ -778,42 +1207,43 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
             />
           )}
 
-          {persistentProvenance.length > 0 && (
-            <div className="notice" data-testid="run-provenance">
-              <span>{persistentProvenance.join("／")}</span>
-            </div>
-          )}
-
-          {artifacts?.model_stage?.status === "running" && (
-            <Alert type="info" showIcon message="DeepSeek 正在生成任务计划" description="真实请求有总超时；可终止当前运行，不会自动生成演示计划。" />
-          )}
-          {["failed", "timeout", "interrupted", "cancelled"].includes(artifacts?.model_stage?.status || "") && (
-            <Alert
-              type="error"
-              showIcon
-              message="DeepSeek 模型阶段未成功"
-              description={artifacts?.model_stage?.error || "请求已取消，未生成可执行计划。"}
-            />
-          )}
-
           {showDesignPreview && (
             <DesignSpecPreview
               artifacts={artifacts}
               result={designView}
-              hideProvenance={persistentProvenance.length > 0}
+              hideProvenance
               onEditSource={() => setEditSourceSignal((n) => n + 1)}
             />
           )}
 
-          {pendingGate && !runQueryFailed && (
+          {!runQueryFailed && !legacyRetired && <RevisionInbox rows={inboxRows} busy={reworkBusy}
+            onOpen={id => void openRevisionDialog(id)} />}
+          {pendingGate && !runQueryFailed && !legacyRetired && (
             <section className="gate-card glass-panel" aria-labelledby="gate-heading">
               <div>
                 <div className="gate-kicker">等待你确认</div>
                 <h2 className="gate-head" id="gate-heading">
                   <span className="dot awaiting" />
                   {pendingGate.kind}
+                  {pendingGate.payload?.task && <small> · {pendingGate.payload.task}</small>}
                 </h2>
               </div>
+              {pendingGate.payload?.delivery_repair && <div style={{overflowWrap:"anywhere"}}>
+                <strong>交付检查未通过 · 局部返工</strong>
+                <p>{pendingGate.payload.delivery_repair.reason}</p>
+                {pendingGate.payload.plan.tasks.filter((t: any) => pendingGate.payload.delivery_repair.codes.includes(t.code))
+                  .map((t: any) => <div key={t.code}>
+                    <strong>新增 {t.code} · {t.title}</strong>
+                    <p>允许写入：{t.write_set.join("、")}</p>
+                    <p>验收：{t.acceptance.map((a: any) => a.cmd.join(" ")).join("；")}</p>
+                  </div>)}
+                <p>保留原任务及消耗。批准后请确认恢复执行，由 Agent 补修并重新验收。</p>
+              </div>}
+              {pendingGate.kind === "文档检查失败" && Array.isArray(pendingGate.payload?.errors) && (
+                <ul className="gate-errors" role="alert">
+                  {pendingGate.payload.errors.map((error: string, index: number) => <li key={`${index}-${error}`}>{error}</li>)}
+                </ul>
+              )}
               {pendingGate.kind === "想法补充" && (
                 <Input.TextArea
                   rows={2}
@@ -835,10 +1265,10 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                 onChange={(e) => setGateReason(e.target.value)}
               />
               <div className="gate-actions">
-                <Button
+                {pendingGate.kind === "重排提案" || pendingGate.payload?.local_revision_required || (localRevisionCandidate?.mode === "task_revision" && !pendingGate.payload?.delivery_repair) ? <Button type="primary" size="small" onClick={() => void openRevisionDialog()}>查看局部修订</Button> : (pendingGate.kind !== "PLAN基线确认" || pendingGate.payload?.candidate_id) && <Button
                   type="primary"
                   size="small"
-                  aria-label="批准并推进"
+                  aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : "批准并推进"}
                   loading={resolveGateMut.isPending && resolveGateMut.variables?.decision === "approve"}
                   disabled={
                     gatesLocked ||
@@ -846,8 +1276,8 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                   }
                   onClick={() => resolveGateMut.mutate({ decision: "approve" })}
                 >
-                  批准并推进
-                </Button>
+                  {pendingGate.kind === "文档检查失败" ? "确认重试" : "批准并推进"}
+                </Button>}
                 <Button
                   size="small"
                   danger
@@ -863,7 +1293,16 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
             </section>
           )}
 
-          {hasReadyTasks && !pendingGate && (
+          {!legacyRetired && <ProjectAutomationPanel run={run} tasks={Array.isArray(tasks) ? tasks : []} onChange={refreshAll} confirmationRequest={executionConfirmation}
+            onConfirmationHandled={handled => setExecutionConfirmation(current => current?.runId === handled.runId && current.nonce === handled.nonce ? undefined : current)} />}
+
+          {pendingGate && legacyRetired && (
+            <div className="notice" data-testid="retired-gate-notice">
+              <span>历史关卡「{pendingGate.kind}」保留为只读；已下线模式不支持继续裁决。</span>
+            </div>
+          )}
+
+          {hasReadyTasks && !pendingGate && !legacyRetired && !run?.automation && (
             <div className="notice" data-testid="schedule-notice">
               <span>{scheduleNoticeText(scheduleMode)}</span>
               <Button
@@ -896,49 +1335,20 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
               节点列表 <span className="hint mono">{allItems.length} 项 · 点选后在右侧查看详情</span>
             </summary>
             <div className="phase-list">
-            {phases.map((phase) => {
-              const countable = phase.items.filter((i) => i.status !== "skipped");
-              const doneCnt = countable.filter((i) => i.status === "completed").length;
-              return (
-                <section className="phase glass-panel" key={phase.key} aria-labelledby={`${phase.key}-heading`}>
-                  <div className="phase-head">
-                    <span className="phase-no">{phase.no}</span>
-                    <h3 className="phase-title" id={`${phase.key}-heading`}>{phase.title}</h3>
-                    <span className="phase-pct">
-                      {doneCnt}/{countable.length || phase.items.length}
-                    </span>
-                  </div>
-                  <div className="phase-items">
-                  {phase.items.length === 0 && <div className="phase-empty">尚无条目</div>}
-                  {phase.items.map((item) => (
-                    <button
-                      type="button"
-                      key={item.id}
-                      className={`row ${selectedItem?.id === item.id ? "active" : ""}`}
-                      aria-pressed={selectedItem?.id === item.id}
-                      data-status={item.status}
-                      onClick={() => setSelectedId(item.id)}
-                    >
-                      <span className={`dot ${item.status}`} aria-hidden="true" />
-                      <span className="row-main">
-                        <span className="row-title">
-                          <span className="code">{item.code}</span>
-                          <span className="text" title={item.title}>
-                            {item.title}
-                          </span>
-                        </span>
-                        {item.subtitle && (
-                          <span className="row-sub" title={item.subtitle}>
-                            {item.subtitle}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  ))}
-                  </div>
-                </section>
-              );
-            })}
+            {collapseEarlyPhases && (
+              <details
+                className="node-list-early"
+                data-testid="node-list-early-phases"
+                open={earlyGroupSelected || undefined}
+              >
+                <summary>
+                  讨论与规格已完成
+                  <span className="hint mono">{earlyPhases.reduce((n, p) => n + p.items.length, 0)} 项</span>
+                </summary>
+                {earlyPhases.map(renderPhase)}
+              </details>
+            )}
+            {(collapseEarlyPhases ? laterPhases : phases).map(renderPhase)}
             </div>
             </details>
           </section>
@@ -952,7 +1362,7 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
               layout={layout}
               attention={pendingGate && !runQueryFailed ? `待确认：${pendingGate.kind}` : undefined}
             />
-            <div className="chips">
+            <div className="chips" data-testid="workstation-tabs">
               {tabs.map((t) => (
                 <button
                   key={t.key}
@@ -961,20 +1371,9 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                   onClick={() => setActiveTab(t.key)}
                 >
                   {t.label}
-                  {t.count !== undefined && <span className="count">{t.count}</span>}
                 </button>
               ))}
             </div>
-            {activeTab === "graph" && activeRunId && (
-              <div className="legend">
-                {(Object.keys(STATUS_META) as ItemStatus[]).map((s) => (
-                  <span key={s}>
-                    <span className={`dot ${s}`} style={{ animation: "none" }} />
-                    {STATUS_META[s].label}
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="canvas-body">
@@ -1006,7 +1405,16 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                 {activeTab === "graph" && (
                   <div className="graph-pane">
                     <ol className="stage-strip" aria-label="阶段概览" data-testid="stage-overview">
-                      {overview.map((stage) => (
+                      {stageDisplay.prefix.length > 0 && (
+                        <li
+                          className="stage-done-prefix"
+                          data-testid="stage-overview-done-prefix"
+                          title={stageDisplay.prefix.map((s) => `${s.label}：${STATUS_META[s.status].label}`).join("；")}
+                        >
+                          前段已完成
+                        </li>
+                      )}
+                      {stageDisplay.steps.map((stage) => (
                         <li
                           key={stage.key}
                           className={`stage-step ${stage.current ? "current" : ""}`}
@@ -1016,56 +1424,58 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                         >
                           <span className={`dot ${stage.status}`} aria-hidden="true" />
                           <span className="stage-label">{stage.label}</span>
-                          <span className="stage-state">{STATUS_META[stage.status].label}</span>
+                          <span className="stage-state">{stageStateLabel(stage, errorTaskCount)}</span>
                         </li>
                       ))}
-                      <li className="stage-caption" data-testid="graph-caption">{graphCaption}</li>
+                      <li className="stage-caption" data-testid="graph-caption">
+                        {openedPackage && (
+                          <button
+                            type="button"
+                            className="graph-back"
+                            onClick={() => {
+                              setOpenedPackage(null);
+                              setSelectedId(null);
+                            }}
+                          >
+                            ← 全部工作包
+                          </button>
+                        )}
+                        <span>{graphCaption}</span>
+                      </li>
                     </ol>
-                    <div className="graph-flow" ref={graphBox.attach}>
-                      {mainGraph.kind === "empty" && (
-                        <div className={`graph-empty tone-${emptyNotice.tone}`} role="status" data-testid="graph-empty">
-                          <strong>{emptyNotice.title}</strong>
-                          <span>{emptyNotice.detail}</span>
-                        </div>
-                      )}
-                      <ReactFlow
-                        nodes={flowNodes}
-                        edges={flowEdges}
-                        nodeTypes={nodeTypes}
-                        edgeTypes={layeredEdgeTypes}
-                        defaultViewport={{ x: 24, y: 24, zoom: 1 }}
-                        minZoom={FLOW_MIN_ZOOM}
-                        maxZoom={FLOW_MAX_ZOOM}
-                        nodesDraggable={false}
-                        nodesConnectable={false}
-                        elementsSelectable
-                        onMoveStart={viewport.onMoveStart}
-                        onNodesChange={onNodesChange}
-                        onNodeClick={(_, node) => setSelectedId(node.id)}
-                        onNodeMouseEnter={(_, node) => hoverNode(node.id)}
-                        onNodeMouseLeave={(_, node) => leaveNode(node.id)}
-                      >
-                        <Background variant={BackgroundVariant.Dots} gap={22} size={0.7} color="#e3ebf0" />
-                        <Controls
-                          position="top-right"
-                          showInteractive={false}
-                          onZoomIn={viewport.markUserMoved}
-                          onZoomOut={viewport.markUserMoved}
-                        />
-                        <FlowAutoFit
-                          structure={`${activeRunId}|${graphStructure}|${canvasAspect}`}
-                          userMoved={viewport.userMoved}
-                          bounds={{ width: layered.width, height: layered.height }}
-                          getSize={graphBox.getSize}
-                        />
-                        <FlowResetButton
-                          userMoved={viewport.userMoved}
-                          bounds={{ width: layered.width, height: layered.height }}
-                          getSize={graphBox.getSize}
-                        />
-                      </ReactFlow>
-                    </div>
-
+                    <TaskDependencyGraph
+                      tasks={graphItems}
+                      edges={mainGraph.edges}
+                      feedbackEdges={showFeedback ? reworkFeedbackEdges : []}
+                      highlightCodes={reworkHighlight}
+                      onSelectProblem={(problemId) => {
+                        selectProblem(problemId);
+                        setActiveTab("exec");
+                      }}
+                      kind={mainGraph.kind}
+                      selected={selectedItem?.id}
+                      focusNodeId={selectedId}
+                      onSelect={(nodeId) => {
+                        const item = mainGraph.items.find((entry) => entry.id === nodeId);
+                        if (item?.kind === "package") {
+                          setOpenedPackage(nodeId);
+                          setSelectedId(null);
+                        } else {
+                          setSelectedId(nodeId);
+                        }
+                      }}
+                      emptyText={null}
+                      fitKey={activeRunId || ""}
+                      className="graph-flow"
+                      overlay={
+                        mainGraph.kind === "empty" ? (
+                          <div className={`graph-empty tone-${emptyNotice.tone}`} role="status" data-testid="graph-empty">
+                            <strong>{emptyNotice.title}</strong>
+                            <span>{emptyNotice.detail}</span>
+                          </div>
+                        ) : null
+                      }
+                    />
                     {selectedItem && (
                       <div className="dock">
                         <div className="dock-info">
@@ -1078,185 +1488,345 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
                         </div>
                         <div className="dock-actions">
                           {isTaskSelected && renderControls(true)}
-                          <Button size="small" onClick={() => setActiveTab(isTaskSelected ? "details" : "specs")}>
-                            {isTaskSelected ? "详情" : "查看产物"}
+                          <Button size="small" onClick={() => setActiveTab(isTaskSelected ? "task" : "spec")}>
+                            {isTaskSelected ? "详情" : "查看规格"}
                           </Button>
                         </div>
+                        {assignmentSurfaceOpen && (
+                          <div className="dock-assignment" data-testid="dock-assignment">
+                            {renderAssignment(true)}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 )}
 
-                {activeTab === "plan" && (
-                  <div className="canvas-scroll">
-                    <div className="stack" style={{ maxWidth: 860 }}>
+                {activeTab === "spec" && (
+                  <div className="canvas-scroll" data-testid="spec-tab">
+                    <div className="stack" style={{ maxWidth: 900 }}>
+                      <section className="surface" data-testid="spec-approved" id="spec-panel" style={{ padding: 16 }}>
+                        <ApprovedSpecPanel sessions={sessions} runId={activeRunId} />
+                      </section>
+                      <section className="surface" data-testid="spec-design" id="design-spec" style={{ padding: 16 }}>
+                        <div className="section-title">
+                          <h2 className="spec-design-title">设计规格</h2>
+                        </div>
+                        {artifactsPending && <p role="status">正在读取设计规格…</p>}
+                        {artifactsFailed && <p role="alert">设计规格读取失败，请刷新工作台后重试。</p>}
+                        {!artifactsPending && !artifactsFailed && !hasDesignContent(artifacts) && (
+                          <p role="status">设计规格尚未生成或未写入快照。</p>
+                        )}
+                        {hasDesignContent(artifacts) && (
+                          <DesignSpecDocument
+                            design={artifacts?.design}
+                            reviews={Array.isArray(artifacts?.design_reviews) ? artifacts.design_reviews : []}
+                          />
+                        )}
+                      </section>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === "task" && (
+                  <div className="canvas-scroll" data-testid="task-tab">
+                    <div className="stack" style={{ maxWidth: 900 }}>
                       <TaskPlanPreview
                         plan={artifacts?.plan}
                         tasks={tasks || []}
                         provenance={run?.provenance}
-                        onSelect={(code) => {
+                        onSelect={(code) => setSelectedId(code)}
+                      />
+                      {detailTask ? (
+                        <section className="surface" data-testid="task-constraints" style={{ padding: 16 }}>
+                          <div className="section-title" style={{ gap: 10, flexWrap: "wrap" }}>
+                            <span data-testid="detail-task-code" className="mono">{detailTask.code}</span>
+                            <span className="hint">{detailTask.status}</span>
+                            <TaskPicker
+                              label="切换任务"
+                              tasks={mappedTasks.length ? mappedTasks : [detailTask]}
+                              value={detailTask.code}
+                              onPick={(code) => setSelectedId(code)}
+                            />
+                          </div>
+                          {/* Persisted task input: role / deps / write set / acceptance / SPEC / context / memory. */}
+                          <InputConstraintsPanel
+                            task={detailTask}
+                            runId={activeRunId}
+                            actorBotId={actorBotId}
+                            grantStatus={grantStatus}
+                            grantErrorCategory={grantErrorCategory}
+                            onShowFullSpec={() => setActiveTab("spec")}
+                          />
+                          {/* Fields the constraints panel does not carry stay honest here. */}
+                          {selectedRuntime && (
+                            <div className="kv" style={{ marginTop: 14 }}>
+                              <div className="k">等待原因</div>
+                              <div data-testid="wait-reason">{selectedWaitReason || "不适用（已开始或已完成）"}</div>
+                              {selectedRuntime.last_error && (
+                                <>
+                                  <div className="k">最近错误</div>
+                                  <div style={{ color: "var(--danger, #b42318)" }}>{selectedRuntime.last_error}</div>
+                                </>
+                              )}
+                              {selectedRuntime.prev_output && (
+                                <>
+                                  <div className="k">上一版产物</div>
+                                  <div className="mono muted" style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto" }}>
+                                    {selectedRuntime.prev_output}
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          )}
+                          {assignmentSurfaceOpen && (
+                            <div data-testid="detail-assignment" style={{ marginTop: 14 }}>
+                              <div className="section-title">
+                                <span>派发对象</span>
+                                <span className="hint">课上标注 · 不改变执行角色</span>
+                              </div>
+                              {renderAssignment(false)}
+                            </div>
+                          )}
+                          {isTaskSelected && selectedRuntime && (
+                            <div style={{ marginTop: 14 }}>
+                              <div className="section-title">任务控制</div>
+                              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{renderControls(false)}</div>
+                              {selectedItem?.detail?.takeover_workspace && (
+                                <div className="pill" style={{ marginTop: 10 }}>
+                                  接管工作树 <span className="mono">{selectedItem.detail.takeover_workspace}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {/* In-memory only: never persisted, never enters task context. */}
+                          <div
+                            data-testid="task-note-secondary"
+                            data-secondary="true"
+                            style={{ marginTop: 20, paddingTop: 12, borderTop: "1px solid rgba(82,115,140,.18)" }}
+                          >
+                            <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                              <span className="muted">任务备注（仅本页内存，未持久化、不进入任务上下文）</span>
+                              <textarea
+                                aria-label="任务备注"
+                                rows={2}
+                                value={taskNote}
+                                onChange={(event) => setTaskNote(event.target.value)}
+                              />
+                            </label>
+                          </div>
+                        </section>
+                      ) : (
+                        <div className="well muted" style={{ padding: "14px 16px" }} data-testid="task-empty">
+                          还没有任务；生成任务计划后，可在流程图或上方计划中选择一个任务。
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === "assign" && (
+                  <div className="canvas-scroll" data-testid="assign-tab">
+                    <div className="stack assignment-page-stack">
+                      {/* A2/A3：复用项目页同一块派发板；写入仍是标注覆盖层。 */}
+                      <TaskAssignmentBoard
+                        runId={activeRunId}
+                        tasks={mappedTasks}
+                        members={teamMembers}
+                        actorBotId={actorBotId}
+                        actorIsLeader={actorIsLeader}
+                        runStatus={run?.status || ""}
+                        staticReadOnly={staticReadOnly}
+                        usageTasks={assignmentUsage.data?.tasks}
+                        usageLoading={assignmentUsage.isFetching}
+                        usageError={assignmentUsage.isError ? "更新失败" : undefined}
+                        onUsageRefresh={() => { void assignmentUsage.refetch(); }}
+                        onRefresh={refreshAll}
+                        onLocateTask={(code) => {
                           setSelectedId(code);
-                          setActiveTab("details");
+                          setActiveTab("task");
                         }}
+                        onShowDiscussion={projectId && !staticReadOnly ? () => nav(`/projects/${projectId}`) : undefined}
                       />
                     </div>
                   </div>
                 )}
 
-                {activeTab === "details" && (
-                  <div className="canvas-scroll">
-                    {selectedItem ? (
-                      <div className="stack" style={{ maxWidth: 860 }}>
-                        <div>
-                          <div className="detail-head">
-                            <span className={`dot ${selectedItem.status}`} />
-                            <span className="mono muted">{selectedItem.code}</span>
-                            <h2>{selectedItem.title}</h2>
-                          </div>
-                          <div className="kv">
-                            <div className="k">状态</div>
-                            <div>
-                              {STATUS_META[selectedItem.status].label}
-                              <span className="mono muted" style={{ marginLeft: 8 }}>
-                                {selectedItem.rawState}
-                              </span>
-                            </div>
-                            <div className="k">节点类型</div>
-                            <div className="mono">{selectedItem.kind}</div>
-                            <div className="k">所属阶段</div>
-                            <div>{phases.find((p) => p.key === selectedItem.phaseKey)?.title}</div>
-                            <div className="k">上游依赖</div>
-                            <div className="mono">{selectedItem.dependsOn.join(", ") || "无"}</div>
-                            {selectedRuntime && (
-                              <>
-                                <div className="k">等待原因</div>
-                                <div data-testid="wait-reason">{selectedWaitReason || "不适用（已开始或已完成）"}</div>
-                                {selectedRuntime.last_error && (
-                                  <>
-                                    <div className="k">最近错误</div>
-                                    <div style={{ color: "var(--danger, #b42318)" }}>{selectedRuntime.last_error}</div>
-                                  </>
-                                )}
-                                {selectedRuntime.prev_output && (
-                                  <>
-                                    <div className="k">上一版产物</div>
-                                    <div className="mono muted" style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto" }}>
-                                      {selectedRuntime.prev_output}
-                                    </div>
-                                  </>
-                                )}
-                              </>
-                            )}
-                            {selectedItem.detail?.card && (
-                              <>
-                                <div className="k">执行角色</div>
-                                <div>{selectedItem.detail.card.role}</div>
-                                <div className="k">估算点数</div>
-                                <div className="mono">{selectedItem.detail.card.points} pt</div>
-                                <div className="k">允许写集</div>
-                                <div className="mono">{(selectedItem.detail.card.write_set || []).join(", ")}</div>
-                                <div className="k">验收命令</div>
-                                <div className="mono">
-                                  {(selectedItem.detail.card.acceptance || [])
-                                    .map((a: any) => (a.cmd || []).join(" "))
-                                    .join(" ; ")}
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        {isTaskSelected && (
-                          <div>
-                            <div className="section-title">任务控制</div>
-                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{renderControls(false)}</div>
-                            {selectedItem.detail.takeover_workspace && (
-                              <div className="pill" style={{ marginTop: 10 }}>
-                                接管工作树 <span className="mono">{selectedItem.detail.takeover_workspace}</span>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        <div>
-                          <div className="section-title">产物与证据</div>
-                          <pre className="code-well" style={{ maxHeight: 360 }}>
-                            {JSON.stringify(selectedItem.detail || {}, null, 2)}
-                          </pre>
-                        </div>
+                {activeTab === "exec" && (
+                  <div className="canvas-scroll" data-testid="exec-tab">
+                    <div className="stack" style={{ maxWidth: "100%" }}>
+                      <TaskGanttChart
+                        schedule={planSchedule}
+                        tasks={tasks || []}
+                        onSelect={(code) => {
+                          setSelectedId(code);
+                          setActiveTab("task");
+                        }}
+                      />
+                      {/* 运行监控内含可编辑的任务/角色记忆（仅 Leader）；事件流由本页注入，不开第二条 EventSource。 */}
+                      <RunMonitorPanel
+                        runId={activeRunId!}
+                        tasks={mappedTasks}
+                        onLocateTask={(code) => {
+                          setSelectedId(code);
+                          setActiveTab("task");
+                        }}
+                        onRefresh={refreshAll}
+                        actorBotId={actorBotId}
+                        actorIsLeader={actorIsLeader}
+                        events={events}
+                        connection={eventConnection}
+                        connectionError={eventConnectionError}
+                        reconnect={reconnectEvents}
+                        rework={{
+                          active: reworkProblems.filter((item: any) => !["resolved", "rejected", "accepted_risk"].includes(item.workflow_state)).length,
+                          counts: (reworkRes as any)?.counts || {},
+                          projection_pending: Boolean((reworkRes as any)?.projection_pending),
+                        }}
+                      />
+                      {projectId && actorBotId && (
+                        <ProjectMemoryPanel projectId={projectId} actorBotId={actorBotId} isLeader={actorIsLeader} />
+                      )}
+                      <DiscussionReviewPanel ballots={ballots} dissentItems={dissentItems} bots={bots} />
+                      <DefectList
+                        defects={defects}
+                        onLocateTask={(code) => {
+                          setSelectedId(code);
+                          setActiveTab("task");
+                        }}
+                      />
+                      <div className="chip" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <Switch size="small" checked={showFeedback} onChange={setShowFeedback} />
+                        反馈线
                       </div>
-                    ) : (
-                      <Empty description="在左侧或流程图中选择一个节点" />
-                    )}
-                  </div>
-                )}
-
-                {activeTab === "specs" && (
-                  <div className="canvas-scroll">
-                    <div className="stack" style={{ maxWidth: 860 }}>
-                      {[
-                        { title: "需求规格", hint: "SPEC 基线", data: artifacts?.spec, empty: "尚未生成 SPEC，请先推进前序关卡" },
-                        { title: "设计规格", hint: "DESIGN 模块与接口", data: artifacts?.design, empty: "尚未进入阶段 5 设计规格" },
-                        { title: "开发任务分解", hint: "PLAN 任务图", data: artifacts?.plan, empty: "尚未进入阶段 6 任务分解" },
-                      ].map((s) => (
-                        <div key={s.title}>
-                          <div className="section-title">
-                            <span>{s.title}</span>
-                            <span className="hint">{s.hint}</span>
-                          </div>
-                          {s.data ? (
-                            <pre className="code-well" style={{ maxHeight: 260 }}>
-                              {JSON.stringify(s.data, null, 2)}
-                            </pre>
-                          ) : (
-                            <div className="well muted" style={{ padding: "14px 16px" }}>
-                              {s.empty}
-                            </div>
-                          )}
+                      <ReworkListPanel
+                        problems={reworkProblems}
+                        selectedId={selectedProblemId}
+                        projectionPending={Boolean((reworkRes as any)?.projection_pending)}
+                        onSelect={(problemId) => {
+                          selectProblem(problemId);
+                          setReworkError(null);
+                        }}
+                      />
+                      <button type="button" className="chip" data-testid="inspect-run-recovery"
+                        disabled={reworkBusy || legacyRetired}
+                        onClick={() => void runReworkCommand(async () => {
+                          const result = await api.inspectRework(activeRunId!, reworkActor);
+                          if (result.plan_problem_id) selectProblem(result.plan_problem_id);
+                          refreshAll();
+                        })}
+                      >整理失败原因与退回建议</button>
+                      {reworkError && !selectedProblem && <p role="alert">{reworkError}</p>}
+                      {selectedProblem && (
+                        <>
+                          <ReworkDetailPanel
+                            problem={selectedProblem}
+                            detail={reworkDetail || undefined}
+                            onLocateTask={(code) => {
+                              setSelectedId(code);
+                              setActiveTab("task");
+                            }}
+                            onReconcile={(decision) =>
+                              void runReworkCommand(async () => {
+                                await api.reconcileRework(
+                                  selectedProblem.problem_id,
+                                  {
+                                    decision,
+                                    reason: decision === "mark_failed" ? "人工确认执行失败" : "人工确认执行成功",
+                                    expected_revision: selectedProblem.revision,
+                                  },
+                                  reworkActor,
+                                );
+                              })
+                            }
+                          />
+                          <ReworkImpactPanel
+                            impact={(reworkPreview as any)?.impact || selectedProblem.route_plan?.impact}
+                            route={selectedProblem.route_plan?.route}
+                            onLocateTask={(code) => {
+                              setSelectedId(code);
+                              setActiveTab("task");
+                            }}
+                          />
+                          {!revisionDialogOpen && <ReworkPlanPanel preview={reworkPreview} busy={reworkBusy}
+                            onApprove={approvePlanRevision} onContinue={continueAfterRevision} run={run} tasks={Array.isArray(tasks) ? tasks : []} />}
+                          {!revisionDialogOpen && <UpstreamRepairPanel key={selectedProblem.problem_id} preview={reworkPreview} {...upstreamProps} />}
+                          {!revisionDialogOpen && !scopedReview(reworkPreview, run) && <ReworkDecisionPanel
+                            problem={selectedProblem}
+                            plan={(reworkPreview as any)?.plan || selectedProblem.route_plan}
+                            revisionReason={agentRevisionReason(reworkPreview)}
+                            generationRequest={reworkPreview?.generation_request}
+                            actorKind="human"
+                            busy={reworkBusy}
+                            error={reworkError}
+                            onRefresh={() => void refreshRework()}
+                            onDecide={(action, reason) =>
+                              void runReworkCommand(async () => {
+                                const result = await api.decideRework(
+                                  selectedProblem.problem_id,
+                                  {
+                                    decision: action,
+                                    reason,
+                                    expected_revision: selectedProblem.revision,
+                                  },
+                                  reworkActor,
+                                );
+                                if (result.queued) message.info("请求已登记，当前批次结束后自动生成候选，无需重复提交。");
+                                else if (action === "approve") message.success(result.plan?.route === "plan_rework"
+                                  ? "候选已生成，请审查差异并批准新计划。" : "路线已批准，请确认后点击开始修复。");
+                                refreshAll();
+                              })
+                            }
+                            onExecute={() =>
+                              void runReworkCommand(async () => {
+                                await api.executeRework(
+                                  selectedProblem.problem_id,
+                                  {
+                                    expected_revision: selectedProblem.revision,
+                                    idempotency_key: `execute-${selectedProblem.problem_id}-${selectedProblem.revision}`,
+                                  },
+                                  reworkActor,
+                                );
+                              })
+                            }
+                          />}
+                        </>
+                      )}
+                      <section className="surface" data-testid="exec-timeline" style={{ padding: 16 }}>
+                        <div className="section-title">
+                          <span>事件时间线</span>
+                          <span className="hint mono">
+                            {eventConnection === "error" ? "连接已断开" : eventConnection === "live" ? "实时" : "连接中"}
+                          </span>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {activeTab === "activity" && (
-                  <div className="canvas-scroll">
-                    <div style={{ maxWidth: 860 }} className="stack">
-                      {eventConnection === "error" && (
-                        <Alert
-                          type="error"
-                          showIcon
-                          data-testid="events-connection-error"
-                          message={eventConnectionError || "事件连接已断开"}
-                          description={
-                            <div>
-                              <div>实时推送已中断，下方仅为断开前已收到的事件；恢复不代表任务成功。</div>
-                              <Button size="small" icon={<ReloadOutlined />} onClick={reconnectEvents}>
-                                重新连接
-                              </Button>
-                            </div>
-                          }
+                        <RunEventTimeline
+                          events={events}
+                          connection={eventConnection}
+                          connectionError={eventConnectionError}
+                          reconnect={reconnectEvents}
+                          taskFilter={eventTaskFilter}
+                          onTaskFilterChange={setEventTaskFilter}
                         />
-                      )}
-                      {eventConnection === "connecting" && activeRunId && (
-                        <Alert type="info" showIcon message="正在连接事件流…" />
-                      )}
-                      {events.length === 0 && eventConnection !== "error" && <Empty description="暂无事件" />}
-                      {[...events].reverse().map((ev: any) => (
-                        <div className="event" key={ev.seq}>
-                          <span className="seq">#{ev.seq}</span>
-                          <div style={{ minWidth: 0 }}>
-                            <div>
-                              <span className="kind">{ev.kind}</span>
-                              {ev.subject && <span className="mono muted" style={{ marginLeft: 8 }}>{ev.subject}</span>}
-                            </div>
-                            <div className="payload" title={JSON.stringify(ev.payload || {})}>
-                              {JSON.stringify(ev.payload || {})}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                      </section>
+                      <RequirementTracePanel runId={activeRunId!} />
+                      <AgentEvaluationPanel runId={activeRunId!} />
                     </div>
+                  </div>
+                )}
+
+                {activeTab === "repository" && (
+                  <div className="canvas-scroll" data-testid="repository-tab">
+                    {staticReadOnly ? (
+                      <p role="status">静态项目不包含本地仓库与上传记录。</p>
+                    ) : projectId ? (
+                      <ProjectRepositoryPanel key={projectId} projectId={projectId} standalone />
+                    ) : runQueryFailed ? (
+                      <p role="alert">运行读取失败，无法获取项目仓库。</p>
+                    ) : runPending ? (
+                      <p role="status">正在读取项目信息…</p>
+                    ) : (
+                      <p role="status">当前运行尚未关联项目，暂无仓库记录。</p>
+                    )}
                   </div>
                 )}
               </>
@@ -1264,6 +1834,50 @@ export default function Workstation({ deepSeekOnly = false }: { deepSeekOnly?: b
           </div>
         </section>
       </div>
+      <Modal title="局部修订审查" open={revisionDialogOpen} width={960} centered
+        footer={<div className="rework-review-footer">
+          {reworkError && <Alert type="error" showIcon message={`操作未完成：${reworkError}`} />}
+          <div className="rework-review-footer-controls">
+            <Button size="large" disabled={reworkBusy} onClick={() => setRevisionDialog(null)}>关闭</Button>
+            {pendingGate?.payload?.local_revision_required && revisionDialogQuery.data?.candidate?.status === "adopted"
+              ? <Button type="primary" onClick={() => void openRevisionDialog(inboxRows.find(r => r.state !== "approved")?.id)}>查看本轮修订</Button>
+              : !revisionLookupError && !revisionDialogQuery.error && <ReworkPlanActions preview={revisionDialogQuery.data} busy={reworkBusy}
+              onApprove={approvePlanRevision} onContinue={continueAfterRevision} run={run} tasks={Array.isArray(tasks) ? tasks : []} />}
+          </div>
+        </div>}
+        onCancel={() => !reworkBusy && setRevisionDialog(null)} closable={!reworkBusy} maskClosable={!reworkBusy}
+        styles={{ body: { maxHeight: "calc(100dvh - 260px)", overflowY: "auto" } }}>
+        {revisionLookupError || revisionDialogQuery.error ? <Alert type="error" showIcon
+          message={revisionLookupError || `修订差异读取失败：${revisionDialogQuery.error?.message || "请重试"}`}
+          action={<Button onClick={() => revisionLookupError ? void openRevisionDialog() : void revisionDialogQuery.refetch()}>重试读取</Button>} />
+          : !revisionDialog?.problemId || revisionDialogQuery.isPending ? <p role="status">正在加载局部修订差异…</p>
+          : <>
+            <ReworkPlanPanel preview={revisionDialogQuery.data} busy={reworkBusy} showActions={false} onApprove={approvePlanRevision} run={run} tasks={Array.isArray(tasks) ? tasks : []} />
+            <UpstreamRepairPanel key={revisionDialog.problemId} preview={revisionDialogQuery.data} {...upstreamProps} />
+            {!scopedReview(revisionDialogQuery.data, run) && (!revisionDialogQuery.data?.plan_changes?.length || revisionDialogQuery.data?.plan?.route !== "plan_rework") && <Alert type="info" showIcon message={revisionDialogQuery.data?.plan?.route === "plan_rework"
+              ? "尚无可审查的任务修订差异，请核对诊断说明并生成候选，再审查差异。"
+              : "当前问题无需修改任务计划。请核对当前诊断与处理依据并批准路线；开始修复仍需单独确认。"} />}
+            {!scopedReview(revisionDialogQuery.data, run) && (revisionDialogQuery.data?.plan?.route !== "plan_rework" || !revisionDialogQuery.data?.candidate) && revisionDialogQuery.data?.problem && <ReworkDecisionPanel
+              problem={revisionDialogQuery.data.problem} plan={revisionDialogQuery.data.plan} busy={reworkBusy}
+              revisionReason={agentRevisionReason(revisionDialogQuery.data)}
+              generationRequest={revisionDialogQuery.data.generation_request}
+              onDecide={(action, reason) => void runReworkCommand(async () => {
+                const problem = revisionDialogQuery.data!.problem;
+                const result = await api.decideRework(problem.problem_id, { decision: action, reason, expected_revision: problem.revision }, reworkActor);
+                if (result.queued) message.info("请求已登记，当前批次结束后自动生成候选，无需重复提交。");
+                else if (action === "approve") message.success(result.plan?.route === "plan_rework"
+                  ? "候选已生成，请审查差异并批准新计划。" : "路线已批准，请确认后点击开始修复。");
+                refreshAll();
+              })}
+              onExecute={() => void runReworkCommand(async () => {
+                const problem = revisionDialogQuery.data!.problem;
+                await api.executeRework(problem.problem_id, {
+                  expected_revision: problem.revision,
+                  idempotency_key: `execute-${problem.problem_id}-${problem.revision}`,
+                }, reworkActor);
+              })} />}
+          </>}
+      </Modal>
     </div>
   );
 }
