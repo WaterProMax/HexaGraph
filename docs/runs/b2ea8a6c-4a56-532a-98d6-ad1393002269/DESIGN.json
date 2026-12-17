@@ -11,13 +11,12 @@
   "modules": [
     {
       "code": "M1",
-      "name": "应用外壳与布局",
-      "responsibility": "承载页面结构、响应式布局与可访问性基础，装配其余模块；在 320px/360px 与 1280px 宽度下无横向滚动、按钮不重叠。",
+      "name": "页面骨架与响应式布局",
+      "responsibility": "承载页面结构与样式，保证 320px/360px 与 1280px 宽度下无横向滚动、按钮不重叠，所有操作可完成（F-07、N-06、N-08 的布局与可读性部分）。",
       "sources": [
         "F-07",
         "N-06",
-        "N-08",
-        "U1"
+        "N-08"
       ],
       "provides": [
         "C1"
@@ -28,7 +27,7 @@
     {
       "code": "M2",
       "name": "待办状态管理",
-      "responsibility": "维护单标签页内存中的待办集合与当前筛选视图，作为界面唯一数据源；按条目唯一 id 定位执行新增、切换、编辑、删除，重复触发不产生重复条目，删除不存在 id 视为无操作。",
+      "responsibility": "单标签页内存中的唯一数据源：以唯一 id 定位条目，执行新增、切换完成、编辑、删除，维护数组顺序，每次变更后整体写回存储，刷新时以存储为准（F-01~F-05、N-02、N-05）。",
       "sources": [
         "F-01",
         "F-02",
@@ -46,14 +45,13 @@
         "M4"
       ],
       "data": [
-        "D1",
-        "D2"
+        "D1"
       ]
     },
     {
       "code": "M3",
       "name": "待办列表界面",
-      "responsibility": "渲染待办列表、复选框、就地编辑与删除确认交互，展示空状态、未完成计数与存储失败提示；所有操作经状态管理执行。",
+      "responsibility": "渲染待办列表与条目操作控件（复选框、编辑、删除确认），呈现空状态与存储失败提示，提供键盘可操作与可读标签（F-01~F-04、F-08、N-08）。",
       "sources": [
         "F-01",
         "F-02",
@@ -64,21 +62,24 @@
       ],
       "provides": [],
       "depends_on": [
-        "M2"
+        "M1",
+        "M2",
+        "M5"
       ],
-      "data": []
+      "data": [
+        "D1"
+      ]
     },
     {
       "code": "M4",
       "name": "本地存储封装",
-      "responsibility": "集中封装浏览器本地存储读写，以单一存储键整体写回待办数据；写入失败时返回失败结果而不静默丢数据，供上层提示。",
+      "responsibility": "集中封装浏览器本地存储读写，单一存储键承载全部数据；写入失败返回失败结果而不静默丢数据；无网络请求（F-06、N-02、N-03、N-07、N-09）。",
       "sources": [
         "F-06",
         "N-02",
         "N-03",
         "N-07",
-        "N-09",
-        "U2"
+        "N-09"
       ],
       "provides": [
         "C4"
@@ -91,7 +92,7 @@
     {
       "code": "M5",
       "name": "筛选与计数",
-      "responsibility": "根据当前筛选视图（全部/未完成/已完成）计算互斥的可见条目集合与未完成计数，保证计数与列表条数一致。",
+      "responsibility": "维护全部/未完成/已完成三个互斥视图，按状态过滤条目并计算未完成计数，计数与列表条数一致（F-05、F-08）。",
       "sources": [
         "F-05",
         "F-08"
@@ -102,7 +103,9 @@
       "depends_on": [
         "M2"
       ],
-      "data": []
+      "data": [
+        "D1"
+      ]
     }
   ],
   "interfaces": [
@@ -115,10 +118,10 @@
       "inputs": [],
       "outputs": [
         {
-          "name": "mount_point",
-          "type": "object",
+          "name": "layout_ready",
+          "type": "boolean",
           "required": true,
-          "description": "列表界面挂载的容器节点"
+          "description": "页面骨架与响应式样式就绪，供列表界面挂载"
         }
       ],
       "errors": []
@@ -132,22 +135,22 @@
       ],
       "inputs": [
         {
-          "name": "title",
+          "name": "action",
           "type": "string",
           "required": true,
-          "description": "新增或编辑后的待办标题，空白或纯空格被拒绝"
+          "description": "操作类型：add/toggle/edit/delete"
         },
         {
           "name": "id",
           "type": "string",
-          "required": true,
-          "description": "条目唯一标识，用于切换、编辑、删除定位"
+          "required": false,
+          "description": "条目唯一 id，toggle/edit/delete 必填"
         },
         {
-          "name": "completed",
-          "type": "boolean",
+          "name": "title",
+          "type": "string",
           "required": false,
-          "description": "目标完成状态，用于切换"
+          "description": "add/edit 时的标题，空白或纯空格被拒绝"
         }
       ],
       "outputs": [
@@ -155,18 +158,19 @@
           "name": "items",
           "type": "array",
           "required": true,
-          "description": "当前内存中的待办集合，元素含 id、title、completed"
+          "description": "按数组顺序排列的待办条目集合，元素含 id、title、completed"
         },
         {
-          "name": "success",
+          "name": "persist_failed",
           "type": "boolean",
           "required": true,
-          "description": "操作是否被接受"
+          "description": "本次变更写回存储是否失败"
         }
       ],
       "errors": [
         "empty_title",
-        "not_found"
+        "not_found",
+        "persist_failed"
       ]
     },
     {
@@ -178,10 +182,16 @@
       "inputs": [],
       "outputs": [
         {
+          "name": "items",
+          "type": "array",
+          "required": true,
+          "description": "当前内存中的全部待办条目"
+        },
+        {
           "name": "persist_failed",
           "type": "boolean",
           "required": true,
-          "description": "最近一次写回本地存储是否失败，用于界面提示"
+          "description": "当前是否处于存储写入失败状态"
         }
       ],
       "errors": []
@@ -197,7 +207,7 @@
           "name": "items",
           "type": "array",
           "required": true,
-          "description": "待整体写回的待办集合，含 id、title、completed 与顺序"
+          "description": "待整体写回的待办条目集合"
         }
       ],
       "outputs": [
@@ -210,8 +220,8 @@
         {
           "name": "items",
           "type": "array",
-          "required": true,
-          "description": "读取时返回的已持久化待办集合，无数据时为空数组"
+          "required": false,
+          "description": "读取时返回的已持久化条目集合，无数据时为空数组"
         }
       ],
       "errors": [
@@ -230,13 +240,13 @@
           "name": "items",
           "type": "array",
           "required": true,
-          "description": "待筛选的待办集合"
+          "description": "待过滤的待办条目集合"
         },
         {
-          "name": "filter",
+          "name": "view",
           "type": "string",
           "required": true,
-          "description": "当前视图：all / active / completed"
+          "description": "当前视图：all/active/completed"
         }
       ],
       "outputs": [
@@ -251,12 +261,6 @@
           "type": "integer",
           "required": true,
           "description": "未完成条目数"
-        },
-        {
-          "name": "empty_state",
-          "type": "string",
-          "required": true,
-          "description": "空列表或筛选无结果时对应的提示文案标识"
         }
       ],
       "errors": []
@@ -265,79 +269,56 @@
   "data": [
     {
       "name": "D1",
-      "description": "单一本地存储键承载的待办数据，整体写回、整体读取",
+      "description": "单一存储键承载的待办数据，以数组顺序表达排序；元素字段为 id（唯一标识）、title（标题）、completed（完成状态）。",
       "fields": [
         {
-          "name": "items",
-          "type": "array",
-          "description": "待办数组，顺序即展示顺序"
-        },
-        {
-          "name": "items[].id",
+          "name": "id",
           "type": "string",
-          "description": "条目唯一标识"
+          "required": true,
+          "description": "条目唯一标识，用于幂等定位"
         },
         {
-          "name": "items[].title",
+          "name": "title",
           "type": "string",
-          "description": "待办标题，非空"
+          "required": true,
+          "description": "待办标题，非空白"
         },
         {
-          "name": "items[].completed",
+          "name": "completed",
           "type": "boolean",
+          "required": true,
           "description": "是否已完成"
-        }
-      ]
-    },
-    {
-      "name": "D2",
-      "description": "单标签页内存状态",
-      "fields": [
-        {
-          "name": "items",
-          "type": "array",
-          "description": "与 D1 同构的待办集合，界面以此为准"
-        },
-        {
-          "name": "filter",
-          "type": "string",
-          "description": "当前筛选视图，默认 all"
-        },
-        {
-          "name": "persist_failed",
-          "type": "boolean",
-          "description": "最近一次写回是否失败"
         }
       ]
     }
   ],
   "decisions": [
     {
-      "id": "DEC-1",
-      "text": "以内存状态为单标签页唯一数据源，每次变更后整体写回单一存储键，刷新时以存储为准（依据 N-02）。"
+      "id": "D-01",
+      "text": "单标签页内以 M2 内存状态为准，每次变更后通过 M4 整体写回单一存储键，刷新时以存储为准（N-02）。"
     },
     {
-      "id": "DEC-2",
-      "text": "存储读写集中在 M4 一处封装，便于后续替换存储方式（依据 N-09）。"
+      "id": "D-02",
+      "text": "新增、切换、编辑、删除均以条目唯一 id 定位，删除不存在的 id 视为无操作（N-05）。"
     },
     {
-      "id": "DEC-3",
-      "text": "新增、切换、编辑、删除均以条目唯一 id 定位，保证幂等（依据 N-05）。"
+      "id": "D-03",
+      "text": "多标签页不做冲突合并，采用后写入覆盖，不保证实时同步（N-04、O-02）。"
     },
     {
-      "id": "DEC-4",
-      "text": "不做跨标签页同步与冲突合并，多标签页采用后写入覆盖（依据 N-04、O-02）。"
+      "id": "D-04",
+      "text": "默认排序采用新增置顶，以 D1 数组顺序承载，待 Q-02 定案后可能调整（假设，待确认）。"
     }
   ],
   "contingencies": [
     {
       "code": "Q-01",
-      "text": "存储写入失败时内存状态与已持久化数据的对齐方式未定。预案：M4 返回失败，M2 保留内存状态并置 persist_failed，界面明确提示“本次修改不会被保存”，不显示已保存暗示；若后续决定回滚，仅需在 M2 增加以最后一次成功写入快照恢复的分支，接口不变。"
+      "text": "存储写入失败时内存状态与已持久化数据的对齐方式未定。预案：M4 返回失败，M2 保留内存状态并置 persist_failed，界面明确提示“本次修改不会被保存”，不显示已保存暗示；实现前需确认是否改为回滚。"
     },
     {
       "code": "Q-02",
-      "text": "排序规则未定，影响 F-06 刷新后顺序一致的可判定性。预案：默认采用新增置顶并在 D1 中以数组顺序承载；若需求改为追加末尾，仅调整 M2 插入位置，存储结构与接口不变。"
+      "text": "排序规则未定，影响 F-06 刷新后顺序一致的可判定性。预案：默认采用新增置顶并以 D1 数组顺序承载；需求阶段定案后同步更新验收。"
     }
   ],
-  "appendix": "模块来源映射：F-01→M2/M3；F-02→M2/M3；F-03→M2/M3；F-04→M2/M3；F-05→M2/M5；F-06→M4；F-07→M1；F-08→M3/M5。非功能：N-02→M2/M4；N-03→M4；N-05→M2；N-06/N-08→M1/M3；N-07/N-09→M4。用户 U1→M1，U2→M4。范围外 O-01~O-05 均未纳入设计。"
+  "appendix": "模块来源映射：F-01→M2/M3；F-02→M2/M3；F-03→M2/M3；F-04→M2/M3；F-05→M2/M3/M5；F-06→M4；F-07→M1；F-08→M3/M5。非功能：N-02→M2/M4；N-03→M4；N-04→D-03；N-05→M2；N-06→M1；N-07→M4；N-08→M1/M3；N-09→M4。争议 Q-01、Q-02 已在预案中记录。"
 }
