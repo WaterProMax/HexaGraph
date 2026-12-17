@@ -1,5 +1,8 @@
 {
   "id": "bf459c25-0b0f-4ede-84ee-f5d661211340",
   "name": "测试1",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "aa",
+  "slug": "aa-bf459c25",
+  "git_branch": "project/aa-bf459c25"
 }
