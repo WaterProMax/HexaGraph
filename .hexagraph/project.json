@@ -1,5 +1,8 @@
 {
   "id": "27739c71-4879-40ad-89c5-8876f9add586",
   "name": "代办事项模拟",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "aa",
+  "slug": "aa-27739c71",
+  "git_branch": "project/aa-27739c71"
 }
