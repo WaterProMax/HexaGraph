@@ -1,0 +1,777 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "身份与权限模块",
+      "responsibility": "提供登录身份识别与写操作的服务端身份校验，界定匿名浏览与登录写操作边界",
+      "sources": [
+        "F-09",
+        "N-06",
+        "Q-04"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "条目发布模块",
+      "responsibility": "创建拾物与寻物条目，校验必填字段与长度上限，按客户端请求标识实现发布幂等",
+      "sources": [
+        "F-01",
+        "F-02",
+        "N-02",
+        "N-04"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D2",
+        "D3"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "条目查询模块",
+      "responsibility": "提供列表浏览、按地点与日期筛选、类别叠加筛选、关键词搜索与分页，并返回空态标识",
+      "sources": [
+        "F-03",
+        "F-04",
+        "N-03",
+        "N-04",
+        "Q-03"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "详情与联系方式模块",
+      "responsibility": "返回条目完整字段，按登录状态控制联系方式可见性，未填写显示“未提供”，读取失败降级为“暂不可见”",
+      "sources": [
+        "F-07",
+        "N-05",
+        "N-06"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D2",
+        "D4"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "认领状态模块",
+      "responsibility": "对本人拾物条目执行标记已认领，采用条件更新与幂等键保证并发下只产生一次状态变更，认领时间以首次写入为准",
+      "sources": [
+        "F-05",
+        "N-01",
+        "Q-01",
+        "Q-05"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D2",
+        "D5"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "我的发布模块",
+      "responsibility": "按当前登录用户过滤返回其创建的条目及类型与认领状态，他人记录不可见不可操作",
+      "sources": [
+        "F-06",
+        "Q-04"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M1",
+        "M5"
+      ],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "图片上传模块",
+      "responsibility": "为单条信息上传一张图片，校验类型与大小上限，失败时提示且不阻断无图保存，存储不可用时降级",
+      "sources": [
+        "F-08",
+        "N-04",
+        "N-05"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D6"
+      ]
+    },
+    {
+      "code": "M8",
+      "name": "举报留存模块",
+      "responsibility": "接收登录用户对条目的举报并留存可查询的举报记录，本版不判定条目下架",
+      "sources": [
+        "F-10"
+      ],
+      "provides": [
+        "C8"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D7"
+      ]
+    },
+    {
+      "code": "M9",
+      "name": "配置与字典模块",
+      "responsibility": "提供可配置的地点列表与物品类别字典，新增地点与类别不改动页面逻辑",
+      "sources": [
+        "N-08"
+      ],
+      "provides": [
+        "C9"
+      ],
+      "depends_on": [],
+      "data": [
+        "D8"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "M8"
+      ],
+      "inputs": [
+        {
+          "name": "login_credential",
+          "type": "string",
+          "required": true,
+          "description": "登录凭证，用于识别当前用户身份"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前登录用户标识"
+        },
+        {
+          "name": "logged_in",
+          "type": "boolean",
+          "required": true,
+          "description": "是否已登录"
+        }
+      ],
+      "errors": [
+        "not_logged_in",
+        "invalid_credential"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "发布者标识，由 C1 提供"
+        },
+        {
+          "name": "entry_type",
+          "type": "string",
+          "required": true,
+          "description": "条目类型：拾物或寻物"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "物品名称，≤50 字"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "物品类别，取自配置字典"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "拾获或丢失地点，取自配置字典"
+        },
+        {
+          "name": "event_time",
+          "type": "string",
+          "required": true,
+          "description": "拾获或丢失时间"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": true,
+          "description": "描述，≤500 字"
+        },
+        {
+          "name": "contact",
+          "type": "string",
+          "required": false,
+          "description": "发布者联系方式，可为空"
+        },
+        {
+          "name": "image_ref",
+          "type": "string",
+          "required": false,
+          "description": "图片引用，可为空"
+        },
+        {
+          "name": "request_id",
+          "type": "string",
+          "required": true,
+          "description": "客户端生成的请求标识，用于发布幂等"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "entry_id",
+          "type": "string",
+          "required": true,
+          "description": "生成的唯一编号"
+        },
+        {
+          "name": "created",
+          "type": "boolean",
+          "required": true,
+          "description": "是否新建记录，重复请求返回 false"
+        }
+      ],
+      "errors": [
+        "not_logged_in",
+        "missing_required_field",
+        "field_too_long",
+        "duplicate_request"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "location",
+          "type": "string",
+          "required": false,
+          "description": "地点筛选条件"
+        },
+        {
+          "name": "date_from",
+          "type": "string",
+          "required": false,
+          "description": "日期区间起始，含首"
+        },
+        {
+          "name": "date_to",
+          "type": "string",
+          "required": false,
+          "description": "日期区间结束，含尾"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "类别叠加筛选条件"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "关键词，匹配名称或描述；为空返回全部未下架条目"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "页码，默认每页 20 条"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "entries",
+          "type": "array",
+          "required": true,
+          "description": "符合条件的条目列表"
+        },
+        {
+          "name": "total",
+          "type": "integer",
+          "required": true,
+          "description": "符合条件的总数"
+        },
+        {
+          "name": "empty",
+          "type": "boolean",
+          "required": true,
+          "description": "是否无匹配，用于展示“暂无结果”"
+        }
+      ],
+      "errors": [
+        "invalid_date_range"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "entry_id",
+          "type": "string",
+          "required": true,
+          "description": "条目唯一编号"
+        },
+        {
+          "name": "logged_in",
+          "type": "boolean",
+          "required": true,
+          "description": "是否已登录，由 C1 提供"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "entry",
+          "type": "object",
+          "required": true,
+          "description": "条目完整字段"
+        },
+        {
+          "name": "contact_display",
+          "type": "string",
+          "required": true,
+          "description": "联系方式展示值：未登录为空占位，未填写为“未提供”，读取失败为“暂不可见”"
+        }
+      ],
+      "errors": [
+        "entry_not_found",
+        "contact_unavailable"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "entry_id",
+          "type": "string",
+          "required": true,
+          "description": "待标记的拾物条目编号"
+        },
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "操作者标识，由 C1 提供"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "string",
+          "required": true,
+          "description": "幂等键，用于并发重复置位去重"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "claimed",
+          "type": "boolean",
+          "required": true,
+          "description": "是否已认领"
+        },
+        {
+          "name": "claimed_at",
+          "type": "string",
+          "required": true,
+          "description": "认领时间，以首次写入为准"
+        }
+      ],
+      "errors": [
+        "not_logged_in",
+        "not_owner",
+        "not_found_entry_type"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M3",
+        "M4",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前登录用户标识，由 C1 提供"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "页码，默认每页 20 条"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "my_entries",
+          "type": "array",
+          "required": true,
+          "description": "当前用户创建的条目列表，含类型与认领状态"
+        }
+      ],
+      "errors": [
+        "not_logged_in"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M7",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "上传者标识，由 C1 提供"
+        },
+        {
+          "name": "image_content",
+          "type": "binary",
+          "required": true,
+          "description": "图片内容，单张 ≤5MB"
+        },
+        {
+          "name": "content_type",
+          "type": "string",
+          "required": true,
+          "description": "图片类型，需在允许范围内"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image_ref",
+          "type": "string",
+          "required": true,
+          "description": "图片引用，供发布条目关联"
+        },
+        {
+          "name": "thumbnail",
+          "type": "string",
+          "required": true,
+          "description": "缩略图回显地址"
+        }
+      ],
+      "errors": [
+        "not_logged_in",
+        "unsupported_type",
+        "file_too_large",
+        "storage_unavailable"
+      ]
+    },
+    {
+      "code": "C8",
+      "provider": "M8",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "entry_id",
+          "type": "string",
+          "required": true,
+          "description": "被举报条目编号"
+        },
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "举报者标识，由 C1 提供"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false,
+          "description": "举报说明"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report_id",
+          "type": "string",
+          "required": true,
+          "description": "举报记录编号"
+        },
+        {
+          "name": "recorded",
+          "type": "boolean",
+          "required": true,
+          "description": "是否已留存"
+        }
+      ],
+      "errors": [
+        "not_logged_in",
+        "entry_not_found"
+      ]
+    },
+    {
+      "code": "C9",
+      "provider": "M9",
+      "consumers": [
+        "M2",
+        "M3"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "locations",
+          "type": "array",
+          "required": true,
+          "description": "可配置地点列表"
+        },
+        {
+          "name": "categories",
+          "type": "array",
+          "required": true,
+          "description": "可配置物品类别列表"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "用户身份",
+      "fields": [
+        "user_id",
+        "login_credential"
+      ],
+      "note": "仅采集必要身份信息，不采集学号以外非必要个人信息（N-06）"
+    },
+    {
+      "code": "D2",
+      "name": "条目",
+      "fields": [
+        "entry_id",
+        "user_id",
+        "entry_type",
+        "title",
+        "category",
+        "location",
+        "event_time",
+        "description",
+        "contact",
+        "image_ref",
+        "claimed",
+        "claimed_at",
+        "request_id"
+      ],
+      "note": "标题 ≤50 字、描述 ≤500 字（N-04）"
+    },
+    {
+      "code": "D3",
+      "name": "发布幂等键",
+      "fields": [
+        "request_id",
+        "user_id",
+        "entry_id"
+      ],
+      "note": "同一标识重复提交只创建一条记录（N-02）"
+    },
+    {
+      "code": "D4",
+      "name": "联系方式展示态",
+      "fields": [
+        "entry_id",
+        "contact_display"
+      ],
+      "note": "未登录空占位、未填写“未提供”、读取失败“暂不可见”（F-07、N-05）"
+    },
+    {
+      "code": "D5",
+      "name": "认领幂等键",
+      "fields": [
+        "idempotency_key",
+        "entry_id",
+        "user_id"
+      ],
+      "note": "并发重复置位只产生一次状态变更，认领时间以首次写入为准（N-01）"
+    },
+    {
+      "code": "D6",
+      "name": "图片",
+      "fields": [
+        "image_ref",
+        "content_type",
+        "size",
+        "thumbnail"
+      ],
+      "note": "单张 ≤5MB（N-04）"
+    },
+    {
+      "code": "D7",
+      "name": "举报记录",
+      "fields": [
+        "report_id",
+        "entry_id",
+        "user_id",
+        "reason",
+        "created_at"
+      ],
+      "note": "本版仅留存可查询，不判定下架（F-10）"
+    },
+    {
+      "code": "D8",
+      "name": "配置字典",
+      "fields": [
+        "locations",
+        "categories"
+      ],
+      "note": "可配置项，新增地点不改动页面逻辑（N-08）"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-1",
+      "topic": "认领并发与幂等",
+      "decision": "采用条件更新 + 幂等键，重复置位返回成功且认领时间保持首次写入值",
+      "sources": [
+        "N-01",
+        "Q-01",
+        "Q-05"
+      ]
+    },
+    {
+      "id": "DEC-2",
+      "topic": "认领权限口径",
+      "decision": "本版仅允许发布者本人置位，无认领审批流（O-04 不在范围），以服务端身份校验为准",
+      "sources": [
+        "F-05",
+        "Q-02",
+        "O-04"
+      ]
+    },
+    {
+      "id": "DEC-3",
+      "topic": "筛选边界口径",
+      "decision": "日期区间含首含尾；拾物与寻物在同一列表混排并以 entry_type 区分；地点按配置字典精确匹配",
+      "sources": [
+        "F-03",
+        "Q-03"
+      ]
+    },
+    {
+      "id": "DEC-4",
+      "topic": "登录方式",
+      "decision": "以登录凭证识别用户，用户维度按登录身份标识成立；登录方式确认前该口径标注为待确认",
+      "sources": [
+        "F-09",
+        "Q-04"
+      ]
+    },
+    {
+      "id": "DEC-5",
+      "topic": "发布幂等",
+      "decision": "发布接口以客户端 request_id 去重，重复提交返回已创建记录",
+      "sources": [
+        "N-02"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "plan": "若并发边界未定，按 DEC-1 的条件更新 + 幂等键实现，认领时间以首次写入为准"
+    },
+    {
+      "code": "Q-02",
+      "plan": "若认领可信度争议升级，本版维持仅发布者置位，不引入审批流（O-04 不在范围）"
+    },
+    {
+      "code": "Q-03",
+      "plan": "若混排与边界口径未确认，按 DEC-3 的含首含尾与类型区分实现，并在验收中标注"
+    },
+    {
+      "code": "Q-04",
+      "plan": "若登录方式变更，用户维度过滤需同步调整；当前按登录身份标识实现，该条验收标注“登录方式确认后生效”"
+    },
+    {
+      "code": "Q-05",
+      "plan": "若重复标记/撤销口径未定，本版不提供撤销，重复置位按幂等处理"
+    }
+  ],
+  "appendix": "模块来源映射：F-01/F-02→M2；F-03/F-04→M3；F-05→M5；F-06→M6；F-07→M4；F-08→M7；F-09→M1；F-10→M8；N-08→M9。所有 P0/P1 功能均有模块覆盖。"
+}
