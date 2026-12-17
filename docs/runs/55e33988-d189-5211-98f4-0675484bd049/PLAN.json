@@ -1,0 +1,3342 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "初始化 Node 项目与 package.json",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-05"
+      ],
+      "description": "在工作区根目录创建 package.json，声明项目名、type=module、node --test 测试脚本与基础依赖占位，作为后续所有任务的可运行基座。不写业务代码。",
+      "inputs": [],
+      "write_set": [
+        "package.json"
+      ],
+      "outputs": [
+        "package.json"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "package.json"
+          ],
+          "pass_criteria": "node --check 解析 package.json 无语法错误，退出码 0",
+          "from_criterion": "工程骨架可运行（W1 summary）"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "建立目录结构与 README 说明",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1"
+      ],
+      "description": "创建 src/、tests/、migrations/ 目录占位文件与 README.md，说明项目结构、运行与测试命令，明确后续模块落位约定。",
+      "inputs": [
+        "package.json"
+      ],
+      "write_set": [
+        "README.md",
+        "src/.gitkeep"
+      ],
+      "outputs": [
+        "README.md",
+        "src/.gitkeep"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "node --test",
+            "README.md"
+          ],
+          "pass_criteria": "README.md 中存在测试命令说明，grep 退出码 0",
+          "from_criterion": "工程骨架可运行（W1 summary）"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "实现配置读取模块",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-06"
+      ],
+      "description": "实现 src/config.js：从环境变量读取端口、数据库路径、时段粒度（默认 60 分钟）与时区口径，导出只读配置对象；不引入外部依赖。",
+      "inputs": [
+        "package.json"
+      ],
+      "write_set": [
+        "src/config.js"
+      ],
+      "outputs": [
+        "src/config.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/config.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 slotMinutes 默认值 60 与 dbPath 字段",
+          "from_criterion": "时段以固定粒度存储，粒度可配置（N-08）"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "实现数据库连接与迁移执行器",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-01"
+      ],
+      "description": "实现 src/db.js：基于 node:sqlite 打开数据库（路径来自 config），提供 exec/事务封装与按序执行 migrations 目录 SQL 文件的 migrate() 函数；不实现任何业务表。",
+      "inputs": [
+        "src/config.js"
+      ],
+      "write_set": [
+        "src/db.js"
+      ],
+      "outputs": [
+        "src/db.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/db.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 openDb 与 migrate 两个函数",
+          "from_criterion": "数据库连接与迁移（W1 summary）"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "编写初始数据库迁移脚本",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-01"
+      ],
+      "description": "编写 migrations/001_init.sql：创建 users、devices、reservations、idempotency_keys、audit_logs 五张表及必要唯一约束（幂等键唯一），字段与 design 中 D-USER/D-DEVICE/D-RESERVATION/D-IDEMPOTENCY/D-AUDIT 对齐。",
+      "inputs": [
+        "src/db.js"
+      ],
+      "write_set": [
+        "migrations/001_init.sql"
+      ],
+      "outputs": [
+        "migrations/001_init.sql"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "CREATE TABLE reservations",
+            "migrations/001_init.sql"
+          ],
+          "pass_criteria": "SQL 文件包含五张表的 CREATE TABLE 语句与 idempotency_keys 唯一约束",
+          "from_criterion": "冲突判定必须在数据库层用唯一约束保证（N-01）"
+        }
+      ],
+      "depends_on": [
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "实现统一错误响应模块",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-07"
+      ],
+      "description": "实现 src/errors.js：定义 AppError 类与错误码常量（unauthenticated、forbidden、invalid_time_range、slot_conflict、status_already_changed、approval_conflict、arbitration_required、invalid_transition、device_not_found、not_owner 等），提供 toResponse(err) 输出 {code,message,details}。",
+      "inputs": [
+        "src/config.js"
+      ],
+      "write_set": [
+        "src/errors.js"
+      ],
+      "outputs": [
+        "src/errors.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/errors.js"
+          ],
+          "pass_criteria": "语法检查通过，toResponse 对 AppError 返回含 code 与 message 的对象",
+          "from_criterion": "统一错误响应（W1 summary）"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "实现最小 HTTP 应用与路由分发骨架",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-05"
+      ],
+      "description": "实现 src/app.js：基于 node:http 创建服务器，提供 registerRoute(method,path,handler) 与请求分发、JSON 解析、错误统一转 toResponse；不实现具体业务路由。",
+      "inputs": [
+        "src/errors.js"
+      ],
+      "write_set": [
+        "src/app.js"
+      ],
+      "outputs": [
+        "src/app.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/app.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 createApp 与 registerRoute",
+          "from_criterion": "Web 应用框架（W1 summary）"
+        }
+      ],
+      "depends_on": [
+        "W1-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "实现测试基座与测试数据构造工具",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-01"
+      ],
+      "description": "实现 tests/helpers.js：提供创建内存数据库并执行迁移、插入用户/设备/预约、启动测试服务器并发送 JSON 请求的辅助函数，供后续所有测试复用。",
+      "inputs": [
+        "src/app.js"
+      ],
+      "write_set": [
+        "tests/helpers.js"
+      ],
+      "outputs": [
+        "tests/helpers.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "tests/helpers.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 makeDb、seedUser、seedDevice、request 等辅助函数",
+          "from_criterion": "测试框架与测试数据构造工具（W1 summary）"
+        }
+      ],
+      "depends_on": [
+        "W1-05",
+        "W1-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "编写骨架自检测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-01"
+      ],
+      "description": "编写 tests/skeleton.test.js：验证迁移可在内存库执行成功、五张表存在、幂等键唯一约束生效、错误响应格式正确、测试服务器可返回 404。",
+      "inputs": [
+        "tests/helpers.js"
+      ],
+      "write_set": [
+        "tests/skeleton.test.js"
+      ],
+      "outputs": [
+        "tests/skeleton.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/skeleton.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖表存在性、唯一约束冲突、错误响应与 404 分发",
+          "from_criterion": "工程骨架可运行、可测试（W1 summary）"
+        }
+      ],
+      "depends_on": [
+        "W1-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "编写骨架说明文档",
+      "parent": "W1",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "N-05"
+      ],
+      "description": "编写 docs/skeleton.md：说明目录结构、配置项、迁移执行方式、错误码清单与测试运行命令，作为后续模块开发约定。",
+      "inputs": [
+        "src/errors.js"
+      ],
+      "write_set": [
+        "docs/skeleton.md"
+      ],
+      "outputs": [
+        "docs/skeleton.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "slot_conflict",
+            "docs/skeleton.md"
+          ],
+          "pass_criteria": "文档列出错误码清单并包含 slot_conflict 与测试运行命令",
+          "from_criterion": "可维护性：状态与错误集中定义（N-08）"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "定义用户与角色数据模型",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-08",
+        "N-07"
+      ],
+      "description": "在 src/auth/user.js 中定义用户数据结构与角色常量（student/admin），提供 createUser 与 isValidRole 纯函数；不涉及存储与接口。",
+      "inputs": [],
+      "write_set": [
+        "src/auth/user.js"
+      ],
+      "outputs": [
+        "src/auth/user.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth/user.test.js"
+          ],
+          "pass_criteria": "测试通过：createUser 返回含 user_id/role/display_name 的对象，isValidRole 对 student/admin 返回 true，其他值返回 false",
+          "from_criterion": "F-08 学生与管理员角色区分"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "编写用户与角色模型单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-08"
+      ],
+      "description": "在 tests/auth/user.test.js 中覆盖 createUser 字段完整性与 isValidRole 正反例。",
+      "inputs": [],
+      "write_set": [
+        "tests/auth/user.test.js"
+      ],
+      "outputs": [
+        "tests/auth/user.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth/user.test.js"
+          ],
+          "pass_criteria": "测试文件存在且全部用例通过",
+          "from_criterion": "F-08 角色区分"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "实现会话存储与登录接口",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-08",
+        "N-07",
+        "C1"
+      ],
+      "description": "在 src/auth/session.js 中实现内存会话表与 login(username, password) 逻辑，校验用户存在与密码匹配，返回 session_token；不实现 HTTP 路由。",
+      "inputs": [],
+      "write_set": [
+        "src/auth/session.js"
+      ],
+      "outputs": [
+        "src/auth/session.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth/session.test.js"
+          ],
+          "pass_criteria": "测试通过：正确凭据返回非空 session_token，错误密码返回 unauthenticated 错误",
+          "from_criterion": "F-08 学生与管理员分别登录"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "编写登录与会话单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-08",
+        "C1"
+      ],
+      "description": "在 tests/auth/session.test.js 中覆盖登录成功、密码错误、未知用户三类用例。",
+      "inputs": [],
+      "write_set": [
+        "tests/auth/session.test.js"
+      ],
+      "outputs": [
+        "tests/auth/session.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth/session.test.js"
+          ],
+          "pass_criteria": "测试文件存在且全部用例通过",
+          "from_criterion": "F-08 登录"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "实现接口层鉴权中间件",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "N-07",
+        "C1",
+        "F-08"
+      ],
+      "description": "在 src/auth/middleware.js 中实现 requireAuth 与 requireRole(role)：无 token 返回 unauthenticated，角色不符返回 forbidden，通过时返回 user_id 与 role。",
+      "inputs": [],
+      "write_set": [
+        "src/auth/middleware.js"
+      ],
+      "outputs": [
+        "src/auth/middleware.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth/middleware.test.js"
+          ],
+          "pass_criteria": "测试通过：无 token 得到 unauthenticated，学生访问 admin 接口得到 forbidden，管理员访问 admin 接口通过",
+          "from_criterion": "N-07 权限在接口层校验，未登录访问业务页被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "编写鉴权中间件单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-07",
+        "C1",
+        "F-08"
+      ],
+      "description": "在 tests/auth/middleware.test.js 中覆盖未登录、角色不符、角色匹配三种路径，断言错误码。",
+      "inputs": [],
+      "write_set": [
+        "tests/auth/middleware.test.js"
+      ],
+      "outputs": [
+        "tests/auth/middleware.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth/middleware.test.js"
+          ],
+          "pass_criteria": "测试文件存在且全部用例通过",
+          "from_criterion": "N-07 接口层权限校验"
+        }
+      ],
+      "depends_on": [
+        "W2-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "实现登录与审核页路由",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-08",
+        "C1"
+      ],
+      "description": "在 src/auth/routes.js 中实现 POST /login 与 GET /admin/review 两个处理函数：前者返回 session_token，后者挂 requireRole('admin')，学生访问返回 forbidden 且不返回待审核数据。",
+      "inputs": [],
+      "write_set": [
+        "src/auth/routes.js"
+      ],
+      "outputs": [
+        "src/auth/routes.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth/routes.test.js"
+          ],
+          "pass_criteria": "测试通过：登录返回 token；学生访问 /admin/review 返回 forbidden 且响应不含待审核列表；管理员访问返回 200",
+          "from_criterion": "F-08 学生访问审核页被拒绝，管理员可看到待审核列表"
+        }
+      ],
+      "depends_on": [
+        "W2-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "编写登录与审核页路由测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-08",
+        "C1"
+      ],
+      "description": "在 tests/auth/routes.test.js 中覆盖登录成功、学生访问审核页被拒、管理员访问审核页成功三类用例。",
+      "inputs": [],
+      "write_set": [
+        "tests/auth/routes.test.js"
+      ],
+      "outputs": [
+        "tests/auth/routes.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth/routes.test.js"
+          ],
+          "pass_criteria": "测试文件存在且全部用例通过",
+          "from_criterion": "F-08 角色权限隔离"
+        }
+      ],
+      "depends_on": [
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "编写认证模块说明文档",
+      "parent": "W2",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-08",
+        "N-07"
+      ],
+      "description": "在 docs/auth.md 中记录 C1 接口契约、错误码 unauthenticated/forbidden、会话与角色约定，供其它模块对接。",
+      "inputs": [],
+      "write_set": [
+        "docs/auth.md"
+      ],
+      "outputs": [
+        "docs/auth.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "forbidden",
+            "docs/auth.md"
+          ],
+          "pass_criteria": "文档存在且包含 unauthenticated 与 forbidden 错误码说明",
+          "from_criterion": "C1 接口错误定义"
+        }
+      ],
+      "depends_on": [
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "认证模块整体回归检查",
+      "parent": "W2",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "F-08",
+        "N-07",
+        "C1"
+      ],
+      "description": "运行认证模块全部测试，确认登录、鉴权、角色隔离链路一致通过，无遗留失败用例。",
+      "inputs": [],
+      "write_set": [],
+      "outputs": [],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth"
+          ],
+          "pass_criteria": "tests/auth 下全部测试通过，无失败与跳过",
+          "from_criterion": "F-08 与 N-07 整体验收"
+        }
+      ],
+      "depends_on": [
+        "W2-02",
+        "W2-04",
+        "W2-06",
+        "W2-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "定义设备与预约数据模型及状态常量",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-01",
+        "F-09",
+        "N-08"
+      ],
+      "description": "在 src/domain/models.js 中定义设备（device_id、name、location、enabled、available_slots）与预约（reservation_id、device_id、user_id、start_time、end_time、status）数据结构，以及占用状态集合 OCCUPYING_STATUSES = ['待审核','已通过'] 与时段粒度常量 SLOT_MINUTES（可配置，默认 60）。只做纯数据定义与导出，不含业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/domain/models.js"
+      ],
+      "outputs": [
+        "src/domain/models.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/domain/models.test.js"
+          ],
+          "pass_criteria": "测试断言 OCCUPYING_STATUSES 恰为 ['待审核','已通过']，SLOT_MINUTES 为可配置正整数，设备与预约字段齐全。",
+          "from_criterion": "N-08 状态流转集中定义；DEC-1 占用口径待审核与已通过均占用"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "编写设备与预约数据模型单测",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-08"
+      ],
+      "description": "新增 tests/domain/models.test.js，覆盖：占用状态集合内容、SLOT_MINUTES 可被环境变量覆盖、设备/预约字段完整性。测试只消费 L1 的实现，不重写业务。",
+      "inputs": [
+        "src/domain/models.js"
+      ],
+      "write_set": [
+        "tests/domain/models.test.js"
+      ],
+      "outputs": [
+        "tests/domain/models.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/domain/models.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖占用状态集合与时段粒度配置两项断言。",
+          "from_criterion": "N-08 时段粒度可配置、状态集中定义"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现设备仓储（查询与启停用）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "M7",
+        "C7",
+        "F-09"
+      ],
+      "description": "在 src/repo/deviceRepo.js 实现设备仓储：listEnabled() 返回启用设备列表，getById(device_id) 返回设备或 null，create(device) 新增设备，setEnabled(device_id, enabled) 更新启停用状态。使用 W1 提供的数据库连接，不在此处做权限校验。",
+      "inputs": [],
+      "write_set": [
+        "src/repo/deviceRepo.js"
+      ],
+      "outputs": [
+        "src/repo/deviceRepo.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/repo/deviceRepo.test.js"
+          ],
+          "pass_criteria": "create 后 getById 能取回；setEnabled(false) 后 listEnabled 不含该设备而 getById 仍可查到。",
+          "from_criterion": "F-09 停用设备不出现在可约列表，历史数据仍可查"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "编写设备仓储单测",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "M7",
+        "F-09"
+      ],
+      "description": "新增 tests/repo/deviceRepo.test.js，使用 W1 测试数据构造工具建库，覆盖新增、查询、停用后列表过滤、停用后按 id 仍可查四种情形。",
+      "inputs": [
+        "src/repo/deviceRepo.js"
+      ],
+      "write_set": [
+        "tests/repo/deviceRepo.test.js"
+      ],
+      "outputs": [
+        "tests/repo/deviceRepo.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/repo/deviceRepo.test.js"
+          ],
+          "pass_criteria": "四个用例全部通过，停用过滤断言为 listEnabled 不含该设备。",
+          "from_criterion": "F-09 停用设备不出现且历史预约仍可见"
+        }
+      ],
+      "depends_on": [
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "实现按日时段占用计算服务",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-01"
+      ],
+      "description": "在 src/service/slotService.js 实现 buildDaySlots(device, date, reservations)：按 SLOT_MINUTES 将设备可约时段切分为槽位，凡与状态属于 OCCUPYING_STATUSES 的预约重叠即标记 occupied 且 selectable=false，输出不含 user_id 等他人身份信息。",
+      "inputs": [
+        "src/domain/models.js"
+      ],
+      "write_set": [
+        "src/service/slotService.js"
+      ],
+      "outputs": [
+        "src/service/slotService.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/service/slotService.test.js"
+          ],
+          "pass_criteria": "无预约时全槽位空闲；存在已通过或待审核预约时对应槽位 occupied 且不可选；输出对象不含 user_id 字段。",
+          "from_criterion": "F-01 待审核与已通过均显示为已占用且不可选"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "编写时段占用计算单测",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-01",
+        "N-07"
+      ],
+      "description": "新增 tests/service/slotService.test.js，覆盖空预约全空闲、已通过占用、待审核占用、已驳回/已取消不占用、输出无他人身份信息五类断言。",
+      "inputs": [
+        "src/service/slotService.js"
+      ],
+      "write_set": [
+        "tests/service/slotService.test.js"
+      ],
+      "outputs": [
+        "tests/service/slotService.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/service/slotService.test.js"
+          ],
+          "pass_criteria": "五类用例全部通过，占用槽位 selectable 为 false。",
+          "from_criterion": "F-01 三条验收标准；N-07 不暴露他人身份信息"
+        }
+      ],
+      "depends_on": [
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "实现设备列表与日视图接口（C2）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-01",
+        "F-09",
+        "N-07"
+      ],
+      "description": "在 src/api/deviceRoutes.js 实现 GET /devices（仅返回启用设备）与 GET /devices/:id/slots?date=（调用 slotService，返回 slots 与 device_enabled）。接入 W2 的 C1 鉴权中间件，未登录返回 unauthenticated；设备不存在返回 device_not_found。",
+      "inputs": [
+        "src/repo/deviceRepo.js",
+        "src/service/slotService.js"
+      ],
+      "write_set": [
+        "src/api/deviceRoutes.js"
+      ],
+      "outputs": [
+        "src/api/deviceRoutes.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/api/deviceRoutes.test.js"
+          ],
+          "pass_criteria": "未登录请求返回 401；启用设备列表不含停用设备；日视图返回 slots 数组且占用状态正确。",
+          "from_criterion": "F-01 日视图空闲/占用；F-09 停用设备不出现；N-07 接口层鉴权"
+        }
+      ],
+      "depends_on": [
+        "W3-03",
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "编写设备查询接口测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-01",
+        "F-09"
+      ],
+      "description": "新增 tests/api/deviceRoutes.test.js，覆盖：未登录 401、设备列表过滤停用设备、日视图空预约全空闲、日视图含待审核/已通过占用、device_not_found。使用 W1 测试基座启动应用。",
+      "inputs": [
+        "src/api/deviceRoutes.js"
+      ],
+      "write_set": [
+        "tests/api/deviceRoutes.test.js"
+      ],
+      "outputs": [
+        "tests/api/deviceRoutes.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/api/deviceRoutes.test.js"
+          ],
+          "pass_criteria": "五个用例全部通过，401 与 404 错误码断言明确。",
+          "from_criterion": "F-01 日视图验收；F-09 停用设备不出现"
+        }
+      ],
+      "depends_on": [
+        "W3-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "实现管理员设备维护接口（C7）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-09",
+        "N-07"
+      ],
+      "description": "在 src/api/adminDeviceRoutes.js 实现 POST /admin/devices（新增设备：名称、位置、可约时段）与 PATCH /admin/devices/:id/enabled（启停用）。仅 admin 角色可调用，学生调用返回 forbidden；设备不存在返回 device_not_found。",
+      "inputs": [
+        "src/repo/deviceRepo.js"
+      ],
+      "write_set": [
+        "src/api/adminDeviceRoutes.js"
+      ],
+      "outputs": [
+        "src/api/adminDeviceRoutes.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/api/adminDeviceRoutes.test.js"
+          ],
+          "pass_criteria": "学生调用返回 403；管理员新增设备后出现在启用列表；停用后从学生可约列表消失。",
+          "from_criterion": "F-09 管理员新增/停用设备；N-07 权限接口层校验"
+        }
+      ],
+      "depends_on": [
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "编写管理员设备维护接口测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-09",
+        "N-07"
+      ],
+      "description": "新增 tests/api/adminDeviceRoutes.test.js，覆盖：学生调用 403、管理员新增成功、管理员停用后学生可约列表不含该设备且历史预约仍可查、设备不存在 404。",
+      "inputs": [
+        "src/api/adminDeviceRoutes.js"
+      ],
+      "write_set": [
+        "tests/api/adminDeviceRoutes.test.js"
+      ],
+      "outputs": [
+        "tests/api/adminDeviceRoutes.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/api/adminDeviceRoutes.test.js"
+          ],
+          "pass_criteria": "四个用例全部通过，403/404 与停用过滤断言明确。",
+          "from_criterion": "F-09 停用设备不出现且历史预约仍可见；N-07 角色权限"
+        }
+      ],
+      "depends_on": [
+        "W3-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "定义预约状态与时段常量",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-08"
+      ],
+      "description": "在 src/domain/reservation_status.js 中集中定义预约状态常量（PENDING/APPROVED/REJECTED/CANCELLED）与占用状态集合（PENDING+APPROVED），并导出时段粒度配置默认值。仅做常量与纯函数，不含业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/domain/reservation_status.js"
+      ],
+      "outputs": [
+        "src/domain/reservation_status.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/domain/reservation_status.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过",
+          "from_criterion": "N-08 状态流转集中定义"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reservation_status.test.js"
+          ],
+          "pass_criteria": "测试断言占用状态集合恰为 PENDING 与 APPROVED 两项，其余状态不在集合内",
+          "from_criterion": "DEC-1 待审核与已通过均视为占用"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "写状态常量单测",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "N-08"
+      ],
+      "description": "编写 tests/reservation_status.test.js，验证状态常量取值唯一、占用集合只含 PENDING/APPROVED、非法状态名不在枚举中。",
+      "inputs": [
+        "src/domain/reservation_status.js"
+      ],
+      "write_set": [
+        "tests/reservation_status.test.js"
+      ],
+      "outputs": [
+        "tests/reservation_status.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reservation_status.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖占用集合与非法状态拒绝",
+          "from_criterion": "N-08 非法流转被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "实现起止时间合法性校验",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "N-06"
+      ],
+      "description": "在 src/domain/time_range.js 实现 validateTimeRange(start,end)：拒绝起止相同、结束早于开始、跨天（按服务器本地时区日期比较），返回结构化错误码 invalid_time_range / cross_day_not_allowed。",
+      "inputs": [
+        "src/domain/reservation_status.js"
+      ],
+      "write_set": [
+        "src/domain/time_range.js"
+      ],
+      "outputs": [
+        "src/domain/time_range.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/domain/time_range.js"
+          ],
+          "pass_criteria": "语法检查通过",
+          "from_criterion": "F-02 起止时间合法性"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/time_range.test.js"
+          ],
+          "pass_criteria": "测试覆盖相同时间、倒序、跨天三类拒绝与合法区间通过",
+          "from_criterion": "F-02 拒绝并给出明确提示"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "写时间校验单测",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-02"
+      ],
+      "description": "编写 tests/time_range.test.js，覆盖起止相同、结束早于开始、跨天三类非法输入与正常同日区间。",
+      "inputs": [
+        "src/domain/time_range.js"
+      ],
+      "write_set": [
+        "tests/time_range.test.js"
+      ],
+      "outputs": [
+        "tests/time_range.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/time_range.test.js"
+          ],
+          "pass_criteria": "全部用例通过，非法输入返回对应错误码",
+          "from_criterion": "F-02 起止相同/结束早于开始/跨天均拒绝"
+        }
+      ],
+      "depends_on": [
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "实现时段重叠判定函数",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-03",
+        "N-01"
+      ],
+      "description": "在 src/domain/overlap.js 实现 overlaps(aStart,aEnd,bStart,bEnd) 与 findConflicts(candidate, existingList)，返回冲突区间列表；纯函数，不访问数据库。",
+      "inputs": [
+        "src/domain/time_range.js"
+      ],
+      "write_set": [
+        "src/domain/overlap.js"
+      ],
+      "outputs": [
+        "src/domain/overlap.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/domain/overlap.js"
+          ],
+          "pass_criteria": "语法检查通过",
+          "from_criterion": "F-03 冲突检测"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overlap.test.js"
+          ],
+          "pass_criteria": "测试覆盖部分重叠、包含、相邻不重叠、完全重叠四类场景",
+          "from_criterion": "F-03 指出冲突区间"
+        }
+      ],
+      "depends_on": [
+        "W4-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "写重叠判定单测",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-03"
+      ],
+      "description": "编写 tests/overlap.test.js，验证 10:00-12:00 与 11:00-13:00 重叠、首尾相接不算重叠、返回冲突区间正确。",
+      "inputs": [
+        "src/domain/overlap.js"
+      ],
+      "write_set": [
+        "tests/overlap.test.js"
+      ],
+      "outputs": [
+        "tests/overlap.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/overlap.test.js"
+          ],
+          "pass_criteria": "全部用例通过，冲突区间与预期一致",
+          "from_criterion": "F-03 显示冲突区间"
+        }
+      ],
+      "depends_on": [
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "建预约表与幂等键表迁移",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-02"
+      ],
+      "description": "新增数据库迁移文件 migrations/002_reservation.sql，创建 reservations 表（含 device_id、user_id、start_time、end_time、status、reason、reviewer_id、reviewed_at）与 idempotency_keys 表（key、user_id、reservation_id、created_at），并在 reservations 上建 (device_id,start_time,end_time) 唯一约束与 status 索引。",
+      "inputs": [
+        "src/domain/reservation_status.js"
+      ],
+      "write_set": [
+        "migrations/002_reservation.sql"
+      ],
+      "outputs": [
+        "migrations/002_reservation.sql"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "CREATE TABLE reservations",
+            "migrations/002_reservation.sql"
+          ],
+          "pass_criteria": "迁移文件包含 reservations 与 idempotency_keys 建表语句及唯一约束",
+          "from_criterion": "N-01 数据库层唯一约束"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "idempotency_keys",
+            "migrations/002_reservation.sql"
+          ],
+          "pass_criteria": "存在幂等键表定义",
+          "from_criterion": "N-02 幂等键去重"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "实现幂等键去重仓储",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "N-02"
+      ],
+      "description": "在 src/repo/idempotency_repo.js 实现 findByKey、insertKey，键冲突时返回既有 reservation_id；保留期字段 created_at 用于 24 小时清理判定。",
+      "inputs": [
+        "migrations/002_reservation.sql"
+      ],
+      "write_set": [
+        "src/repo/idempotency_repo.js"
+      ],
+      "outputs": [
+        "src/repo/idempotency_repo.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/repo/idempotency_repo.js"
+          ],
+          "pass_criteria": "语法检查通过",
+          "from_criterion": "N-02 服务端按键去重"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/idempotency_repo.test.js"
+          ],
+          "pass_criteria": "同键二次插入返回同一 reservation_id，不新增记录",
+          "from_criterion": "F-02 同一幂等键返回同一预约号"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "实现预约提交服务与冲突拦截",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01"
+      ],
+      "description": "在 src/service/reservation_submit.js 实现 submitReservation(userId, deviceId, start, end, idempotencyKey)：先查幂等键、校验时间、在事务内条件写入（唯一约束冲突映射为 slot_conflict 并返回冲突区间），成功后写幂等键；不含 HTTP 层。",
+      "inputs": [
+        "src/repo/idempotency_repo.js"
+      ],
+      "write_set": [
+        "src/service/reservation_submit.js"
+      ],
+      "outputs": [
+        "src/service/reservation_submit.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/service/reservation_submit.js"
+          ],
+          "pass_criteria": "语法检查通过",
+          "from_criterion": "F-03 提交时冲突拦截"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reservation_submit.test.js"
+          ],
+          "pass_criteria": "已通过/待审核占用时提交返回 slot_conflict 且记录数不变；合法提交返回待审核",
+          "from_criterion": "F-03 冲突不生成新记录"
+        }
+      ],
+      "depends_on": [
+        "W4-04",
+        "W4-06",
+        "W4-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "写提交服务冲突与幂等集成测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-02"
+      ],
+      "description": "编写 tests/reservation_submit.test.js，在真实数据库上覆盖：10:00-12:00 已通过后提交 11:00-13:00 被拒且总数不变；待审核占用同样被拒；同幂等键两次提交只产生一条记录且返回同一预约号。",
+      "inputs": [
+        "src/service/reservation_submit.js"
+      ],
+      "write_set": [
+        "tests/reservation_submit.test.js"
+      ],
+      "outputs": [
+        "tests/reservation_submit.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reservation_submit.test.js"
+          ],
+          "pass_criteria": "全部用例通过，冲突与幂等场景断言成立",
+          "from_criterion": "F-03 冲突拒绝且预约总数不变"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reservation_submit.test.js"
+          ],
+          "pass_criteria": "幂等用例断言两次响应 reservation_id 相同且表内仅一条",
+          "from_criterion": "F-02 幂等键重复提交仅一条记录"
+        }
+      ],
+      "depends_on": [
+        "W4-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "定义预约状态常量与合法流转表",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "N-08",
+        "F-04"
+      ],
+      "description": "在 src/status.js 集中定义四种状态（待审核/已通过/已驳回/已取消）常量与合法流转映射表，并提供 canTransition(from,to) 与 assertTransition(from,to) 函数，非法流转抛出 invalid_transition 错误码。仅做状态定义，不含数据库与接口。",
+      "inputs": [],
+      "write_set": [
+        "src/status.js"
+      ],
+      "outputs": [
+        "src/status.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/status.test.js"
+          ],
+          "pass_criteria": "测试覆盖：待审核→已通过/已驳回/已取消合法；已通过→已驳回非法；已驳回→任意非法；已取消→任意非法；assertTransition 非法时抛出含 invalid_transition 的错误",
+          "from_criterion": "N-08 预约状态流转集中在一处定义，非法流转被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "编写状态流转单元测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "N-08"
+      ],
+      "description": "编写 tests/status.test.js，覆盖 L1 中全部合法与非法流转组合，断言错误码为 invalid_transition，并断言状态常量集合恰好为四种。",
+      "inputs": [
+        "src/status.js"
+      ],
+      "write_set": [
+        "tests/status.test.js"
+      ],
+      "outputs": [
+        "tests/status.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/status.test.js"
+          ],
+          "pass_criteria": "全部用例通过，输出 0 failures",
+          "from_criterion": "N-08 非法流转被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "实现审核服务骨架与错误码",
+      "parent": "W5",
+      "kind": "stub",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4"
+      ],
+      "description": "在 src/review.js 建立 reviewReservation({reservationId, action, reason, reviewerId, arbitrationKeepId}) 骨架，定义错误码常量 status_already_changed / approval_conflict / arbitration_required / invalid_transition，并实现参数校验（action 仅 approve/reject，reject 时 reason 必填）。",
+      "inputs": [
+        "src/status.js"
+      ],
+      "write_set": [
+        "src/review.js"
+      ],
+      "outputs": [
+        "src/review.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/review.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 reviewReservation 与错误码常量",
+          "from_criterion": "C4 输入 action/reason 定义"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现审核通过/驳回的状态流转与审核信息落库",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-04"
+      ],
+      "description": "在 src/review.js 中实现 approve/reject：仅当当前状态为待审核时执行流转，写入 reviewer_id、reviewed_at、reason，返回 new_status/reviewer_id/reviewed_at；非待审核状态返回 status_already_changed 且不覆盖原状态。",
+      "inputs": [
+        "src/review.js"
+      ],
+      "write_set": [
+        "src/review.js"
+      ],
+      "outputs": [
+        "src/review.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/review-transition.test.js"
+          ],
+          "pass_criteria": "测试断言：待审核→已通过/已驳回成功并写入审核人与时间；重复审核返回 status_already_changed 且状态与理由不变",
+          "from_criterion": "F-04 重复审核返回状态已变更，原状态不被覆盖"
+        }
+      ],
+      "depends_on": [
+        "W5-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "编写审核流转与重复审核测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-04"
+      ],
+      "description": "编写 tests/review-transition.test.js，用内存夹具构造待审核预约，覆盖通过、驳回（含理由）、重复审核三种场景，断言返回字段与状态不被覆盖。",
+      "inputs": [
+        "src/review.js"
+      ],
+      "write_set": [
+        "tests/review-transition.test.js"
+      ],
+      "outputs": [
+        "tests/review-transition.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/review-transition.test.js"
+          ],
+          "pass_criteria": "全部用例通过，0 failures",
+          "from_criterion": "F-04 通过/驳回/重复审核验收"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "实现审核通过前的冲突复核检测",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-05"
+      ],
+      "description": "在 src/review.js 增加冲突复核：approve 前查询同设备其他已通过预约，若与本条时段重叠则返回 approval_conflict 并携带冲突预约号列表，阻止通过；无重叠则放行。仅处理历史遗留或规则变更导致的已通过重叠。",
+      "inputs": [
+        "src/review.js"
+      ],
+      "write_set": [
+        "src/review.js"
+      ],
+      "outputs": [
+        "src/review.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/review-conflict.test.js"
+          ],
+          "pass_criteria": "构造两条同设备重叠的已通过预约，approve 返回 approval_conflict 且状态保持待审核；无重叠时 approve 成功",
+          "from_criterion": "F-05 通过操作被拒绝并提示冲突"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "实现冲突显式裁决保留一条",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-05",
+        "C4"
+      ],
+      "description": "在 src/review.js 实现 arbitration_keep_id 分支：管理员显式裁决后，保留指定预约为已通过，其余重叠预约置为已驳回并写入裁决理由，返回各条新状态；未提供 arbitration_keep_id 时返回 arbitration_required。",
+      "inputs": [
+        "src/review.js"
+      ],
+      "write_set": [
+        "src/review.js"
+      ],
+      "outputs": [
+        "src/review.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/review-arbitration.test.js"
+          ],
+          "pass_criteria": "裁决后仅一条保持已通过，另一条为已驳回且 reason 非空；缺少 arbitration_keep_id 时返回 arbitration_required",
+          "from_criterion": "F-05 显式裁决后仅一条为已通过，其余置为已驳回并记录理由"
+        }
+      ],
+      "depends_on": [
+        "W5-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "编写冲突复核与裁决测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-05"
+      ],
+      "description": "编写 tests/review-conflict.test.js 与 tests/review-arbitration.test.js，人为构造历史重叠已通过数据，覆盖复核拦截、缺少裁决参数、裁决保留一条三类场景。",
+      "inputs": [
+        "src/review.js"
+      ],
+      "write_set": [
+        "tests/review-conflict.test.js",
+        "tests/review-arbitration.test.js"
+      ],
+      "outputs": [
+        "tests/review-conflict.test.js",
+        "tests/review-arbitration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/review-conflict.test.js",
+            "tests/review-arbitration.test.js"
+          ],
+          "pass_criteria": "两个测试文件全部用例通过，0 failures",
+          "from_criterion": "F-05 冲突复核与显式裁决验收"
+        }
+      ],
+      "depends_on": [
+        "W5-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "实现审核接口路由与管理员鉴权接入",
+      "parent": "W5",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "C1",
+        "F-08"
+      ],
+      "description": "在 src/routes/review.js 暴露 POST /api/reservations/:id/review，接入 M1 的 C1 鉴权：未登录返回 unauthenticated，非管理员返回 forbidden，管理员调用 reviewReservation 并映射错误码到 HTTP 状态。",
+      "inputs": [],
+      "write_set": [
+        "src/routes/review.js"
+      ],
+      "outputs": [
+        "src/routes/review.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/review-route.test.js"
+          ],
+          "pass_criteria": "学生调用返回 403 forbidden；未登录返回 401；管理员调用待审核预约返回 200 与新状态",
+          "from_criterion": "F-08 学生访问审核相关接口被拒绝；C4 接口契约"
+        }
+      ],
+      "depends_on": [
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "编写审核接口鉴权与端到端流转测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-04",
+        "F-08"
+      ],
+      "description": "编写 tests/review-route.test.js，通过真实路由发起请求，覆盖未登录、学生越权、管理员通过、管理员驳回、重复审核返回 status_already_changed 五个场景。",
+      "inputs": [
+        "src/routes/review.js"
+      ],
+      "write_set": [
+        "tests/review-route.test.js"
+      ],
+      "outputs": [
+        "tests/review-route.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/review-route.test.js"
+          ],
+          "pass_criteria": "全部用例通过，0 failures，且断言响应体含 new_status/reviewer_id/reviewed_at",
+          "from_criterion": "F-04 审核结果与 F-08 权限隔离验收"
+        }
+      ],
+      "depends_on": [
+        "W5-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "初始化我的预约模块目录与路由骨架",
+      "parent": "W6",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-06"
+      ],
+      "description": "在 src/my-reservations/ 下建立模块目录与入口文件 index.js，导出空的 registerRoutes(app) 与 listMyReservations/cancelReservation 占位函数；在应用主入口挂载该路由前缀 /api/my-reservations。仅搭骨架，不实现业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/my-reservations/index.js"
+      ],
+      "outputs": [
+        "src/my-reservations/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/my-reservations/index.js"
+          ],
+          "pass_criteria": "node --check 退出码为 0，文件语法正确且导出 registerRoutes",
+          "from_criterion": "F-06 我的预约接口需有可挂载的模块入口"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-rn",
+            "registerRoutes",
+            "src/my-reservations/index.js"
+          ],
+          "pass_criteria": "grep 命中 registerRoutes 导出定义",
+          "from_criterion": "F-06 模块入口存在"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W5-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "实现我的预约列表查询（仅本人、含状态与理由）",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-06",
+        "N-07"
+      ],
+      "description": "在 src/my-reservations/service.js 实现 listMyReservations(userId)：按 user_id 过滤查询 D-RESERVATION，返回 reservation_id、device_id、start_time、end_time、status、reason、reviewed_at；不返回他人预约、不返回他人身份信息。",
+      "inputs": [
+        "src/my-reservations/index.js"
+      ],
+      "write_set": [
+        "src/my-reservations/service.js"
+      ],
+      "outputs": [
+        "src/my-reservations/service.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/my-reservations/service.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 listMyReservations",
+          "from_criterion": "F-06 学生查看自己的预约列表及状态与审核理由"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "实现取消待审核预约并立即释放时段",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-06",
+        "N-08"
+      ],
+      "description": "在 src/my-reservations/cancel.js 实现 cancelReservation(reservationId, userId)：校验归属（非本人返回 not_owner），仅允许 status=待审核 流转到 已取消（否则 invalid_transition），更新后返回 {status:'已取消', slot_released:true}；状态流转复用 M4 集中定义，不在此重复定义状态机。",
+      "inputs": [
+        "src/my-reservations/service.js"
+      ],
+      "write_set": [
+        "src/my-reservations/cancel.js"
+      ],
+      "outputs": [
+        "src/my-reservations/cancel.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/my-reservations/cancel.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 cancelReservation，含 not_owner 与 invalid_transition 分支",
+          "from_criterion": "F-06 学生可取消待审核预约，取消后时段立即释放"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "实现变更记录查询接口（C6）",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C6",
+        "F-07"
+      ],
+      "description": "在 src/audit/records.js 实现 getChangeRecords(reservationId)：按 changed_at 升序返回 D-AUDIT 记录，字段含 changed_at、operator_id、from_status、to_status、reason；预约不存在返回 reservation_not_found。",
+      "inputs": [],
+      "write_set": [
+        "src/audit/records.js"
+      ],
+      "outputs": [
+        "src/audit/records.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/audit/records.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 getChangeRecords，按 changed_at 升序排序",
+          "from_criterion": "F-07 任一预约可查到完整且与最终状态一致的状态变更序列"
+        }
+      ],
+      "depends_on": [
+        "W5-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "在取消与审核路径写入变更记录",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "F-07",
+        "F-06"
+      ],
+      "description": "在 src/audit/write.js 实现 appendChangeRecord(reservationId, operatorId, fromStatus, toStatus, reason)，并在取消流程中调用，写入一条 待审核→已取消 记录；保证与最终状态一致。",
+      "inputs": [
+        "src/audit/records.js",
+        "src/my-reservations/cancel.js"
+      ],
+      "write_set": [
+        "src/audit/write.js"
+      ],
+      "outputs": [
+        "src/audit/write.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/audit/write.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 appendChangeRecord 且含 from_status/to_status 字段写入",
+          "from_criterion": "F-07 记录每次状态变更的操作人、时间与前后状态"
+        }
+      ],
+      "depends_on": [
+        "W6-03",
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "挂载我的预约与变更记录 HTTP 路由",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "M6",
+        "C5",
+        "C6",
+        "N-07"
+      ],
+      "description": "在 src/my-reservations/routes.js 注册 GET /api/my-reservations、POST /api/my-reservations/:id/cancel、GET /api/reservations/:id/records；所有路由经 C1 鉴权，学生仅能访问本人数据，未登录返回 unauthenticated。",
+      "inputs": [],
+      "write_set": [
+        "src/my-reservations/routes.js"
+      ],
+      "outputs": [
+        "src/my-reservations/routes.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/my-reservations/routes.js"
+          ],
+          "pass_criteria": "语法检查通过，三条路由均注册且调用 C1 鉴权中间件",
+          "from_criterion": "N-07 权限在接口层校验，学生仅能查看与操作自己的预约"
+        }
+      ],
+      "depends_on": [
+        "W6-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "我的预约列表与归属隔离单测",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-06",
+        "N-07"
+      ],
+      "description": "编写 tests/my-reservations-list.test.js：构造两个学生的预约，断言各自只看到自己的记录、包含状态与 reason 字段、不含他人身份信息；用 node --test 执行。",
+      "inputs": [
+        "src/my-reservations/service.js"
+      ],
+      "write_set": [
+        "tests/my-reservations-list.test.js"
+      ],
+      "outputs": [
+        "tests/my-reservations-list.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/my-reservations-list.test.js"
+          ],
+          "pass_criteria": "测试全部通过，断言本人可见、他人不可见、字段含 status 与 reason",
+          "from_criterion": "F-06 学生查看自己的预约列表及状态与审核理由；N-07 学生仅能查看自己的预约"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "取消预约与时段释放单测",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-06"
+      ],
+      "description": "编写 tests/my-reservations-cancel.test.js：覆盖取消待审核成功并 slot_released=true、非本人取消返回 not_owner、非待审核状态返回 invalid_transition；取消后调用 M3 冲突检测确认该时段可再次提交。",
+      "inputs": [
+        "src/my-reservations/cancel.js"
+      ],
+      "write_set": [
+        "tests/my-reservations-cancel.test.js"
+      ],
+      "outputs": [
+        "tests/my-reservations-cancel.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/my-reservations-cancel.test.js"
+          ],
+          "pass_criteria": "测试全部通过，覆盖成功取消、not_owner、invalid_transition 与释放后可再预约",
+          "from_criterion": "F-06 取消待审核预约后该时段立即对其他学生可预约"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "变更记录完整性与顺序单测",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C6",
+        "F-07"
+      ],
+      "description": "编写 tests/audit-records.test.js：对一条经历 待审核→已取消 的预约查询记录，断言时间、操作人、前后状态齐全、按时间升序、末条 to_status 等于预约最终状态；不存在预约返回 reservation_not_found。",
+      "inputs": [
+        "src/audit/write.js"
+      ],
+      "write_set": [
+        "tests/audit-records.test.js"
+      ],
+      "outputs": [
+        "tests/audit-records.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/audit-records.test.js"
+          ],
+          "pass_criteria": "测试全部通过，断言字段齐全、顺序正确、末态与最终状态一致",
+          "from_criterion": "F-07 变更记录时间、操作人、前后状态齐全、顺序正确且与最终状态一致"
+        }
+      ],
+      "depends_on": [
+        "W6-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "我的预约接口权限与端到端联调测试",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "M6",
+        "C5",
+        "C6",
+        "F-06",
+        "F-07",
+        "N-07"
+      ],
+      "description": "编写 tests/my-reservations-api.test.js：通过 HTTP 调用真实路由，覆盖未登录访问返回 unauthenticated、学生 A 无法取消学生 B 的预约、取消后列表状态为已取消且 records 可查；使用真实业务实现而非测试内重写。",
+      "inputs": [
+        "src/my-reservations/routes.js"
+      ],
+      "write_set": [
+        "tests/my-reservations-api.test.js"
+      ],
+      "outputs": [
+        "tests/my-reservations-api.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/my-reservations-api.test.js"
+          ],
+          "pass_criteria": "测试全部通过，未登录被拒、跨用户取消被拒、取消后状态与变更记录一致",
+          "from_criterion": "N-07 未登录访问被拒绝、学生仅能操作自己的预约；F-06/F-07 状态与留痕一致"
+        }
+      ],
+      "depends_on": [
+        "W6-06",
+        "W6-07",
+        "W6-08",
+        "W6-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-01",
+      "title": "搭建端到端测试基座与共享夹具",
+      "parent": "W7",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7"
+      ],
+      "description": "在 tests/e2e/ 下建立端到端测试目录与共享夹具模块：提供创建学生/管理员会话、创建启用/停用设备、直接插入历史重叠预约（用于 F-05 兜底场景）、清理测试数据的辅助函数。本任务只做夹具与目录，不写具体用例。完成定义：夹具模块可被 node --check 通过且导出上述函数。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/fixtures.js"
+      ],
+      "outputs": [
+        "tests/e2e/fixtures.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "tests/e2e/fixtures.js"
+          ],
+          "pass_criteria": "语法检查通过，文件导出 createStudentSession、createAdminSession、createDevice、insertLegacyOverlap、resetData 等函数",
+          "from_criterion": "W7 串联各模块端到端流程的测试基座"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-02",
+      "title": "端到端：设备日视图空闲与占用状态",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-01",
+        "M2"
+      ],
+      "description": "编写端到端用例：无预约时设备日视图全天空闲；存在已通过预约时对应时段占用不可选；存在待审核预约时同样占用不可选（DEC-1 口径）。用例调用真实查询接口，不重写业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/device-view.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/device-view.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/device-view.test.js"
+          ],
+          "pass_criteria": "三个断言全部通过：无预约全空闲、已通过时段占用、待审核时段占用，且响应不含他人身份信息",
+          "from_criterion": "F-01 设备列表与空闲时段查询"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W3-07",
+        "W3-09",
+        "W4-05",
+        "W4-09",
+        "W5-07",
+        "W6-03",
+        "W6-05",
+        "W6-06",
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-03",
+      "title": "端到端：提交预约与时间合法性校验",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-02",
+        "M3"
+      ],
+      "description": "编写端到端用例：合法提交生成待审核记录并出现在我的预约；起止相同、结束早于开始、跨天三种非法提交被拒绝并返回明确错误码。调用真实提交接口。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/submit.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/submit.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/submit.test.js"
+          ],
+          "pass_criteria": "合法提交返回待审核；三类非法时间分别返回 invalid_time_range 或 cross_day_not_allowed，且预约总数不变",
+          "from_criterion": "F-02 提交预约申请"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W3-07",
+        "W3-09",
+        "W4-05",
+        "W4-09",
+        "W5-07",
+        "W6-03",
+        "W6-05",
+        "W6-06",
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-04",
+      "title": "端到端：幂等键重复提交只产生一条记录",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-02",
+        "N-02",
+        "M3"
+      ],
+      "description": "编写端到端用例：同一学生同一幂等键连续提交两次，校验仅存在一条预约记录且两次响应返回同一预约号；不同幂等键则产生两条。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/idempotency.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/idempotency.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/idempotency.test.js"
+          ],
+          "pass_criteria": "同幂等键两次提交返回同一 reservation_id 且记录数为 1；不同幂等键记录数为 2",
+          "from_criterion": "N-02 幂等"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W3-07",
+        "W3-09",
+        "W4-05",
+        "W4-09",
+        "W5-07",
+        "W6-03",
+        "W6-05",
+        "W6-06",
+        "W7-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-05",
+      "title": "端到端：提交时段冲突拦截",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-03",
+        "M3"
+      ],
+      "description": "编写端到端用例：设备已有已通过预约 10:00–12:00 时提交 11:00–13:00 被拒绝并返回冲突区间且总数不变；已有待审核预约时同样被拒绝且不生成记录。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/conflict.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/conflict.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/conflict.test.js"
+          ],
+          "pass_criteria": "两次冲突提交均返回 slot_conflict 并含冲突区间，预约总数保持不变",
+          "from_criterion": "F-03 提交时的时段冲突检测与拦截"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W3-07",
+        "W3-09",
+        "W4-05",
+        "W4-09",
+        "W5-07",
+        "W6-03",
+        "W6-05",
+        "W6-06",
+        "W7-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-06",
+      "title": "端到端：并发争抢同一时段仅一条成功",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-03",
+        "N-01",
+        "M3"
+      ],
+      "description": "编写端到端并发用例：N 个并发请求争抢同设备同一时段，全部完成后统计待审核+已通过记录数不超过 1，失败请求返回明确冲突错误。用例需调用真实提交接口与真实数据库约束。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/concurrency.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/concurrency.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/concurrency.test.js"
+          ],
+          "pass_criteria": "并发结束后有效记录数不超过 1，其余请求均返回 slot_conflict",
+          "from_criterion": "N-01 并发一致性"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W3-07",
+        "W3-09",
+        "W4-05",
+        "W4-09",
+        "W5-07",
+        "W6-03",
+        "W6-05",
+        "W6-06",
+        "W7-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-07",
+      "title": "端到端：管理员审核通过、驳回与重复审核",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "M4"
+      ],
+      "description": "编写端到端用例：管理员驳回并填理由后学生端可见已驳回与理由且时段释放；管理员通过后状态为已通过且记录审核人与时间；对已处理预约再次审核返回 status_already_changed 且原状态不被覆盖。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/review.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/review.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/review.test.js"
+          ],
+          "pass_criteria": "驳回/通过状态与理由、审核人、审核时间均正确；重复审核返回 status_already_changed 且状态未变",
+          "from_criterion": "F-04 管理员审核"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W3-07",
+        "W3-09",
+        "W4-05",
+        "W4-09",
+        "W5-07",
+        "W6-03",
+        "W6-05",
+        "W6-06",
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-08",
+      "title": "端到端：审核冲突复核与显式裁决兜底",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "M4"
+      ],
+      "description": "使用夹具构造两条同设备时段重叠的已通过历史数据，验证管理员执行通过复核时被拒绝并提示冲突；管理员显式裁决保留一条后仅一条为已通过，另一条为已驳回并记录理由。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/arbitration.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/arbitration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/arbitration.test.js"
+          ],
+          "pass_criteria": "复核返回 arbitration_required 或 approval_conflict；裁决后仅一条已通过，另一条已驳回且带理由",
+          "from_criterion": "F-05 审核时的冲突复核（兜底）"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W3-07",
+        "W3-09",
+        "W4-05",
+        "W4-09",
+        "W5-07",
+        "W6-03",
+        "W6-05",
+        "W6-06",
+        "W7-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-09",
+      "title": "端到端：取消释放时段与操作留痕查询",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-06",
+        "F-07",
+        "M5",
+        "M6"
+      ],
+      "description": "编写端到端用例：学生取消待审核预约后另一学生立即查询该时段显示可约并可提交成功；查询该预约变更记录，校验时间、操作人、前后状态齐全、顺序正确且与最终状态一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/cancel-audit.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/cancel-audit.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/cancel-audit.test.js"
+          ],
+          "pass_criteria": "取消后时段可被他人预约成功；变更记录按时间升序且末条 to_status 等于当前状态",
+          "from_criterion": "F-06 我的预约与取消 / F-07 操作留痕"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W3-07",
+        "W3-09",
+        "W4-05",
+        "W4-09",
+        "W5-07",
+        "W6-03",
+        "W6-05",
+        "W6-06",
+        "W7-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-10",
+      "title": "端到端：权限隔离与停用设备可见性",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "F-09",
+        "N-07",
+        "M1",
+        "M2",
+        "M7"
+      ],
+      "description": "编写端到端用例：学生访问审核页/审核接口被拒绝且不返回待审核数据，管理员可获取待审核列表；未登录访问业务页被拒绝；设备停用后不出现在学生可约列表，但其历史预约在我的预约中仍可见。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/permission-device.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/permission-device.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/permission-device.test.js"
+          ],
+          "pass_criteria": "学生访问审核接口返回 forbidden 且无数据；未登录返回 unauthenticated；停用设备不在可约列表但历史预约仍可见",
+          "from_criterion": "F-08 登录与角色区分 / F-09 设备基础维护 / N-07 隐私与权限"
+        }
+      ],
+      "depends_on": [
+        "W1-02",
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W3-07",
+        "W3-09",
+        "W4-05",
+        "W4-09",
+        "W5-07",
+        "W6-03",
+        "W6-05",
+        "W6-06",
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "工程骨架与测试基座",
+      "module": "M1",
+      "summary": "搭建项目骨架：Web 应用框架、数据库连接与迁移、统一错误响应、测试框架与测试数据构造工具；为后续模块提供可运行、可测试的基座。",
+      "sources": [
+        "M1",
+        "N-03",
+        "N-05"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "认证与权限模块实现",
+      "module": "M1",
+      "summary": "实现登录、会话与角色区分（学生/管理员），提供接口层鉴权（C1），未登录拒绝、学生访问审核接口返回 forbidden；对应 F-08、N-07。",
+      "sources": [
+        "M1",
+        "C1",
+        "F-08",
+        "N-07"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "设备维护与空闲时段查询",
+      "module": "M2",
+      "summary": "实现设备列表与按日空闲/占用视图（C2，占用含待审核与已通过、不暴露他人身份），以及管理员设备新增/停用（C7）；停用设备不出现在可约列表；对应 F-01、F-09。",
+      "sources": [
+        "M2",
+        "M7",
+        "C2",
+        "C7",
+        "F-01",
+        "F-09"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "预约提交、幂等与冲突拦截",
+      "module": "M3",
+      "summary": "实现预约提交接口（C3）：起止时间合法性校验、幂等键去重（D-IDEMPOTENCY）、数据库层事务内条件写入/唯一约束保证同设备时段不重叠，冲突返回 slot_conflict 与冲突区间；对应 F-02、F-03、N-01、N-02。",
+      "sources": [
+        "M3",
+        "C3",
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-02"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "状态流转与管理员审核",
+      "module": "M4",
+      "summary": "集中定义预约状态流转，实现管理员通过/驳回（C4）、审核人与时间记录、重复审核返回 status_already_changed，以及审核通过前的冲突复核与显式裁决兜底；对应 F-04、F-05、N-08。",
+      "sources": [
+        "M4",
+        "C4",
+        "F-04",
+        "F-05",
+        "N-08"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "我的预约、取消与操作留痕",
+      "module": "M5",
+      "summary": "实现学生查看本人预约与审核理由、取消待审核预约并立即释放时段（C5），以及预约变更记录查询（C6，时间/操作人/前后状态齐全有序）；对应 F-06、F-07、N-07。",
+      "sources": [
+        "M5",
+        "M6",
+        "C5",
+        "C6",
+        "F-06",
+        "F-07",
+        "N-07"
+      ]
+    },
+    {
+      "code": "W7",
+      "title": "集成与端到端验收",
+      "module": "M4",
+      "summary": "串联各模块完成端到端流程：学生查询—提交—冲突拦截—管理员审核—取消释放—留痕查询—权限隔离；按 SPEC 验收标准逐条回归，含并发争抢与幂等重试场景。",
+      "sources": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "N-01",
+        "N-02",
+        "N-07"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
