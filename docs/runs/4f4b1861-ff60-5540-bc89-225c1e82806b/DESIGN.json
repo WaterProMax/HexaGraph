@@ -1,0 +1,581 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "小组与成员管理模块",
+      "responsibility": "负责小组创建、邀请码生成与校验、成员加入与成员列表维护，并作为所有接口鉴权的身份与小组边界来源（对应 F-01、N-05、N-06）。",
+      "sources": [
+        "F-01",
+        "N-05",
+        "N-06",
+        "S1"
+      ],
+      "provides": [
+        "C1",
+        "C2"
+      ],
+      "depends_on": [],
+      "data": [
+        "小组",
+        "成员",
+        "邀请码"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "任务管理模块",
+      "responsibility": "负责任务的创建、编辑标题、改派负责人、修改截止时间与删除，校验必填项与负责人属于本组，并在变更时写入变更记录（对应 F-02、F-03、F-08）。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "F-08",
+        "S2",
+        "S6"
+      ],
+      "provides": [
+        "C3",
+        "C4"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "任务",
+        "变更记录"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "进度更新模块",
+      "responsibility": "负责任务负责人或组长更新任务状态与进展说明，校验操作者权限与说明长度不超过 200 字，并写入状态变更记录（对应 F-04、F-08）。",
+      "sources": [
+        "F-04",
+        "F-08",
+        "S3",
+        "S6"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "任务",
+        "变更记录"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "看板视图模块",
+      "responsibility": "负责按未开始/进行中/已完成/已逾期分列展示任务，显示负责人、截止时间与剩余时间，支持按负责人筛选，并标识已完成任务（对应 F-05、N-03、N-04、N-07）。",
+      "sources": [
+        "F-05",
+        "N-03",
+        "N-04",
+        "N-07",
+        "S4"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "data": [
+        "任务"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "提醒调度与去重模块",
+      "responsibility": "负责按“任务 ID + 当前负责人 + 截止时间”唯一键生成临期与逾期站内提醒，保证不重复推送、改派或改期后按新组合重新计算，并在停机恢复后补发一次（对应 F-06、F-07、N-01、N-02、N-08）。",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-01",
+        "N-02",
+        "N-08",
+        "S5"
+      ],
+      "provides": [
+        "C7",
+        "C8"
+      ],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "data": [
+        "提醒记录",
+        "任务"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "变更记录查询模块",
+      "responsibility": "负责在任务详情按时间倒序展示创建、状态变更、负责人与截止时间修改记录，含操作人与时间（对应 F-08）。",
+      "sources": [
+        "F-08",
+        "S6"
+      ],
+      "provides": [
+        "C9"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "变更记录"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前操作者标识"
+        },
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true,
+          "description": "目标小组标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "allowed",
+          "type": "boolean",
+          "required": true,
+          "description": "是否为本组成员且具备所需角色"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "description": "组长或成员"
+        }
+      ],
+      "errors": [
+        "not_member",
+        "insufficient_role"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3",
+        "M4",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true,
+          "description": "小组标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "leader_id",
+          "type": "string",
+          "required": true,
+          "description": "组长标识"
+        },
+        {
+          "name": "member_ids",
+          "type": "string[]",
+          "required": true,
+          "description": "本组成员标识列表"
+        }
+      ],
+      "errors": [
+        "group_not_found"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "task_id",
+          "type": "string",
+          "required": true,
+          "description": "任务标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "任务标题"
+        },
+        {
+          "name": "assignee_id",
+          "type": "string",
+          "required": true,
+          "description": "当前负责人标识"
+        },
+        {
+          "name": "due_at",
+          "type": "string",
+          "required": true,
+          "description": "截止时间，ISO 8601"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "未开始/进行中/已完成"
+        },
+        {
+          "name": "progress_note",
+          "type": "string",
+          "required": true,
+          "description": "进展说明"
+        }
+      ],
+      "errors": [
+        "task_not_found"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M2",
+      "consumers": [
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true,
+          "description": "小组标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tasks",
+          "type": "object[]",
+          "required": true,
+          "description": "本组任务列表，含任务 ID、标题、负责人、截止时间、状态与进展说明"
+        }
+      ],
+      "errors": [
+        "group_not_found"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M3",
+      "consumers": [
+        "M4",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "task_id",
+          "type": "string",
+          "required": true,
+          "description": "任务标识"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "目标状态：未开始/进行中/已完成"
+        },
+        {
+          "name": "progress_note",
+          "type": "string",
+          "required": true,
+          "description": "进展说明，可为空，长度不超过 200 字"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "updated",
+          "type": "boolean",
+          "required": true,
+          "description": "是否更新成功"
+        }
+      ],
+      "errors": [
+        "forbidden",
+        "note_too_long",
+        "task_not_found"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M4",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true,
+          "description": "小组标识"
+        },
+        {
+          "name": "assignee_filter",
+          "type": "string",
+          "required": true,
+          "description": "按负责人筛选，可选"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "columns",
+          "type": "object[]",
+          "required": true,
+          "description": "按未开始/进行中/已完成/已逾期分列的任务卡片，含负责人、截止时间、剩余时间与已完成标识"
+        }
+      ],
+      "errors": [
+        "forbidden"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M5",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "task_id",
+          "type": "string",
+          "required": true,
+          "description": "任务标识"
+        },
+        {
+          "name": "assignee_id",
+          "type": "string",
+          "required": true,
+          "description": "当前负责人标识"
+        },
+        {
+          "name": "due_at",
+          "type": "string",
+          "required": true,
+          "description": "截止时间"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "reminder_type",
+          "type": "string",
+          "required": true,
+          "description": "临期或逾期"
+        },
+        {
+          "name": "recipients",
+          "type": "string[]",
+          "required": true,
+          "description": "当前负责人与组长"
+        }
+      ],
+      "errors": [
+        "duplicate_suppressed",
+        "task_completed"
+      ]
+    },
+    {
+      "code": "C8",
+      "provider": "M5",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true,
+          "description": "小组标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "reminders",
+          "type": "object[]",
+          "required": true,
+          "description": "站内提醒列表，含任务、类型、接收人与时间"
+        }
+      ],
+      "errors": [
+        "group_not_found"
+      ]
+    },
+    {
+      "code": "C9",
+      "provider": "M6",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "task_id",
+          "type": "string",
+          "required": true,
+          "description": "任务标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "object[]",
+          "required": true,
+          "description": "按时间倒序的变更记录，含变更类型、操作人与时间"
+        }
+      ],
+      "errors": [
+        "task_not_found",
+        "forbidden"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "小组",
+      "fields": [
+        "group_id",
+        "leader_id",
+        "invite_code"
+      ]
+    },
+    {
+      "name": "成员",
+      "fields": [
+        "user_id",
+        "group_id",
+        "nickname",
+        "role"
+      ]
+    },
+    {
+      "name": "邀请码",
+      "fields": [
+        "invite_code",
+        "group_id"
+      ]
+    },
+    {
+      "name": "任务",
+      "fields": [
+        "task_id",
+        "group_id",
+        "title",
+        "assignee_id",
+        "due_at",
+        "status",
+        "progress_note"
+      ]
+    },
+    {
+      "name": "变更记录",
+      "fields": [
+        "record_id",
+        "task_id",
+        "change_type",
+        "operator_id",
+        "changed_at",
+        "old_value",
+        "new_value"
+      ]
+    },
+    {
+      "name": "提醒记录",
+      "fields": [
+        "task_id",
+        "assignee_id",
+        "due_at",
+        "reminder_type",
+        "sent_at"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-01",
+      "text": "提醒去重键采用“任务 ID + 当前负责人 + 截止时间”，改派或改期后按新组合重新计算，原组合不再产生新提醒（依据 N-02、F-03、F-06 验收，回应 Q-02、Q-03）。"
+    },
+    {
+      "id": "D-02",
+      "text": "任务状态固定为未开始/进行中/已完成三种，已逾期为派生展示状态，不新增存储状态（依据 N-08、F-05）。"
+    },
+    {
+      "id": "D-03",
+      "text": "跨成员可见性以刷新后一致为准，本版不承诺实时推送（依据 N-03、F-04 验收，回应 Q-05）。"
+    },
+    {
+      "id": "D-04",
+      "text": "F-08 变更记录保留为 P1 功能，由 M2/M3 写入、M6 查询，不降级（依据 SPEC features 中 F-08 为 P1，回应 Q-01）。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "plan": "若评审最终将 F-08 降为可选，则 M6 与 C9 可整体下线，M2/M3 的变更记录写入保留但不对外查询，不影响 P0 功能。"
+    },
+    {
+      "code": "Q-02",
+      "plan": "已按 N-02 明确去重键与改派重置规则（见 D-01）；若需求方另定规则，仅调整 M5 的去重键字段与 C7 输入，不改其他模块。"
+    },
+    {
+      "code": "Q-03",
+      "plan": "已按 N-02 明确改期/改派重置规则（见 D-01）；若未达成一致，M5 暂按新组合重新计算并保留原组合记录，便于回溯。"
+    },
+    {
+      "code": "Q-04",
+      "plan": "并发写入本版采用后提交覆盖并记录变更；若需拒绝策略，在 M3 的 C5 增加版本号校验，返回 conflict 错误，其余接口不变。"
+    },
+    {
+      "code": "Q-05",
+      "plan": "已统一为刷新后一致（见 D-03）；若后续要求实时同步，在 M4 增加订阅通道，不改变现有 C6 输出结构。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1；F-02→M2；F-03→M2；F-04→M3；F-05→M4；F-06→M5；F-07→M5；F-08→M2/M3/M6。非功能：N-01/N-02/N-08→M5；N-03/N-04/N-07→M4；N-05/N-06→M1。所有 P0/P1 功能均至少出现在一个模块的 sources 中。"
+}
