@@ -1,0 +1,3794 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "初始化项目目录与 package.json",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1"
+      ],
+      "description": "在工作区根目录创建项目骨架：package.json（含 name、type=module、scripts.test 指向 node --test tests/）、src/ 与 tests/ 目录占位文件。完成定义：npm 可识别项目，node --check 能通过入口文件语法检查。",
+      "inputs": [],
+      "write_set": [
+        "package.json",
+        "src/index.js"
+      ],
+      "outputs": [
+        "package.json",
+        "src/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/index.js"
+          ],
+          "pass_criteria": "命令退出码为 0，无语法错误输出",
+          "from_criterion": "M1 工程骨架可运行"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "实现内存数据存储与实体表结构",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C2"
+      ],
+      "description": "在 src/store.js 中实现内存存储：groups、members、invites、tasks、changeRecords、reminders 六个集合，提供按 group_id / task_id 查询与写入的基础函数，字段与 design 数据章节一致。完成定义：导出 store 与查询函数，可被后续模块复用。",
+      "inputs": [],
+      "write_set": [
+        "src/store.js"
+      ],
+      "outputs": [
+        "src/store.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/store.js"
+          ],
+          "pass_criteria": "命令退出码为 0，文件导出 store 及查询函数",
+          "from_criterion": "M1 数据边界可支撑 C2 成员查询"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "实现 C1 鉴权中间件骨架",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "N-05"
+      ],
+      "description": "在 src/auth.js 实现 checkMembership(user_id, group_id, required_role) 与 requireLeader/requireMember 包装：返回 {allowed, role}，非成员返回 not_member，角色不足返回 insufficient_role。完成定义：函数导出且错误码与 C1 定义一致。",
+      "inputs": [],
+      "write_set": [
+        "src/auth.js"
+      ],
+      "outputs": [
+        "src/auth.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/auth.js"
+          ],
+          "pass_criteria": "命令退出码为 0，导出 checkMembership 与 requireLeader",
+          "from_criterion": "N-05 所有接口按小组成员身份鉴权"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "搭建测试基座与测试数据工厂",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1"
+      ],
+      "description": "创建 tests/helpers/factory.js，提供 makeGroup、makeMember、makeTask 等工厂函数，每次调用重置 store，供后续所有测试复用。完成定义：工厂可被 node --test 加载并构造出合法小组与成员。",
+      "inputs": [],
+      "write_set": [
+        "tests/helpers/factory.js",
+        "tests/factory.test.js"
+      ],
+      "outputs": [
+        "tests/helpers/factory.js",
+        "tests/factory.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/factory.test.js"
+          ],
+          "pass_criteria": "测试全部通过，工厂能生成含 leader 与 member 的小组数据",
+          "from_criterion": "M1 测试基座可支撑后续验收"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "编写鉴权中间件单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "N-05"
+      ],
+      "description": "在 tests/auth.test.js 覆盖：本组成员返回 allowed=true 与正确 role；非成员返回 not_member；成员调用 requireLeader 返回 insufficient_role。完成定义：三类用例全部通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/auth.test.js"
+      ],
+      "outputs": [
+        "tests/auth.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth.test.js"
+          ],
+          "pass_criteria": "测试全部通过，覆盖 allowed、not_member、insufficient_role 三种结果",
+          "from_criterion": "N-05 越权一律拒绝并返回明确提示"
+        }
+      ],
+      "depends_on": [
+        "W1-03",
+        "W1-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "实现 C2 小组成员查询接口",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C2"
+      ],
+      "description": "在 src/members.js 实现 getGroupMembers(group_id)，返回 {leader_id, member_ids}，小组不存在时抛 group_not_found。完成定义：导出函数且输出结构与 C2 一致。",
+      "inputs": [],
+      "write_set": [
+        "src/members.js"
+      ],
+      "outputs": [
+        "src/members.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/members.js"
+          ],
+          "pass_criteria": "命令退出码为 0，导出 getGroupMembers",
+          "from_criterion": "C2 提供组长与成员列表供 M2/M3/M4/M5 使用"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "编写 C2 成员查询单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C2"
+      ],
+      "description": "在 tests/members.test.js 覆盖：正常小组返回 leader_id 与全部 member_ids；不存在的 group_id 返回 group_not_found。完成定义：两类用例通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/members.test.js"
+      ],
+      "outputs": [
+        "tests/members.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/members.test.js"
+          ],
+          "pass_criteria": "测试全部通过，覆盖正常返回与 group_not_found 错误",
+          "from_criterion": "C2 输出 leader_id 与 member_ids 正确"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "实现无权限访问看板不泄露任务内容的守卫",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-06",
+        "C1"
+      ],
+      "description": "在 src/guard.js 实现 assertBoardAccess(user_id, group_id)：非本组成员抛出 forbidden 且响应体不含任何任务字段；本组成员放行。完成定义：导出函数，错误对象仅含 code 与 message。",
+      "inputs": [],
+      "write_set": [
+        "src/guard.js"
+      ],
+      "outputs": [
+        "src/guard.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/guard.js"
+          ],
+          "pass_criteria": "命令退出码为 0，导出 assertBoardAccess",
+          "from_criterion": "F-01 非本组成员访问看板返回无权限且不泄露任务标题"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "编写无权限访问看板测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-06",
+        "C1"
+      ],
+      "description": "在 tests/guard.test.js 覆盖：非本组成员调用 assertBoardAccess 抛 forbidden；错误对象序列化后不含 title、assignee_id 等任务字段；本组成员调用不抛错。完成定义：用例全部通过。",
+      "inputs": [],
+      "write_set": [
+        "tests/guard.test.js"
+      ],
+      "outputs": [
+        "tests/guard.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/guard.test.js"
+          ],
+          "pass_criteria": "测试全部通过，非成员错误响应不含任务字段",
+          "from_criterion": "F-01 不泄露任务内容；N-06 跨组不可见"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "编写工程骨架说明文档",
+      "parent": "W1",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1"
+      ],
+      "description": "创建 docs/skeleton.md，说明目录结构、store 集合字段、C1 鉴权错误码、测试运行命令（node --test tests/）。完成定义：文档包含上述四节且命令与实际一致。",
+      "inputs": [],
+      "write_set": [
+        "docs/skeleton.md"
+      ],
+      "outputs": [
+        "docs/skeleton.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "node --test tests/",
+            "docs/skeleton.md"
+          ],
+          "pass_criteria": "命令退出码为 0，文档中存在测试运行命令",
+          "from_criterion": "M1 可维护性：后续模块有统一开发与验证说明"
+        }
+      ],
+      "depends_on": [
+        "W1-05",
+        "W1-07",
+        "W1-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "定义小组/成员/邀请码数据模型与内存存储",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1"
+      ],
+      "description": "在 src/group-store.js 中实现小组、成员、邀请码的内存数据结构与读写函数：createGroup(leaderId)、addMember、findMember、getGroup、getMembers、getInviteCode。仅提供数据层，不含 HTTP 路由。完成定义：导出上述函数，可创建小组并写入组长成员记录。",
+      "inputs": [],
+      "write_set": [
+        "src/group-store.js"
+      ],
+      "outputs": [
+        "src/group-store.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/group-store.test.js"
+          ],
+          "pass_criteria": "测试文件通过：createGroup 后 getGroup 返回 leader_id，getMembers 含组长且 role=leader",
+          "from_criterion": "F-01 组长创建小组"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "编写数据层单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1"
+      ],
+      "description": "新增 tests/group-store.test.js，覆盖 createGroup、addMember、findMember、getMembers、getInviteCode 的正常与不存在小组分支。测试必须调用 src/group-store.js 的真实实现，不得在测试内重写业务。",
+      "inputs": [],
+      "write_set": [
+        "tests/group-store.test.js"
+      ],
+      "outputs": [
+        "tests/group-store.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/group-store.test.js"
+          ],
+          "pass_criteria": "全部用例通过，且至少包含 1 条 group_not_found 分支断言",
+          "from_criterion": "F-01 小组创建"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "实现邀请码生成与校验",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1"
+      ],
+      "description": "在 src/invite.js 中实现 generateInviteCode(groupId) 与 verifyInviteCode(code) -> {group_id} 或 null。邀请码唯一、可重复查询；错误码返回 null。不涉及成员写入。",
+      "inputs": [],
+      "write_set": [
+        "src/invite.js"
+      ],
+      "outputs": [
+        "src/invite.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/invite.test.js"
+          ],
+          "pass_criteria": "测试通过：生成后可校验得到正确 group_id，错误码返回 null",
+          "from_criterion": "F-01 邀请码生成与校验"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "编写邀请码单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1"
+      ],
+      "description": "新增 tests/invite.test.js，覆盖正确邀请码、错误邀请码、重复生成唯一性。调用 src/invite.js 真实实现。",
+      "inputs": [],
+      "write_set": [
+        "tests/invite.test.js"
+      ],
+      "outputs": [
+        "tests/invite.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/invite.test.js"
+          ],
+          "pass_criteria": "全部用例通过，包含错误邀请码返回 null 的断言",
+          "from_criterion": "F-01 输入错误邀请码则提示失败且不加入"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "实现成员加入服务",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-06",
+        "M1"
+      ],
+      "description": "在 src/join.js 中实现 joinGroup(nickname, inviteCode)：校验邀请码，成功则写入成员记录（role=member，仅存 nickname），返回 {ok, user_id, group_id}；失败返回 {ok:false, error:'invalid_invite_code'} 且不写成员。",
+      "inputs": [],
+      "write_set": [
+        "src/join.js"
+      ],
+      "outputs": [
+        "src/join.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/join.test.js"
+          ],
+          "pass_criteria": "测试通过：正确码加入后成员列表新增 role=member 记录；错误码不新增成员且返回 invalid_invite_code",
+          "from_criterion": "F-01 成员凭邀请码加入，角色为成员"
+        }
+      ],
+      "depends_on": [
+        "W2-01",
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "编写成员加入单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-06",
+        "M1"
+      ],
+      "description": "新增 tests/join.test.js，覆盖正确邀请码加入、错误邀请码拒绝、成员记录仅含 nickname 不含手机号字段。调用 src/join.js 真实实现。",
+      "inputs": [],
+      "write_set": [
+        "tests/join.test.js"
+      ],
+      "outputs": [
+        "tests/join.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/join.test.js"
+          ],
+          "pass_criteria": "全部用例通过，含错误邀请码不加入与无手机号字段断言",
+          "from_criterion": "F-01 输入错误邀请码则提示失败且不加入；N-06 不采集手机号"
+        }
+      ],
+      "depends_on": [
+        "W2-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "实现 C1 鉴权接口",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "N-05",
+        "M1",
+        "C1"
+      ],
+      "description": "在 src/auth.js 中实现 checkMembership(user_id, group_id, requiredRole)：返回 {allowed, role}；非成员返回 error='not_member'，角色不足返回 'insufficient_role'。仅组长可执行组长操作。",
+      "inputs": [],
+      "write_set": [
+        "src/auth.js"
+      ],
+      "outputs": [
+        "src/auth.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth.test.js"
+          ],
+          "pass_criteria": "测试通过：成员通过、非成员返回 not_member、成员执行组长操作返回 insufficient_role",
+          "from_criterion": "N-05 越权一律拒绝并返回明确提示"
+        }
+      ],
+      "depends_on": [
+        "W1-03",
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "实现 C2 小组成员查询接口",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "M1",
+        "C2"
+      ],
+      "description": "在 src/members.js 中实现 getGroupMembers(group_id)：返回 {leader_id, member_ids}，小组不存在返回 error='group_not_found'。供 M2/M3/M4/M5 复用。",
+      "inputs": [],
+      "write_set": [
+        "src/members.js"
+      ],
+      "outputs": [
+        "src/members.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/members.test.js"
+          ],
+          "pass_criteria": "测试通过：返回 leader_id 与 member_ids，不存在小组返回 group_not_found",
+          "from_criterion": "F-01 成员列表；C2 输出 leader_id 与 member_ids"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "编写鉴权与成员查询单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-05",
+        "N-06",
+        "M1",
+        "C1",
+        "C2"
+      ],
+      "description": "新增 tests/auth.test.js 与 tests/members.test.js，覆盖 C1 三种结果与 C2 正常/不存在小组；并断言非本组成员访问看板入口返回无权限且响应不含任务标题。调用 src/auth.js、src/members.js 真实实现。",
+      "inputs": [],
+      "write_set": [
+        "tests/auth.test.js",
+        "tests/members.test.js"
+      ],
+      "outputs": [
+        "tests/auth.test.js",
+        "tests/members.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth.test.js"
+          ],
+          "pass_criteria": "全部用例通过，含 not_member 与 insufficient_role 断言",
+          "from_criterion": "N-05 越权一律拒绝"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/members.test.js"
+          ],
+          "pass_criteria": "全部用例通过，含 group_not_found 与无任务标题泄露断言",
+          "from_criterion": "F-01 非本组成员访问看板返回无权限，不泄露任务标题"
+        }
+      ],
+      "depends_on": [
+        "W1-05",
+        "W1-07",
+        "W2-07",
+        "W2-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "实现小组与成员 HTTP 路由并串联鉴权",
+      "parent": "W2",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "N-05",
+        "N-06",
+        "M1",
+        "C1",
+        "C2"
+      ],
+      "description": "在 src/group-routes.js 中实现 createGroup、joinGroup、listMembers、getBoardGuard 四个入口，内部调用 L1/L5/L7/L8 的真实实现；非本组成员访问看板返回 403 且响应体不含任务字段。新增 tests/group-routes.test.js 做端到端断言。",
+      "inputs": [],
+      "write_set": [
+        "src/group-routes.js",
+        "tests/group-routes.test.js"
+      ],
+      "outputs": [
+        "src/group-routes.js",
+        "tests/group-routes.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/group-routes.test.js"
+          ],
+          "pass_criteria": "测试通过：建组→生成邀请码→成员加入→成员列表含该成员；非成员访问看板返回 403 且响应不含 title 字段",
+          "from_criterion": "F-01 建组加入与看板无权限；N-05 鉴权；N-06 跨组不可见"
+        }
+      ],
+      "depends_on": [
+        "W2-05",
+        "W2-07",
+        "W2-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "定义任务数据模型与状态常量",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-03",
+        "M2",
+        "C3"
+      ],
+      "description": "在 src/models/task.js 中定义任务数据结构（task_id、group_id、title、assignee_id、due_at、status、progress_note）与三种固定状态常量（未开始/进行中/已完成），提供创建空白任务对象的工厂函数。不实现校验与存储。",
+      "inputs": [],
+      "write_set": [
+        "src/models/task.js"
+      ],
+      "outputs": [
+        "src/models/task.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/models/task.js"
+          ],
+          "pass_criteria": "语法检查通过，文件导出任务字段定义与状态常量",
+          "from_criterion": "F-02 任务必填标题、负责人、截止日期时间"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "实现任务必填项与负责人归属校验",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "N-05",
+        "M2",
+        "C3"
+      ],
+      "description": "在 src/services/taskValidation.js 中实现创建/编辑任务的字段校验：标题非空、负责人必须属于本组成员列表、截止时间必填且为合法 ISO 时间；返回字段级错误列表（field + message）。不写存储与接口。",
+      "inputs": [],
+      "write_set": [
+        "src/services/taskValidation.js"
+      ],
+      "outputs": [
+        "src/services/taskValidation.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/services/taskValidation.js"
+          ],
+          "pass_criteria": "语法检查通过，导出校验函数返回字段级错误数组",
+          "from_criterion": "F-02 缺任一必填项或负责人非本组成员则创建失败并给出字段级提示"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现任务存储与 C3 任务详情读取",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "M2",
+        "C3"
+      ],
+      "description": "在 src/repositories/taskRepository.js 中实现任务的内存存储（按 task_id 索引、按 group_id 查询）与 getTask(task_id) 读取，返回 C3 定义的 title/assignee_id/due_at/status/progress_note，任务不存在返回 task_not_found。",
+      "inputs": [],
+      "write_set": [
+        "src/repositories/taskRepository.js"
+      ],
+      "outputs": [
+        "src/repositories/taskRepository.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/repositories/taskRepository.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 saveTask、getTask、listByGroup 三个函数",
+          "from_criterion": "F-02 创建成功后任务可被读取"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "实现变更记录写入",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-08",
+        "M2"
+      ],
+      "description": "在 src/repositories/changeLogRepository.js 中实现变更记录追加（record_id、task_id、change_type、operator_id、changed_at、old_value、new_value），供任务创建、编辑、改派、改期、删除时调用。不实现查询排序（属 M6）。",
+      "inputs": [],
+      "write_set": [
+        "src/repositories/changeLogRepository.js"
+      ],
+      "outputs": [
+        "src/repositories/changeLogRepository.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/repositories/changeLogRepository.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 appendRecord 与按 task_id 取原始记录的函数",
+          "from_criterion": "F-08 记录创建、状态变更、负责人与截止时间修改"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "实现任务创建服务与组长权限校验",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "N-05",
+        "M2",
+        "C3"
+      ],
+      "description": "在 src/services/taskService.js 中实现 createTask：调用 C1 鉴权确认操作者为组长，调用 L2 校验字段，通过后经 L3 存储并调用 L4 写一条 create 变更记录；成员调用返回 forbidden。",
+      "inputs": [],
+      "write_set": [
+        "src/services/taskService.js"
+      ],
+      "outputs": [
+        "src/services/taskService.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/services/taskService.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 createTask 且对非组长返回 forbidden",
+          "from_criterion": "F-02 成员调用任务创建接口被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W3-02",
+        "W3-03",
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现任务编辑、改派与改截止时间",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "F-08",
+        "M2",
+        "C3"
+      ],
+      "description": "在 src/services/taskService.js 中新增 updateTask：组长可改标题、改派负责人（须为本组成员）、改截止时间，每次变更写一条对应 change_type 的变更记录；非组长返回 forbidden。",
+      "inputs": [],
+      "write_set": [
+        "src/services/taskService.js"
+      ],
+      "outputs": [
+        "src/services/taskService.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/services/taskService.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 updateTask 且改派时写入 assignee 变更记录",
+          "from_criterion": "F-03 改派后变更记录新增一条改派记录"
+        }
+      ],
+      "depends_on": [
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "实现任务删除与删除后不可更新",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-03",
+        "M2",
+        "C3"
+      ],
+      "description": "在 src/services/taskService.js 中新增 deleteTask：组长删除任务后任务从存储移除，后续 getTask 返回 task_not_found，更新入口据此返回不可操作；非组长返回 forbidden。",
+      "inputs": [],
+      "write_set": [
+        "src/services/taskService.js"
+      ],
+      "outputs": [
+        "src/services/taskService.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/services/taskService.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 deleteTask 且删除后 getTask 返回 task_not_found",
+          "from_criterion": "F-03 删除后任务从看板消失且不可再被更新"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "实现 C4 本组任务列表接口",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-03",
+        "M2",
+        "C4"
+      ],
+      "description": "在 src/services/taskQuery.js 中实现 listGroupTasks(group_id)：经 C1 鉴权确认是本组成员，返回本组全部任务（含 ID、标题、负责人、截止时间、状态、进展说明），非本组返回 forbidden，组不存在返回 group_not_found。",
+      "inputs": [],
+      "write_set": [
+        "src/services/taskQuery.js"
+      ],
+      "outputs": [
+        "src/services/taskQuery.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/services/taskQuery.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 listGroupTasks 且非成员返回 forbidden",
+          "from_criterion": "F-02 创建成功后任务出现在看板"
+        }
+      ],
+      "depends_on": [
+        "W3-03",
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "编写任务管理单元测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-03",
+        "F-08",
+        "M2",
+        "C3",
+        "C4"
+      ],
+      "description": "新建 tests/taskService.test.js，用 node --test 覆盖：缺必填项字段级报错、负责人非本组被拒、成员创建/删除被拒、改派写入变更记录、删除后读取返回 task_not_found、C4 列表仅返回本组任务。测试调用 L5-L8 的真实实现。",
+      "inputs": [],
+      "write_set": [
+        "tests/taskService.test.js"
+      ],
+      "outputs": [
+        "tests/taskService.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/taskService.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖创建校验、权限拒绝、改派记录、删除后不可读、列表隔离",
+          "from_criterion": "F-02 与 F-03 的创建校验、成员拒绝、改派与删除验收"
+        }
+      ],
+      "depends_on": [
+        "W3-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "编写任务管理接口集成测试",
+      "parent": "W3",
+      "kind": "integration",
+      "module": "M2",
+      "sources": [
+        "F-02",
+        "F-03",
+        "F-08",
+        "M2",
+        "C3",
+        "C4"
+      ],
+      "description": "新建 tests/taskFlow.test.js，串联 C1 鉴权桩、createTask→updateTask（改派+改期）→listGroupTasks→deleteTask 完整链路，断言改派后负责人变更、改期后 due_at 更新、变更记录条数与实际变更次数一致、删除后列表不含该任务。",
+      "inputs": [],
+      "write_set": [
+        "tests/taskFlow.test.js"
+      ],
+      "outputs": [
+        "tests/taskFlow.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/taskFlow.test.js"
+          ],
+          "pass_criteria": "端到端链路用例全部通过，变更记录条数与变更次数一致",
+          "from_criterion": "F-08 同一任务被更新两次则记录两条且条数与实际变更次数一致"
+        }
+      ],
+      "depends_on": [
+        "W3-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "创建进度更新模块目录与状态常量文件",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "M3",
+        "C5"
+      ],
+      "description": "新建 src/progress/ 目录并写入 status.js，导出固定三种存储状态（未开始/进行中/已完成）常量与 isValidStatus 判断，供后续更新逻辑复用。不实现任何更新业务。",
+      "inputs": [],
+      "write_set": [
+        "src/progress/status.js"
+      ],
+      "outputs": [
+        "src/progress/status.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/progress/status.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过",
+          "from_criterion": "F-04 状态取值固定为三种"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "实现进展说明长度校验函数",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "M3",
+        "C5"
+      ],
+      "description": "在 src/progress/note.js 实现 validateProgressNote(note)：允许空字符串与 null，长度≤200 通过，>200 返回 note_too_long 错误对象。只做校验，不写库。",
+      "inputs": [],
+      "write_set": [
+        "src/progress/note.js"
+      ],
+      "outputs": [
+        "src/progress/note.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/progress/note.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过",
+          "from_criterion": "F-04 进展说明最长 200 字"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "编写进展说明校验单元测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "M3",
+        "C5"
+      ],
+      "description": "新建 tests/progress_note.test.js，用 node:test 覆盖空字符串、200 字边界、201 字拒绝三种情况，直接调用 src/progress/note.js。",
+      "inputs": [],
+      "write_set": [
+        "tests/progress_note.test.js"
+      ],
+      "outputs": [
+        "tests/progress_note.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/progress_note.test.js"
+          ],
+          "pass_criteria": "全部用例通过，200 字通过、201 字返回 note_too_long",
+          "from_criterion": "F-04 进展说明超过 200 字则拒绝保存"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "实现进度更新权限判定函数",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "N-05",
+        "M3",
+        "C5"
+      ],
+      "description": "在 src/progress/permission.js 实现 canUpdateProgress({operatorId, role, taskAssigneeId})：组长恒可更新本组任务，成员仅当 operatorId 等于任务负责人时可更新，否则返回 forbidden。只做判定，不写库。",
+      "inputs": [],
+      "write_set": [
+        "src/progress/permission.js"
+      ],
+      "outputs": [
+        "src/progress/permission.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/progress/permission.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过",
+          "from_criterion": "F-04 非负责人尝试更新被拒绝；N-05 仅任务负责人可更新进度"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "编写越权更新拒绝单元测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "N-05",
+        "M3",
+        "C5"
+      ],
+      "description": "新建 tests/progress_permission.test.js，覆盖成员 A 更新 B 名下任务返回 forbidden、负责人本人可更新、组长可更新他人任务三种场景，调用 src/progress/permission.js。",
+      "inputs": [],
+      "write_set": [
+        "tests/progress_permission.test.js"
+      ],
+      "outputs": [
+        "tests/progress_permission.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/progress_permission.test.js"
+          ],
+          "pass_criteria": "全部用例通过，非负责人被拒绝且返回 forbidden",
+          "from_criterion": "F-04 成员 A 尝试改 B 名下任务则请求被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "实现进度更新服务 updateProgress",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-08",
+        "M3",
+        "C5"
+      ],
+      "description": "在 src/progress/service.js 实现 updateProgress(store, {operatorId, role, taskId, status, progressNote})：校验任务存在、状态合法、说明长度、操作者权限；通过后更新任务 status 与 progress_note，并向 store 追加一条状态变更记录（含操作人与时间）。失败时不改动原数据。",
+      "inputs": [],
+      "write_set": [
+        "src/progress/service.js"
+      ],
+      "outputs": [
+        "src/progress/service.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/progress/service.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过",
+          "from_criterion": "F-04 进度更新保存成功；F-08 状态变更写入变更记录"
+        }
+      ],
+      "depends_on": [
+        "W4-02",
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "实现 C5 进度更新接口入口",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "M3",
+        "C5"
+      ],
+      "description": "在 src/progress/api.js 实现 handleUpdateProgress(request, store)：解析 task_id/status/progress_note，调用 updateProgress，返回 {updated:true} 或对应错误码（forbidden/note_too_long/task_not_found），错误时任务数据不变。",
+      "inputs": [],
+      "write_set": [
+        "src/progress/api.js"
+      ],
+      "outputs": [
+        "src/progress/api.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/progress/api.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过",
+          "from_criterion": "C5 更新接口返回 updated 或错误码"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "编写进度更新服务与接口测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-08",
+        "M3",
+        "C5"
+      ],
+      "description": "新建 tests/progress_service.test.js，用 node:test 构造内存 store，覆盖：负责人更新成功并写入一条变更记录、非负责人被拒且状态保持原值、说明超 200 字被拒且状态与说明保持原值、空说明保存成功。调用 src/progress/api.js 与 service.js。",
+      "inputs": [],
+      "write_set": [
+        "tests/progress_service.test.js"
+      ],
+      "outputs": [
+        "tests/progress_service.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/progress_service.test.js"
+          ],
+          "pass_criteria": "全部用例通过，拒绝场景下任务状态与说明保持原值",
+          "from_criterion": "F-04 越权与超长说明被拒绝且原数据不变"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "编写状态变更记录写入测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-08",
+        "M3",
+        "C5"
+      ],
+      "description": "新建 tests/progress_record.test.js，对同一任务连续两次成功更新，断言变更记录新增两条且按时间倒序、操作人与时间正确、条数与实际变更次数一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/progress_record.test.js"
+      ],
+      "outputs": [
+        "tests/progress_record.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/progress_record.test.js"
+          ],
+          "pass_criteria": "全部用例通过，记录条数与变更次数一致且按时间倒序",
+          "from_criterion": "F-08 同一任务更新两次则记录两条，操作人与时间正确"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "补写进度更新模块说明文档",
+      "parent": "W4",
+      "kind": "doc",
+      "module": "M3",
+      "sources": [
+        "F-04",
+        "F-08",
+        "M3",
+        "C5"
+      ],
+      "description": "新建 docs/progress.md，说明 C5 接口输入输出、错误码、三种状态取值、200 字限制、权限规则与变更记录写入时机，便于后续模块对接。",
+      "inputs": [],
+      "write_set": [
+        "docs/progress.md"
+      ],
+      "outputs": [
+        "docs/progress.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "note_too_long",
+            "docs/progress.md"
+          ],
+          "pass_criteria": "文档存在且包含接口错误码与权限规则说明",
+          "from_criterion": "C5 接口契约与 F-04 权限规则可查"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "初始化看板模块目录与占位文件",
+      "parent": "W5",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-05"
+      ],
+      "description": "创建 src/board/ 目录与 board 模块入口文件 src/board/index.js，导出空对象占位；不实现任何业务逻辑，仅保证模块可被 require。完成定义：文件存在且可被 node --check 通过。",
+      "inputs": [],
+      "write_set": [
+        "src/board/index.js"
+      ],
+      "outputs": [
+        "src/board/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/board/index.js"
+          ],
+          "pass_criteria": "退出码 0，无语法错误",
+          "from_criterion": "F-05 看板视图模块可加载"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "实现派生状态与剩余时间计算工具",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-08",
+        "M4"
+      ],
+      "description": "在 src/board/derive.js 实现 deriveColumn(task, now)：状态为已完成→已完成列；未完成且 due_at 早于 now→已逾期列；否则按 status 归入未开始/进行中列。同时返回 remaining_ms 与 is_overdue/is_completed 标识。逾期为派生展示状态，不新增存储状态（D-02）。",
+      "inputs": [],
+      "write_set": [
+        "src/board/derive.js"
+      ],
+      "outputs": [
+        "src/board/derive.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/board/derive.js"
+          ],
+          "pass_criteria": "退出码 0，导出 deriveColumn 函数",
+          "from_criterion": "F-05 任务按未开始/进行中/已完成/已逾期分列"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "编写派生状态与剩余时间单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-08"
+      ],
+      "description": "新建 tests/board.derive.test.js，用 node:test 覆盖：未完成且 due_at 在未来 23 小时→未开始/进行中列且无逾期标记；未完成且 due_at 已过→已逾期列；已完成→已完成列且 is_completed 为 true；同一任务只返回一个列名。断言 deriveColumn 的实际输出。",
+      "inputs": [
+        "src/board/derive.js"
+      ],
+      "write_set": [
+        "tests/board.derive.test.js"
+      ],
+      "outputs": [
+        "tests/board.derive.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/board.derive.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖逾期派生、已完成标识与单列归属",
+          "from_criterion": "F-05 同一任务不得同时出现在两列，已完成任务有可区分标识"
+        }
+      ],
+      "depends_on": [
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现看板分列聚合函数",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-04",
+        "M4",
+        "C6"
+      ],
+      "description": "在 src/board/columns.js 实现 buildColumns(tasks, now)：遍历 C4 返回的任务列表，调用 deriveColumn 归入四列，输出 {columns:[{key,title,cards:[...]}]}，每张卡片含 task_id、title、assignee_id、due_at、remaining_ms、is_completed。一次加载全量（≤200 条）。",
+      "inputs": [
+        "src/board/derive.js"
+      ],
+      "write_set": [
+        "src/board/columns.js"
+      ],
+      "outputs": [
+        "src/board/columns.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/board/columns.js"
+          ],
+          "pass_criteria": "退出码 0，导出 buildColumns 且四列 key 固定为 todo/doing/done/overdue",
+          "from_criterion": "F-05 按状态分列展示任务并显示负责人、截止时间与剩余时间"
+        }
+      ],
+      "depends_on": [
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "编写分列聚合单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-04"
+      ],
+      "description": "新建 tests/board.columns.test.js，构造 5 条任务（未开始、进行中、已完成、已逾期、边界恰好等于 now），断言四列内容、每任务只出现一次、已完成卡片 is_completed 为 true、卡片含 remaining_ms 字段。",
+      "inputs": [
+        "src/board/columns.js"
+      ],
+      "write_set": [
+        "tests/board.columns.test.js"
+      ],
+      "outputs": [
+        "tests/board.columns.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/board.columns.test.js"
+          ],
+          "pass_criteria": "全部用例通过，验证四列内容与任务不重复出现",
+          "from_criterion": "F-05 同一任务不得同时出现在两列"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "实现按负责人筛选",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "C6",
+        "M4"
+      ],
+      "description": "在 src/board/filter.js 实现 filterByAssignee(cards, assignee_filter)：assignee_filter 为空或未提供时返回全部卡片；否则仅返回 assignee_id 与筛选值相等的卡片。不改变列归属。",
+      "inputs": [
+        "src/board/columns.js"
+      ],
+      "write_set": [
+        "src/board/filter.js"
+      ],
+      "outputs": [
+        "src/board/filter.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/board/filter.js"
+          ],
+          "pass_criteria": "退出码 0，导出 filterByAssignee",
+          "from_criterion": "F-05 可按负责人筛选"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "编写按负责人筛选单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "C6"
+      ],
+      "description": "新建 tests/board.filter.test.js，断言：不传筛选返回全部；传成员 A 只返回 A 的卡片；传不存在成员返回空数组；筛选后列归属不变。",
+      "inputs": [
+        "src/board/filter.js"
+      ],
+      "write_set": [
+        "tests/board.filter.test.js"
+      ],
+      "outputs": [
+        "tests/board.filter.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/board.filter.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖空筛选、命中与未命中",
+          "from_criterion": "F-05 可按负责人筛选"
+        }
+      ],
+      "depends_on": [
+        "W5-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "实现 C6 看板接口与鉴权入口",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-05",
+        "N-06",
+        "C6",
+        "C1"
+      ],
+      "description": "在 src/board/index.js 实现 getBoard({user_id, group_id, assignee_filter})：先调用 M1 的 C1 鉴权，非本组成员返回 forbidden 错误且响应体不含任何任务标题；通过后调用 C4 取本组任务，经 buildColumns 与 filterByAssignee 输出 columns。",
+      "inputs": [
+        "src/board/columns.js",
+        "src/board/filter.js"
+      ],
+      "write_set": [
+        "src/board/index.js"
+      ],
+      "outputs": [
+        "src/board/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/board/index.js"
+          ],
+          "pass_criteria": "退出码 0，导出 getBoard 且非成员分支返回 forbidden",
+          "from_criterion": "F-05 看板接口；N-05 越权一律拒绝"
+        }
+      ],
+      "depends_on": [
+        "W5-04",
+        "W5-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "编写看板接口测试（含非成员拒绝）",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-05",
+        "N-06",
+        "C6",
+        "C1"
+      ],
+      "description": "新建 tests/board.api.test.js，用注入的假 C1/C4 依赖调用 getBoard：本组成员返回四列且含负责人与剩余时间；非本组成员返回 forbidden 且序列化结果不含任务标题字符串；按负责人筛选生效。测试消费真实 getBoard 实现，不重写业务逻辑。",
+      "inputs": [
+        "src/board/index.js"
+      ],
+      "write_set": [
+        "tests/board.api.test.js"
+      ],
+      "outputs": [
+        "tests/board.api.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/board.api.test.js"
+          ],
+          "pass_criteria": "全部用例通过，非成员响应不泄露标题",
+          "from_criterion": "F-05 看板分列；N-06 跨组不可见"
+        }
+      ],
+      "depends_on": [
+        "W5-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "编写看板性能与数据量约束测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "N-03",
+        "N-04",
+        "F-05"
+      ],
+      "description": "新建 tests/board.perf.test.js，构造 200 条任务调用 getBoard，断言一次返回全部 200 条、单次调用耗时小于 2000ms、四列卡片总数等于 200 且无重复 task_id。",
+      "inputs": [
+        "src/board/index.js"
+      ],
+      "write_set": [
+        "tests/board.perf.test.js"
+      ],
+      "outputs": [
+        "tests/board.perf.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/board.perf.test.js"
+          ],
+          "pass_criteria": "全部用例通过，200 条任务单次加载耗时低于 2 秒且无重复",
+          "from_criterion": "N-03 看板加载 2 秒内返回；N-04 单组≤200 条全量加载"
+        }
+      ],
+      "depends_on": [
+        "W5-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "定义提醒记录数据结构与去重键工具",
+      "parent": "W6",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-02",
+        "N-08",
+        "M5"
+      ],
+      "description": "在 src/reminders/store.js 中定义提醒记录结构（task_id、assignee_id、due_at、reminder_type、sent_at）与去重键构造函数 makeDedupKey(task_id, assignee_id, due_at, reminder_type)，并导出内存存储容器。不实现调度逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/reminders/store.js"
+      ],
+      "outputs": [
+        "src/reminders/store.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/reminders/store.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出 makeDedupKey 与 createReminderStore",
+          "from_criterion": "N-02 提醒生成以“任务 ID + 当前负责人 + 截止时间”为唯一键"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.store.test.js"
+          ],
+          "pass_criteria": "测试验证相同四元组生成相同键、不同 due_at 生成不同键，全部通过",
+          "from_criterion": "N-02 提醒去重键定义"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "编写提醒存储与去重键单元测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "N-02",
+        "N-08",
+        "M5"
+      ],
+      "description": "新建 tests/reminders.store.test.js，覆盖 makeDedupKey 稳定性、不同负责人/截止时间产生不同键、存储写入后可查询。仅测试 L1 的存储层。",
+      "inputs": [],
+      "write_set": [
+        "tests/reminders.store.test.js"
+      ],
+      "outputs": [
+        "tests/reminders.store.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.store.test.js"
+          ],
+          "pass_criteria": "测试文件执行通过，断言去重键与存储行为符合预期",
+          "from_criterion": "N-02 重复调度只生效一次"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "实现临期判定与提醒类型计算",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-08",
+        "M5",
+        "C7"
+      ],
+      "description": "在 src/reminders/classify.js 实现 classifyReminder(task, now)：已完成任务返回 null；due_at 早于 now 返回 overdue；due_at 在 now+24h 内返回 upcoming；否则 null。逾期与临期互斥。",
+      "inputs": [],
+      "write_set": [
+        "src/reminders/classify.js"
+      ],
+      "outputs": [
+        "src/reminders/classify.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/reminders/classify.js"
+          ],
+          "pass_criteria": "语法检查通过并导出 classifyReminder",
+          "from_criterion": "F-06 距截止 24 小时内生成临期提醒"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.classify.test.js"
+          ],
+          "pass_criteria": "+23h 返回 upcoming、+25h 返回 null、已过期为 overdue、已完成返回 null",
+          "from_criterion": "F-06/F-07 临期与逾期互斥"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "编写临期/逾期判定单元测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-08",
+        "M5"
+      ],
+      "description": "新建 tests/reminders.classify.test.js，用固定 now 覆盖 +23h、+25h、已过期、已完成四种场景，断言互斥与边界（恰 24h）。",
+      "inputs": [],
+      "write_set": [
+        "tests/reminders.classify.test.js"
+      ],
+      "outputs": [
+        "tests/reminders.classify.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.classify.test.js"
+          ],
+          "pass_criteria": "全部用例通过，边界 24h 行为与实现一致且被断言",
+          "from_criterion": "F-06 截止时间为当前 +25 小时则无临期标记"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "实现 C7 提醒生成与去重",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-01",
+        "N-02",
+        "M5",
+        "C7"
+      ],
+      "description": "在 src/reminders/generate.js 实现 generateReminder({task, leader_id, now, store})：调用 classifyReminder，按去重键查 store，已存在则返回 duplicate_suppressed；已完成返回 task_completed；否则写入记录并返回 reminder_type 与 recipients（assignee_id 与 leader_id）。",
+      "inputs": [],
+      "write_set": [
+        "src/reminders/generate.js"
+      ],
+      "outputs": [
+        "src/reminders/generate.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/reminders/generate.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 generateReminder",
+          "from_criterion": "F-06 当前负责人与组长各收到一条临期提醒"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.generate.test.js"
+          ],
+          "pass_criteria": "首次生成返回 recipients 含负责人与组长，重复调用返回 duplicate_suppressed",
+          "from_criterion": "F-06 同一负责人与同一截止时间下重复触发不产生第二条"
+        }
+      ],
+      "depends_on": [
+        "W6-02",
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "编写提醒生成与去重单元测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-02",
+        "M5",
+        "C7"
+      ],
+      "description": "新建 tests/reminders.generate.test.js，覆盖临期首次生成、重复调用被抑制、逾期首次生成与重复抑制、已完成任务不生成。",
+      "inputs": [],
+      "write_set": [
+        "tests/reminders.generate.test.js"
+      ],
+      "outputs": [
+        "tests/reminders.generate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.generate.test.js"
+          ],
+          "pass_criteria": "四类场景断言全部通过，重复调用不新增记录",
+          "from_criterion": "F-07 再次执行不重复推送"
+        }
+      ],
+      "depends_on": [
+        "W6-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "实现改派/改期后按新组合重算",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-03",
+        "F-06",
+        "N-02",
+        "M5",
+        "C7"
+      ],
+      "description": "在 src/reminders/recalc.js 实现 recalcOnChange({task, leader_id, now, store})：当负责人或截止时间变化时，用新的 assignee_id+due_at 组合重新生成提醒；旧组合记录保留但不再产生新提醒。",
+      "inputs": [],
+      "write_set": [
+        "src/reminders/recalc.js"
+      ],
+      "outputs": [
+        "src/reminders/recalc.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/reminders/recalc.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 recalcOnChange",
+          "from_criterion": "F-03 改派后 B 成为后续提醒接收方"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.recalc.test.js"
+          ],
+          "pass_criteria": "改派后新负责人收到提醒、原负责人不再收到；改期后按新 due_at 生成一次新提醒",
+          "from_criterion": "N-02 改派或改期后按新组合重新计算"
+        }
+      ],
+      "depends_on": [
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "编写改派改期重算测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-03",
+        "F-06",
+        "N-02",
+        "M5"
+      ],
+      "description": "新建 tests/reminders.recalc.test.js，覆盖改派（A→B）、改期（T1→T2 仍在窗口内）、改期后离开窗口不再生成，断言旧组合不补发。",
+      "inputs": [],
+      "write_set": [
+        "tests/reminders.recalc.test.js"
+      ],
+      "outputs": [
+        "tests/reminders.recalc.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.recalc.test.js"
+          ],
+          "pass_criteria": "改派、改期、离开窗口三类用例全部通过",
+          "from_criterion": "F-06 改期后按 T2 重新计算并各收到一次新提醒"
+        }
+      ],
+      "depends_on": [
+        "W6-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "实现 C8 提醒列表与停机补发",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-01",
+        "M5",
+        "C8"
+      ],
+      "description": "在 src/reminders/list.js 实现 listReminders(group_id, store) 按小组返回提醒列表；并实现 catchUp({tasks, leader_id, now, store}) 对错过的提醒补发一次（依赖去重键保证不重复）。",
+      "inputs": [],
+      "write_set": [
+        "src/reminders/list.js"
+      ],
+      "outputs": [
+        "src/reminders/list.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/reminders/list.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 listReminders 与 catchUp",
+          "from_criterion": "C8 站内提醒列表含任务、类型、接收人与时间"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.list.test.js"
+          ],
+          "pass_criteria": "列表返回已生成提醒；catchUp 对停机期间任务补发一次且二次调用不重复",
+          "from_criterion": "N-01 停机期间错过的提醒在恢复后补发一次"
+        }
+      ],
+      "depends_on": [
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "编写提醒列表与补发测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-01",
+        "N-02",
+        "M5",
+        "C8"
+      ],
+      "description": "新建 tests/reminders.list.test.js，覆盖列表内容字段完整、补发一次、补发后重复调用被去重抑制。",
+      "inputs": [],
+      "write_set": [
+        "tests/reminders.list.test.js"
+      ],
+      "outputs": [
+        "tests/reminders.list.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/reminders.list.test.js"
+          ],
+          "pass_criteria": "列表字段与补发去重断言全部通过",
+          "from_criterion": "N-01 恢复后补发一次；N-02 重复调度只生效一次"
+        }
+      ],
+      "depends_on": [
+        "W6-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-01",
+      "title": "初始化变更记录查询模块目录与数据访问骨架",
+      "parent": "W7",
+      "kind": "scaffold",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08"
+      ],
+      "description": "创建 src/records/ 目录与 recordStore.js，提供按 task_id 读取变更记录的内存存储访问函数，仅做数据读取骨架，不实现排序与权限。完成定义：文件存在且可被 node --check 通过。",
+      "inputs": [],
+      "write_set": [
+        "src/records/recordStore.js"
+      ],
+      "outputs": [
+        "src/records/recordStore.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/records/recordStore.js"
+          ],
+          "pass_criteria": "语法检查通过，退出码 0",
+          "from_criterion": "F-08 变更记录需可查询"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-02",
+      "title": "实现变更记录按时间倒序排序函数",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08"
+      ],
+      "description": "在 src/records/recordSort.js 中实现 sortRecordsDesc(records)，按 changed_at 倒序排序，相同时间保持稳定顺序。不涉及权限与接口。",
+      "inputs": [],
+      "write_set": [
+        "src/records/recordSort.js"
+      ],
+      "outputs": [
+        "src/records/recordSort.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/records/recordSort.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 sortRecordsDesc 函数",
+          "from_criterion": "F-08 记录按时间倒序显示"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-03",
+      "title": "编写变更记录倒序排序单测",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08"
+      ],
+      "description": "新建 tests/record_sort.test.js，用 node --test 验证 sortRecordsDesc 对两条记录按时间倒序返回，且条数不变。测试消费 L2 的真实实现。",
+      "inputs": [],
+      "write_set": [
+        "tests/record_sort.test.js"
+      ],
+      "outputs": [
+        "tests/record_sort.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/record_sort.test.js"
+          ],
+          "pass_criteria": "测试全部通过，断言倒序结果第一条为较晚记录",
+          "from_criterion": "F-08 记录按时间倒序显示，条数与实际变更次数一致"
+        }
+      ],
+      "depends_on": [
+        "W7-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-04",
+      "title": "实现变更记录字段投影（类型/操作人/时间）",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08"
+      ],
+      "description": "在 src/records/recordView.js 实现 toRecordView(record)，输出 record_id、change_type、operator_id、changed_at、old_value、new_value，缺失字段返回空字符串。",
+      "inputs": [],
+      "write_set": [
+        "src/records/recordView.js"
+      ],
+      "outputs": [
+        "src/records/recordView.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/records/recordView.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 toRecordView 且字段齐全",
+          "from_criterion": "F-08 记录含操作人与时间"
+        }
+      ],
+      "depends_on": [
+        "W7-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-05",
+      "title": "实现 C9 查询权限校验",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08",
+        "N-05"
+      ],
+      "description": "在 src/records/recordAuth.js 实现 checkRecordAccess({user_id, group_id, task})，调用 M1 的 C1 鉴权结果，非本组成员返回 forbidden，任务不存在返回 task_not_found。不实现查询本身。",
+      "inputs": [],
+      "write_set": [
+        "src/records/recordAuth.js"
+      ],
+      "outputs": [
+        "src/records/recordAuth.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/records/recordAuth.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 checkRecordAccess 并返回 allowed 或错误码",
+          "from_criterion": "N-05 越权一律拒绝并返回明确提示"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-06",
+      "title": "实现 C9 变更记录查询服务",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08"
+      ],
+      "description": "在 src/records/recordService.js 实现 listRecords({task_id, user_id, group_id})，串联权限校验、存储读取、字段投影与倒序排序，返回 {records} 或错误码。",
+      "inputs": [],
+      "write_set": [
+        "src/records/recordService.js"
+      ],
+      "outputs": [
+        "src/records/recordService.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/records/recordService.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 listRecords 且返回 records 数组",
+          "from_criterion": "F-08 可在任务详情按时间倒序查看记录"
+        }
+      ],
+      "depends_on": [
+        "W7-03",
+        "W7-04",
+        "W7-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-07",
+      "title": "编写 C9 查询服务单测",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08"
+      ],
+      "description": "新建 tests/record_service.test.js，用 node --test 构造两条变更记录，验证 listRecords 返回两条、按时间倒序、操作人与时间正确。",
+      "inputs": [],
+      "write_set": [
+        "tests/record_service.test.js"
+      ],
+      "outputs": [
+        "tests/record_service.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/record_service.test.js"
+          ],
+          "pass_criteria": "测试通过，断言记录条数为 2 且首条时间晚于次条",
+          "from_criterion": "F-08 同一任务更新两次则按时间倒序显示两条"
+        }
+      ],
+      "depends_on": [
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-08",
+      "title": "编写越权与非本组访问拒绝用例",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08",
+        "N-05",
+        "N-06"
+      ],
+      "description": "新建 tests/record_auth.test.js，验证非本组成员调用 listRecords 返回 forbidden 且不返回记录内容，任务不存在返回 task_not_found。",
+      "inputs": [],
+      "write_set": [
+        "tests/record_auth.test.js"
+      ],
+      "outputs": [
+        "tests/record_auth.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/record_auth.test.js"
+          ],
+          "pass_criteria": "测试通过，断言返回 forbidden 且 records 为空",
+          "from_criterion": "N-05 越权一律拒绝并返回明确提示"
+        }
+      ],
+      "depends_on": [
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-09",
+      "title": "编写改派记录可见性用例",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08",
+        "F-03"
+      ],
+      "description": "新建 tests/record_reassign.test.js，构造一条 change_type 为改派的记录，验证 listRecords 返回该记录且 change_type 与 old_value/new_value 正确。",
+      "inputs": [],
+      "write_set": [
+        "tests/record_reassign.test.js"
+      ],
+      "outputs": [
+        "tests/record_reassign.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/record_reassign.test.js"
+          ],
+          "pass_criteria": "测试通过，断言存在 change_type 为改派的记录",
+          "from_criterion": "F-03 改派后变更记录新增一条改派记录"
+        }
+      ],
+      "depends_on": [
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-10",
+      "title": "编写 C9 接口说明文档",
+      "parent": "W7",
+      "kind": "doc",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C9",
+        "F-08"
+      ],
+      "description": "在 docs/records.md 记录 C9 的输入、输出、错误码（task_not_found、forbidden）与倒序约定，供集成包 W8 使用。",
+      "inputs": [],
+      "write_set": [
+        "docs/records.md"
+      ],
+      "outputs": [
+        "docs/records.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "forbidden",
+            "docs/records.md"
+          ],
+          "pass_criteria": "文档存在且包含 forbidden 与 task_not_found 错误码说明",
+          "from_criterion": "F-08 变更记录查询接口需可对接"
+        }
+      ],
+      "depends_on": [
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-01",
+      "title": "建立端到端测试基座与测试数据工厂",
+      "parent": "W8",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ],
+      "description": "创建 tests/e2e/helpers.js，提供统一的内存数据初始化、建组+邀请码加入、建任务、改状态、触发提醒的辅助函数，供后续端到端用例复用；不实现业务逻辑，只调用各模块公开接口。完成定义：helpers.js 可被 node --test 加载且导出 createGroupWithMembers/createTask/updateStatus/runReminder 四个函数。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/helpers.js"
+      ],
+      "outputs": [
+        "tests/e2e/helpers.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "tests/e2e/helpers.js"
+          ],
+          "pass_criteria": "语法检查通过，退出码 0",
+          "from_criterion": "工程可测试基座"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/helpers.test.js"
+          ],
+          "pass_criteria": "helpers 自检用例全部通过，四个导出函数均存在且可调用",
+          "from_criterion": "工程可测试基座"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-02",
+      "title": "端到端：建组、邀请码加入与越权访问拒绝",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-01",
+        "N-05",
+        "N-06"
+      ],
+      "description": "编写 tests/e2e/group.test.js，串联 M1 的建组、邀请码加入、成员列表与非本组成员访问看板接口，断言正确邀请码加入为成员、错误邀请码失败不加入、非成员访问返回无权限且响应不含任务标题。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/group.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/group.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/group.test.js"
+          ],
+          "pass_criteria": "全部用例通过：正确邀请码加入角色为成员；错误邀请码返回失败且成员列表不变；非成员访问看板返回无权限且响应体不含任何任务标题",
+          "from_criterion": "F-01 验收：正确邀请码加入、错误邀请码失败、非成员访问无权限不泄露任务标题"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07",
+        "W5-08",
+        "W6-03",
+        "W6-05",
+        "W6-07",
+        "W6-09",
+        "W7-06",
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-03",
+      "title": "端到端：任务创建校验与成员越权拒绝",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-02",
+        "N-05"
+      ],
+      "description": "编写 tests/e2e/task-create.test.js，串联 M1 鉴权与 M2 创建任务接口，断言缺必填项、负责人非本组成员时创建失败并给出字段级提示，合法字段创建成功并出现在 C4 任务列表；成员调用创建/删除接口被拒绝。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/task-create.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/task-create.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/task-create.test.js"
+          ],
+          "pass_criteria": "全部用例通过：缺标题/负责人/截止时间均返回字段级错误；负责人非本组返回错误；合法创建后任务出现在本组列表；成员创建与删除均被拒绝",
+          "from_criterion": "F-02 验收：必填与负责人校验、成员创建/删除被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07",
+        "W5-08",
+        "W6-03",
+        "W6-05",
+        "W6-07",
+        "W6-09",
+        "W7-06",
+        "W8-01",
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-04",
+      "title": "端到端：组长编辑、改派与删除任务",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-03",
+        "F-08"
+      ],
+      "description": "编写 tests/e2e/task-edit.test.js，串联 M2 编辑/改派/删除与 M6 变更记录查询，断言改派后 B 可见任务、A 不再为负责人且变更记录新增改派条目；删除后任务从 C4 列表消失且更新入口返回不可操作。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/task-edit.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/task-edit.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/task-edit.test.js"
+          ],
+          "pass_criteria": "全部用例通过：改派后任务 assignee 为 B、变更记录含一条改派记录；删除后任务不在列表且更新返回不可操作",
+          "from_criterion": "F-03 验收：改派生效并记录、删除后不可见不可更新"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07",
+        "W5-08",
+        "W6-03",
+        "W6-05",
+        "W6-07",
+        "W6-09",
+        "W7-06",
+        "W8-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-05",
+      "title": "端到端：进度更新权限与 200 字校验",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-04",
+        "F-08"
+      ],
+      "description": "编写 tests/e2e/progress.test.js，串联 M3 更新接口，断言非负责人更新被拒绝且状态不变、说明为空或 200 字内保存成功、超过 200 字拒绝且状态与说明保持原值、组长可更新本组任意任务。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/progress.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/progress.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/progress.test.js"
+          ],
+          "pass_criteria": "全部用例通过：越权返回 forbidden 且状态不变；空说明与 200 字说明保存成功；201 字拒绝且原值不变；组长更新成功",
+          "from_criterion": "F-04 验收：越权拒绝、说明长度边界、组长可更新"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07",
+        "W5-08",
+        "W6-03",
+        "W6-05",
+        "W6-07",
+        "W6-09",
+        "W7-06",
+        "W8-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-06",
+      "title": "端到端：看板分列、筛选与刷新一致性",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-05",
+        "N-03",
+        "N-04"
+      ],
+      "description": "编写 tests/e2e/board.test.js，串联 M4 看板接口，断言任务按未开始/进行中/已完成/已逾期分列、同一任务只出现在一列、显示负责人与截止时间与剩余时间、按负责人筛选生效、已完成有标识、状态更新后刷新一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/board.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/board.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/board.test.js"
+          ],
+          "pass_criteria": "全部用例通过：四列齐全且任务不重复出现；筛选后仅含目标负责人任务；已完成卡片带标识；更新后再次加载状态与说明一致",
+          "from_criterion": "F-05 验收：分列、筛选、已完成标识、刷新后一致"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07",
+        "W5-08",
+        "W6-03",
+        "W6-05",
+        "W6-07",
+        "W6-09",
+        "W7-06",
+        "W8-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-07",
+      "title": "端到端：临期提醒生成与去重",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-06",
+        "N-02"
+      ],
+      "description": "编写 tests/e2e/reminder-due-soon.test.js，串联 M5 提醒生成与 C8 列表，断言 +23 小时未完成任务向负责人与组长各生成一条临期提醒、同组合重复触发不新增、+25 小时无临期标记、标记完成后不再产生提醒。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/reminder-due-soon.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/reminder-due-soon.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/reminder-due-soon.test.js"
+          ],
+          "pass_criteria": "全部用例通过：临期提醒接收人为负责人与组长各一条；重复触发条数不变；+25 小时无临期；完成后不再新增",
+          "from_criterion": "F-06 验收：临期提醒生成、去重、完成后停止"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07",
+        "W5-08",
+        "W6-03",
+        "W6-05",
+        "W6-07",
+        "W6-09",
+        "W7-06",
+        "W8-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-08",
+      "title": "端到端：逾期提醒、互斥与去重",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-07",
+        "N-01",
+        "N-02"
+      ],
+      "description": "编写 tests/e2e/reminder-overdue.test.js，串联 M5 逾期提醒与 C8 列表，断言过期未完成任务向负责人与组长各生成一条逾期提醒、重复执行不新增、逾期标记与临期标记互斥、恢复后补发一次。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/reminder-overdue.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/reminder-overdue.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/reminder-overdue.test.js"
+          ],
+          "pass_criteria": "全部用例通过：逾期提醒各一条且不重复；同一任务不同时出现临期与逾期标记；模拟停机恢复后补发一次且仅一次",
+          "from_criterion": "F-07 验收：逾期提醒生成、不重复、与临期互斥"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07",
+        "W5-08",
+        "W6-03",
+        "W6-05",
+        "W6-07",
+        "W6-09",
+        "W7-06",
+        "W8-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-09",
+      "title": "端到端：改派改期后提醒按新组合重算",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-03",
+        "F-06",
+        "N-02"
+      ],
+      "description": "编写 tests/e2e/reminder-reassign.test.js，串联 M2 改派/改期与 M5 提醒，断言改派后新负责人成为接收方、原负责人不再接收；截止时间 T1 改 T2 后按 T2 各生成一次新提醒且 T1 不补发；改期后不在窗口时看板无临期标记。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/reminder-reassign.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/reminder-reassign.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/reminder-reassign.test.js"
+          ],
+          "pass_criteria": "全部用例通过：改派后接收方为 B 与组长且 A 无新提醒；改期后按新组合各一条且旧组合不新增；窗口外看板无临期标记",
+          "from_criterion": "F-03/F-06 验收：改派改期后提醒按新组合重算"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07",
+        "W5-08",
+        "W6-03",
+        "W6-05",
+        "W6-07",
+        "W6-09",
+        "W7-06",
+        "W8-04",
+        "W8-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-10",
+      "title": "端到端：变更记录倒序查询与全链路回归",
+      "parent": "W8",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "F-08",
+        "N-08"
+      ],
+      "description": "编写 tests/e2e/audit-and-regression.test.js，串联 M6 查询接口，断言同一任务两次更新后记录按时间倒序两条、操作人与时间正确、条数与变更次数一致；并作为汇总入口依次加载 L2–L9 用例文件做整体回归。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e/audit-and-regression.test.js"
+      ],
+      "outputs": [
+        "tests/e2e/audit-and-regression.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e/audit-and-regression.test.js"
+          ],
+          "pass_criteria": "全部用例通过：两次更新后记录两条且倒序、操作人与时间正确；回归用例全部通过",
+          "from_criterion": "F-08 验收：记录倒序、条数与变更次数一致"
+        }
+      ],
+      "depends_on": [
+        "W1-06",
+        "W1-08",
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-07",
+        "W3-08",
+        "W4-07",
+        "W5-08",
+        "W6-03",
+        "W6-05",
+        "W6-07",
+        "W6-09",
+        "W7-06",
+        "W8-06",
+        "W8-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "工程骨架与测试基座",
+      "module": "M1",
+      "summary": "搭建项目骨架、数据存储与鉴权中间件的基础结构，建立单元/接口测试基座与测试数据准备方式，为后续各模块提供统一的开发与验证环境。",
+      "sources": [
+        "M1",
+        "C1",
+        "N-05"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "小组与成员管理实现",
+      "module": "M1",
+      "summary": "实现小组创建、邀请码生成与校验、成员加入与成员列表，以及 C1 鉴权与 C2 小组成员查询接口，覆盖非本组成员访问被拒绝且不泄露任务内容。",
+      "sources": [
+        "F-01",
+        "N-05",
+        "N-06",
+        "M1",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "任务管理实现",
+      "module": "M2",
+      "summary": "实现任务创建与必填校验、组长编辑标题/改派/改截止时间/删除，提供 C3 任务详情与 C4 本组任务列表接口，并在变更时写入变更记录。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "F-08",
+        "M2",
+        "C3",
+        "C4"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "进度更新实现",
+      "module": "M3",
+      "summary": "实现负责人与组长的进度更新、进展说明 200 字校验、越权拒绝，提供 C5 更新接口并写入状态变更记录。",
+      "sources": [
+        "F-04",
+        "F-08",
+        "M3",
+        "C5"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "看板视图实现",
+      "module": "M4",
+      "summary": "实现按未开始/进行中/已完成/已逾期分列的看板，展示负责人、截止时间与剩余时间，支持按负责人筛选与已完成标识，提供 C6 看板接口。",
+      "sources": [
+        "F-05",
+        "N-03",
+        "N-04",
+        "N-07",
+        "M4",
+        "C6"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "提醒调度与去重实现",
+      "module": "M5",
+      "summary": "实现临期与逾期提醒的生成、按“任务 ID + 当前负责人 + 截止时间”去重、改派改期后重算、停机恢复补发，提供 C7 提醒生成与 C8 提醒列表接口。",
+      "sources": [
+        "F-06",
+        "F-07",
+        "N-01",
+        "N-02",
+        "N-08",
+        "M5",
+        "C7",
+        "C8"
+      ]
+    },
+    {
+      "code": "W7",
+      "title": "变更记录查询实现",
+      "module": "M6",
+      "summary": "实现任务详情按时间倒序展示创建、状态变更、负责人与截止时间修改记录，含操作人与时间，提供 C9 查询接口与权限校验。",
+      "sources": [
+        "F-08",
+        "M6",
+        "C9"
+      ]
+    },
+    {
+      "code": "W8",
+      "title": "集成与端到端验收",
+      "module": "M4",
+      "summary": "联调各模块接口，按验收标准执行端到端场景验证（建组加入、任务维护、进度更新、看板分列、临期/逾期提醒去重、变更记录），并核对非功能约束。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06",
+        "N-07",
+        "N-08",
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
