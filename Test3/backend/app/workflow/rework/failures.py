@@ -292,6 +292,7 @@ def _confirmed_timeout(problem: Any, run: Any, confirmed: bool) -> bool:
 
 
 def _confirmed_budget(bench: Any, problem: Any, run: Any, confirmed: bool) -> bool:
+    from app.orchestrator.budget import run_token_limit
     from app.workflow.plan_lineage import approved_plan_path
 
     previous = run.artifacts.get("recovery_session") or {}
@@ -299,7 +300,7 @@ def _confirmed_budget(bench: Any, problem: Any, run: Any, confirmed: bool) -> bo
                           and bool((previous.get("resume_checks") or {}).get(problem.problem_id)))
     if (not confirmed and not prior_confirmation) or problem.kind != "unknown" or approved_plan_path(run, dict(problem.baseline_hashes)) is None:
         return False
-    limit = int((run.limits.get("orchestrator") or {}).get("run_token_budget") or 0)
+    limit = run_token_limit(run)
     if limit and run.tokens_used >= limit:
         return False
     for ref in problem.source_refs:

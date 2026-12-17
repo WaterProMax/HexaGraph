@@ -5,6 +5,7 @@ import copy
 from typing import Any
 
 from app.execution.baseline import hash_artifact
+from app.orchestrator.budget import run_token_limit
 
 
 def approve_budget(bench: Any, run: Any, body: Any) -> dict:
@@ -22,8 +23,7 @@ def approve_budget(bench: Any, run: Any, body: Any) -> dict:
         raise ValueError("请先停止自动执行，等待正在执行的任务结束后再追加额度")
     if run.revision != body.expected_revision or hash_artifact(run.artifacts.get("plan") or {}) != body.plan_hash:
         raise ValueError("运行或计划已改变，请刷新后重新核对额度")
-    orch = run.limits.get("orchestrator") or {}
-    old_limit = int(orch.get("run_token_budget") or 0)
+    old_limit = run_token_limit(run)
     if body.expected_run_limit != old_limit:
         raise ValueError("运行总额度已改变，请刷新后重新核对")
     additions = {code: amount for code, amount in body.additional_task_tokens.items() if amount}
@@ -43,6 +43,8 @@ def approve_budget(bench: Any, run: Any, body: Any) -> dict:
         if not task or task.get("state") in {"done", "cancelled", "skipped"}:
             raise ValueError(f"{code} 不是可追加额度的未完成任务")
         current = bench.task_token_limit(run, task)
+        if not current:
+            raise ValueError(f"{code} 未设额度上限，无需追加任务额度")
         if current + amount <= int(task.get("tokens_used") or 0):
             raise ValueError(f"{code} 追加后仍无可用额度，请核对消耗与上限")
         task_changes.append({"task_code": code, "before": current, "additional_tokens": amount, "after": current + amount})

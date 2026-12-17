@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     test3_data_dir: str = ""
     test3_projects_dir: str = ""
     test3_project_auto_push: bool = True
+    test3_unlimited_project_tokens: bool = True
     test3_llm_provider: str = "scripted"
     test3_scripted_fixture: str = "study-room"
     host: str = "127.0.0.1"

@@ -121,6 +121,31 @@ async def test_task_only_approval_then_page_start_uses_new_cap(budget_env, monke
     assert len(run.artifacts["task_budget_extensions"]) == 1
 
 
+async def test_unlimited_execution_resumes_over_old_caps_without_credit(budget_env, monkeypatch):
+    bench, run, gate, client = budget_env
+    run.unlimited_project_tokens = True
+    task = run.tasks["T01"]
+    view = (await client.get(f"/api/runs/{run.id}")).json()
+    assert view["execution_budget"] == {"used": 20_250_105, "limit": 0}
+    assert view["task_budget_usage"][0]["effective_limit"] == 0
+    assert not bench._task_over_budget(run, task)
+    assert not bench.budget(run)["exceeded"]
+
+    async def no_execution(_run):
+        return
+
+    monkeypatch.setattr(bench.automation, "_drive", no_execution)
+    response = await client.post(f"/api/runs/{run.id}/automation/start", json={
+        **body(run, gate), "resume_failed_tasks": True, "reconcile_obsolete_attempts": True,
+    })
+    assert response.status_code == 200, response.text
+    await bench.automation.tasks[run.id]
+    assert run.tokens_used == 20_250_105 and task["tokens_used"] == 3_100_000
+    assert task["attempt_history"][0]["attempt_id"] == "preserve-history"
+    assert run.limits["orchestrator"]["run_token_budget"] == 20_000_000
+    assert not run.artifacts.get("task_budget_extensions")
+
+
 async def test_approval_reason_is_optional_and_gets_an_audit_default(budget_env):
     _bench, run, _gate, client = budget_env
     payload = approval(run)

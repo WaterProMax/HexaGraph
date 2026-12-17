@@ -189,7 +189,9 @@ class ProjectAutomation:
             for code, amount in additions.items():
                 if not resume_failed_tasks or code not in run.tasks or type(amount) is not int or amount < 0:
                     raise AutomationError("额外任务预算必须绑定本次恢复的有效任务和非负整数")
-            global_limit = int((run.limits.get("orchestrator") or {}).get("run_token_budget") or 0)
+            from app.orchestrator.budget import run_token_limit
+
+            global_limit = run_token_limit(run)
             if global_limit and (run.tokens_used >= global_limit or sum(additions.values()) > global_limit - run.tokens_used):
                 raise AutomationError("运行总预算不足，未扩大总预算或清除历史消耗")
             if (candidate and candidate.get("source_kind") == "delivery") or (
@@ -202,7 +204,8 @@ class ProjectAutomation:
                         continue
                     if task.get("paused") and not (task.get("needs_reconciliation") and reconcile_obsolete_attempts):
                         raise AutomationError(f"{code} 仍被人工暂停，请先处理")
-                    if int(task.get("tokens_used") or 0) >= bench.task_token_limit(run, task) + additions.get(code, 0):
+                    limit = bench.task_token_limit(run, task)
+                    if limit and int(task.get("tokens_used") or 0) >= limit + additions.get(code, 0):
                         raise AutomationError(f"{code} 任务预算不足，请明确批准额外任务预算；原消耗保留")
                 from app.workflow.rework.failures import authorize_recovery
 

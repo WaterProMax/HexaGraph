@@ -952,19 +952,17 @@ def _run(request: Request, run_id: str):
 
 
 def _task_budget_view(run, code: str, task: dict[str, Any]) -> dict[str, Any]:
-    from app.execution.baseline import hash_artifact
+    from app.orchestrator.budget import task_budget_limits
 
-    base = int(task["card"].get("points") or 1) * int((run.limits.get("orchestrator") or {}).get("tokens_per_point") or 1_500_000)
-    plan_hash = hash_artifact(run.artifacts.get("plan") or {})
-    extra = sum(int(item.get("additional_tokens") or 0) for item in run.artifacts.get("task_budget_extensions", [])
-                if item.get("task_code") == code and item.get("plan_hash") == plan_hash)
+    base, extra, effective = task_budget_limits(run, code, task)
     return {"task_code": code, "title": task["card"].get("title", ""), "state": task.get("state"),
             "used": int(task.get("tokens_used") or 0), "base_limit": base,
-            "approved_extra": extra, "effective_limit": base + extra}
+            "approved_extra": extra, "effective_limit": effective}
 
 
 def _run_view(run) -> dict[str, Any]:
     from app.execution.baseline import hash_artifact
+    from app.orchestrator.budget import run_token_limit
     from app.workflow.automation import interrupted_task_codes
 
     provenance = run.artifacts.get("provenance") or {}
@@ -986,7 +984,7 @@ def _run_view(run) -> dict[str, Any]:
         "recoverable_tasks": [code for code, task in run.tasks.items() if task.get("state") in {"failed", "needs_human"}],
         "reconciliation_tasks": interrupted_task_codes(run),
         "recovery_pending": (run.artifacts.get("recovery_session") or {}).get("status") == "executing",
-        "execution_budget": {"used": run.tokens_used, "limit": int((run.limits.get("orchestrator") or {}).get("run_token_budget") or 0)},
+        "execution_budget": {"used": run.tokens_used, "limit": run_token_limit(run)},
         "task_budget_usage": [
             _task_budget_view(run, code, task)
             for code, task in run.tasks.items()

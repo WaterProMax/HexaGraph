@@ -15,6 +15,19 @@ describe("ProjectAutomationPanel", () => {
   afterEach(cleanup);
   beforeEach(() => { startAutomation.mockReset(); projectLocalRun.mockReset(); });
 
+  it("offers recovery without budget inputs for a task above its former cap", async () => {
+    const stopped = { ...run, automation: { status: "blocked" },
+      gates: [{ ...run.gates[0], status: "approved" }],
+      execution_budget: { used: 25_000_000, limit: 0 },
+      task_budget_usage: [{ task_code: "T1", used: 5_000_000, base_limit: 0, effective_limit: 0, state: "needs_human" }] };
+    render(<ProjectAutomationPanel run={stopped} onChange={() => {}} />);
+    expect((screen.getByRole("button", {name: "查看模型消耗"}) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/T1 任务额度不足/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name: "恢复执行"}));
+    expect(await screen.findByText(/运行总额度未设上限/)).toBeTruthy();
+    expect(screen.queryByLabelText("T1 额外任务预算")).toBeNull();
+  });
+
   it("offers native preview for a repaired mini-program without relaunching a stale web service", async () => {
     projectLocalRun.mockResolvedValue({ status:"stopped", services:[],
       delivery:{kind:"wechat", root:"D:/ledger", pages:["pages/main"], issues:[]} });

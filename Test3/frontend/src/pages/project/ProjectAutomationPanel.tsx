@@ -78,8 +78,9 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
     && (!gate.payload?.candidate_id || gate.status === "approved") && !hasOtherPendingGate && !pending && !["done", "terminated"].includes(run?.status);
   const budgetExhausted = Boolean(run?.execution_budget?.limit && run.execution_budget.used >= run.execution_budget.limit);
   const taskLimit = (task: any) => task.effective_limit ?? task.base_limit + (task.approved_extra || 0);
+  const unlimited = run?.execution_budget?.limit === 0 && !(run?.task_budget_usage || []).some((task: any) => taskLimit(task) > 0);
   const exhaustedTasks = (run?.task_budget_usage || []).filter((task: any) => !["done", "cancelled", "skipped"].includes(task.state || "")
-    && task.used >= taskLimit(task));
+    && taskLimit(task) > 0 && task.used >= taskLimit(task));
   const uncoveredTasks = exhaustedTasks.filter((task: any) => task.used >= taskLimit(task) + (extraTokens[task.task_code] || 0));
   const openBudget = (codes: string[] = []) => {
     consumeConfirmation();
@@ -183,7 +184,10 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
     {run.execution_budget && <div className="automation-budget-overview">
       <span>运行总消耗 <strong>{run.execution_budget.used.toLocaleString()} / {run.execution_budget.limit ? run.execution_budget.limit.toLocaleString() : "未设上限"}</strong> tokens</span>
       {budgetExhausted && <Alert type="warning" showIcon message="运行总额度不足，请先追加额度，再确认恢复。" />}
-      <Button type={budgetExhausted ? "primary" : "default"} size="large" aria-label="额度管理 / 追加额度" icon={<WalletOutlined />} onClick={() => openBudget()}>额度管理 / 追加额度</Button>
+      <Button type={budgetExhausted ? "primary" : "default"} size="large" icon={<WalletOutlined />}
+        aria-label={unlimited ? "查看模型消耗" : "额度管理 / 追加额度"} onClick={() => openBudget()}>
+        {unlimited ? "查看模型消耗" : "额度管理 / 追加额度"}
+      </Button>
     </div>}
     {exhaustedTasks.map((task: any) => <div className="automation-task-budget-blocker" key={task.task_code} role="alert">
       <strong>{task.task_code} 任务额度不足，需要人工批准追加</strong>
@@ -209,7 +213,9 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
           <Alert type="info" showIcon message="确认后会显示处理结果"
             description="后端接收后会显示明确回执。任务按依赖关系和允许写入范围调度；仍受阻的任务需先处理，计划已批准不代表任务已经开始执行。" /></>}
       {Boolean(run.recoverable_tasks?.length) && <p>本次将按已批准计划重新排队失败任务，并复验原失败检查点；已完成产物、历史尝试和累计消耗保留。</p>}
-      {run.execution_budget && <p>已消耗 {run.execution_budget.used.toLocaleString()} / {run.execution_budget.limit.toLocaleString()} tokens；本次不会清零消耗或扩大运行总预算。</p>}
+      {run.execution_budget && <p>已消耗 {run.execution_budget.used.toLocaleString()} tokens。
+        {run.execution_budget.limit ? `运行总上限 ${run.execution_budget.limit.toLocaleString()} tokens。` : "运行总额度未设上限。"}
+      </p>}
       {uncoveredTasks.length > 0 && <Alert type="warning" showIcon message={`${uncoveredTasks.map((task: any) => task.task_code).join("、")} 任务额度不足`}
         description="可在下方填写足够的额外任务额度，随恢复一并确认；也可先打开单独的额度审批入口。"
         action={<Button type="primary" onClick={() => openBudget(uncoveredTasks.map((task: any) => task.task_code))}>先批准任务额度</Button>} />}
@@ -220,7 +226,7 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
         </Checkbox>
         <div className="automation-confirmation-help">{reconcileOld ? "已确认，可以点击“确认并恢复”。" : "请点击方框或整段说明完成勾选，再确认恢复。"}</div>
       </div>}
-      {(run.task_budget_usage || []).filter((task: any) => !task.state || ["failed", "needs_human"].includes(task.state))
+      {(run.task_budget_usage || []).filter((task: any) => taskLimit(task) > 0 && (!task.state || ["failed", "needs_human"].includes(task.state)))
         .map((task: { task_code: string; used: number; base_limit: number; approved_extra?: number; effective_limit?: number }) => <div key={task.task_code} className="automation-budget-card">
         {task.task_code} 已消耗 {task.used.toLocaleString()} tokens，基础上限 {task.base_limit.toLocaleString()}。
         {Boolean(task.approved_extra) && <span> 已批准额外 {task.approved_extra!.toLocaleString()}，当前任务额度 {task.effective_limit!.toLocaleString()}；留零不会重复增加。</span>}

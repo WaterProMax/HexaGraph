@@ -4,6 +4,26 @@ import re
 from typing import Any
 
 
+def expects_no_grep_match(cmd: list[str], criteria: str) -> bool:
+    return (
+        len(cmd) == 4
+        and cmd[:2] == ["grep", "-c"]
+        and all(arg and not arg.startswith("-") for arg in cmd[2:])
+        and bool(re.match(r"^\s*(?:命令)?退出码\s*(?:非\s*0|(?:为|等于|[=:：])\s*1)\s*[（(]\s*无匹配\s*[）)]", criteria))
+    )
+
+
+def acceptance_exit_code(result: dict[str, Any], *, expects_no_match: bool = False) -> int:
+    """Return the check verdict code while leaving the process result intact."""
+    code = result.get("exit_code")
+    if result.get("timeout") or result.get("error_category") or result.get("denied"):
+        return int(code or 1)
+    if expects_no_match:
+        no_match = code == 1 and not result.get("truncated") and str(result.get("output") or "").strip() == "0"
+        return 0 if no_match else int(code or 1)
+    return int(code if code is not None else 1)
+
+
 def judge_output(exit_code: int, output: str, patterns: dict[str, list[str]] | None = None) -> dict[str, Any]:
     defaults = {
         "empty": ["no tests ran", "collected 0 items", "no tests collected"],

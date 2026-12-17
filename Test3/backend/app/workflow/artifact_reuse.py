@@ -61,7 +61,9 @@ def make_reuse_proof(task: dict, source: str, commit: str, artifacts: list[dict]
     return {"version": 1, "attempt_id": task["attempt"]["attempt_id"], "card_hash": hash_artifact(task["card"]),
             "source_commit": source, "checked_commit": commit,
             "artifacts": [{k: a[k] for k in ("path", "blob", "sha256")} for a in artifacts],
-            "commands": [{"cmd": r["cmd"], "exit_code": r.get("exit_code"), "timeout": bool(r.get("timeout"))} for r in commands],
+            "commands": [{"cmd": r["cmd"], "exit_code": r.get("exit_code"), "timeout": bool(r.get("timeout")),
+                          **({"process_exit_code": r["process_exit_code"]} if "process_exit_code" in r else {})}
+                         for r in commands],
             "acceptance_passed": True, "review_passed": True, "regression_passed": True}
 
 

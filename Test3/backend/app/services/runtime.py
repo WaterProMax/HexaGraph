@@ -98,7 +98,7 @@ from app.listening.known import match_known
 from app.listening.mask import hash_author, mask_text
 from app.listening.route import route as route_feedback
 from app.llm.gateway import USAGE_ACCUMULATOR, Gateway
-from app.orchestrator.budget import check_budget, tokens_budget
+from app.orchestrator.budget import check_budget, run_token_limit, task_budget_limits, tokens_per_point
 from app.orchestrator.classify import classify, failure_signature
 from app.orchestrator.control import require_control
 from app.orchestrator.recovery import recover_tasks
@@ -106,7 +106,7 @@ from app.orchestrator.replan import propose_replan
 from app.orchestrator.scheduler import select_tasks
 from app.orchestrator.states import can_transition
 from app.orchestrator.transition import apply_transition, restore_task_state
-from app.orchestrator.validator import judge_output
+from app.orchestrator.validator import acceptance_exit_code, expects_no_grep_match, judge_output
 from app.schemas.bot import BotInstance
 from app.schemas.common import IdeaCheck, IdeaDraft
 from app.schemas.design_input import DesignSource
@@ -216,6 +216,7 @@ class RunState:
     tokens_used: int = 0
     trace: TraceGraph = field(default_factory=TraceGraph)
     limits: dict[str, Any] = field(default_factory=dict)
+    unlimited_project_tokens: bool = False
     skip_continue: set[str] = field(default_factory=set)
     # Unknown top-level snapshot keys are kept verbatim so a read-only restore does
     # not silently drop fields written by an older build.
@@ -309,6 +310,7 @@ class Workbench:
         execution_policy: Any | None = None,
         projects_root: Path | None = None,
         project_auto_push: bool = False,
+        unlimited_project_tokens: bool = False,
     ) -> None:
         from app.execution.simulation import DEFAULT_POLICY, SimulatedExecutor
 
@@ -323,6 +325,7 @@ class Workbench:
         # frontend/projects explicitly, so production never uses the legacy layout.
         self.projects_root = projects_root.resolve() if projects_root is not None else None
         self.project_auto_push = project_auto_push
+        self.unlimited_project_tokens = unlimited_project_tokens
         self._project_sync_task: asyncio.Task[None] | None = None
         self._project_sync_locks: dict[str, asyncio.Lock] = {}
         self._environment_locks: dict[str, asyncio.Lock] = {}
@@ -651,6 +654,7 @@ class Workbench:
             feedback=data.get("feedback") or [],
             raw_feedback=data.get("raw_feedback") or [],
             limits=data.get("limits") or copy.deepcopy(self.limits),
+            unlimited_project_tokens=self.unlimited_project_tokens,
             skip_continue=set(data.get("skip_continue") or []),
             extra={key: value for key, value in data.items() if key not in known},
             execution_profile=str(data.get("execution_profile") or ""),
@@ -1785,7 +1789,8 @@ class Workbench:
     def create_run(self, project_id: str, idea: str) -> RunState:
         self._prepare_scripted()
         rid = str(uuid.uuid4())
-        run = RunState(id=rid, project_id=project_id, idea=idea, limits=copy.deepcopy(self.limits))
+        run = RunState(id=rid, project_id=project_id, idea=idea, limits=copy.deepcopy(self.limits),
+                       unlimited_project_tokens=self.unlimited_project_tokens)
         # New runs are explicitly legacy server-side.  A missing profile is not a
         # legacy default: restored runs without any evidence resolve unspecified.
         run.execution_profile = PROFILE_LEGACY
@@ -1803,6 +1808,7 @@ class Workbench:
         run = RunState(
             id=run_id, project_id=record.project_id, idea=record.requirement_text,
             limits=copy.deepcopy(self.limits), execution_profile=PROFILE_LEGACY,
+            unlimited_project_tokens=self.unlimited_project_tokens,
         )
         run.engine.current = "5"
         run.engine.history.append({"from": "4", "event": "spec_confirmed", "to": "5"})
@@ -3130,6 +3136,7 @@ class Workbench:
             project_id=project_id,
             idea=title or source.name or "设计规格导入",
             limits=copy.deepcopy(self.limits),
+            unlimited_project_tokens=self.unlimited_project_tokens,
         )
         # Design-spec runs are ordinary legacy runs until a server-side enable.
         run.execution_profile = PROFILE_LEGACY
@@ -3382,7 +3389,7 @@ class Workbench:
         orch = run.limits.get("orchestrator") or {}
         info = check_budget(
             run.tokens_used,
-            int(orch.get("run_token_budget") or 0),
+            run_token_limit(run),
             warn_ratio=float(orch.get("warn_ratio") or 0.8),
         )
         if info["warn"] and not run.artifacts.get("_budget_warned"):
@@ -4407,16 +4414,11 @@ class Workbench:
                 self._set_state(run, task, "deps_met")
 
     def _task_over_budget(self, run: RunState, task: dict[str, Any]) -> bool:
-        return int(task.get("tokens_used") or 0) >= self.task_token_limit(run, task)
+        limit = self.task_token_limit(run, task)
+        return bool(limit and int(task.get("tokens_used") or 0) >= limit)
 
     def task_token_limit(self, run: RunState, task: dict[str, Any]) -> int:
-        card = TaskCard.model_validate(task["card"])
-        limit = tokens_budget(int(card.points), int((run.limits.get("orchestrator") or {}).get("tokens_per_point") or 1_500_000))
-        current_plan = hash_artifact(run.artifacts.get("plan") or {})
-        for approval in run.artifacts.get("task_budget_extensions", []):
-            if approval.get("plan_hash") == current_plan and approval.get("task_code") == task.get("code"):
-                limit += int(approval.get("additional_tokens") or 0)
-        return limit
+        return task_budget_limits(run, task.get("code") or "", task)[2]
 
     async def _granted_scope(self, run: RunState, task_codes: set[str] | None) -> set[str] | None:
         """Validate the active grant before a granted_v1 run may execute.
@@ -5234,7 +5236,14 @@ class Workbench:
                 denied = True
                 cmd_results.append({"cmd": list(check.cmd), "denied": True, "exit_code": 1, "output": str(exc)})
                 break
-            cmd_results.append({**cmd_out, "cmd": list(check.cmd)})
+            expects_no_match = expects_no_grep_match(list(check.cmd), check.pass_criteria)
+            status = acceptance_exit_code(cmd_out, expects_no_match=expects_no_match)
+            recorded = {**cmd_out, "cmd": list(check.cmd), "exit_code": status}
+            if expects_no_match:
+                recorded["process_exit_code"] = cmd_out.get("exit_code")
+                note = "无匹配，按任务卡验收通过" if status == 0 else "未满足无匹配验收条件"
+                recorded["output"] = f"{' '.join(check.cmd)}（进程退出码 {cmd_out.get('exit_code')}，{note}）\n{cmd_out.get('output') or ''}"
+            cmd_results.append(recorded)
             if cmd_out.get("error_category") == "command_unavailable":
                 return await self._finish_failure(
                     run, task, card, "任务描述问题", str(cmd_out["output"]),
@@ -5554,20 +5563,20 @@ class Workbench:
         timeout = int((run.limits.get("orchestrator") or {}).get("attempt_timeout_s") or 600)
         env_allow = list(self.profile.get("env_allowlist") or ["PATH"])
         whitelist = self._whitelist()
-        commands: list[list[str]] = []
+        commands: list[tuple[tuple[str, ...], bool]] = []
         for task in run.tasks.values():
             if task["state"] != "done" and not (automated and task["code"] == code):
                 continue
             card = TaskCard.model_validate(task["card"])
             for check in card.acceptance:
-                commands.append(list(check.cmd))
+                commands.append((tuple(check.cmd), expects_no_grep_match(list(check.cmd), check.pass_criteria)))
         test_cmd = self.profile.get("test_command")
         if test_cmd and not automated:
-            commands.append(list(test_cmd))
+            commands.append((tuple(test_cmd), False))
         if not commands:
             return {"ok": True, "reason": ""}
         failures = []
-        for raw in dict.fromkeys(tuple(command) for command in commands):
+        for raw, expects_no_match in dict.fromkeys(commands):
             cmd = list(raw)
             try:
                 out = await run_command(
@@ -5580,7 +5589,7 @@ class Workbench:
                 )
             except CommandDenied as exc:
                 return {"ok": False, "reason": str(exc)}
-            code_i = 1 if out.get("exit_code") is None else int(out.get("exit_code"))
+            code_i = acceptance_exit_code(out, expects_no_match=expects_no_match)
             judged = judge_output(code_i, str(out.get("output") or ""), patterns)
             if not judged["passed"]:
                 failure = str(out.get("output") or "regression failed")
@@ -6058,11 +6067,11 @@ class Workbench:
 
     def budget(self, run: RunState) -> dict[str, Any]:
         orch = run.limits.get("orchestrator") or {}
-        limit = int(orch.get("run_token_budget") or 0)
+        limit = run_token_limit(run)
         info = check_budget(run.tokens_used, limit, warn_ratio=float(orch.get("warn_ratio") or 0.8))
         info["used"] = run.tokens_used
         info["limit"] = limit
-        info["per_point"] = int(orch.get("tokens_per_point") or 1_500_000)
+        info["per_point"] = tokens_per_point(run)
         return info
 
     async def accept(self, run: RunState) -> dict[str, Any]:
@@ -6187,7 +6196,7 @@ class Workbench:
                     reason = str(exc)
                     outputs.append(str(exc))
                     continue
-                code_i = 1 if out.get("exit_code") is None else int(out.get("exit_code"))
+                code_i = acceptance_exit_code(out, expects_no_match=expects_no_grep_match(list(check.cmd), check.pass_criteria))
                 judged = judge_output(code_i, str(out.get("output") or ""), self._judge_patterns())
                 outputs.append(str(out.get("output") or ""))
                 evidence = str((evidence_dir or repo) / f"accept-{task['code']}.log")

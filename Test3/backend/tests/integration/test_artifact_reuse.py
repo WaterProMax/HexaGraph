@@ -12,6 +12,7 @@ from app.orchestrator.classify import classify, failure_signature
 from app.schemas.docs import TaskCard, TaskGraph
 from app.services.runtime import Workbench
 from app.settings import load_models, load_roles
+from app.tools.sandbox import command_executable
 from app.workflow.artifact_reuse import ReuseNotProven, collect_existing_outputs
 from app.workflow.completion import verify_task_completion
 from app.workflow.rework.failures import authorize_recovery, inspect_failed_run
@@ -45,6 +46,23 @@ async def reuse_env(tmp_path):
         yield bench, run, repo, provider
     finally:
         await bench.close()
+
+
+async def test_negative_grep_can_reuse_existing_output_with_raw_exit_evidence(reuse_env):
+    if not command_executable("grep"):
+        pytest.skip("grep is unavailable")
+    bench, run, repo, provider = reuse_env
+    check = {"cmd": ["grep", "-c", "onclick", "tests/sum.test.cjs"],
+             "pass_criteria": "命令退出码非 0（无匹配）", "from_criterion": "F1"}
+    run.artifacts["plan"]["tasks"][0]["acceptance"].append(check)
+    run.tasks["T01"]["card"]["acceptance"] = list(run.artifacts["plan"]["tasks"][0]["acceptance"])
+    provider.queue.extend([{"done": True, "summary": "reuse existing tests", "files": ["tests/sum.test.cjs"]},
+                           {"verdict": "pass", "issues": []}])
+    assert (await bench.execute_task(run, "T01"))["state"] == "done"
+    task = run.tasks["T01"]
+    evidence = task["attempt"]["artifact_reuse"]["commands"][-1]
+    assert evidence["exit_code"] == 0 and evidence["process_exit_code"] == 1
+    assert verify_task_completion(run, task, task["attempt"], expected_repo=repo).ok
 
 
 async def test_real_existing_outputs_pass_checks_review_and_completion_without_new_commit(reuse_env):

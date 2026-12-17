@@ -26,6 +26,7 @@ export function RunBudgetDialog({ run: currentRun, onClose, onChange, initialTas
   const tasks: TaskBudget[] = run.task_budget_usage || [];
   const used = run.execution_budget?.used || 0;
   const current = run.execution_budget?.limit || 0;
+  const unlimited = !current && tasks.every(task => !limit(task));
   const after = current ? current + extraRun : 0;
   const additions = Object.fromEntries(selected.filter(code => extras[code] > 0).map(code => [code, extras[code]]));
   const totalTaskExtra = Object.values(additions).reduce((sum, amount) => sum + amount, 0);
@@ -59,10 +60,10 @@ export function RunBudgetDialog({ run: currentRun, onClose, onChange, initialTas
     finally { setBusy(false); }
   }
   const shown = tasks.filter(task => `${task.task_code} ${task.title || ""}`.toLowerCase().includes(search.toLowerCase()));
-  return <Modal title="额度管理与追加审批" open centered width={920} closable={!busy} maskClosable={!busy} onCancel={onClose}
+  return <Modal title={unlimited ? "模型消耗" : "额度管理与追加审批"} open centered width={920} closable={!busy} maskClosable={!busy} onCancel={onClose}
     afterOpenChange={open => { if (open && initialTaskCodes.length) document.getElementById(`task-credit-${run.id}-${initialTaskCodes[0]}`)?.scrollIntoView?.({ block: "center" }); }}
     styles={{ body: { maxHeight: "calc(100dvh - 320px)", overflowY: "auto" } }}
-    footer={<div className="automation-budget-footer">
+    footer={unlimited ? <Button onClick={onClose}>关闭</Button> : <div className="automation-budget-footer">
       {error && <Alert type="error" showIcon message={error} />}
       {!saved && !busy && (invalidTasks.length > 0 || otherBlockers.length > 0) && <div className="automation-budget-blockers" aria-live="polite" data-testid="budget-submit-blockers">
         <strong>暂不能确认：</strong>
@@ -74,7 +75,8 @@ export function RunBudgetDialog({ run: currentRun, onClose, onChange, initialTas
       <Button size="large" aria-label={saved ? "关闭，返回恢复执行" : "取消"} disabled={busy} onClick={onClose}>{saved ? "关闭，返回恢复执行" : "取消"}</Button>
       {!saved && <Button type="primary" size="large" loading={busy} disabled={!canSave} onClick={() => void save()}>确认追加额度（不启动）</Button>}
     </div>}>
-    {saved ? <Alert type="success" showIcon message="追加额度已生效，执行仍保持停止"
+    {unlimited ? <Alert type="info" showIcon message="运行与任务额度均未设上限"
+      description={`累计消耗 ${fmt(used)} tokens`} /> : saved ? <Alert type="success" showIcon message="追加额度已生效，执行仍保持停止"
       description={`运行总上限：${saved.after ? fmt(saved.after) : "未设上限"} tokens；任务额度调整 ${saved.tasks.length} 项。关闭后请在自动执行面板重新确认恢复。`} /> : <>
       <Alert type={current && used >= current ? "warning" : "info"} showIcon
         message={current && used >= current ? "运行总预算已耗尽，需要人工追加后再恢复" : "运行总额度和任务额度分别控制，可在此分别追加"}
@@ -116,7 +118,7 @@ export function RunBudgetDialog({ run: currentRun, onClose, onChange, initialTas
     <details className="automation-budget-details"><summary>查看全部任务消耗（{tasks.length} 项）</summary>
       <Input aria-label="筛选任务消耗" placeholder="搜索编号或任务名称" value={search} onChange={event => setSearch(event.target.value)} />
       <div className="automation-budget-table"><table><thead><tr><th>任务</th><th>状态</th><th>已消耗</th><th>当前上限</th></tr></thead>
-        <tbody>{shown.map(task => <tr key={task.task_code}><td title={task.title}>{task.task_code} {task.title}</td><td>{taskStates[task.state || ""] || task.state}</td><td>{fmt(task.used)}</td><td>{fmt(limit(task))}</td></tr>)}</tbody></table></div>
+        <tbody>{shown.map(task => <tr key={task.task_code}><td title={task.title}>{task.task_code} {task.title}</td><td>{taskStates[task.state || ""] || task.state}</td><td>{fmt(task.used)}</td><td>{limit(task) ? fmt(limit(task)) : "未设上限"}</td></tr>)}</tbody></table></div>
     </details>
     <details className="automation-budget-details"><summary>额度审批历史（{run.budget_approvals?.length || 0} 条）</summary>
       {!(run.budget_approvals?.length) && <p>暂无通过此入口提交的审批；此前任务已批准额度仍计入各任务当前上限。</p>}

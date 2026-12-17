@@ -56,6 +56,7 @@ async def lifespan(app: FastAPI):
         execution_policy=getattr(app.state, "execution_policy", None),
         projects_root=settings.projects_dir(),
         project_auto_push=settings.test3_project_auto_push,
+        unlimited_project_tokens=settings.test3_unlimited_project_tokens,
     )
     app.state.settings = settings
     try:
