@@ -6,8 +6,8 @@
   "tasks": [
     {
       "code": "W1-01",
-      "state": "running",
-      "revision": 5
+      "state": "verifying",
+      "revision": 6
     },
     {
       "code": "W1-02",
@@ -26,8 +26,8 @@
     },
     {
       "code": "W1-05",
-      "state": "running",
-      "revision": 5
+      "state": "verifying",
+      "revision": 6
     },
     {
       "code": "W1-06",
