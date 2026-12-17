@@ -1,5 +1,8 @@
 {
   "id": "a03a3609-3ab6-4511-9029-f3638e558f10",
   "name": "代办事件模拟",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "aa",
+  "slug": "aa-a03a3609",
+  "git_branch": "project/aa-a03a3609"
 }
