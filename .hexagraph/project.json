@@ -1,5 +1,8 @@
 {
   "id": "8acbe647-91bf-45e4-91a8-5f0e65b64842",
   "name": "实验室设备预约",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "labbook",
+  "slug": "labbook-8acbe647",
+  "git_branch": "project/labbook-8acbe647"
 }
