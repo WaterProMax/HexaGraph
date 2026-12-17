@@ -1,0 +1,572 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "认证与权限模块",
+      "responsibility": "提供登录与角色区分（学生/管理员），在接口层校验身份与角色，未登录访问业务页一律拒绝，学生访问审核相关接口被拒绝。",
+      "sources": [
+        "F-08",
+        "N-07",
+        "S6"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D-USER"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "设备与空闲时段查询模块",
+      "responsibility": "提供设备列表与按日空闲/占用视图；占用口径为“待审核+已通过”均占用；停用设备不出现在可约列表；不暴露他人身份信息。",
+      "sources": [
+        "F-01",
+        "F-09",
+        "N-07",
+        "S1",
+        "S6"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D-DEVICE",
+        "D-RESERVATION"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "预约提交与冲突拦截模块",
+      "responsibility": "接收学生预约提交，校验起止时间合法性（相同、结束早于开始、跨天拒绝），按幂等键去重，并在数据库层以事务内条件写入/唯一约束保证同一设备时段不产生重叠的“待审核/已通过”记录，冲突时返回冲突区间且不生成记录。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-02",
+        "S1",
+        "S2"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D-RESERVATION",
+        "D-IDEMPOTENCY"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "预约状态流转与审核模块",
+      "responsibility": "集中定义预约状态流转（待审核/已通过/已驳回/已取消），处理管理员通过/驳回并记录审核人与时间，重复审核返回“状态已变更”不覆盖原状态；审核通过前执行冲突复核，历史遗留或规则变更导致的已通过重叠时阻止通过并要求管理员显式裁决保留一条，另一条置为已驳回并记录理由。",
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-08",
+        "S3",
+        "S4"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D-RESERVATION",
+        "D-AUDIT"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "我的预约与取消模块",
+      "responsibility": "学生查看自己的预约状态与审核理由，取消“待审核”预约后时段立即释放；学生仅能查看与操作自己的预约。",
+      "sources": [
+        "F-06",
+        "N-07",
+        "S5"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M1",
+        "M4"
+      ],
+      "data": [
+        "D-RESERVATION"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "操作留痕模块",
+      "responsibility": "记录任一预约的变更记录（时间、操作人、前后状态），保证顺序正确且与最终状态一致，供查询追溯。",
+      "sources": [
+        "F-07",
+        "S3"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M4",
+        "M5"
+      ],
+      "data": [
+        "D-AUDIT"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "设备基础维护模块",
+      "responsibility": "管理员维护设备信息与启停用状态；停用设备不再出现在可约列表，其历史预约在“我的预约”中仍可见。",
+      "sources": [
+        "F-09",
+        "S6"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D-DEVICE"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "session_token",
+          "type": "string",
+          "required": true,
+          "description": "登录会话凭证"
+        },
+        {
+          "name": "required_role",
+          "type": "string",
+          "required": true,
+          "description": "接口所需角色：student 或 admin"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前登录用户标识"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "description": "当前用户角色"
+        }
+      ],
+      "errors": [
+        "unauthenticated",
+        "forbidden"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "device_id",
+          "type": "string",
+          "required": true,
+          "description": "设备标识"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "查询日期（服务器本地时区）"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "slots",
+          "type": "array",
+          "required": true,
+          "description": "按时段粒度的空闲/占用状态列表，占用含待审核与已通过，不含他人身份信息"
+        },
+        {
+          "name": "device_enabled",
+          "type": "boolean",
+          "required": true,
+          "description": "设备是否启用"
+        }
+      ],
+      "errors": [
+        "device_not_found"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M2",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "device_id",
+          "type": "string",
+          "required": true,
+          "description": "设备标识"
+        },
+        {
+          "name": "start_time",
+          "type": "string",
+          "required": true,
+          "description": "开始时间（服务器本地时区）"
+        },
+        {
+          "name": "end_time",
+          "type": "string",
+          "required": true,
+          "description": "结束时间（服务器本地时区）"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "string",
+          "required": true,
+          "description": "客户端幂等键，保留期不少于 24 小时"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "reservation_id",
+          "type": "string",
+          "required": true,
+          "description": "预约号，幂等重试返回同一预约号"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "初始状态：待审核"
+        }
+      ],
+      "errors": [
+        "invalid_time_range",
+        "cross_day_not_allowed",
+        "slot_conflict",
+        "device_disabled"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M5",
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "reservation_id",
+          "type": "string",
+          "required": true,
+          "description": "预约号"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "审核动作：approve 或 reject"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false,
+          "description": "审核理由，驳回时必填"
+        },
+        {
+          "name": "arbitration_keep_id",
+          "type": "string",
+          "required": false,
+          "description": "冲突裁决时显式保留的预约号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "new_status",
+          "type": "string",
+          "required": true,
+          "description": "变更后状态"
+        },
+        {
+          "name": "reviewer_id",
+          "type": "string",
+          "required": true,
+          "description": "审核人"
+        },
+        {
+          "name": "reviewed_at",
+          "type": "string",
+          "required": true,
+          "description": "审核时间"
+        }
+      ],
+      "errors": [
+        "status_already_changed",
+        "approval_conflict",
+        "arbitration_required",
+        "invalid_transition"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M6"
+      ],
+      "inputs": [
+        {
+          "name": "reservation_id",
+          "type": "string",
+          "required": true,
+          "description": "预约号"
+        },
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "当前学生标识，仅可操作本人预约"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "取消后状态：已取消"
+        },
+        {
+          "name": "slot_released",
+          "type": "boolean",
+          "required": true,
+          "description": "时段是否已立即释放"
+        }
+      ],
+      "errors": [
+        "not_owner",
+        "invalid_transition"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M6",
+      "consumers": [
+        "M4",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "reservation_id",
+          "type": "string",
+          "required": true,
+          "description": "预约号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "变更记录列表：时间、操作人、前后状态，按时间顺序"
+        }
+      ],
+      "errors": [
+        "reservation_not_found"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M7",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "device_id",
+          "type": "string",
+          "required": true,
+          "description": "设备标识"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "required": true,
+          "description": "启用/停用状态"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "device",
+          "type": "object",
+          "required": true,
+          "description": "设备基础信息与启停用状态"
+        }
+      ],
+      "errors": [
+        "device_not_found",
+        "forbidden"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "code": "D-USER",
+      "name": "用户",
+      "fields": [
+        "user_id",
+        "role",
+        "display_name"
+      ],
+      "note": "角色仅学生/管理员；学生身份信息不对其他学生暴露（N-07）"
+    },
+    {
+      "code": "D-DEVICE",
+      "name": "设备",
+      "fields": [
+        "device_id",
+        "name",
+        "enabled"
+      ],
+      "note": "停用设备不出现在可约列表，历史预约仍可见（F-09）"
+    },
+    {
+      "code": "D-RESERVATION",
+      "name": "预约",
+      "fields": [
+        "reservation_id",
+        "device_id",
+        "user_id",
+        "start_time",
+        "end_time",
+        "status",
+        "reason",
+        "reviewer_id",
+        "reviewed_at"
+      ],
+      "note": "状态取值：待审核/已通过/已驳回/已取消；时段按可配置固定粒度存储（N-08）；时间按服务器本地时区存储与展示（N-06）"
+    },
+    {
+      "code": "D-IDEMPOTENCY",
+      "name": "幂等键记录",
+      "fields": [
+        "idempotency_key",
+        "user_id",
+        "reservation_id",
+        "created_at"
+      ],
+      "note": "保留期不少于 24 小时（N-02）"
+    },
+    {
+      "code": "D-AUDIT",
+      "name": "变更记录",
+      "fields": [
+        "reservation_id",
+        "changed_at",
+        "operator_id",
+        "from_status",
+        "to_status",
+        "reason"
+      ],
+      "note": "顺序正确且与最终状态一致（F-07）"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-1",
+      "text": "占用口径：待审核与已通过均视为占用时段，F-01/F-03/F-06 按此口径实现。",
+      "related": [
+        "Q2",
+        "Q5"
+      ],
+      "status": "按 SPEC 现行验收执行，若用户裁决改为不占用则需重写 F-01/F-03 验收并调整 M2/M3"
+    },
+    {
+      "id": "DEC-2",
+      "text": "并发一致性在数据库层用唯一约束或事务内条件写入保证，不采用先查后写；冲突请求返回明确冲突错误。",
+      "related": [
+        "Q1",
+        "N-01"
+      ],
+      "status": "已定"
+    },
+    {
+      "id": "DEC-3",
+      "text": "冲突边界：写入阶段冲突即拒绝（F-03）；F-05 仅处理历史遗留或规则变更导致的已通过重叠，审核通过前复核并需管理员显式裁决。",
+      "related": [
+        "Q3",
+        "Q4"
+      ],
+      "status": "已定"
+    },
+    {
+      "id": "DEC-4",
+      "text": "状态流转集中定义于 M4，非法流转一律拒绝；时段粒度可配置。",
+      "related": [
+        "N-08"
+      ],
+      "status": "已定"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q1",
+      "plan": "若并发一致性验收边界未达成一致，按 N-01 以数据库唯一约束/事务内条件写入为最低交付标准，并在接口 C3 返回 slot_conflict；不承诺高并发压测指标（N-03）。"
+    },
+    {
+      "code": "Q2",
+      "plan": "若用户裁决“待审核不占用时段”，则 M2 占用口径改为仅已通过，M3 冲突检测仅对已通过生效，并同步重写 F-01/F-03 验收；本版交付边界标注为条件性。"
+    },
+    {
+      "code": "Q3",
+      "plan": "若 F-03 与 F-05 边界仍有争议，保持 DEC-3：写入即拒、F-05 仅兜底历史遗留或规则变更导致的已通过重叠。"
+    },
+    {
+      "code": "Q4",
+      "plan": "若无法给出 F-05 可复现前置场景，则 F-05 作为兜底能力保留在 M4，验收以“人为构造历史重叠数据”方式复现；不合并进 F-03 除非用户批准变更 SPEC。"
+    },
+    {
+      "code": "Q5",
+      "plan": "同 Q2：占用口径在交付前定死；未定前按 SPEC 现行验收（待审核即占用）实现，并保留口径配置点以便切换。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M2；F-02→M3；F-03→M3；F-04→M4；F-05→M4；F-06→M5；F-07→M6；F-08→M1；F-09→M2/M7。非功能：N-01/N-02→M3；N-03/N-04/N-05/N-06→全局约束；N-07→M1/M2/M5；N-08→M4；N-09→全局约束。out_of_scope 项均未设计模块。"
+}
