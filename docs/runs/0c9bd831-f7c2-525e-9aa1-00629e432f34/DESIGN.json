@@ -12,69 +12,61 @@
     {
       "code": "M1",
       "name": "身份与权限模块",
-      "responsibility": "提供登录身份识别与会话校验，为写操作提供当前用户标识；未登录时拒绝写操作（F-09、N-06）。",
+      "responsibility": "提供登录态校验与身份识别，为写操作提供当前用户身份，控制联系方式仅登录可见；对应 F-09、N-06。",
       "sources": [
         "F-09",
-        "N-06",
-        "Q-04"
+        "N-06"
       ],
       "provides": [
         "C1"
       ],
       "depends_on": [],
       "data": [
-        "D1"
+        "D-USER"
       ]
     },
     {
       "code": "M2",
       "name": "条目发布模块",
-      "responsibility": "接收并校验拾物/寻物条目必填字段，按客户端请求标识幂等创建唯一编号记录，支持无图保存（F-01、F-02、N-02、N-04、N-09）。",
+      "responsibility": "处理拾物与丢失信息的创建，校验必填字段与长度上限，按客户端请求标识实现发布幂等，生成唯一编号；对应 F-01、F-02、N-02、N-04。",
       "sources": [
         "F-01",
         "F-02",
         "N-02",
-        "N-04",
-        "N-09"
+        "N-04"
       ],
       "provides": [
         "C2"
       ],
       "depends_on": [
-        "M1",
-        "M5"
+        "M1"
       ],
       "data": [
-        "D2"
+        "D-ITEM"
       ]
     },
     {
       "code": "M3",
-      "name": "查询与筛选模块",
-      "responsibility": "提供未下架条目的列表分页、按地点与日期区间（含首尾）叠加类别筛选、关键词搜索及空态判定（F-03、F-04、N-03、N-04、N-08）。",
+      "name": "条目查询模块",
+      "responsibility": "提供未下架条目的列表、按地点与日期区间（含首尾）叠加类别筛选、关键词搜索与分页，返回空态标识；对应 F-03、F-04、N-03、N-04。",
       "sources": [
         "F-03",
         "F-04",
         "N-03",
-        "N-04",
-        "N-08",
-        "Q-03"
+        "N-04"
       ],
       "provides": [
         "C3"
       ],
-      "depends_on": [
-        "M6"
-      ],
+      "depends_on": [],
       "data": [
-        "D2",
-        "D6"
+        "D-ITEM"
       ]
     },
     {
       "code": "M4",
       "name": "详情与联系方式模块",
-      "responsibility": "返回条目完整字段；按登录态决定联系方式可见性，未登录返回空占位，未填写显示“未提供”，读取失败显示“暂不可见”（F-07、N-05、N-06）。",
+      "responsibility": "按编号返回条目完整字段，依据登录态决定联系方式展示（未登录空占位、未填写“未提供”、读取失败“暂不可见”）；对应 F-07、N-05、N-06。",
       "sources": [
         "F-07",
         "N-05",
@@ -84,72 +76,71 @@
         "C4"
       ],
       "depends_on": [
-        "M1",
-        "M6"
+        "M1"
       ],
       "data": [
-        "D2"
+        "D-ITEM"
       ]
     },
     {
       "code": "M5",
+      "name": "认领状态模块",
+      "responsibility": "校验操作者为发布者本人，以条件更新实现标记已认领，重复置位幂等且认领时间以首次写入为准；对应 F-05、N-01、N-06。",
+      "sources": [
+        "F-05",
+        "N-01",
+        "N-06"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D-ITEM"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "我的发布模块",
+      "responsibility": "按当前登录用户过滤返回其创建的拾物与丢失记录及认领状态，他人记录不可见不可操作；对应 F-06。",
+      "sources": [
+        "F-06"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D-ITEM"
+      ]
+    },
+    {
+      "code": "M7",
       "name": "图片上传模块",
-      "responsibility": "校验图片类型与大小上限（≤5MB），保存单张图片并返回缩略图地址；存储不可用时返回失败但不阻断条目保存（F-08、N-04、N-05）。",
+      "responsibility": "为单条信息上传一张图片，校验类型与大小上限（≤5MB），失败时提示且不阻断无图保存；对应 F-08、N-04、N-05。",
       "sources": [
         "F-08",
         "N-04",
         "N-05"
       ],
       "provides": [
-        "C5"
-      ],
-      "depends_on": [],
-      "data": [
-        "D3"
-      ]
-    },
-    {
-      "code": "M6",
-      "name": "条目存储与状态模块",
-      "responsibility": "持久化条目与认领状态，提供条件更新与唯一约束保证认领幂等与并发唯一，认领时间以首次写入为准（F-05、N-01、Q-01、Q-05）。",
-      "sources": [
-        "F-05",
-        "N-01",
-        "Q-01",
-        "Q-05"
-      ],
-      "provides": [
-        "C6"
-      ],
-      "depends_on": [],
-      "data": [
-        "D2"
-      ]
-    },
-    {
-      "code": "M7",
-      "name": "我的发布模块",
-      "responsibility": "按当前登录用户过滤返回其创建的条目及类型与认领状态，仅允许本人对拾物条目发起认领（F-06、N-06、Q-04）。",
-      "sources": [
-        "F-06",
-        "N-06",
-        "Q-04"
-      ],
-      "provides": [
         "C7"
       ],
       "depends_on": [
-        "M1",
-        "M6"
+        "M1"
       ],
       "data": [
-        "D2"
+        "D-IMAGE"
       ]
     },
     {
       "code": "M8",
       "name": "举报留存模块",
-      "responsibility": "接收登录用户对条目的举报并留存可查询记录，本版不改变条目下架状态（F-10）。",
+      "responsibility": "接收登录用户对某条目的举报并留存可查询，本版不判定条目是否下架；对应 F-10。",
       "sources": [
         "F-10"
       ],
@@ -157,17 +148,16 @@
         "C8"
       ],
       "depends_on": [
-        "M1",
-        "M6"
+        "M1"
       ],
       "data": [
-        "D4"
+        "D-REPORT"
       ]
     },
     {
       "code": "M9",
-      "name": "配置管理模块",
-      "responsibility": "提供可配置的地点列表与物品类别，新增地点或类别无需改动页面逻辑（N-08）。",
+      "name": "配置项模块",
+      "responsibility": "提供可配置的地点列表与物品类别，新增地点与类别无需改动页面逻辑；对应 N-08。",
       "sources": [
         "N-08"
       ],
@@ -176,8 +166,40 @@
       ],
       "depends_on": [],
       "data": [
-        "D5"
+        "D-CONFIG"
       ]
+    },
+    {
+      "code": "M10",
+      "name": "小程序前端",
+      "responsibility": "呈现列表、筛选、搜索、详情、发布、我的发布与举报界面，未登录点击发布时引导登录且不发起写入；对应 F-01、F-02、F-03、F-04、F-05、F-06、F-07、F-08、F-09、F-10、N-07、N-09。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-10",
+        "N-07",
+        "N-09"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "M8",
+        "M9"
+      ],
+      "data": []
     }
   ],
   "interfaces": [
@@ -187,15 +209,18 @@
       "consumers": [
         "M2",
         "M4",
+        "M5",
+        "M6",
         "M7",
-        "M8"
+        "M8",
+        "M10"
       ],
       "inputs": [
         {
-          "name": "session_token",
+          "name": "login_credential",
           "type": "string",
           "required": true,
-          "description": "登录会话标识"
+          "description": "小程序登录凭证，用于换取登录态"
         }
       ],
       "outputs": [
@@ -203,7 +228,7 @@
           "name": "user_id",
           "type": "string",
           "required": true,
-          "description": "当前登录用户标识（openid 维度）"
+          "description": "当前登录用户标识"
         },
         {
           "name": "logged_in",
@@ -214,35 +239,33 @@
       ],
       "errors": [
         "not_logged_in",
-        "session_expired"
+        "invalid_credential"
       ]
     },
     {
       "code": "C2",
       "provider": "M2",
       "consumers": [
-        "M3",
-        "M4",
-        "M7"
+        "M10"
       ],
       "inputs": [
         {
           "name": "user_id",
           "type": "string",
           "required": true,
-          "description": "发布者标识，来自 C1"
+          "description": "当前登录用户标识"
         },
         {
           "name": "request_id",
           "type": "string",
           "required": true,
-          "description": "客户端生成的幂等请求标识"
+          "description": "客户端生成的请求标识，用于发布幂等"
         },
         {
-          "name": "entry_type",
+          "name": "item_type",
           "type": "string",
           "required": true,
-          "description": "拾物或寻物"
+          "description": "条目类型：拾物或寻物"
         },
         {
           "name": "title",
@@ -254,19 +277,19 @@
           "name": "category",
           "type": "string",
           "required": true,
-          "description": "物品类别，取自配置"
+          "description": "物品类别"
         },
         {
           "name": "location",
           "type": "string",
           "required": true,
-          "description": "拾获/丢失地点，取自配置"
+          "description": "拾获或丢失地点"
         },
         {
           "name": "event_time",
           "type": "string",
           "required": true,
-          "description": "拾获/丢失时间"
+          "description": "拾获或丢失时间"
         },
         {
           "name": "description",
@@ -281,39 +304,38 @@
           "description": "发布者联系方式，可为空"
         },
         {
-          "name": "image_url",
+          "name": "image_id",
           "type": "string",
           "required": false,
-          "description": "图片地址，来自 C5，可为空"
+          "description": "已上传图片标识，可为空"
         }
       ],
       "outputs": [
         {
-          "name": "entry_id",
+          "name": "item_id",
           "type": "string",
           "required": true,
-          "description": "唯一编号"
+          "description": "生成的唯一编号"
         },
         {
           "name": "created",
           "type": "boolean",
           "required": true,
-          "description": "是否新建（幂等重复提交为 false）"
+          "description": "是否新建记录；幂等重复提交时为 false"
         }
       ],
       "errors": [
+        "not_logged_in",
         "missing_required_field",
         "title_too_long",
-        "description_too_long",
-        "not_logged_in",
-        "offline_write_rejected"
+        "description_too_long"
       ]
     },
     {
       "code": "C3",
       "provider": "M3",
       "consumers": [
-        "M4"
+        "M10"
       ],
       "inputs": [
         {
@@ -326,25 +348,25 @@
           "name": "date_from",
           "type": "string",
           "required": false,
-          "description": "日期区间起（含）"
+          "description": "日期区间起始，含首"
         },
         {
           "name": "date_to",
           "type": "string",
           "required": false,
-          "description": "日期区间止（含）"
+          "description": "日期区间结束，含尾"
         },
         {
           "name": "category",
           "type": "string",
           "required": false,
-          "description": "类别筛选条件"
+          "description": "类别筛选条件，可叠加"
         },
         {
           "name": "keyword",
           "type": "string",
           "required": false,
-          "description": "名称或描述关键词，空则返回全部未下架"
+          "description": "关键词，匹配名称或描述；为空返回全部未下架条目"
         },
         {
           "name": "page",
@@ -356,21 +378,21 @@
       "outputs": [
         {
           "name": "items",
-          "type": "array",
+          "type": "object[]",
           "required": true,
-          "description": "条目摘要列表，含类型与认领状态"
+          "description": "符合条件的未下架条目列表"
         },
         {
           "name": "total",
           "type": "integer",
           "required": true,
-          "description": "匹配总数"
+          "description": "符合条件的总条数"
         },
         {
           "name": "empty",
           "type": "boolean",
           "required": true,
-          "description": "是否无匹配，用于“暂无结果”空态"
+          "description": "无匹配时为 true，前端展示“暂无结果”"
         }
       ],
       "errors": [
@@ -381,11 +403,11 @@
       "code": "C4",
       "provider": "M4",
       "consumers": [
-        "M7"
+        "M10"
       ],
       "inputs": [
         {
-          "name": "entry_id",
+          "name": "item_id",
           "type": "string",
           "required": true,
           "description": "条目唯一编号"
@@ -394,12 +416,12 @@
           "name": "logged_in",
           "type": "boolean",
           "required": true,
-          "description": "来自 C1 的登录态"
+          "description": "当前是否登录，决定联系方式是否可见"
         }
       ],
       "outputs": [
         {
-          "name": "entry",
+          "name": "item",
           "type": "object",
           "required": true,
           "description": "条目完整字段"
@@ -408,97 +430,34 @@
           "name": "contact_display",
           "type": "string",
           "required": true,
-          "description": "联系方式、空占位、“未提供”或“暂不可见”"
-        },
-        {
-          "name": "claim_status",
-          "type": "string",
-          "required": true,
-          "description": "认领状态"
+          "description": "联系方式展示值：未登录为空占位、未填写为“未提供”、读取失败为“暂不可见”"
         }
       ],
       "errors": [
-        "entry_not_found",
-        "contact_unavailable"
+        "item_not_found"
       ]
     },
     {
       "code": "C5",
       "provider": "M5",
       "consumers": [
-        "M2"
+        "M10"
       ],
       "inputs": [
-        {
-          "name": "file",
-          "type": "binary",
-          "required": true,
-          "description": "单张图片，≤5MB"
-        },
-        {
-          "name": "content_type",
-          "type": "string",
-          "required": true,
-          "description": "图片 MIME 类型"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "image_url",
-          "type": "string",
-          "required": true,
-          "description": "图片地址"
-        },
-        {
-          "name": "thumbnail_url",
-          "type": "string",
-          "required": true,
-          "description": "缩略图地址"
-        }
-      ],
-      "errors": [
-        "file_too_large",
-        "unsupported_type",
-        "storage_unavailable"
-      ]
-    },
-    {
-      "code": "C6",
-      "provider": "M6",
-      "consumers": [
-        "M2",
-        "M3",
-        "M4",
-        "M7",
-        "M8"
-      ],
-      "inputs": [
-        {
-          "name": "entry_id",
-          "type": "string",
-          "required": true,
-          "description": "条目唯一编号"
-        },
         {
           "name": "user_id",
           "type": "string",
           "required": true,
-          "description": "操作者标识"
+          "description": "当前登录用户标识"
         },
         {
-          "name": "claim_request_id",
+          "name": "item_id",
           "type": "string",
-          "required": false,
-          "description": "认领幂等键"
+          "required": true,
+          "description": "条目唯一编号"
         }
       ],
       "outputs": [
-        {
-          "name": "entry",
-          "type": "object",
-          "required": true,
-          "description": "条目记录"
-        },
         {
           "name": "claimed",
           "type": "boolean",
@@ -509,20 +468,20 @@
           "name": "claimed_at",
           "type": "string",
           "required": true,
-          "description": "首次认领时间"
+          "description": "首次认领时间，重复置位不变"
         }
       ],
       "errors": [
-        "entry_not_found",
+        "not_logged_in",
         "not_owner",
-        "claim_conflict"
+        "item_not_found"
       ]
     },
     {
-      "code": "C7",
-      "provider": "M7",
+      "code": "C6",
+      "provider": "M6",
       "consumers": [
-        "M4"
+        "M10"
       ],
       "inputs": [
         {
@@ -535,9 +494,9 @@
       "outputs": [
         {
           "name": "items",
-          "type": "array",
+          "type": "object[]",
           "required": true,
-          "description": "本人条目列表，含类型与认领状态"
+          "description": "当前用户创建的拾物与丢失记录，含类型与认领状态"
         }
       ],
       "errors": [
@@ -545,23 +504,76 @@
       ]
     },
     {
-      "code": "C8",
-      "provider": "M8",
+      "code": "C7",
+      "provider": "M7",
       "consumers": [
-        "M4"
+        "M10"
       ],
       "inputs": [
         {
           "name": "user_id",
           "type": "string",
           "required": true,
-          "description": "举报人标识"
+          "description": "当前登录用户标识"
         },
         {
-          "name": "entry_id",
+          "name": "item_id",
           "type": "string",
           "required": true,
-          "description": "被举报条目编号"
+          "description": "所属条目唯一编号"
+        },
+        {
+          "name": "image_content",
+          "type": "string",
+          "required": true,
+          "description": "图片内容，单张 ≤5MB"
+        },
+        {
+          "name": "image_type",
+          "type": "string",
+          "required": true,
+          "description": "图片类型"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image_id",
+          "type": "string",
+          "required": true,
+          "description": "上传成功后的图片标识"
+        },
+        {
+          "name": "thumbnail_url",
+          "type": "string",
+          "required": true,
+          "description": "缩略图回显地址"
+        }
+      ],
+      "errors": [
+        "not_logged_in",
+        "type_not_allowed",
+        "size_exceeded",
+        "storage_unavailable"
+      ]
+    },
+    {
+      "code": "C8",
+      "provider": "M8",
+      "consumers": [
+        "M10"
+      ],
+      "inputs": [
+        {
+          "name": "user_id",
+          "type": "string",
+          "required": true,
+          "description": "举报者登录用户标识"
+        },
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": true,
+          "description": "被举报条目唯一编号"
         },
         {
           "name": "reason",
@@ -586,29 +598,28 @@
       ],
       "errors": [
         "not_logged_in",
-        "entry_not_found"
+        "item_not_found"
       ]
     },
     {
       "code": "C9",
       "provider": "M9",
       "consumers": [
-        "M2",
-        "M3"
+        "M10"
       ],
       "inputs": [],
       "outputs": [
         {
           "name": "locations",
-          "type": "array",
+          "type": "string[]",
           "required": true,
-          "description": "可配置地点列表"
+          "description": "可配置的地点列表"
         },
         {
           "name": "categories",
-          "type": "array",
+          "type": "string[]",
           "required": true,
-          "description": "可配置物品类别列表"
+          "description": "可配置的物品类别列表"
         }
       ],
       "errors": []
@@ -616,123 +627,65 @@
   ],
   "data": [
     {
-      "code": "D1",
-      "name": "用户会话",
-      "fields": [
-        "user_id",
-        "session_token",
-        "logged_in"
-      ]
+      "code": "D-USER",
+      "description": "用户身份数据，含用户标识与登录态，用于写操作归属与联系方式可见性判断"
     },
     {
-      "code": "D2",
-      "name": "条目",
-      "fields": [
-        "entry_id",
-        "user_id",
-        "entry_type",
-        "title",
-        "category",
-        "location",
-        "event_time",
-        "description",
-        "contact",
-        "image_url",
-        "claimed",
-        "claimed_at",
-        "request_id",
-        "status"
-      ]
+      "code": "D-ITEM",
+      "description": "条目数据，含唯一编号、类型（拾物/寻物）、名称、类别、地点、时间、描述、联系方式、图片标识、认领状态与首次认领时间、发布者标识、下架标识"
     },
     {
-      "code": "D3",
-      "name": "图片",
-      "fields": [
-        "image_url",
-        "thumbnail_url",
-        "content_type",
-        "size_bytes"
-      ]
+      "code": "D-IMAGE",
+      "description": "图片数据，含图片标识、所属条目、类型、大小与缩略图地址"
     },
     {
-      "code": "D4",
-      "name": "举报记录",
-      "fields": [
-        "report_id",
-        "entry_id",
-        "user_id",
-        "reason",
-        "created_at"
-      ]
+      "code": "D-REPORT",
+      "description": "举报记录数据，含举报编号、举报者、被举报条目、说明与提交时间"
     },
     {
-      "code": "D5",
-      "name": "配置项",
-      "fields": [
-        "locations",
-        "categories"
-      ]
-    },
-    {
-      "code": "D6",
-      "name": "查询条件",
-      "fields": [
-        "location",
-        "date_from",
-        "date_to",
-        "category",
-        "keyword",
-        "page"
-      ]
+      "code": "D-CONFIG",
+      "description": "可配置项数据，含地点列表与物品类别列表"
     }
   ],
   "decisions": [
     {
-      "id": "DEC-01",
-      "text": "认领采用条件更新加唯一约束/幂等键，重复置位返回成功且认领时间取首次写入（N-01、F-05、Q-01、Q-05）。"
+      "id": "DEC-1",
+      "text": "认领状态采用条件更新 + 幂等键，重复置位返回成功且认领时间以首次写入为准，回应 Q-01、Q-05 与 N-01。"
     },
     {
-      "id": "DEC-02",
-      "text": "发布以客户端 request_id 去重，同一标识重复提交只创建一条记录（N-02、F-01、F-02）。"
+      "id": "DEC-2",
+      "text": "本版认领仅由发布者本人置位，不引入认领审批流（O-04），以“发布者自证”作为本版收敛口径，回应 Q-02。"
     },
     {
-      "id": "DEC-03",
-      "text": "本版认领仅由发布者本人置位，不设审批流，与 O-04 一致；认领结果可信度按此口径收敛（Q-02）。"
+      "id": "DEC-3",
+      "text": "筛选日期区间含首含尾，拾物与寻物条目在同一列表混排并以类型字段区分，回应 Q-03。"
     },
     {
-      "id": "DEC-04",
-      "text": "筛选日期区间含首尾，拾物与寻物在同一列表按时间混排并标注类型；“其他”地点作为普通可配置项参与匹配（Q-03、F-03）。"
-    },
-    {
-      "id": "DEC-05",
-      "text": "登录方式未定前，用户归属按 openid 维度判定，“他人记录不可见不可操作”在登录方式确认后生效（Q-04、F-06）。"
-    },
-    {
-      "id": "DEC-06",
-      "text": "联系方式仅登录可见，服务端校验，不依赖前端隐藏（N-06、F-07）。"
+      "id": "DEC-4",
+      "text": "发布接口以客户端生成的 request_id 去重，同一标识重复提交只创建一条记录，落实 N-02。"
     }
   ],
   "contingencies": [
     {
       "code": "Q-01",
-      "text": "若并发口径最终调整，M6 的条件更新与幂等键实现需同步修改，接口 C6 字段保持不变。"
+      "plan": "若并发边界仍有争议，认领写入统一走条件更新并记录首次认领时间，重复请求返回成功不改变时间。"
     },
     {
       "code": "Q-02",
-      "text": "若后续引入认领审批（当前 O-04 排除），需新增审批模块与接口，本版不实现。"
+      "plan": "若需认领审批，本版先保持发布者自证口径，审批流列入后续版本，不在本版实现。"
     },
     {
       "code": "Q-03",
-      "text": "若时区或“其他”匹配口径变更，调整 M3 筛选逻辑与 C3 输入语义。"
+      "plan": "若混排与边界口径未定，默认拾物与寻物混排、日期含首含尾、时区按本地时间，“其他”地点参与精确匹配。"
     },
     {
       "code": "Q-04",
-      "text": "登录方式确认后，M1 与 M7 的用户归属判定需按新方式调整，C1 输出 user_id 语义不变。"
+      "plan": "若登录方式未确认，“我的发布”按当前登录用户标识过滤；登录方式确认后按确认口径生效。"
     },
     {
       "code": "Q-05",
-      "text": "若允许撤销认领，需扩展 M6 状态机与 C6 接口，本版按单向置位处理。"
+      "plan": "若撤销认领需求出现，本版不提供撤销，仅保证重复置位幂等。"
     }
   ],
-  "appendix": "模块来源映射：F-01/F-02→M2；F-03/F-04→M3；F-05→M6；F-06→M7；F-07→M4；F-08→M5；F-09→M1；F-10→M8；N-01→M6；N-02→M2；N-03/N-04→M2/M3/M5；N-05→M4/M5；N-06→M1/M4/M7；N-08→M9；N-09→M2。O-01 至 O-09 均不在本设计范围。"
+  "appendix": "模块来源映射：F-01/F-02→M2；F-03/F-04→M3；F-05→M5；F-06→M6；F-07→M4；F-08→M7；F-09→M1；F-10→M8；N-01→M5；N-02→M2；N-03/N-04→M2/M3/M7；N-05→M4/M7；N-06→M1/M4/M5；N-07/N-09→M10；N-08→M9。out_of_scope O-01 至 O-09 均未纳入设计。"
 }
