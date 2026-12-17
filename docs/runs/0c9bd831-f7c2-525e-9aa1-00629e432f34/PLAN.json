@@ -1,0 +1,3742 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "初始化后端工程与 package.json",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "F-09"
+      ],
+      "description": "在仓库根目录建立 Node 后端工程骨架：创建 package.json（name、type=module、scripts.test 指向 node --test tests/），创建 src/ 与 tests/ 目录占位文件。不实现任何业务逻辑。完成定义：package.json 可被 npm 解析，目录结构存在。",
+      "inputs": [],
+      "write_set": [
+        "package.json",
+        "src/index.js"
+      ],
+      "outputs": [
+        "package.json",
+        "src/index.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/index.js"
+          ],
+          "pass_criteria": "src/index.js 语法检查通过，退出码 0",
+          "from_criterion": "工程骨架可运行（F-09 前置）"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "定义统一错误码与响应格式模块",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "N-06"
+      ],
+      "description": "创建 src/response.js，导出 ok(data) 与 fail(code, message) 两个函数，以及错误码常量表（not_logged_in、invalid_credential、missing_required_field、not_owner、item_not_found 等）。统一返回 {ok, data|error} 结构。",
+      "inputs": [],
+      "write_set": [
+        "src/response.js"
+      ],
+      "outputs": [
+        "src/response.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/response.js"
+          ],
+          "pass_criteria": "语法检查通过；文件导出 ok、fail 与错误码常量",
+          "from_criterion": "统一错误码与响应格式（M1 职责）"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "实现用户身份存储与登录态解析",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-09",
+        "N-06"
+      ],
+      "description": "创建 src/auth.js，实现内存用户表与 resolveIdentity(credential) 函数：有效凭证返回 {user_id, logged_in:true}，无效或缺失返回 logged_in:false 并给出 not_logged_in/invalid_credential 错误码。不涉及联系方式可见性（属 M4）。",
+      "inputs": [],
+      "write_set": [
+        "src/auth.js"
+      ],
+      "outputs": [
+        "src/auth.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/auth.js"
+          ],
+          "pass_criteria": "语法检查通过；导出 resolveIdentity 与用户表注册函数",
+          "from_criterion": "使用登录身份后才能发布、标记认领（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "编写身份解析单元测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-09"
+      ],
+      "description": "创建 tests/auth.test.js，使用 node:test 与 assert 覆盖：有效凭证返回 user_id 且 logged_in=true；缺失凭证返回 logged_in=false 且错误码 not_logged_in；伪造凭证返回 invalid_credential。测试直接调用 src/auth.js 的真实实现。",
+      "inputs": [],
+      "write_set": [
+        "tests/auth.test.js"
+      ],
+      "outputs": [
+        "tests/auth.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/auth.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码 0，输出至少 3 个通过用例",
+          "from_criterion": "浏览与搜索可匿名，写操作需登录身份（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "实现鉴权中间件封装",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "N-06"
+      ],
+      "description": "创建 src/middleware.js，导出 requireLogin(handler)：从请求中取 credential 调用 resolveIdentity，未登录时返回 fail('not_logged_in') 且不调用 handler，已登录时把 user_id 注入上下文再调用 handler。用于后续所有写接口。",
+      "inputs": [],
+      "write_set": [
+        "src/middleware.js"
+      ],
+      "outputs": [
+        "src/middleware.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/middleware.js"
+          ],
+          "pass_criteria": "语法检查通过；导出 requireLogin 函数",
+          "from_criterion": "写操作需服务端校验身份，不依赖前端隐藏按钮（N-06）"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "编写鉴权中间件测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "N-06",
+        "F-09"
+      ],
+      "description": "创建 tests/middleware.test.js，验证未登录请求被拒绝且业务 handler 未被调用（用计数器断言）、已登录请求被放行且上下文含正确 user_id。",
+      "inputs": [],
+      "write_set": [
+        "tests/middleware.test.js"
+      ],
+      "outputs": [
+        "tests/middleware.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/middleware.test.js"
+          ],
+          "pass_criteria": "全部用例通过；未登录用例断言 handler 调用次数为 0",
+          "from_criterion": "未登录尝试发布被拒绝且不产生任何写入（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "搭建测试数据构造基座",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1"
+      ],
+      "description": "创建 tests/helpers/factory.js，提供 makeUser(overrides) 与 makeCredential(user) 等工厂函数，供后续各包测试复用；不包含任何业务断言。",
+      "inputs": [],
+      "write_set": [
+        "tests/helpers/factory.js"
+      ],
+      "outputs": [
+        "tests/helpers/factory.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "tests/helpers/factory.js"
+          ],
+          "pass_criteria": "语法检查通过；导出 makeUser 与 makeCredential",
+          "from_criterion": "测试基座（W1 范围）"
+        }
+      ],
+      "depends_on": [
+        "W1-03"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "编写测试基座自检用例",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1"
+      ],
+      "description": "创建 tests/factory.test.js，断言 makeUser 生成唯一 user_id、makeCredential 生成的凭证可被 resolveIdentity 解析为已登录。确保基座与真实鉴权实现一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/factory.test.js"
+      ],
+      "outputs": [
+        "tests/factory.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/factory.test.js"
+          ],
+          "pass_criteria": "用例通过；断言凭证经 resolveIdentity 返回 logged_in=true",
+          "from_criterion": "测试基座可用（W1 范围）"
+        }
+      ],
+      "depends_on": [
+        "W1-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "编写工程骨架与鉴权说明文档",
+      "parent": "W1",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-09"
+      ],
+      "description": "创建 docs/skeleton.md，说明目录结构、npm test 运行方式、统一响应格式、错误码表、requireLogin 用法与测试基座用法。",
+      "inputs": [],
+      "write_set": [
+        "docs/skeleton.md"
+      ],
+      "outputs": [
+        "docs/skeleton.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "requireLogin",
+            "docs/skeleton.md"
+          ],
+          "pass_criteria": "文档存在且包含 requireLogin 用法说明，grep 退出码 0",
+          "from_criterion": "工程骨架与测试基座可维护（W1 范围）"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "全量测试回归验证",
+      "parent": "W1",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-09",
+        "N-06"
+      ],
+      "description": "在 package.json 中确认 test 脚本为 node --test tests/，并运行全部测试，确认身份模块所有用例通过、无失败。",
+      "inputs": [],
+      "write_set": [
+        "package.json"
+      ],
+      "outputs": [
+        "package.json"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "npm",
+            "test"
+          ],
+          "pass_criteria": "全部测试通过，退出码 0，无失败用例",
+          "from_criterion": "身份与权限模块整体可用（M1/C1）"
+        }
+      ],
+      "depends_on": [
+        "W1-04",
+        "W1-06",
+        "W1-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "定义条目数据模型与字段约束常量",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-04"
+      ],
+      "description": "在 src/item/model.js 中定义 D-ITEM 条目数据结构（item_id、item_type、title、category、location、event_time、description、contact、image_id、claimed、claimed_at、owner_id、removed、request_id、created_at）与字段约束常量：标题 ≤50 字、描述 ≤500 字、item_type 仅允许 found/lost、必填字段清单。只做数据结构与常量，不含校验逻辑与存储。",
+      "inputs": [],
+      "write_set": [
+        "src/item/model.js"
+      ],
+      "outputs": [
+        "src/item/model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/item/model.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出 ITEM_TYPES、REQUIRED_FIELDS、TITLE_MAX=50、DESCRIPTION_MAX=500 与 createItemShape 工厂函数",
+          "from_criterion": "F-01/F-02 条目字段与 N-04 长度上限"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "实现条目必填字段与长度校验",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-01",
+        "F-02",
+        "N-04"
+      ],
+      "description": "在 src/item/validate.js 中实现 validateItemInput(input)：逐字段检查 title/category/location/event_time/description/item_type 必填，缺失返回字段级错误码 missing_required_field 与字段名列表；title 超 50 字返回 title_too_long，description 超 500 字返回 description_too_long；item_type 非 found/lost 返回 invalid_item_type。不涉及存储与编号。",
+      "inputs": [
+        "src/item/model.js"
+      ],
+      "write_set": [
+        "src/item/validate.js"
+      ],
+      "outputs": [
+        "src/item/validate.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/item/validate.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出 validateItemInput，返回 {ok, errors:[{field, code}]} 结构",
+          "from_criterion": "F-01/F-02 缺任一必填字段返回字段级错误"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "编写必填校验与长度上限单元测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-01",
+        "F-02",
+        "N-04"
+      ],
+      "description": "在 tests/item_validate.test.js 中用 node --test 对 validateItemInput 编写用例：齐全输入通过；逐个缺失必填字段各返回对应字段级错误；title 51 字与 description 501 字被拒绝；item_type 非法被拒绝。测试直接调用 src/item/validate.js 的真实实现。",
+      "inputs": [
+        "src/item/validate.js"
+      ],
+      "write_set": [
+        "tests/item_validate.test.js"
+      ],
+      "outputs": [
+        "tests/item_validate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/item_validate.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖齐全通过、逐字段缺失、标题超长、描述超长与非法类型",
+          "from_criterion": "F-01/F-02 缺任一必填字段返回字段级错误且新增记录数为 0"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "实现唯一编号生成器",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-01"
+      ],
+      "description": "在 src/item/id.js 中实现 generateItemId()，生成全局唯一、可排序的条目编号（时间戳前缀 + 随机/递增后缀），并保证同进程连续调用不重复。仅负责编号生成，不涉及存储。",
+      "inputs": [
+        "src/item/model.js"
+      ],
+      "write_set": [
+        "src/item/id.js"
+      ],
+      "outputs": [
+        "src/item/id.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/item/id.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出 generateItemId 函数返回非空字符串",
+          "from_criterion": "F-01 创建成功生成唯一编号"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "编写唯一编号生成器单元测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-01"
+      ],
+      "description": "在 tests/item_id.test.js 中用 node --test 调用真实 generateItemId，连续生成 1000 个编号断言全部非空且集合大小等于 1000，验证唯一性。",
+      "inputs": [
+        "src/item/id.js"
+      ],
+      "write_set": [
+        "tests/item_id.test.js"
+      ],
+      "outputs": [
+        "tests/item_id.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/item_id.test.js"
+          ],
+          "pass_criteria": "用例通过，1000 次生成无重复且均为非空字符串",
+          "from_criterion": "F-01 生成唯一编号"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "实现条目内存存储与 request_id 幂等索引",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-02"
+      ],
+      "description": "在 src/item/store.js 中实现条目存储：saveItem(item)、getItemById(id)、findByRequestId(owner_id, request_id)、resetStore()。以 (owner_id, request_id) 为幂等键建立索引，重复 request_id 时返回已存在记录而不新增。仅做存储与幂等键查询，不含业务校验。",
+      "inputs": [
+        "src/item/model.js"
+      ],
+      "write_set": [
+        "src/item/store.js"
+      ],
+      "outputs": [
+        "src/item/store.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/item/store.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出 saveItem、getItemById、findByRequestId、resetStore",
+          "from_criterion": "N-02 以客户端请求标识去重"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "实现发布服务 createItem（C2 核心逻辑）",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-01",
+        "F-02",
+        "N-02"
+      ],
+      "description": "在 src/item/service.js 中实现 createItem(input)：先校验登录态（user_id 为空返回 not_logged_in），再调用 validateItemInput，再按 (owner_id, request_id) 查幂等索引，命中则返回 {item_id, created:false}，未命中则生成唯一编号、写入存储并返回 {item_id, created:true}。覆盖拾物与寻物两类条目。",
+      "inputs": [
+        "src/item/validate.js",
+        "src/item/id.js",
+        "src/item/store.js"
+      ],
+      "write_set": [
+        "src/item/service.js"
+      ],
+      "outputs": [
+        "src/item/service.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/item/service.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出 createItem，返回 {ok, item_id, created} 或 {ok:false, errors}",
+          "from_criterion": "F-01/F-02 创建成功生成唯一编号；N-02 同一标识只创建一条记录"
+        }
+      ],
+      "depends_on": [
+        "W2-02",
+        "W2-04",
+        "W2-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "编写发布服务集成测试（创建、校验失败、幂等）",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2",
+        "F-01",
+        "F-02",
+        "N-02"
+      ],
+      "description": "在 tests/item_service.test.js 中用 node --test 调用真实 createItem：齐全拾物输入返回 created:true 且 item_id 非空、getItemById 可查回且字段一致；齐全寻物输入 item_type 为 lost；缺必填字段返回字段级错误且存储条数为 0；未登录返回 not_logged_in；同一 (owner_id, request_id) 连续两次提交只创建一条记录且第二次 created:false、item_id 相同。",
+      "inputs": [
+        "src/item/service.js"
+      ],
+      "write_set": [
+        "tests/item_service.test.js"
+      ],
+      "outputs": [
+        "tests/item_service.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/item_service.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖拾物创建、寻物创建、字段级错误且零写入、未登录拒绝、request_id 幂等去重",
+          "from_criterion": "F-01/F-02 创建成功与字段级错误；N-02 重复提交只创建一条"
+        }
+      ],
+      "depends_on": [
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "编写发布幂等与并发重复提交测试",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "N-02"
+      ],
+      "description": "在 tests/item_idempotency.test.js 中用 node --test 对同一 (owner_id, request_id) 并发发起多次 createItem（Promise.all），断言存储中仅一条记录、所有返回 item_id 一致；不同 request_id 则创建多条。验证幂等键在并发下有效。",
+      "inputs": [
+        "src/item/service.js"
+      ],
+      "write_set": [
+        "tests/item_idempotency.test.js"
+      ],
+      "outputs": [
+        "tests/item_idempotency.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/item_idempotency.test.js"
+          ],
+          "pass_criteria": "并发 10 次相同 request_id 后存储条数为 1 且 item_id 全部一致；不同 request_id 创建多条",
+          "from_criterion": "N-02 同一标识重复提交只创建一条记录"
+        }
+      ],
+      "depends_on": [
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "编写条目发布模块说明文档",
+      "parent": "W2",
+      "kind": "doc",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C2"
+      ],
+      "description": "在 docs/item-publish.md 中记录 D-ITEM 字段含义、C2 输入输出与错误码（not_logged_in、missing_required_field、title_too_long、description_too_long、invalid_item_type）、request_id 幂等口径与拾物/寻物类型取值，供前端 M10 对接。",
+      "inputs": [
+        "src/item/service.js"
+      ],
+      "write_set": [
+        "docs/item-publish.md"
+      ],
+      "outputs": [
+        "docs/item-publish.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "request_id",
+            "docs/item-publish.md"
+          ],
+          "pass_criteria": "文档存在且包含 D-ITEM 字段表、C2 输入输出、错误码清单与 request_id 幂等说明",
+          "from_criterion": "C2 接口契约与 N-02 幂等口径可被前端查阅"
+        }
+      ],
+      "depends_on": [
+        "W2-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "建立查询模块目录与分页常量",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "N-04"
+      ],
+      "description": "创建 src/query 目录与分页常量文件，定义每页条数 20（PAGE_SIZE=20）与默认页码 1，供后续查询实现引用。不实现任何查询逻辑。完成定义：文件存在且导出 PAGE_SIZE=20、DEFAULT_PAGE=1。",
+      "inputs": [],
+      "write_set": [
+        "src/query/constants.js"
+      ],
+      "outputs": [
+        "src/query/constants.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/query/constants.js"
+          ],
+          "pass_criteria": "语法检查通过，文件导出 PAGE_SIZE 为 20",
+          "from_criterion": "N-04 列表默认分页每页 20 条"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "编写分页常量单元测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "N-04"
+      ],
+      "description": "编写 tests/query/constants.test.js，断言 PAGE_SIZE 等于 20、DEFAULT_PAGE 等于 1。仅验证常量，不涉及查询。",
+      "inputs": [
+        "src/query/constants.js"
+      ],
+      "write_set": [
+        "tests/query/constants.test.js"
+      ],
+      "outputs": [
+        "tests/query/constants.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/query/constants.test.js"
+          ],
+          "pass_criteria": "测试通过，断言 PAGE_SIZE=20 与 DEFAULT_PAGE=1",
+          "from_criterion": "N-04 列表默认分页每页 20 条"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现日期区间与未下架过滤工具",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-03",
+        "N-03"
+      ],
+      "description": "在 src/query/filters.js 实现纯函数：isNotRemoved(item) 判断下架标识为假；inDateRange(item, date_from, date_to) 按条目 event_time 判断落在区间内且含首含尾，任一端为空则该端不限。不实现地点/类别/关键词。完成定义：导出两个函数。",
+      "inputs": [
+        "src/query/constants.js"
+      ],
+      "write_set": [
+        "src/query/filters.js"
+      ],
+      "outputs": [
+        "src/query/filters.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/query/filters.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 isNotRemoved 与 inDateRange",
+          "from_criterion": "F-03 日期区间含首尾"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "实现地点与类别叠加过滤",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-03",
+        "N-08"
+      ],
+      "description": "在 src/query/filters.js 追加 matchLocation(item, location) 与 matchCategory(item, category)，条件为空时视为不限，非空时精确匹配地点/类别字段（“其他”参与精确匹配）。写同一文件需串行于 L3。完成定义：两个函数导出且空条件返回 true。",
+      "inputs": [
+        "src/query/filters.js"
+      ],
+      "write_set": [
+        "src/query/filters.js"
+      ],
+      "outputs": [
+        "src/query/filters.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/query/filters.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 matchLocation 与 matchCategory，空条件返回 true",
+          "from_criterion": "F-03 可叠加类别且地点匹配"
+        }
+      ],
+      "depends_on": [
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "实现关键词匹配工具",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-04"
+      ],
+      "description": "在 src/query/keyword.js 实现 matchKeyword(item, keyword)：关键词为空或仅空白时返回 true（返回全部未下架条目）；否则对 title 或 description 做包含匹配（大小写不敏感）。不涉及列表组装。完成定义：导出 matchKeyword。",
+      "inputs": [],
+      "write_set": [
+        "src/query/keyword.js"
+      ],
+      "outputs": [
+        "src/query/keyword.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/query/keyword.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 matchKeyword，空关键词返回 true",
+          "from_criterion": "F-04 空关键词返回全部未下架条目"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现列表查询主流程与分页空态",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "F-03",
+        "F-04",
+        "N-04"
+      ],
+      "description": "在 src/query/list.js 实现 queryItems(items, params)：先过滤未下架，再叠加 location/date_from/date_to/category/keyword，日期区间非法（from>to）返回 {error:'invalid_date_range'}；结果按 event_time 倒序，按 page 与 PAGE_SIZE=20 分页，返回 {items,total,empty}，empty 在 total 为 0 时为 true。消费 filters.js 与 keyword.js。完成定义：导出 queryItems。",
+      "inputs": [
+        "src/query/filters.js",
+        "src/query/keyword.js"
+      ],
+      "write_set": [
+        "src/query/list.js"
+      ],
+      "outputs": [
+        "src/query/list.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/query/list.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 queryItems，返回含 items/total/empty 或 invalid_date_range 错误",
+          "from_criterion": "C3 输出 items/total/empty 与 invalid_date_range 错误"
+        }
+      ],
+      "depends_on": [
+        "W3-04",
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "编写地点与日期区间筛选测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-03"
+      ],
+      "description": "编写 tests/query/filter.test.js，构造含图书馆/食堂/其他地点、3 月 1 日至 3 月 7 日边界内外、已下架与未下架混合的条目数据，调用 queryItems 断言：地点=图书馆且区间 3/1–3/7 的结果每条地点为图书馆、时间在区间内（含首尾），集合外记录数为 0；叠加类别后仍满足；无匹配时 empty 为 true。",
+      "inputs": [
+        "src/query/list.js"
+      ],
+      "write_set": [
+        "tests/query/filter.test.js"
+      ],
+      "outputs": [
+        "tests/query/filter.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/query/filter.test.js"
+          ],
+          "pass_criteria": "测试通过：区间含首尾、地点与类别叠加过滤正确、集合外记录数为 0、无匹配 empty 为 true",
+          "from_criterion": "F-03 地点与日期区间筛选含首尾并可叠加类别"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "编写关键词搜索测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-04"
+      ],
+      "description": "编写 tests/query/keyword.test.js，调用 queryItems 断言：给定关键词返回名称或描述包含该词的条目；空关键词返回全部未下架条目（不含已下架）；无匹配时 items 为空且 empty 为 true。",
+      "inputs": [
+        "src/query/list.js"
+      ],
+      "write_set": [
+        "tests/query/keyword.test.js"
+      ],
+      "outputs": [
+        "tests/query/keyword.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/query/keyword.test.js"
+          ],
+          "pass_criteria": "测试通过：关键词命中名称或描述、空关键词返回全部未下架、无匹配 empty 为 true",
+          "from_criterion": "F-04 关键词搜索与空关键词返回全部未下架条目"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "编写分页与非法日期区间测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C3",
+        "N-04"
+      ],
+      "description": "编写 tests/query/paging.test.js，构造 45 条未下架条目，断言第 1 页返回 20 条、第 3 页返回 5 条、total 为 45；date_from 晚于 date_to 时返回 invalid_date_range 错误。",
+      "inputs": [
+        "src/query/list.js"
+      ],
+      "write_set": [
+        "tests/query/paging.test.js"
+      ],
+      "outputs": [
+        "tests/query/paging.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/query/paging.test.js"
+          ],
+          "pass_criteria": "测试通过：每页 20 条、末页余数正确、total 正确、非法日期区间返回 invalid_date_range",
+          "from_criterion": "N-04 每页 20 条；C3 invalid_date_range 错误"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "编写查询响应时间基线测试",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "N-03"
+      ],
+      "description": "编写 tests/query/perf.test.js，构造 1 万条未下架条目，调用 queryItems 执行一次带地点与日期区间的筛选，断言耗时低于 1000ms（拟议指标，仅作基线回归）。",
+      "inputs": [
+        "src/query/list.js"
+      ],
+      "write_set": [
+        "tests/query/perf.test.js"
+      ],
+      "outputs": [
+        "tests/query/perf.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/query/perf.test.js"
+          ],
+          "pass_criteria": "测试通过：1 万条数据单次筛选耗时低于 1000ms",
+          "from_criterion": "N-03 单次筛选/搜索响应 ≤1 秒，数据量按 1 万条条目估算"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "定义详情模块数据读取接口桩",
+      "parent": "W4",
+      "kind": "stub",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-07"
+      ],
+      "description": "在 src/detail/repository.js 中定义条目读取接口：按 item_id 查询条目（含联系方式字段与 contact_read_error 标记），未找到返回 null。仅定义函数签名与返回结构，不实现存储，供后续任务替换。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/repository.js"
+      ],
+      "outputs": [
+        "src/detail/repository.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/detail/repository.js"
+          ],
+          "pass_criteria": "文件语法检查通过，导出 getItemById 函数",
+          "from_criterion": "F-07 详情页展示完整字段"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "实现联系方式展示规则",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-07",
+        "N-06"
+      ],
+      "description": "在 src/detail/contact.js 实现 resolveContactDisplay(item, loggedIn)：未登录返回空占位字符串；登录且 contact_read_error 为真返回“暂不可见”；登录且 contact 为空返回“未提供”；否则返回联系方式原文。不涉及路由与存储。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/contact.js"
+      ],
+      "outputs": [
+        "src/detail/contact.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/contact.test.js"
+          ],
+          "pass_criteria": "测试覆盖四种分支（未登录空占位、读取失败“暂不可见”、未填写“未提供”、已填写原文）全部通过",
+          "from_criterion": "F-07 未登录联系方式为空占位；未填写显示“未提供”；N-05 读取失败“暂不可见”"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "编写联系方式展示规则单测",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05"
+      ],
+      "description": "新建 tests/detail/contact.test.js，用 node:test 断言 resolveContactDisplay 在未登录、读取失败、未填写、已填写四种输入下的返回值，并断言未登录时绝不返回真实联系方式。",
+      "inputs": [],
+      "write_set": [
+        "tests/detail/contact.test.js"
+      ],
+      "outputs": [
+        "tests/detail/contact.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/contact.test.js"
+          ],
+          "pass_criteria": "全部用例通过，且存在断言未登录结果不等于原始联系方式的用例",
+          "from_criterion": "F-07 未登录可看详情但看不到联系方式；N-05 联系方式读取失败展示“暂不可见”"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "实现详情服务组装逻辑",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-07"
+      ],
+      "description": "在 src/detail/service.js 实现 getItemDetail(itemId, loggedIn, repo)：调用 repo 读取条目，未找到返回 {error:'item_not_found'}；找到则返回 {item, contact_display}，contact_display 复用 contact.js 的规则；读取异常时置 contact_read_error 并返回“暂不可见”而不抛错。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/service.js"
+      ],
+      "outputs": [
+        "src/detail/service.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/detail/service.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 getItemDetail，且未找到条目时返回 item_not_found",
+          "from_criterion": "C4 输出 item 与 contact_display，错误 item_not_found"
+        }
+      ],
+      "depends_on": [
+        "W4-01",
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "实现详情 HTTP 路由",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-07",
+        "N-06"
+      ],
+      "description": "在 src/detail/route.js 实现 GET /items/:id 处理函数：从请求上下文取 logged_in（缺省视为未登录），调用 getItemDetail，返回统一响应格式；条目不存在返回 404 与 item_not_found。不实现鉴权逻辑本身，仅消费登录态。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/route.js"
+      ],
+      "outputs": [
+        "src/detail/route.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/route.test.js"
+          ],
+          "pass_criteria": "测试中匿名请求返回 200 且 contact_display 为空占位，不存在条目返回 404 与 item_not_found",
+          "from_criterion": "F-07 未登录可看详情但看不到联系方式；C4 错误 item_not_found"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "编写详情路由接口测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-07",
+        "N-06"
+      ],
+      "description": "新建 tests/detail/route.test.js，构造内存版 repo 注入真实 service 与 route，覆盖：登录用户看到联系方式、未登录看到空占位、未填写显示“未提供”、条目不存在返回 404。夹具只提供数据，不重写业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "tests/detail/route.test.js"
+      ],
+      "outputs": [
+        "tests/detail/route.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/route.test.js"
+          ],
+          "pass_criteria": "四个场景用例全部通过，且未登录用例断言响应体不含原始联系方式",
+          "from_criterion": "F-07 详情页展示完整字段与联系方式，未登录为空占位，登录后可见"
+        }
+      ],
+      "depends_on": [
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "实现联系方式读取失败降级",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "N-05",
+        "F-07"
+      ],
+      "description": "在 src/detail/service.js 中补充异常路径：当 repo 读取联系方式抛错时，捕获并设置 contact_read_error=true，详情其余字段照常返回，contact_display 为“暂不可见”，确保浏览不被阻断。",
+      "inputs": [],
+      "write_set": [
+        "src/detail/service.js"
+      ],
+      "outputs": [
+        "src/detail/service.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/degrade.test.js"
+          ],
+          "pass_criteria": "repo 抛错时接口返回 200，contact_display 为“暂不可见”，item 字段仍完整",
+          "from_criterion": "N-05 联系方式读取失败时详情页展示“暂不可见”，不阻断浏览"
+        }
+      ],
+      "depends_on": [
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "编写降级路径测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "N-05"
+      ],
+      "description": "新建 tests/detail/degrade.test.js，注入读取联系方式即抛错的 repo，断言详情接口仍返回 200、contact_display 为“暂不可见”、标题等字段与数据一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/detail/degrade.test.js"
+      ],
+      "outputs": [
+        "tests/detail/degrade.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/degrade.test.js"
+          ],
+          "pass_criteria": "用例通过，断言状态码 200、contact_display 等于“暂不可见”、item.title 与注入数据一致",
+          "from_criterion": "N-05 联系方式读取失败展示“暂不可见”，不阻断浏览"
+        }
+      ],
+      "depends_on": [
+        "W4-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "编写详情模块说明文档",
+      "parent": "W4",
+      "kind": "doc",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-07",
+        "N-06"
+      ],
+      "description": "新建 docs/detail.md，说明 C4 输入输出、contact_display 三种取值规则、item_not_found 错误码与降级行为，供前端 M10 对接使用。",
+      "inputs": [],
+      "write_set": [
+        "docs/detail.md"
+      ],
+      "outputs": [
+        "docs/detail.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "contact_display",
+            "docs/detail.md"
+          ],
+          "pass_criteria": "文档存在且包含 contact_display 字段说明与未登录、未提供、暂不可见三种取值",
+          "from_criterion": "C4 contact_display 展示值定义；N-06 联系方式仅登录可见"
+        }
+      ],
+      "depends_on": [
+        "W4-05"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "详情模块回归测试汇总",
+      "parent": "W4",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "C4",
+        "F-07",
+        "N-05",
+        "N-06"
+      ],
+      "description": "新建 tests/detail/all.test.js，串联真实 service 与 route，覆盖登录可见、匿名不可见、未填写、读取失败降级、条目不存在五条主路径，作为本包回归入口。",
+      "inputs": [],
+      "write_set": [
+        "tests/detail/all.test.js"
+      ],
+      "outputs": [
+        "tests/detail/all.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/detail/all.test.js"
+          ],
+          "pass_criteria": "五个用例全部通过，覆盖 F-07 与 N-05 的验收点",
+          "from_criterion": "F-07 详情与联系方式展示；N-05 降级；N-06 联系方式仅登录可见"
+        }
+      ],
+      "depends_on": [
+        "W4-06",
+        "W4-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "建立认领模块目录与错误码常量",
+      "parent": "W5",
+      "kind": "scaffold",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5"
+      ],
+      "description": "创建 src/claim/ 目录与 src/claim/errors.js，定义 C5 错误码常量 not_logged_in、not_owner、item_not_found，并导出供后续任务引用。不实现业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/claim/errors.js"
+      ],
+      "outputs": [
+        "src/claim/errors.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/claim/errors.js"
+          ],
+          "pass_criteria": "文件存在且语法检查退出码为 0",
+          "from_criterion": "C5 errors 列表"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "实现认领状态存储与条件更新原语",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "N-01"
+      ],
+      "description": "实现 src/claim/store.js：基于条目存储提供 claimIfUnclaimed(itemId, userId, now) 条件更新，仅当 claimed=false 且 owner=userId 时写入 claimed=true 与 claimedAt，返回更新结果；已认领时返回原 claimedAt 不覆盖。",
+      "inputs": [],
+      "write_set": [
+        "src/claim/store.js"
+      ],
+      "outputs": [
+        "src/claim/store.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/claim/store.js"
+          ],
+          "pass_criteria": "语法检查通过且导出 claimIfUnclaimed 函数",
+          "from_criterion": "N-01 条件更新 + 首次认领时间"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "实现 C5 标记已认领服务（身份与归属校验）",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "F-05",
+        "N-06"
+      ],
+      "description": "实现 src/claim/service.js 的 markClaimed({user_id, item_id})：未登录返回 not_logged_in；条目不存在返回 item_not_found；非发布者返回 not_owner；通过后调用 store 条件更新，返回 {claimed, claimed_at}。",
+      "inputs": [],
+      "write_set": [
+        "src/claim/service.js"
+      ],
+      "outputs": [
+        "src/claim/service.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/claim/service.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 markClaimed 且覆盖三类错误分支",
+          "from_criterion": "F-05 非发布者调用被拒绝；N-06 服务端校验身份"
+        }
+      ],
+      "depends_on": [
+        "W5-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现 C5 接口适配层与响应格式",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5"
+      ],
+      "description": "实现 src/claim/handler.js：接收请求上下文，调用 service.markClaimed，按统一响应格式返回成功 {claimed, claimed_at} 或错误码，不修改业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/claim/handler.js"
+      ],
+      "outputs": [
+        "src/claim/handler.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/claim/handler.js"
+          ],
+          "pass_criteria": "语法检查通过，导出 handler 且成功/错误分支均有返回结构",
+          "from_criterion": "C5 输入输出契约"
+        }
+      ],
+      "depends_on": [
+        "W5-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "编写认领权限与归属单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-05",
+        "N-06"
+      ],
+      "description": "新增 tests/claim_permission.test.js：覆盖未登录 not_logged_in、条目不存在 item_not_found、非发布者 not_owner、发布者本人成功置位四种场景，调用真实 service。",
+      "inputs": [],
+      "write_set": [
+        "tests/claim_permission.test.js"
+      ],
+      "outputs": [
+        "tests/claim_permission.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/claim_permission.test.js"
+          ],
+          "pass_criteria": "全部用例通过，非发布者返回 not_owner 且记录 claimed 仍为 false",
+          "from_criterion": "F-05 用户 B 无法置位且直接调用被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W5-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "编写重复置位幂等单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "N-01",
+        "F-05"
+      ],
+      "description": "新增 tests/claim_idempotent.test.js：同一用户对同一条目连续两次置位，断言第二次成功且 claimed_at 与第一次完全一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/claim_idempotent.test.js"
+      ],
+      "outputs": [
+        "tests/claim_idempotent.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/claim_idempotent.test.js"
+          ],
+          "pass_criteria": "两次调用均成功，claimed_at 字符串相等",
+          "from_criterion": "F-05 第二次返回成功且认领时间与第一次一致"
+        }
+      ],
+      "depends_on": [
+        "W5-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "编写并发重复置位单测",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "N-01"
+      ],
+      "description": "新增 tests/claim_concurrent.test.js：并发发起多次置位请求（Promise.all），断言只产生一次状态变更，claimed_at 唯一且等于首次写入值。",
+      "inputs": [],
+      "write_set": [
+        "tests/claim_concurrent.test.js"
+      ],
+      "outputs": [
+        "tests/claim_concurrent.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/claim_concurrent.test.js"
+          ],
+          "pass_criteria": "并发调用后 claimed 为 true，所有返回的 claimed_at 相同",
+          "from_criterion": "N-01 并发重复置位只产生一次状态变更"
+        }
+      ],
+      "depends_on": [
+        "W5-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "编写接口适配层契约测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5"
+      ],
+      "description": "新增 tests/claim_handler.test.js：通过 handler 走通成功与 not_owner 两条路径，断言响应结构与错误码符合 C5 契约。",
+      "inputs": [],
+      "write_set": [
+        "tests/claim_handler.test.js"
+      ],
+      "outputs": [
+        "tests/claim_handler.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/claim_handler.test.js"
+          ],
+          "pass_criteria": "成功响应含 claimed 与 claimed_at，失败响应含 not_owner 错误码",
+          "from_criterion": "C5 输出契约"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "补充认领状态对列表/详情可见性的集成测试",
+      "parent": "W5",
+      "kind": "integration",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "F-05",
+        "C5"
+      ],
+      "description": "新增 tests/claim_visibility.test.js：用户 A 置位后，以用户 B 视角读取条目数据，断言 claimed 为 true 且 claimed_at 非空，验证状态写入被查询侧消费。",
+      "inputs": [],
+      "write_set": [
+        "tests/claim_visibility.test.js"
+      ],
+      "outputs": [
+        "tests/claim_visibility.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/claim_visibility.test.js"
+          ],
+          "pass_criteria": "B 视角读取到 claimed=true 且 claimed_at 与 A 置位结果一致",
+          "from_criterion": "F-05 用户 B 在列表与详情看到已认领"
+        }
+      ],
+      "depends_on": [
+        "W5-03",
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "编写认领模块说明文档",
+      "parent": "W5",
+      "kind": "doc",
+      "module": "M5",
+      "sources": [
+        "M5",
+        "C5",
+        "N-01"
+      ],
+      "description": "新增 docs/claim.md：说明 C5 输入输出、错误码、条件更新与幂等口径（首次认领时间不变、不支持撤销），并记录对应验收命令。",
+      "inputs": [],
+      "write_set": [
+        "docs/claim.md"
+      ],
+      "outputs": [
+        "docs/claim.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "claimIfUnclaimed",
+            "docs/claim.md"
+          ],
+          "pass_criteria": "文档存在且包含条件更新与幂等说明",
+          "from_criterion": "N-01 一致性约束说明"
+        }
+      ],
+      "depends_on": [
+        "W5-04"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "定义配置项数据文件与读取函数",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M9",
+      "sources": [
+        "M9",
+        "C9",
+        "N-08"
+      ],
+      "description": "在 src/config.js 中定义地点列表与物品类别列表（D-CONFIG），并提供 getLocations()/getCategories() 读取函数，数据与页面逻辑解耦，新增地点只需改数据。",
+      "inputs": [],
+      "write_set": [
+        "src/config.js"
+      ],
+      "outputs": [
+        "src/config.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/config.js"
+          ],
+          "pass_criteria": "node --check 退出码为 0，文件语法正确",
+          "from_criterion": "N-08 地点列表与物品类别为可配置项"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "编写配置项单元测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M9",
+      "sources": [
+        "M9",
+        "C9",
+        "N-08"
+      ],
+      "description": "新建 tests/config.test.js，断言 getLocations()/getCategories() 返回非空字符串数组且包含“图书馆”，并验证数据来自配置常量而非硬编码在读取函数内（修改数据源后读取结果随之变化）。",
+      "inputs": [],
+      "write_set": [
+        "tests/config.test.js"
+      ],
+      "outputs": [
+        "tests/config.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/config.test.js"
+          ],
+          "pass_criteria": "测试全部通过，地点与类别读取结果非空且包含“图书馆”",
+          "from_criterion": "N-08 新增地点不需改动页面逻辑"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "实现我的发布查询函数",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C6",
+        "F-06"
+      ],
+      "description": "在 src/myItems.js 中实现 listMyItems(userId, store)：按发布者标识过滤条目，返回当前用户创建的拾物与寻物记录，每条含 item_id、item_type、title、claimed 状态；未登录（userId 为空）抛出 not_logged_in 错误。",
+      "inputs": [],
+      "write_set": [
+        "src/myItems.js"
+      ],
+      "outputs": [
+        "src/myItems.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/myItems.js"
+          ],
+          "pass_criteria": "node --check 退出码为 0，文件语法正确",
+          "from_criterion": "F-06 列表只含当前登录用户创建的记录"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "我的发布过滤与类型/认领状态字段测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C6",
+        "F-06"
+      ],
+      "description": "新建 tests/myItems.test.js，构造多用户条目数据，断言 listMyItems 只返回当前用户记录、他人记录数为 0，且每条含 item_type 与 claimed 字段。",
+      "inputs": [],
+      "write_set": [
+        "tests/myItems.test.js"
+      ],
+      "outputs": [
+        "tests/myItems.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/myItems.test.js"
+          ],
+          "pass_criteria": "测试通过：返回集合仅含当前用户记录，字段 item_type 与 claimed 存在",
+          "from_criterion": "F-06 列表展示每条记录的拾物/丢失类型与认领状态"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "我的发布未登录拒绝测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C6",
+        "F-09",
+        "N-06"
+      ],
+      "description": "在 tests/myItems.auth.test.js 中断言 listMyItems 在 userId 为空时抛出 not_logged_in，且不返回任何条目数据。",
+      "inputs": [],
+      "write_set": [
+        "tests/myItems.auth.test.js"
+      ],
+      "outputs": [
+        "tests/myItems.auth.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/myItems.auth.test.js"
+          ],
+          "pass_criteria": "测试通过：空 userId 抛出 not_logged_in，返回条目数为 0",
+          "from_criterion": "F-09 使用登录身份后才能发布、标记认领；C6 错误 not_logged_in"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "我的发布对接认领状态读取",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C6",
+        "F-05",
+        "F-06"
+      ],
+      "description": "在 src/myItems.js 中补充：对拾物条目读取 claimed/claimed_at 字段并透出，确保“我的发布”展示的认领状态与条目数据一致；不实现置位逻辑（属 W5）。",
+      "inputs": [],
+      "write_set": [
+        "src/myItems.js"
+      ],
+      "outputs": [
+        "src/myItems.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/myItems.claim.test.js"
+          ],
+          "pass_criteria": "测试通过：已认领条目在结果中 claimed=true 且带 claimed_at，未认领为 false",
+          "from_criterion": "F-06 用户可对自己的拾物条目执行 F-05 标记已认领"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "认领状态透出测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C6",
+        "F-05",
+        "F-06"
+      ],
+      "description": "新建 tests/myItems.claim.test.js，构造已认领/未认领条目，断言 listMyItems 返回的 claimed 与 claimed_at 与数据源一致。",
+      "inputs": [],
+      "write_set": [
+        "tests/myItems.claim.test.js"
+      ],
+      "outputs": [
+        "tests/myItems.claim.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/myItems.claim.test.js"
+          ],
+          "pass_criteria": "测试通过：claimed 与 claimed_at 字段与数据源一致",
+          "from_criterion": "F-06 列表展示认领状态"
+        }
+      ],
+      "depends_on": [
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "我的发布接口包装（C6 出入口）",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C6",
+        "F-06",
+        "N-06"
+      ],
+      "description": "在 src/myItemsApi.js 中实现 C6 接口包装：入参 user_id，调用 listMyItems 并返回 {items}，未登录返回 not_logged_in 错误码，不依赖前端隐藏按钮。",
+      "inputs": [],
+      "write_set": [
+        "src/myItemsApi.js"
+      ],
+      "outputs": [
+        "src/myItemsApi.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/myItemsApi.js"
+          ],
+          "pass_criteria": "node --check 退出码为 0，文件语法正确",
+          "from_criterion": "C6 输入 user_id，输出 items，错误 not_logged_in"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "C6 接口契约测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "C6",
+        "F-06",
+        "N-06"
+      ],
+      "description": "新建 tests/myItemsApi.test.js，断言 C6 包装对合法 user_id 返回 items 数组，对空 user_id 返回 not_logged_in 错误码，且不泄露他人记录。",
+      "inputs": [],
+      "write_set": [
+        "tests/myItemsApi.test.js"
+      ],
+      "outputs": [
+        "tests/myItemsApi.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/myItemsApi.test.js"
+          ],
+          "pass_criteria": "测试通过：合法入参返回 items，空入参返回 not_logged_in",
+          "from_criterion": "C6 错误 not_logged_in；F-06 他人记录不可见"
+        }
+      ],
+      "depends_on": [
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "配置项与我的发布集成测试",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M6",
+      "sources": [
+        "M6",
+        "M9",
+        "C6",
+        "C9",
+        "F-06",
+        "N-08"
+      ],
+      "description": "新建 tests/w6.integration.test.js，串联 getLocations/getCategories 与 listMyItems：用配置中的地点构造条目，断言我的发布结果中的地点均来自配置列表，且新增一个地点后读取结果随之变化。",
+      "inputs": [],
+      "write_set": [
+        "tests/w6.integration.test.js"
+      ],
+      "outputs": [
+        "tests/w6.integration.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/w6.integration.test.js"
+          ],
+          "pass_criteria": "测试通过：条目地点来自配置，新增地点后 getLocations 结果包含新地点",
+          "from_criterion": "N-08 新增地点不需改动页面逻辑；F-06 我的发布记录可见"
+        }
+      ],
+      "depends_on": [
+        "W6-02",
+        "W6-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-01",
+      "title": "搭建图片与举报模块目录与配置骨架",
+      "parent": "W7",
+      "kind": "scaffold",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "M8",
+        "C7",
+        "C8"
+      ],
+      "description": "创建 src/image/、src/report/ 目录及 index.js 入口占位，新增 config/media.json 声明允许的图片类型（image/jpeg、image/png、image/webp）与大小上限 5MB 字节数。仅搭骨架，不实现业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/image/index.js",
+        "config/media.json"
+      ],
+      "outputs": [
+        "src/image/index.js",
+        "config/media.json"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/image/index.js"
+          ],
+          "pass_criteria": "文件存在且语法检查通过",
+          "from_criterion": "N-04 图片单张 ≤5MB 与类型约束需可配置"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "image/png",
+            "config/media.json"
+          ],
+          "pass_criteria": "配置文件包含允许类型与大小上限字段",
+          "from_criterion": "F-08 非图片类型被拒绝"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-02",
+      "title": "实现图片类型与大小校验函数",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "N-04"
+      ],
+      "description": "在 src/image/validate.js 实现 validateImage(imageType, sizeBytes)：类型不在允许列表返回 {ok:false, error:'type_not_allowed'}；sizeBytes 超过 5MB 返回 {ok:false, error:'size_exceeded'}；合法返回 {ok:true}。从 config/media.json 读取允许类型与上限。",
+      "inputs": [
+        "config/media.json"
+      ],
+      "write_set": [
+        "src/image/validate.js"
+      ],
+      "outputs": [
+        "src/image/validate.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/image/validate.js"
+          ],
+          "pass_criteria": "语法检查通过",
+          "from_criterion": "F-08 类型与大小校验"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/image_validate.test.js"
+          ],
+          "pass_criteria": "测试覆盖合法类型、非法类型、超限大小三种情况且全部通过",
+          "from_criterion": "F-08 给定图片超过大小上限或类型不符则被拒绝并提示"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-03",
+      "title": "编写图片校验单元测试",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "F-08",
+        "N-04"
+      ],
+      "description": "新增 tests/image_validate.test.js，直接调用 src/image/validate.js 的 validateImage，断言：jpeg 合法通过；text/plain 返回 type_not_allowed；5MB+1 字节返回 size_exceeded；恰好 5MB 通过。",
+      "inputs": [
+        "src/image/validate.js"
+      ],
+      "write_set": [
+        "tests/image_validate.test.js"
+      ],
+      "outputs": [
+        "tests/image_validate.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/image_validate.test.js"
+          ],
+          "pass_criteria": "全部用例通过，且至少包含 4 个断言场景",
+          "from_criterion": "F-08 类型不符或超出大小上限被拒绝并提示"
+        }
+      ],
+      "depends_on": [
+        "W7-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-04",
+      "title": "实现图片存储适配层与缩略图回显",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "N-05"
+      ],
+      "description": "在 src/image/store.js 实现 saveImage(userId, itemId, content, type) 与 getThumbnail(imageId)：存储成功返回 {image_id, thumbnail_url}；存储不可用（注入 storageAvailable=false）时抛出 storage_unavailable 错误，不写入任何记录。",
+      "inputs": [
+        "src/image/validate.js"
+      ],
+      "write_set": [
+        "src/image/store.js"
+      ],
+      "outputs": [
+        "src/image/store.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/image/store.js"
+          ],
+          "pass_criteria": "语法检查通过",
+          "from_criterion": "C7 输出 image_id 与 thumbnail_url"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/image_store.test.js"
+          ],
+          "pass_criteria": "存储成功返回 image_id 与 thumbnail_url；storageAvailable=false 时抛 storage_unavailable",
+          "from_criterion": "N-05 图片存储不可用时上传失败"
+        }
+      ],
+      "depends_on": [
+        "W7-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-05",
+      "title": "实现图片上传接口 C7 并串联校验与存储",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "N-05"
+      ],
+      "description": "在 src/image/upload.js 实现 uploadImage({user_id, item_id, image_content, image_type})：未登录返回 not_logged_in；先调 validateImage，失败返回对应错误；再调 saveImage，成功返回 {image_id, thumbnail_url}；存储不可用返回 storage_unavailable 且不产生图片记录。",
+      "inputs": [
+        "src/image/store.js"
+      ],
+      "write_set": [
+        "src/image/upload.js"
+      ],
+      "outputs": [
+        "src/image/upload.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/image/upload.js"
+          ],
+          "pass_criteria": "语法检查通过",
+          "from_criterion": "C7 接口错误码 not_logged_in/type_not_allowed/size_exceeded/storage_unavailable"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/image_upload.test.js"
+          ],
+          "pass_criteria": "未登录、类型不符、超限、存储不可用、成功五类场景均返回预期结果",
+          "from_criterion": "F-08 上传成功可回显，失败被拒绝并提示"
+        }
+      ],
+      "depends_on": [
+        "W7-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-06",
+      "title": "编写图片上传接口测试",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "N-05"
+      ],
+      "description": "新增 tests/image_upload.test.js，调用 src/image/upload.js 的 uploadImage，断言：未登录返回 not_logged_in；text/plain 返回 type_not_allowed；6MB 返回 size_exceeded；storageAvailable=false 返回 storage_unavailable；合法请求返回 image_id 与 thumbnail_url。",
+      "inputs": [
+        "src/image/upload.js"
+      ],
+      "write_set": [
+        "tests/image_upload.test.js"
+      ],
+      "outputs": [
+        "tests/image_upload.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/image_upload.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖 5 类场景",
+          "from_criterion": "F-08 与 N-05 的上传成功/失败口径"
+        }
+      ],
+      "depends_on": [
+        "W7-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-07",
+      "title": "实现举报留存接口 C8",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-10"
+      ],
+      "description": "在 src/report/create.js 实现 createReport({user_id, item_id, reason})：未登录返回 not_logged_in；条目不存在返回 item_not_found；成功生成 report_id 并写入内存存储，返回 {report_id, saved:true}；不修改条目下架状态。",
+      "inputs": [],
+      "write_set": [
+        "src/report/create.js"
+      ],
+      "outputs": [
+        "src/report/create.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/report/create.js"
+          ],
+          "pass_criteria": "语法检查通过",
+          "from_criterion": "C8 错误码 not_logged_in/item_not_found"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/report_create.test.js"
+          ],
+          "pass_criteria": "未登录被拒绝；不存在的条目返回 item_not_found；合法请求返回 report_id 且 saved 为 true",
+          "from_criterion": "F-10 登录用户对某条目发起举报则举报记录被留存"
+        }
+      ],
+      "depends_on": [
+        "W7-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-08",
+      "title": "实现举报记录查询接口",
+      "parent": "W7",
+      "kind": "impl",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-10"
+      ],
+      "description": "在 src/report/query.js 实现 listReports({item_id}) 与 getReport(report_id)：返回已留存的举报记录（含 report_id、item_id、reason、created_at），未找到返回空数组或 null；不返回下架判定字段。",
+      "inputs": [
+        "src/report/create.js"
+      ],
+      "write_set": [
+        "src/report/query.js"
+      ],
+      "outputs": [
+        "src/report/query.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/report/query.js"
+          ],
+          "pass_criteria": "语法检查通过",
+          "from_criterion": "F-10 举报记录可查询"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/report_query.test.js"
+          ],
+          "pass_criteria": "创建举报后按 item_id 查询能取到该记录，且记录不含下架字段",
+          "from_criterion": "F-10 举报记录被留存且可查询，本版不判定下架"
+        }
+      ],
+      "depends_on": [
+        "W7-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-09",
+      "title": "编写举报留存与查询测试",
+      "parent": "W7",
+      "kind": "test",
+      "module": "M8",
+      "sources": [
+        "M8",
+        "C8",
+        "F-10"
+      ],
+      "description": "新增 tests/report_flow.test.js，串联 createReport 与 listReports：断言举报留存后可查询、report_id 唯一、条目下架状态未被修改；并覆盖未登录与条目不存在错误。",
+      "inputs": [
+        "src/report/query.js"
+      ],
+      "write_set": [
+        "tests/report_flow.test.js"
+      ],
+      "outputs": [
+        "tests/report_flow.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/report_flow.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖留存、查询、未登录、条目不存在四类场景",
+          "from_criterion": "F-10 举报记录留存与可查询"
+        }
+      ],
+      "depends_on": [
+        "W7-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W7-10",
+      "title": "编写图片上传失败不阻断无图发布的集成测试",
+      "parent": "W7",
+      "kind": "integration",
+      "module": "M7",
+      "sources": [
+        "M7",
+        "C7",
+        "F-08",
+        "N-05"
+      ],
+      "description": "新增 tests/image_degrade.test.js，模拟存储不可用调用 uploadImage 返回 storage_unavailable，随后调用条目发布模块（src/item/create.js 的 createItem）不带 image_id 仍成功创建记录，断言记录存在且 image_id 为空。",
+      "inputs": [
+        "src/image/upload.js"
+      ],
+      "write_set": [
+        "tests/image_degrade.test.js"
+      ],
+      "outputs": [
+        "tests/image_degrade.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/image_degrade.test.js"
+          ],
+          "pass_criteria": "存储不可用时上传失败，但无图发布仍成功且记录 image_id 为空",
+          "from_criterion": "N-05 图片存储不可用时图片上传失败但拾物/丢失信息仍可无图提交"
+        }
+      ],
+      "depends_on": [
+        "W7-05",
+        "W7-06"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-01",
+      "title": "初始化小程序前端目录与页面骨架文件",
+      "parent": "W8",
+      "kind": "scaffold",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "F-01"
+      ],
+      "description": "在 miniprogram/ 下创建 app.json、app.js 与 pages 目录结构（list、detail、publish、mine、report 五个页面各含 .js/.wxml/.json 占位），app.json 注册全部页面路由。不实现任何业务逻辑，只保证结构存在且可被引用。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/app.json",
+        "miniprogram/app.js"
+      ],
+      "outputs": [
+        "miniprogram/app.json",
+        "miniprogram/app.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "miniprogram/app.js"
+          ],
+          "pass_criteria": "命令退出码为 0，app.js 语法合法",
+          "from_criterion": "M10 前端工程可加载"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "pages/list/list",
+            "miniprogram/app.json"
+          ],
+          "pass_criteria": "app.json 中注册了 list 页面路由，grep 退出码为 0",
+          "from_criterion": "M10 页面路由注册"
+        }
+      ],
+      "depends_on": [
+        "W1-05",
+        "W2-07",
+        "W3-06",
+        "W4-07",
+        "W5-04",
+        "W6-01",
+        "W6-08",
+        "W7-05",
+        "W7-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-02",
+      "title": "封装前端请求层与统一错误提示",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "N-09",
+        "F-09"
+      ],
+      "description": "在 miniprogram/utils/request.js 中封装 wx.request 调用：统一拼接后端地址、注入登录态、解析统一响应格式与错误码；网络离线或请求失败时返回明确失败结果并触发提示文案，不做静默排队。仅本文件，不写页面。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/utils/request.js"
+      ],
+      "outputs": [
+        "miniprogram/utils/request.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "miniprogram/utils/request.js"
+          ],
+          "pass_criteria": "命令退出码为 0，请求层语法合法",
+          "from_criterion": "N-09 离线明确失败提示"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "offline",
+            "miniprogram/utils/request.js"
+          ],
+          "pass_criteria": "文件中存在离线失败分支标识，grep 退出码为 0",
+          "from_criterion": "N-09 离线时明确提示失败"
+        }
+      ],
+      "depends_on": [
+        "W8-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-03",
+      "title": "实现列表页加载与分页展示",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "F-03",
+        "F-04",
+        "N-04"
+      ],
+      "description": "在 pages/list/list.js 与 list.wxml 中调用 C3 列表接口，渲染条目卡片（类型、名称、地点、时间、认领状态），默认每页 20 条并支持触底加载下一页。不实现筛选与搜索交互。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/list/list.js"
+      ],
+      "outputs": [
+        "miniprogram/pages/list/list.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "miniprogram/pages/list/list.js"
+          ],
+          "pass_criteria": "命令退出码为 0，列表页脚本语法合法",
+          "from_criterion": "F-03 列表展示"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "page",
+            "miniprogram/pages/list/list.js"
+          ],
+          "pass_criteria": "脚本中包含分页参数处理，grep 退出码为 0",
+          "from_criterion": "N-04 默认每页 20 条分页"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-04",
+      "title": "实现列表页地点与日期筛选交互",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "F-03",
+        "N-08"
+      ],
+      "description": "在 pages/list/list.js 中增加筛选区：地点选项来自 C9 配置接口、日期区间选择器、类别叠加选择，变更后带 location/date_from/date_to/category 重新请求 C3 并刷新列表。地点列表不硬编码在页面。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/list/list.js"
+      ],
+      "outputs": [
+        "miniprogram/pages/list/list.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "miniprogram/pages/list/list.js"
+          ],
+          "pass_criteria": "命令退出码为 0，筛选逻辑语法合法",
+          "from_criterion": "F-03 按地点与日期筛选"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "date_from",
+            "miniprogram/pages/list/list.js"
+          ],
+          "pass_criteria": "脚本中向 C3 传递日期区间参数，grep 退出码为 0",
+          "from_criterion": "F-03 日期区间含首尾筛选"
+        }
+      ],
+      "depends_on": [
+        "W8-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-05",
+      "title": "实现列表页关键词搜索与空态展示",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "F-04"
+      ],
+      "description": "在 pages/list/list.js 与 list.wxml 中增加搜索框，输入关键词调用 C3 的 keyword 参数；空关键词请求全部未下架条目；接口返回 empty=true 时渲染“暂无结果”空态。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/list/list.js"
+      ],
+      "outputs": [
+        "miniprogram/pages/list/list.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "miniprogram/pages/list/list.js"
+          ],
+          "pass_criteria": "命令退出码为 0，搜索逻辑语法合法",
+          "from_criterion": "F-04 关键词搜索"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "暂无结果",
+            "miniprogram/pages/list/list.js"
+          ],
+          "pass_criteria": "脚本中存在“暂无结果”空态文案，grep 退出码为 0",
+          "from_criterion": "F-04 无匹配展示空状态"
+        }
+      ],
+      "depends_on": [
+        "W8-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-06",
+      "title": "实现详情页与联系方式按登录态展示",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "F-07",
+        "N-05",
+        "N-06"
+      ],
+      "description": "在 pages/detail/detail.js 与 detail.wxml 中调用 C4 详情接口，展示完整字段；按接口返回的 contact_display 渲染联系方式（未登录空占位、未填写“未提供”、读取失败“暂不可见”），未登录时页面提供登录引导入口。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/detail/detail.js"
+      ],
+      "outputs": [
+        "miniprogram/pages/detail/detail.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "miniprogram/pages/detail/detail.js"
+          ],
+          "pass_criteria": "命令退出码为 0，详情页脚本语法合法",
+          "from_criterion": "F-07 详情展示完整字段"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "contact_display",
+            "miniprogram/pages/detail/detail.js"
+          ],
+          "pass_criteria": "脚本使用 contact_display 决定联系方式展示，grep 退出码为 0",
+          "from_criterion": "F-07 未登录联系方式为空占位"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-07",
+      "title": "实现发布页表单与未登录引导登录",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "F-01",
+        "F-02",
+        "F-09"
+      ],
+      "description": "在 pages/publish/publish.js 与 publish.wxml 中实现拾物/寻物切换表单（名称、类别、地点、时间、描述、联系方式、可选图片），提交时生成 request_id 调用 C2；未登录时点击发布跳转登录引导且不发起任何写请求；提交失败展示字段级错误。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/publish/publish.js"
+      ],
+      "outputs": [
+        "miniprogram/pages/publish/publish.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "miniprogram/pages/publish/publish.js"
+          ],
+          "pass_criteria": "命令退出码为 0，发布页脚本语法合法",
+          "from_criterion": "F-01/F-02 发布表单"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "request_id",
+            "miniprogram/pages/publish/publish.js"
+          ],
+          "pass_criteria": "提交时携带客户端 request_id，grep 退出码为 0",
+          "from_criterion": "N-02 发布幂等请求标识"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "login",
+            "miniprogram/pages/publish/publish.js"
+          ],
+          "pass_criteria": "未登录分支存在登录引导逻辑，grep 退出码为 0",
+          "from_criterion": "F-09 未登录点击发布被引导登录"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-08",
+      "title": "实现我的发布页与标记已认领操作",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "F-05",
+        "F-06"
+      ],
+      "description": "在 pages/mine/mine.js 与 mine.wxml 中调用 C6 展示当前用户记录及类型与认领状态，仅对自己的拾物条目显示“标记已认领”按钮，点击调用 C5 并刷新状态；他人记录不渲染操作入口。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/mine/mine.js"
+      ],
+      "outputs": [
+        "miniprogram/pages/mine/mine.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "miniprogram/pages/mine/mine.js"
+          ],
+          "pass_criteria": "命令退出码为 0，我的发布页脚本语法合法",
+          "from_criterion": "F-06 我的发布管理"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "claimed",
+            "miniprogram/pages/mine/mine.js"
+          ],
+          "pass_criteria": "脚本中渲染并更新认领状态，grep 退出码为 0",
+          "from_criterion": "F-05 标记已认领后显示已认领"
+        }
+      ],
+      "depends_on": [
+        "W8-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-09",
+      "title": "实现举报入口与图片上传交互",
+      "parent": "W8",
+      "kind": "impl",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "F-08",
+        "F-10"
+      ],
+      "description": "在 pages/report/report.js 中实现登录用户对条目提交举报（调用 C8，展示留存成功）；在 pages/publish/publish.js 中接入 wx.chooseImage 后调用 C7 上传，类型或大小不符时提示且允许无图继续保存。",
+      "inputs": [],
+      "write_set": [
+        "miniprogram/pages/report/report.js"
+      ],
+      "outputs": [
+        "miniprogram/pages/report/report.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "miniprogram/pages/report/report.js"
+          ],
+          "pass_criteria": "命令退出码为 0，举报页脚本语法合法",
+          "from_criterion": "F-10 举报记录留存"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "size_exceeded",
+            "miniprogram/pages/report/report.js"
+          ],
+          "pass_criteria": "脚本处理图片超限错误码并提示，grep 退出码为 0",
+          "from_criterion": "F-08 超出大小上限被拒绝并提示"
+        }
+      ],
+      "depends_on": [
+        "W8-07"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W8-10",
+      "title": "编写前端核心路径端到端验收测试",
+      "parent": "W8",
+      "kind": "test",
+      "module": "M10",
+      "sources": [
+        "M10",
+        "F-01",
+        "F-03",
+        "F-05",
+        "F-07",
+        "F-09"
+      ],
+      "description": "在 tests/frontend_flow.test.js 中用 node --test 与模拟 wx 环境驱动真实页面脚本，覆盖：未登录发布被引导登录且无写请求、筛选参数传递、详情联系方式空占位、我的发布仅含本人记录并可标记已认领、离线时提示失败。测试消费页面脚本，不重写业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "tests/frontend_flow.test.js"
+      ],
+      "outputs": [
+        "tests/frontend_flow.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/frontend_flow.test.js"
+          ],
+          "pass_criteria": "全部用例通过，退出码为 0",
+          "from_criterion": "F-01/F-03/F-05/F-07/F-09 核心路径端到端验收"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "offline",
+            "tests/frontend_flow.test.js"
+          ],
+          "pass_criteria": "测试包含离线失败提示用例，grep 退出码为 0",
+          "from_criterion": "N-09 离线时明确提示失败"
+        }
+      ],
+      "depends_on": [
+        "W8-05",
+        "W8-06",
+        "W8-08",
+        "W8-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "工程骨架与测试基座",
+      "module": "M1",
+      "summary": "搭建小程序前端与后端工程骨架、统一错误码与响应格式、测试基座（单元/接口测试与测试数据构造），并落地登录态校验与身份识别（C1），为后续各模块提供身份上下文。",
+      "sources": [
+        "M1",
+        "C1",
+        "F-09",
+        "N-06"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "条目数据模型与发布能力",
+      "module": "M2",
+      "summary": "建立条目数据模型（D-ITEM）与发布接口 C2：必填校验、标题/描述长度上限、唯一编号生成、按 request_id 实现发布幂等，覆盖拾物与寻物两类条目。",
+      "sources": [
+        "M2",
+        "C2",
+        "F-01",
+        "F-02",
+        "N-02",
+        "N-04"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "列表筛选与关键词搜索",
+      "module": "M3",
+      "summary": "实现条目查询接口 C3：未下架条目列表、地点与日期区间（含首尾）叠加类别筛选、关键词匹配名称或描述、分页每页 20 条与空态标识。",
+      "sources": [
+        "M3",
+        "C3",
+        "F-03",
+        "F-04",
+        "N-03",
+        "N-04"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "详情与联系方式展示",
+      "module": "M4",
+      "summary": "实现详情接口 C4：返回条目完整字段，按登录态决定联系方式展示（未登录空占位、未填写“未提供”、读取失败“暂不可见”）。",
+      "sources": [
+        "M4",
+        "C4",
+        "F-07",
+        "N-05",
+        "N-06"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "认领状态写入",
+      "module": "M5",
+      "summary": "实现标记已认领接口 C5：发布者本人校验、条件更新保证并发只产生一次状态变更、重复置位幂等且认领时间以首次写入为准。",
+      "sources": [
+        "M5",
+        "C5",
+        "F-05",
+        "N-01",
+        "N-06"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "我的发布与配置项",
+      "module": "M6",
+      "summary": "实现我的发布接口 C6（按当前用户过滤其拾物与寻物记录及认领状态），并提供可配置的地点列表与物品类别（M9/C9/D-CONFIG），新增地点无需改动页面逻辑。",
+      "sources": [
+        "M6",
+        "C6",
+        "M9",
+        "C9",
+        "F-06",
+        "N-08"
+      ]
+    },
+    {
+      "code": "W7",
+      "title": "图片上传与举报留存",
+      "module": "M7",
+      "summary": "实现图片上传接口 C7（类型与 ≤5MB 大小校验、缩略图回显、存储不可用时失败但不阻断无图保存）与举报留存接口 C8（登录用户提交、记录可查询）。",
+      "sources": [
+        "M7",
+        "C7",
+        "M8",
+        "C8",
+        "F-08",
+        "F-10",
+        "N-04",
+        "N-05"
+      ]
+    },
+    {
+      "code": "W8",
+      "title": "小程序前端界面与端到端验收",
+      "module": "M10",
+      "summary": "实现列表、筛选、搜索、详情、发布、我的发布、举报等界面与未登录引导登录、离线失败提示，串联各接口完成核心路径端到端验收与兼容性走查。",
+      "sources": [
+        "M10",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-10",
+        "N-07",
+        "N-09"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
