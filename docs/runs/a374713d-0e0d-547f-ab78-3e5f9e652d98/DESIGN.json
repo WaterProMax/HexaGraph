@@ -1,0 +1,167 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "页面结构与样式",
+      "responsibility": "提供单文件 HTML 的静态骨架：居中显示的数值文本区域（带 aria-live=\"polite\"）与唯一一个原生 <button>「+1」按钮，样式内联于文件内，无任何外部 <script src> 或 <link href>。",
+      "sources": [
+        "F-01",
+        "F-04",
+        "N-04",
+        "N-05",
+        "N-06"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "计数逻辑与渲染",
+      "responsibility": "在内存中维护计数值（初始 0），为「+1」按钮绑定点击监听，每次点击将计数加一并同步更新数值文本；不写入任何持久化存储，刷新后自然回到 0。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "N-01",
+        "N-02",
+        "N-06"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D1",
+        "D2"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "counter_display",
+          "type": "HTMLElement",
+          "required": true,
+          "description": "显示计数值的文本区域，带 aria-live=\"polite\"，初始文本为 0"
+        },
+        {
+          "name": "increment_button",
+          "type": "HTMLButtonElement",
+          "required": true,
+          "description": "页面上唯一的原生「+1」按钮，可 Tab 聚焦与键盘触发"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "click_event",
+          "type": "Event",
+          "required": true,
+          "description": "「+1」按钮的点击事件"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "display_text",
+          "type": "string",
+          "required": true,
+          "description": "更新后的计数值文本，写入 counter_display"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "code": "D1",
+      "name": "计数值",
+      "type": "number",
+      "description": "当前累计点击次数，初始为 0，仅存于内存，不持久化"
+    },
+    {
+      "code": "D2",
+      "name": "数值文本",
+      "type": "string",
+      "description": "计数值的字符串形式，渲染到页面显示区域"
+    }
+  ],
+  "decisions": [
+    {
+      "code": "DEC-01",
+      "text": "按 Q-03 未确认前的默认口径，采用内存变量作为计数状态载体，渲染时统一写入 DOM 文本，便于后续替换渲染方式（N-06）。"
+    },
+    {
+      "code": "DEC-02",
+      "text": "按 Q-05 默认按单个 HTML 文件交付，结构顺序为样式、页面结构、脚本，不使用内联事件属性（N-06、F-04）。"
+    },
+    {
+      "code": "DEC-03",
+      "text": "按 Q-07 默认采用居中大号数字＋单个按钮的视觉呈现，不引入主题、动画与品牌视觉（out_of_scope）。"
+    },
+    {
+      "code": "DEC-04",
+      "text": "按 Q-01 未确认前，兼容性按最近两个大版本交付，不使用需转译的语法，IE11 不承诺（N-03）。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "若用户确认需支持更老浏览器（如 IE11），改用兼容写法（如避免箭头函数与 let/const），并重新评估 N-03 验收。"
+    },
+    {
+      "code": "Q-02",
+      "text": "若用户要求处理超过 2^53 的计数精度，改用大整数方案（如 BigInt 或字符串加法），否则本版不承诺超大计数精度。"
+    },
+    {
+      "code": "Q-03",
+      "text": "若 Leader 确认改为直接读取/更新 DOM 文本作为状态载体，仅调整 M2 内部实现，C1/C2 接口与验收标准不变。"
+    },
+    {
+      "code": "Q-04",
+      "text": "若后续提出刷新后保留数字，与 F-03 冲突，须由用户裁决；确认前仍按 F-03 交付（刷新归零）。"
+    },
+    {
+      "code": "Q-05",
+      "text": "若要求拆分 HTML/CSS/JS 多文件，F-04 验收改为“无外部第三方依赖且可离线运行”，模块划分不变。"
+    },
+    {
+      "code": "Q-06",
+      "text": "若验收改为通过静态托管访问，需确认访问方式后纳入验收；当前默认本地双击打开文件验收。"
+    },
+    {
+      "code": "Q-07",
+      "text": "若用户提供具体视觉规格（字号、居中方式、按钮样式），仅调整 M1 的样式部分，功能与接口不变。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1、M2；F-02→M2；F-03→M2；F-04→M1；N-01→M2；N-02→M2；N-03→DEC-04；N-04→M1；N-05→M1；N-06→M1、M2。P0/P1 功能 F-01～F-04 均已覆盖。"
+}
