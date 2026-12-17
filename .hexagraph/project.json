@@ -1,5 +1,8 @@
 {
   "id": "c68ecdbf-9441-45ee-a017-d2bcd9b1beae",
   "name": "小组作业进度看板",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "teamboard",
+  "slug": "teamboard-c68ecdbf",
+  "git_branch": "project/teamboard-c68ecdbf"
 }
