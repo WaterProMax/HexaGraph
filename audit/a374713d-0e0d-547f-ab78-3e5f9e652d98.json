@@ -11,8 +11,8 @@
     },
     {
       "code": "W1-02",
-      "state": "needs_human",
-      "revision": 10
+      "state": "pending",
+      "revision": 11
     },
     {
       "code": "W1-03",
