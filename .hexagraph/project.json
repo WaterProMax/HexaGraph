@@ -1,5 +1,8 @@
 {
   "id": "a47b3cc5-b084-47ca-b74f-33856831ab30",
   "name": "自习室预约",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "studyroom",
+  "slug": "studyroom-a47b3cc5",
+  "git_branch": "project/studyroom-a47b3cc5"
 }
