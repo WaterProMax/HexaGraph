@@ -1,5 +1,8 @@
 {
   "id": "43389629-37e6-4b76-8e47-5b56a00d3d28",
   "name": "需求整理验收",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "xqzlys",
+  "slug": "xqzlys-43389629",
+  "git_branch": "project/xqzlys-43389629"
 }
