@@ -58,6 +58,9 @@ class CreateSessionBody(BaseModel):
     requirement_snapshot: str | dict
     budget: DiscussionBudget | None = None
     previous_session_id: str | None = None
+    planning_version: int | None = None
+    planning_product_reviewer_bot_id: str = ""
+    planning_technical_reviewer_bot_id: str = ""
 
 
 class GroupBody(BaseModel):
@@ -161,6 +164,23 @@ async def create_session(project_id: str, request: Request) -> Any:
         if body.budget is None
         else body.budget
     )
+    default_planning_version = int(
+        ((bench.limits.get("plan") or {}).get("default_planning_version") or 2)
+    )
+    planning_version = (
+        default_planning_version
+        if body.planning_version is None
+        else body.planning_version
+    )
+    if planning_version not in {1, 2}:
+        return _json_error(400, "validation_error", "planning_version must be 1 or 2")
+    if body.planning_product_reviewer_bot_id and body.planning_product_reviewer_bot_id == body.leader_bot_id:
+        return _json_error(400, "validation_error", "评审角色不能由 Leader 兼任")
+    if (
+        body.planning_product_reviewer_bot_id
+        and body.planning_product_reviewer_bot_id == body.planning_technical_reviewer_bot_id
+    ):
+        return _json_error(400, "validation_error", "产品评审与技术评审必须是两个独立角色")
     async with bench.db_session() as session:
         steward = DiscussionSteward(session, project_exists=lambda pid: pid in bench.projects)
         try:
@@ -173,6 +193,9 @@ async def create_session(project_id: str, request: Request) -> Any:
                 requirement_text=requirement_text,
                 previous_session_id=body.previous_session_id,
                 bounded=True,
+                planning_version=planning_version,
+                planning_product_reviewer_bot_id=body.planning_product_reviewer_bot_id,
+                planning_technical_reviewer_bot_id=body.planning_technical_reviewer_bot_id,
             )
             await session.commit()
         except ProjectNotFound:

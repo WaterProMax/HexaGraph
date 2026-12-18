@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import logging
 import uuid
 from collections.abc import Iterable
+from datetime import datetime, timezone
 from graphlib import CycleError, TopologicalSorter
 
 from pydantic import BaseModel, Field, ValidationError
@@ -75,17 +77,32 @@ def _is_scripted(bench) -> bool:
 def _prepare_package_tasks(
     package: WorkPackage,
     batch: PackageTaskBatch,
-    target: int,
+    target: int | None,
     spec: SpecDoc,
     design: DesignDoc,
     allowed_packages: set[str],
     *,
     extra_sources: Iterable[str] = (),
+    min_tasks: int | None = None,
+    max_tasks: int | None = None,
 ) -> tuple[list[str], list[TaskCard]]:
+    """Validate and map package-local tasks to global task codes.
+
+    Legacy planning passes ``target`` (the old per-package minimum, default
+    10).  Planning v2 passes ``target=None, min_tasks=1`` and an optional
+    ``max_tasks`` single-batch limit: no fixed target count and no "at least 10"
+    rule, but an empty package or an over-limit batch still fails.
+    """
     tasks = [task.model_copy(deep=True) for task in batch.tasks]
     errors: list[str] = []
-    if len(tasks) < target:
-        errors.append(f"当前 {len(tasks)} 个任务，至少需要 {target} 个")
+    minimum = (target if min_tasks is None else min_tasks) or 0
+    if minimum and len(tasks) < minimum:
+        errors.append(f"当前 {len(tasks)} 个任务，至少需要 {minimum} 个")
+    if max_tasks is not None and len(tasks) > max_tasks:
+        errors.append(
+            f"当前 {len(tasks)} 个任务，超过单批上限 {max_tasks}；"
+            "请指出可分割的交付边界和未覆盖项并返回 blocked，不能截断后声称完整"
+        )
     codes = [task.code for task in tasks]
     if len(set(codes)) != len(codes):
         errors.append("本地任务编号重复")
@@ -694,6 +711,109 @@ async def prepare_design_run(
         bench._discussion_design_tasks[run_id] = task
         task.add_done_callback(lambda done, rid=run_id: _discard_design_task(bench, rid, done))
         return run_id, True
+
+
+async def set_planning_version(
+    bench, record: DiscussionSession, version: int
+) -> DiscussionSession:
+    """Select the planning version before planning inputs are frozen.
+
+    Existing sessions default to legacy version 1.  Once a version is bound to
+    a run or planning has started, changing it is rejected so old/new prompts
+    and artifacts can never be mixed.
+    """
+    if version not in {1, 2}:
+        raise ValidationFailed(f"不支持的规划版本: {version}")
+    if int(getattr(record, "planning_version", 1) or 1) == version:
+        return record
+    existing = bench.runs.get(run_id_for(record.session_id))
+    if existing is not None:
+        frozen = (
+            existing.artifacts.get("plan")
+            or existing.artifacts.get("planning_version")
+            or (existing.artifacts.get("planning_v2") or {}).get("manifest_digest")
+        )
+        if frozen:
+            raise ValidationFailed("规划版本已绑定到当前运行，不能中途切换或混用旧版与新版")
+    from app.discussion.session_store import DiscussionSessionStore
+
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(record.session_id)
+        updated = locked.model_copy(update={"planning_version": version})
+        await store.save(updated)
+        await session.commit()
+    return updated
+
+
+async def set_planning_protocol(bench, record: DiscussionSession, protocol: str) -> DiscussionSession:
+    """Select planning protocol 2 or 2.1 before planning inputs are frozen.
+
+    2.1 is explicit. Existing sessions stay on their integer planning version
+    until this is called, and a frozen run cannot be upgraded in place.
+    """
+    if protocol not in {"2", "2.1"}:
+        raise ValidationFailed(f"不支持的规划协议: {protocol}")
+    current = str(getattr(record, "planning_protocol", "") or "")
+    if current == protocol and (protocol != "2.1" or int(getattr(record, "planning_version", 1) or 1) == 2):
+        return record
+    existing = bench.runs.get(run_id_for(record.session_id))
+    if existing is not None:
+        frozen = (
+            existing.artifacts.get("plan")
+            or existing.artifacts.get("planning_version")
+            or (existing.artifacts.get("planning_v2") or {}).get("manifest_digest")
+        )
+        if frozen:
+            raise ValidationFailed("规划协议已绑定到当前运行，不能中途切换或把旧结果写入新协议")
+    from app.discussion.session_store import DiscussionSessionStore
+
+    updates = {"planning_protocol": protocol}
+    if protocol == "2.1":
+        updates["planning_version"] = 2
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(record.session_id)
+        updated = locked.model_copy(update=updates)
+        await store.save(updated)
+        await session.commit()
+    return updated
+
+
+def repository_analysis_policy() -> dict:
+    from app.discussion.planning_v2 import repository_analysis_policy as policy
+
+    return policy()
+
+
+async def set_repository_authorization(
+    bench,
+    record: DiscussionSession,
+    *,
+    authorized: bool,
+    actor: str,
+    reason: str = "",
+) -> DiscussionSession:
+    """Persist the user's optional read-only repository analysis choice."""
+    from app.discussion.session_store import DiscussionSessionStore
+
+    policy = repository_analysis_policy()
+    authorization = {
+        "authorized": bool(authorized),
+        "decision": "authorized" if authorized else "declined",
+        "authorized_by": actor,
+        "authorized_at": datetime.now(timezone.utc).isoformat(),
+        "reason": str(reason or "").strip(),
+        "project_id": record.project_id,
+        **copy.deepcopy(policy),
+    }
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(record.session_id)
+        updated = locked.model_copy(update={"repository_analysis_authorization": authorization})
+        await store.save(updated)
+        await session.commit()
+    return updated
 
 
 async def prepare_run(bench, record: DiscussionSession) -> str:

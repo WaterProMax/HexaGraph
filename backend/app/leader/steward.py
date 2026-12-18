@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.discussion.models import DiscussionBudget, DiscussionSession
+from app.discussion.requirement_scope import assert_scope_adopted, initial_scope
 from app.discussion.session_store import (
     DiscussionSessionStore,
     Forbidden,
@@ -16,7 +17,6 @@ from app.discussion.session_store import (
     SessionNotFound,
     retry_locked,
 )
-from app.discussion.requirement_scope import assert_scope_adopted, initial_scope
 from app.execution.baseline import hash_artifact
 from app.storage.models import ProjectMembershipRow
 
@@ -61,6 +61,9 @@ class DiscussionSteward:
         requirement_text: str = "",
         previous_session_id: str | None = None,
         bounded: bool = False,
+        planning_version: int = 1,
+        planning_product_reviewer_bot_id: str = "",
+        planning_technical_reviewer_bot_id: str = "",
     ) -> DiscussionSession:
         if self.project_exists is not None and not self.project_exists(project_id):
             raise ProjectNotFound(project_id)
@@ -74,6 +77,8 @@ class DiscussionSteward:
             budget_obj = budget
         else:
             budget_obj = DiscussionBudget.model_validate(budget)
+        if planning_version not in {1, 2}:
+            raise InvalidStatus(f"unsupported_planning_version:{planning_version}")
         record = DiscussionSession(
             session_id=str(uuid.uuid4()),
             project_id=project_id,
@@ -88,6 +93,9 @@ class DiscussionSteward:
             previous_session_id=previous_session_id,
             created_at=datetime.now(timezone.utc).isoformat(),
             protocol_version=2 if bounded else 1,
+            planning_version=planning_version,
+            planning_product_reviewer_bot_id=planning_product_reviewer_bot_id,
+            planning_technical_reviewer_bot_id=planning_technical_reviewer_bot_id,
         )
         if bounded:
             if not requirement_text.strip():

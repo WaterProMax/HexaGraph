@@ -271,7 +271,12 @@ _CANDIDATE_IMMUTABLE_KEYS = (
     "changed_keys",
     "mode",
     "affected",
+    "approval_binding",
 )
+
+PLAN_APPROVAL_INITIAL = "initial_development_plan"
+PLAN_APPROVAL_LOCAL_REWORK = "local_rework_plan"
+PLAN_APPROVAL_BASELINE = "baseline_reapproval"
 _GRANT_COMPLETED_STATES = {"done", "skipped", "cancelled"}
 UNEXPECTED_IMPORT_FAILURE = "设计规格整理失败（本地异常，详见运行目录 import-error.txt）"
 
@@ -281,6 +286,66 @@ def candidate_digest(candidate: dict[str, Any]) -> str:
     if "prepared_tests" in candidate:
         values["prepared_tests"] = candidate["prepared_tests"]
     return hash_artifact(values)
+
+
+def _run_planning_version(run: RunState) -> int:
+    raw = run.artifacts.get("planning_version")
+    if isinstance(raw, int) and raw in {1, 2}:
+        return raw
+    state = run.artifacts.get("planning_v2")
+    if isinstance(state, dict) and state.get("version") == 2:
+        return 2
+    return 1
+
+
+def _current_plan_approval_version(run: RunState) -> int:
+    raw = run.artifacts.get("plan_approval_version")
+    if isinstance(raw, int) and raw > 0:
+        return raw
+    state = run.artifacts.get("planning_v2")
+    if isinstance(state, dict):
+        for key in ("final_plan_version", "current_plan_version", "plan_version"):
+            value = state.get(key)
+            if isinstance(value, int) and value > 0:
+                return value
+    return 1
+
+
+def _classify_candidate_approval(
+    changed_keys: list[str] | set[str], source_kind: str, mode: str
+) -> str:
+    keys = {str(key).upper() for key in changed_keys}
+    if str(mode) in {"drift", "replan"} or keys & {"SPEC", "DESIGN"}:
+        return PLAN_APPROVAL_BASELINE
+    return PLAN_APPROVAL_LOCAL_REWORK
+
+
+def _candidate_approval_binding(
+    run: RunState, changed_keys: list[str], source_kind: str, mode: str
+) -> dict[str, Any]:
+    from app.execution.baseline import hash_artifact
+
+    category = _classify_candidate_approval(changed_keys, source_kind, mode)
+    approved_hashes = dict(run_approved_baseline_hashes(run))
+    base_plan_hash = str(approved_hashes.get("PLAN") or "")
+    if not base_plan_hash:
+        base_plan_hash = hash_artifact(run.artifacts.get("plan") or {})
+    base_version = _current_plan_approval_version(run)
+    requirements = {
+        PLAN_APPROVAL_INITIAL: ["frozen_manifest", "product_review", "technical_review"],
+        PLAN_APPROVAL_LOCAL_REWORK: ["candidate_binding", "local_plan_validation"],
+        PLAN_APPROVAL_BASELINE: ["candidate_binding", "baseline_reapproval"],
+    }[category]
+    return {
+        "category": category,
+        "approval_category": category,
+        "planning_version": _run_planning_version(run),
+        "base_plan_version": base_version,
+        "candidate_plan_version": base_version + 1,
+        "base_plan_hash": base_plan_hash,
+        "base_doc_version": str(run.artifacts.get("baseline_PLAN") or "1.0"),
+        "review_requirements": list(requirements),
+    }
 
 
 def _iso_utc(ts: float) -> str:
@@ -770,6 +835,7 @@ class Workbench:
             self._grant_cache[run.id] = read_grants_for_run(self.db_path, run.id)
             self._interrupt_stale_import(run)
             self._interrupt_stale_discussion_design(run)
+            self._interrupt_stale_planning_v2(run)
             if (run.artifacts.get("model_stage") or {}).get("status") == "running":
                 message = "服务重启中断了模型任务分解，未自动生成或执行计划；请人工重试"
                 if self._is_retired_run(run):
@@ -2108,6 +2174,37 @@ class Workbench:
         )
         self._persist_snapshot(run)
 
+    def _interrupt_stale_planning_v2(self, run: RunState) -> None:
+        """Recover an in-flight v2 planning attempt without losing completed stages."""
+        if not run.artifacts.get("discussion_session_id") or run.artifacts.get("plan"):
+            return
+        from app.discussion import planning_v2
+
+        state = planning_v2.recover_interrupted_planning(run)
+        if state is None:
+            return
+        message = planning_v2.interrupted_planning_message()
+        self.emit(
+            run,
+            "planning.interrupted",
+            run.id,
+            {"plan_version": state.get("current_plan_version"), "message": message},
+        )
+        planning_v2._persist_version_file(
+            self, run, state, int(state.get("current_plan_version") or 1)
+        )
+        self._doc_check_failed(
+            run,
+            retry="plan",
+            errors=[message],
+            extra={
+                "error_category": "interrupted",
+                "planning_version": 2,
+                "planning_v2": planning_v2.planning_summary(state),
+            },
+        )
+        self._persist_snapshot(run)
+
     def _mark_design_retryable_after_cr_reject(self, run: RunState) -> None:
         """Turn a stale design-review block into a retryable failure after the CR is rejected."""
         if not run.artifacts.get("discussion_session_id") or run.artifacts.get("plan"):
@@ -2799,6 +2896,9 @@ class Workbench:
             "changed_keys": list(changed_keys),
             "mode": mode,
             "affected": sorted(affected or []),
+            "approval_binding": _candidate_approval_binding(
+                run, list(changed_keys), source_kind, mode
+            ),
         }
         if prepared_tests:
             immutable["prepared_tests"] = copy.deepcopy(prepared_tests)
@@ -2834,6 +2934,11 @@ class Workbench:
                 "candidate_hash": candidate["candidate_hash"],
                 "changed_keys": list(changed_keys),
                 "source_gate_id": source_gate_id,
+                "approval_category": candidate["approval_binding"]["category"],
+                "planning_version": candidate["approval_binding"]["planning_version"],
+                "base_plan_version": candidate["approval_binding"]["base_plan_version"],
+                "plan_version": candidate["approval_binding"]["candidate_plan_version"],
+                "base_plan_hash": candidate["approval_binding"]["base_plan_hash"],
                 "spec": docs.get("spec"),
                 "design": docs.get("design"),
                 "plan": docs.get("plan"),
@@ -3609,6 +3714,66 @@ class Workbench:
         }
         if frozen_parent != dict(run_approved_baseline_hashes(run)):
             raise RevisionConflict("candidate_baseline_mismatch")
+        binding = candidate.get("approval_binding")
+        if not isinstance(binding, dict):
+            raise ValidationFailed("审批绑定缺失：计划审批缺少有效绑定")
+        changed_keys = list(candidate.get("changed_keys") or [])
+        expected_category = _classify_candidate_approval(
+            changed_keys,
+            str(candidate.get("source_kind") or ""),
+            str(candidate.get("mode") or ""),
+        )
+        if binding.get("category") != expected_category:
+            raise ValidationFailed("计划审批类别绑定不一致")
+        gate_payload = gate.get("payload") or {}
+        if gate_payload.get("approval_category") != binding.get("category"):
+            raise ValidationFailed("计划关卡审批类别绑定不一致")
+        planning_version = _run_planning_version(run)
+        if (
+            binding.get("planning_version") != planning_version
+            or gate_payload.get("planning_version") != planning_version
+        ):
+            raise ValidationFailed("计划审批规划版本绑定不一致")
+        current_version = _current_plan_approval_version(run)
+        if (
+            binding.get("base_plan_version") != current_version
+            or gate_payload.get("base_plan_version") != current_version
+        ):
+            raise ValidationFailed("计划审批基础版本绑定不一致")
+        candidate_plan_version = binding.get("candidate_plan_version")
+        if candidate_plan_version != current_version + 1:
+            raise ValidationFailed("计划审批候选版本绑定不一致")
+        if gate_payload.get("plan_version") != candidate_plan_version:
+            raise ValidationFailed("计划关卡计划版本绑定不一致")
+        from app.execution.baseline import hash_artifact
+
+        expected_base_hash = dict(run_approved_baseline_hashes(run)).get("PLAN")
+        if not expected_base_hash:
+            expected_base_hash = hash_artifact(run.artifacts.get("plan") or {})
+        if (
+            binding.get("base_plan_hash") != expected_base_hash
+            or gate_payload.get("base_plan_hash") != expected_base_hash
+        ):
+            raise ValidationFailed("计划审批基础计划哈希绑定不一致")
+        expected_doc_version = str(run.artifacts.get("baseline_PLAN") or "1.0")
+        if str(binding.get("base_doc_version") or "") != expected_doc_version:
+            raise ValidationFailed("计划审批基线文档版本绑定不一致")
+        documents = candidate.get("documents") or {}
+        hashes = candidate.get("hashes") or {}
+        if expected_category == PLAN_APPROVAL_LOCAL_REWORK:
+            if "plan" not in documents or not changed_keys or set(changed_keys) != {"PLAN"}:
+                raise ValidationFailed("局部返修审批类别绑定缺少有效计划文档")
+            if hashes.get("PLAN") != hash_artifact(documents.get("plan")):
+                raise ValidationFailed("局部返修审批计划哈希绑定不一致")
+        elif expected_category == PLAN_APPROVAL_BASELINE:
+            if not changed_keys:
+                raise ValidationFailed("基线重新审批类别绑定缺少变更文档")
+            for key in changed_keys:
+                doc_key = str(key).lower()
+                if doc_key not in documents or doc_key not in {"spec", "design", "plan"}:
+                    raise ValidationFailed(f"基线重新审批绑定缺少文档 {key}")
+                if hashes.get(key) != hash_artifact(documents.get(doc_key)):
+                    raise ValidationFailed(f"基线重新审批文档哈希绑定不一致 {key}")
         if "SPEC" in (candidate.get("changed_keys") or []):
             if approving and not (
                 payload.get("acknowledge_spec_change") is True and str(payload.get("reason") or "").strip()
@@ -3829,6 +3994,14 @@ class Workbench:
                 # "new baseline + active old grant".
                 await self._mark_grants_stale(run, "baseline_candidate_adopted")
                 await self._sync_execution_state_hashes(run)
+                candidate_binding = candidate.get("approval_binding") or {}
+                approved_plan_version = candidate_binding.get("candidate_plan_version")
+                if (
+                    isinstance(approved_plan_version, int)
+                    and not isinstance(approved_plan_version, bool)
+                    and approved_plan_version > 0
+                ):
+                    run.artifacts["plan_approval_version"] = approved_plan_version
                 self._persist_snapshot(run)
         except Exception:
             self._restore_mutation_backup(run, backup)
@@ -3951,12 +4124,67 @@ class Workbench:
             raise ValidationFailed("关卡已裁决，不能重复推进")
         if expected_revision is not None and expected_revision != run.revision:
             raise RevisionConflict("revision mismatch")
+        freeze_action = str((payload or {}).get("freeze_action") or "")
+        if (
+            decision == "approve"
+            and gate.get("kind") in {"PLAN基线确认", "文档检查失败"}
+            and freeze_action in {"restore_environment", "replan_current_config", "pause_project"}
+        ):
+            from app.discussion import planning_v2
+
+            if freeze_action == "pause_project":
+                run.paused = True
+                self._generations.bump(run.id)
+                state = (run.artifacts or {}).get("planning_v2")
+                if isinstance(state, dict):
+                    planning_v2._save_progress(self, run, state)
+                else:
+                    self._persist_snapshot(run)
+                self.emit(run, "control.pause", "", {"status": run.status, "paused": True}, actor)
+                return {
+                    "status": "paused",
+                    "kind": gate.get("kind"),
+                    "gate_id": gate_id,
+                    "stage": run.engine.current,
+                }
+            if freeze_action == "restore_environment":
+                await planning_v2.restore_freeze_environment(self, run, gate)
+                run.paused = False
+            elif freeze_action == "replan_current_config":
+                gate["status"] = "superseded"
+                gate["decision"] = {
+                    "freeze_action": freeze_action,
+                    "reason": "冻结输入变化，按当前配置重新规划",
+                }
+                gate["resolved_by"] = actor
+                gate["resolved_at"] = datetime.now(timezone.utc).isoformat()
+                run.pending_human = False
+                run.revision += 1
+                self.emit(
+                    run,
+                    "gate.resolved",
+                    gate_id,
+                    {"decision": "superseded", "freeze_action": freeze_action},
+                    actor,
+                )
+                run.artifacts["plan_rewrite"] = {
+                    "reason": "冻结输入变化，按当前配置重新规划",
+                    "errors": [],
+                    "replan_current_config": True,
+                }
+                self._persist_snapshot(run)
+                return await self.run_plan(run)
         if gate.get("kind") == "DESIGN基线确认" and decision == "approve":
             await self._validate_design_gate_approval(run, gate)
+        candidate = self._candidate_gate_binding(run, gate)
         if (gate.get("kind") == "重排提案" and decision == "approve"
                 and (gate.get("payload") or {}).get("local_revision_required")):
             raise ValidationFailed("请在“执行→退回与返工”审查局部修订候选，再批准新计划；不能直接全量重排")
-        candidate = self._candidate_gate_binding(run, gate)
+        if candidate is None and gate.get("kind") == "PLAN基线确认" and decision == "approve":
+            from app.discussion import planning_v2
+
+            await planning_v2.validate_plan_gate_context(self, run, gate)
+            planning_v2.validate_plan_gate_for_approval(run, gate)
         if candidate is not None:
             # Candidate gates have their own approve/reject dispatch.  In
             # particular, a rejection must never fall through to run_plan().
@@ -4054,6 +4282,8 @@ class Workbench:
         if kind == "PLAN基线确认":
             if decision != "approve":
                 run.artifacts["plan_rewrite"] = {"reason": payload.get("reason") or "驳回", "errors": ["人工驳回"]}
+                if (run.artifacts.get("planning_v2") or {}).get("planning_version") == 2:
+                    run.artifacts.pop("plan", None)
                 return await self.run_plan(run)
             if run.artifacts.get("discussion_session_id") and not any(
                 g.get("kind") == "DESIGN基线确认" for g in run.gates
@@ -4063,6 +4293,20 @@ class Workbench:
                 self._record_approved_baseline(run, "DESIGN", run.artifacts["design"])
                 self._freeze(run, "DESIGN")
             self._record_approved_baseline(run, "PLAN", run.artifacts.get("plan") or {})
+            payload_plan_version = (gate.get("payload") or {}).get("plan_version")
+            existing_plan_version = run.artifacts.get("plan_approval_version")
+            if (
+                isinstance(payload_plan_version, int)
+                and not isinstance(payload_plan_version, bool)
+                and payload_plan_version > 0
+            ):
+                run.artifacts["plan_approval_version"] = payload_plan_version
+            elif not (
+                isinstance(existing_plan_version, int)
+                and not isinstance(existing_plan_version, bool)
+                and existing_plan_version > 0
+            ):
+                run.artifacts["plan_approval_version"] = 1
             await self._refresh_grant_statuses(run)
             self._freeze(run, "PLAN")
             self._record_gate_approval(run, gate, actor)
@@ -4087,7 +4331,11 @@ class Workbench:
                 run.artifacts["design_rewrite"] = {"reason": payload.get("reason") or "文档检查失败", "errors": errors}
                 return await self.run_design(run)
             if retry == "plan":
-                run.artifacts["plan_rewrite"] = {"reason": payload.get("reason") or "文档检查失败", "errors": errors}
+                run.artifacts["plan_rewrite"] = {
+                    "reason": payload.get("reason") or "文档检查失败",
+                    "errors": errors,
+                    "retry_after_failure": True,
+                }
                 return await self.run_plan(run)
             return {"status": "rejected", "kind": kind}
         if kind == "重排提案":
@@ -5105,7 +5353,105 @@ class Workbench:
                 rewrite = run.artifacts.pop("plan_rewrite", None)
                 async with self.db_session() as session:
                     record = await DiscussionSessionStore(session).get(discussion_id)
+                from app.discussion import planning_v2
+
+                try:
+                    planning_version = planning_v2.effective_planning_version(record, run)
+                except ValidationFailed as exc:
+                    return self._doc_check_failed(run, retry="plan", errors=[str(exc)])
+                if planning_version >= 2:
+                    run.artifacts["planning_version"] = 2
+                    protocol = str(getattr(record, "planning_protocol", "") or "")
+                    if protocol:
+                        run.artifacts["planning_protocol"] = protocol
+                    if rewrite:
+                        # A rejected/blocked v2 plan must never silently fall back
+                        # to an old prompt or old plan artifact.
+                        run.artifacts.pop("plan", None)
+                    try:
+                        result = await planning_v2.run_planning_v2(
+                            self,
+                            run,
+                            record,
+                            spec=spec,
+                            design=design,
+                            rewrite=rewrite,
+                        )
+                    except planning_v2.PlanningSetupError as exc:
+                        message = str(exc)
+                        summary = {
+                            "planning_version": 2,
+                            "status": "blocked",
+                            "message": message,
+                            "errors": [message],
+                            "blockers": [
+                                {
+                                    "code": "planning_setup",
+                                    "evidence": [message],
+                                    "impact": "缺少规划 v2 必需的角色或配置，未生成可确认计划",
+                                    "needed": "请为项目添加独立的产品评审与技术评审 Bot 或修正配置后重试",
+                                    "owner": "项目负责人",
+                                }
+                            ],
+                        }
+                        run.artifacts["plan_errors"] = [message]
+                        return self._doc_check_failed(
+                            run,
+                            retry="plan",
+                            errors=[message],
+                            extra={"planning_version": 2, "planning_v2": summary},
+                        )
+                    except (BotFailed, ValidationFailed) as exc:
+                        message = user_message_for_category(exc.category) if isinstance(exc, BotFailed) else str(exc)
+                        run.artifacts["plan_errors"] = [message]
+                        return self._doc_check_failed(
+                            run, retry="plan", errors=[message], extra={"planning_version": 2}
+                        )
+                    if result.get("status") == "passed":
+                        graph = result["graph"]
+                        run.artifacts["plan"] = graph.model_dump()
+                        run.artifacts["plan_errors"] = []
+                        self._supersede_plan_failures(run)
+                        gate_result = self._gate(
+                            run,
+                            "PLAN基线确认",
+                            {
+                                "plan": graph.model_dump(),
+                                "design": run.artifacts["design"],
+                                "planning_version": 2,
+                                **(
+                                    {"planning_protocol": (result.get("summary") or {}).get("planning_protocol")}
+                                    if (result.get("summary") or {}).get("planning_protocol")
+                                    else {}
+                                ),
+                                "approval_category": PLAN_APPROVAL_INITIAL,
+                                "plan_version": result.get("plan_version"),
+                                "planning_v2": result.get("summary") or {},
+                                "manifest_digest": result.get("manifest_digest") or "",
+                            },
+                        )
+                        self._persist_snapshot(run)
+                        return gate_result
+                    summary = result.get("summary") or {}
+                    errors = list(result.get("errors") or [summary.get("message") or "任务计划未通过校验"])
+                    run.artifacts["plan_errors"] = errors
+                    gate_result = self._doc_check_failed(
+                        run,
+                        retry="plan",
+                        errors=errors,
+                        extra={
+                            "planning_version": 2,
+                            "planning_v2": summary,
+                            "blocked_stage": result.get("stage") or summary.get("blocked_stage") or "",
+                            "blockers": result.get("blockers") or summary.get("blockers") or [],
+                            "user_decisions": summary.get("user_decisions") or [],
+                            "freeze_conflict": summary.get("freeze_conflict") or {},
+                        },
+                    )
+                    self._persist_snapshot(run)
+                    return gate_result
                 existing_packages = (run.artifacts.get("plan") or {}).get("work_packages") or []
+                run.artifacts.pop("planning_version", None)
                 try:
                     graph = await discussion_planning.generate(
                         self, record, spec=spec, design=design, rewrite=rewrite,

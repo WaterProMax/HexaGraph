@@ -432,6 +432,41 @@ export const api = {
       method: "POST",
       headers: botHeader(botId),
     }),
+  getRepositoryAnalysisAuthorization: (
+    sessionId: string,
+    botId: string,
+  ): Promise<{
+    policy: {
+      question: string;
+      included_scope: string[];
+      excluded_scope: string[];
+      scope_version: string;
+    };
+    authorization: Record<string, unknown>;
+    project_has_repository?: boolean;
+  }> =>
+    req(`/discussion-sessions/${sessionId}/repository-analysis-authorization`, {
+      headers: botHeader(botId),
+    }),
+  setRepositoryAnalysisAuthorization: (
+    sessionId: string,
+    botId: string,
+    authorized: boolean,
+    reason = "",
+  ): Promise<{
+    policy: {
+      question: string;
+      included_scope: string[];
+      excluded_scope: string[];
+      scope_version: string;
+    };
+    authorization: Record<string, any>;
+  }> =>
+    req(`/discussion-sessions/${sessionId}/repository-analysis-authorization`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...botHeader(botId) },
+      body: JSON.stringify({ authorized, reason }),
+    }),
   discussionEventsUrl: (sessionId: string, botId: string): string =>
     `/api/discussion-sessions/${sessionId}/events?bot_id=${encodeURIComponent(botId)}`,
 

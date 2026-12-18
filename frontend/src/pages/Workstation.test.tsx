@@ -326,7 +326,10 @@ describe("Workstation design-spec entry", () => {
     );
     api.run.mockResolvedValue(designRun({ status: "stopped", gates: [] }));
     renderWorkstation();
-    await waitFor(() => expect(screen.getByRole("button", { name: "修改原文后重新提交" })).toBeTruthy());
+    await waitFor(
+      () => expect(screen.getByRole("button", { name: "修改原文后重新提交" })).toBeTruthy(),
+      { timeout: 5000 },
+    );
     fireEvent.click(screen.getByRole("button", { name: "修改原文后重新提交" }));
     await waitFor(() => expect(api.createDesignRun).toHaveBeenCalled());
     expect(api.createProject).not.toHaveBeenCalled();

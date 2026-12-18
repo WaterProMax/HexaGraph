@@ -33,7 +33,19 @@ plan:
   max_points_per_task: 8
   max_write_files: 8
   capacity_points: 600
+  # Legacy planning v1 keeps its historical minimum task count.
   min_tasks_per_package: 10
+  # Planning v2 (explicit version selection; legacy sessions stay on v1).
+  default_planning_version: 2
+  min_work_packages: 3
+  max_work_packages: 10
+  max_tasks_per_package: 25
+  max_repair_rounds: 2
+  format_retries: 2
+  validation_retries: 2
+  parallel_packages: 4
+  planning_stage_timeout_s: 900
+  planning_review_timeout_s: 900
 
 orchestrator:
   concurrency: 6

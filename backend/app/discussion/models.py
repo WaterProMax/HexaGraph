@@ -317,6 +317,16 @@ class DiscussionSession(BaseModel):
     # Protocol 1 keeps historical score-only sessions readable. Protocol 2
     # persists scope drafts and adopted versions in the existing session JSON.
     protocol_version: int = 1
+    # Leader planning pipeline version.  Sessions written before this field
+    # existed load as legacy version 1; new sessions can opt into v2.
+    planning_version: int = 1
+    # Empty keeps the integer planning_version. "2.1" is an explicit opt-in
+    # and is never applied to an existing frozen v2 session.
+    planning_protocol: str = ""
+    planning_product_reviewer_bot_id: str = ""
+    planning_technical_reviewer_bot_id: str = ""
+    # Optional read-only repository analysis authorization for existing projects.
+    repository_analysis_authorization: dict = Field(default_factory=dict)
     requirement_scope: RequirementScope | None = None
     scope_versions: list[RequirementScope] = Field(default_factory=list)
     adopted_scope_version: int | None = None

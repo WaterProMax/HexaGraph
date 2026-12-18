@@ -44,6 +44,20 @@ class SupplementBody(BaseModel):
 
 class DesignBody(BaseModel):
     retry: bool = False
+    planning_version: int | None = None
+    planning_protocol: str | None = None
+    repository_analysis_authorized: bool | None = None
+
+
+class PlanBody(BaseModel):
+    planning_version: int | None = None
+    planning_protocol: str | None = None
+    repository_analysis_authorized: bool | None = None
+
+
+class RepositoryAnalysisAuthorizationBody(BaseModel):
+    authorized: bool
+    reason: str = Field(default="", max_length=2000)
 
 
 class InterventionBody(BaseModel):
@@ -379,6 +393,27 @@ async def design_discussion(
         member = await session.get(ProjectMembershipRow, (record.project_id, actor))
         if member is None or not member.is_leader:
             return _json_error(403, "forbidden", "只有项目 Leader 可以整理设计规格")
+    if body.planning_version is not None:
+        try:
+            record = await planning.set_planning_version(bench, record, body.planning_version)
+        except ValidationFailed as exc:
+            return _json_error(409, "planning_version_conflict", str(exc))
+    if body.planning_protocol is not None:
+        try:
+            record = await planning.set_planning_protocol(bench, record, body.planning_protocol)
+        except ValidationFailed as exc:
+            return _json_error(409, "planning_version_conflict", str(exc))
+    if body.repository_analysis_authorized is not None:
+        try:
+            record = await planning.set_repository_authorization(
+                bench,
+                record,
+                authorized=body.repository_analysis_authorized,
+                actor=actor,
+                reason="在设计规格阶段选择是否授权只读分析现有项目",
+            )
+        except ValidationFailed as exc:
+            return _json_error(422, "repository_authorization_failed", str(exc))
     try:
         run_id, started = await planning.prepare_design_run(bench, record, retry=retry)
     except BotNotFound:
@@ -434,6 +469,36 @@ async def plan_discussion(session_id: str, request: Request) -> Any:
         member = await session.get(ProjectMembershipRow, (record.project_id, actor))
         if member is None or not member.is_leader:
             return _json_error(403, "forbidden", "只有项目 Leader 可以生成任务计划")
+    raw = await request.body()
+    if raw:
+        payload = await _body(request)
+        if payload is None:
+            return _json_error(400, "validation_error", "request body must be a JSON object")
+        try:
+            plan_body = PlanBody.model_validate(payload)
+        except ValidationError as exc:
+            return _json_error(400, "validation_error", str(exc))
+        if plan_body.planning_version is not None:
+            try:
+                record = await planning.set_planning_version(bench, record, plan_body.planning_version)
+            except ValidationFailed as exc:
+                return _json_error(409, "planning_version_conflict", str(exc))
+        if plan_body.planning_protocol is not None:
+            try:
+                record = await planning.set_planning_protocol(bench, record, plan_body.planning_protocol)
+            except ValidationFailed as exc:
+                return _json_error(409, "planning_version_conflict", str(exc))
+        if plan_body.repository_analysis_authorized is not None:
+            try:
+                record = await planning.set_repository_authorization(
+                    bench,
+                    record,
+                    authorized=plan_body.repository_analysis_authorized,
+                    actor=actor,
+                    reason="在任务计划阶段选择是否授权只读分析现有项目",
+                )
+            except ValidationFailed as exc:
+                return _json_error(422, "repository_authorization_failed", str(exc))
     try:
         run_id = await planning.prepare_run(bench, record)
     except BotNotFound:
@@ -443,6 +508,64 @@ async def plan_discussion(session_id: str, request: Request) -> Any:
     except ValidationFailed as exc:
         return _json_error(422, "plan_validation_failed", str(exc))
     return {"run_id": run_id}
+
+
+@router.get("/discussion-sessions/{session_id}/repository-analysis-authorization")
+async def get_repository_analysis_authorization(session_id: str, request: Request) -> Any:
+    actor, record, error = await _leader_session(request)
+    if error is not None:
+        return error
+    assert record is not None
+    bench = request.app.state.workbench
+    async with bench.db_session() as session:
+        member = await session.get(ProjectMembershipRow, (record.project_id, actor))
+        if member is None or not member.is_leader:
+            return _json_error(403, "forbidden", "只有项目 Leader 可以查看仓库分析授权")
+    authorization = dict(getattr(record, "repository_analysis_authorization", {}) or {})
+    if not authorization:
+        authorization = {"authorized": False, "decision": "unset"}
+    project = (getattr(bench, "projects", {}) or {}).get(record.project_id) or {}
+    return {
+        "project_id": record.project_id,
+        "project_has_repository": bool(project.get("repo_path")),
+        "authorization": authorization,
+        "policy": planning.repository_analysis_policy(),
+    }
+
+
+@router.post("/discussion-sessions/{session_id}/repository-analysis-authorization")
+async def set_repository_analysis_authorization(session_id: str, request: Request) -> Any:
+    actor, record, error = await _leader_session(request)
+    if error is not None:
+        return error
+    assert record is not None
+    bench = request.app.state.workbench
+    async with bench.db_session() as session:
+        member = await session.get(ProjectMembershipRow, (record.project_id, actor))
+        if member is None or not member.is_leader:
+            return _json_error(403, "forbidden", "只有项目 Leader 可以设置仓库分析授权")
+    payload = await _body(request)
+    if payload is None:
+        return _json_error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = RepositoryAnalysisAuthorizationBody.model_validate(payload)
+    except ValidationError as exc:
+        return _json_error(400, "validation_error", str(exc))
+    try:
+        updated = await planning.set_repository_authorization(
+            bench,
+            record,
+            authorized=body.authorized,
+            actor=actor,
+            reason=body.reason,
+        )
+    except ValidationFailed as exc:
+        return _json_error(422, "repository_authorization_failed", str(exc))
+    return {
+        "project_id": updated.project_id,
+        "authorization": updated.repository_analysis_authorization,
+        "policy": planning.repository_analysis_policy(),
+    }
 
 
 __all__ = ["router"]

@@ -118,6 +118,16 @@
         "422"
       ]
     },
+    "GET /api/discussion-sessions/{session_id}/repository-analysis-authorization": {
+      "body": null,
+      "params": [
+        "path:session_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/discussion-sessions/{session_id}/reviews": {
       "body": null,
       "params": [
@@ -660,6 +670,16 @@
       ],
       "responses": [
         "201",
+        "422"
+      ]
+    },
+    "POST /api/discussion-sessions/{session_id}/repository-analysis-authorization": {
+      "body": null,
+      "params": [
+        "path:session_id*"
+      ],
+      "responses": [
+        "200",
         "422"
       ]
     },
@@ -1339,6 +1359,9 @@
     },
     "DesignBody": {
       "properties": {
+        "planning_protocol": "anyOf",
+        "planning_version": "anyOf",
+        "repository_analysis_authorized": "anyOf",
         "retry": "boolean"
       },
       "required": []
