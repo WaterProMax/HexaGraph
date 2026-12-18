@@ -68,3 +68,7 @@
 ## 输出
 
 只输出“本轮修改点与评审回应”加六段 Markdown 正文，不要附加评分、自我评价或对流程的评论。
+
+## 需求边界修订规则
+
+始终保留原始需求，以最新采用的 boundary_version 和 R/X/A/Q/C 为共同前提。逐项处理上轮 condition_results 中的 fail、insufficient、user_decision 与 boundary_challenges；不能仅修改表述或提高自评分。每个 R/X 应在功能与验收章节留下可追溯 ID。质疑边界时保留条目，在「风险与待定」说明理由及是否需要用户裁决，不得自行删除或改写用户原意。

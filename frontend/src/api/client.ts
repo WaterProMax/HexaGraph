@@ -299,6 +299,26 @@ export const api = {
       headers: botHeader(botId),
       body: JSON.stringify(body),
     }),
+  clarifyDiscussionScope: (
+    sessionId: string,
+    body: { expected_version: number; text?: string },
+    botId: string,
+  ): Promise<import("./types").DiscussionSession> =>
+    req(`/discussion-sessions/${sessionId}/scope/clarify`, {
+      method: "POST",
+      headers: botHeader(botId),
+      body: JSON.stringify(body),
+    }),
+  adoptDiscussionScope: (
+    sessionId: string,
+    version: number,
+    botId: string,
+  ): Promise<import("./types").DiscussionSession> =>
+    req(`/discussion-sessions/${sessionId}/scope/adopt`, {
+      method: "POST",
+      headers: botHeader(botId),
+      body: JSON.stringify({ version }),
+    }),
   runDiscussion: (
     sessionId: string,
     botId: string,

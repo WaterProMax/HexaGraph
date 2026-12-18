@@ -30,6 +30,8 @@ from app.discussion.proposals import (
     start_round,
     submit_proposal,
 )
+from app.discussion.requirement_scope import assert_scope_adopted, report_with_limit
+from app.discussion.scope_service import adopt_scope, clarify_scope
 from app.discussion.session_store import (
     DiscussionSessionStore,
     Forbidden,
@@ -60,6 +62,15 @@ class CreateSessionBody(BaseModel):
 
 class GroupBody(BaseModel):
     participant_bot_ids: list[str] | None = None
+
+
+class ClarifyScopeBody(BaseModel):
+    expected_version: int
+    text: str = ""
+
+
+class AdoptScopeBody(BaseModel):
+    version: int
 
 
 class StartRoundBody(BaseModel):
@@ -161,6 +172,7 @@ async def create_session(project_id: str, request: Request) -> Any:
                 budget,
                 requirement_text=requirement_text,
                 previous_session_id=body.previous_session_id,
+                bounded=True,
             )
             await session.commit()
         except ProjectNotFound:
@@ -171,6 +183,9 @@ async def create_session(project_id: str, request: Request) -> Any:
             return _json_error(
                 409, "leader_not_in_project", "leader_bot_id is not the project leader"
             )
+        except InvalidStatus as exc:
+            await session.rollback()
+            return _json_error(409, str(exc), str(exc))
         except InvalidParticipant as exc:
             await session.rollback()
             return _json_error(400, "validation_error", str(exc))
@@ -373,10 +388,69 @@ async def create_review(session_id: str, request: Request) -> Any:
     return JSONResponse(status_code=201, content=result)
 
 
+@router.post("/discussion-sessions/{session_id}/scope/clarify")
+async def clarify_session_scope(session_id: str, request: Request) -> Any:
+    bench = request.app.state.workbench
+    actor, error = _actor(request)
+    if error is not None:
+        return error
+    payload = await _body(request)
+    if payload is None:
+        return _json_error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = ClarifyScopeBody.model_validate(payload)
+    except ValidationError as exc:
+        return _json_error(400, "validation_error", str(exc))
+    try:
+        record = await clarify_scope(
+            bench,
+            session_id,
+            actor_bot_id=actor,
+            feedback=body.text,
+            expected_version=body.expected_version,
+        )
+    except SessionNotFound:
+        return _json_error(404, "session_not_found", f"session not found: {session_id}")
+    except Forbidden as exc:
+        return _json_error(403, "forbidden", str(exc))
+    except InvalidStatus as exc:
+        return _json_error(409, str(exc), str(exc))
+    return record.model_dump()
+
+
+@router.post("/discussion-sessions/{session_id}/scope/adopt")
+async def adopt_session_scope(session_id: str, request: Request) -> Any:
+    bench = request.app.state.workbench
+    actor, error = _actor(request)
+    if error is not None:
+        return error
+    payload = await _body(request)
+    if payload is None:
+        return _json_error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = AdoptScopeBody.model_validate(payload)
+    except ValidationError as exc:
+        return _json_error(400, "validation_error", str(exc))
+    try:
+        record = await adopt_scope(
+            bench, session_id, actor_bot_id=actor, version=body.version
+        )
+        # Adoption, not the clarification model, is the only entry to discussion.
+        await discussion_driver.run_session(bench, session_id)
+    except SessionNotFound:
+        return _json_error(404, "session_not_found", f"session not found: {session_id}")
+    except Forbidden as exc:
+        return _json_error(403, "forbidden", str(exc))
+    except InvalidStatus as exc:
+        return _json_error(409, str(exc), str(exc))
+    return record.model_dump()
+
+
 _CONVERGE_STATUS = {
     "budget_exhausted": "budget_exhausted",
     "submit_human": "converged_pending_human",
     "no_improvement": "converged_pending_human",
+    "ask_user": "awaiting_scope_decision",
     "revise": "round_n_revise",
 }
 
@@ -388,6 +462,10 @@ async def _converge_once(session, session_id: str, actor: str, body: ConvergeBod
         raise Forbidden("only the leader or a participant can converge")
     if record.status != "cross_review":
         raise InvalidStatus(record.status)
+    try:
+        assert_scope_adopted(record)
+    except ValueError as exc:
+        raise InvalidStatus(str(exc)) from exc
     state = await build_round_state(
         session,
         record,
@@ -396,7 +474,14 @@ async def _converge_once(session, session_id: str, actor: str, body: ConvergeBod
         extra_dissent=body.dissent_items,
     )
     action, reason = should_converge(state)
-    updated = record.model_copy(update={"status": _CONVERGE_STATUS[action]})
+    report = (
+        report_with_limit(record, state.requirement_report)
+        if state.requirement_report
+        else None
+    )
+    updated = record.model_copy(
+        update={"status": _CONVERGE_STATUS[action], "requirement_report": report}
+    )
     await store.save(updated)
     return action, reason, updated, state.dissent_items
 
@@ -507,7 +592,14 @@ async def resolve_session_decision(session_id: str, request: Request) -> Any:
             return _json_error(403, "forbidden", str(exc))
         except InvalidStatus as exc:
             await session.rollback()
-            return _json_error(409, "invalid_status", str(exc))
+            reason = str(exc)
+            if reason.startswith("final_requirement_"):
+                # The human approval gate has a precise server-side reason;
+                # expose it as the category instead of collapsing every 409
+                # into ``invalid_status``.  The body still carries the same
+                # code in ``detail`` for clients that only read that field.
+                return _json_error(409, reason, reason)
+            return _json_error(409, "invalid_status", reason)
         except InvalidDecision as exc:
             await session.rollback()
             return _json_error(400, "validation_error", str(exc))

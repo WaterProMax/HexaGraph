@@ -27,7 +27,7 @@ function startErrorText(err: unknown): string {
   return typeof message === "string" && message.trim() ? message : "开始讨论失败，请重试";
 }
 
-/** One-line idea composer: creates a discussion session and starts it. */
+/** Creates a session and produces a scope draft; discussion starts only after adoption. */
 export function IdeaComposer({
   projectId,
   actorBotId,
@@ -71,8 +71,16 @@ export function IdeaComposer({
         actorBotId,
       );
       createdRef.current = created;
-      await api.runDiscussion(created.session_id, actorBotId);
       onStarted(created);
+      const scope = created.requirement_scope;
+      const clarified = scope && (scope.status === "pending" || scope.status === "failed")
+        ? await api.clarifyDiscussionScope(
+            created.session_id,
+            { expected_version: scope.version },
+            actorBotId,
+          )
+        : created;
+      onStarted(clarified);
     } catch (err) {
       setError(startErrorText(err));
     } finally {
@@ -129,7 +137,7 @@ export function IdeaComposer({
             loading={busy}
             disabled={blocked || busy || trimmed.length === 0}
           >
-            开始讨论
+            {busy ? "正在澄清需求…" : "生成需求范围"}
           </Button>
         </div>
       </form>

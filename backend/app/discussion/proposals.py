@@ -14,6 +14,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.discussion.models import DiscussionGenerationToken, DiscussionSession
+from app.discussion.requirement_scope import (
+    adopted_scope,
+    assert_scope_adopted,
+    scope_digest,
+)
 from app.discussion.session_store import (
     DiscussionSessionStore,
     Forbidden,
@@ -113,6 +118,10 @@ async def _start_once(
         raise InvalidStatus("paused")
     if actor_bot_id != record.leader_bot_id:
         raise Forbidden("only the session leader can start a round")
+    try:
+        assert_scope_adopted(record)
+    except ValueError as exc:
+        raise InvalidStatus(str(exc)) from exc
     if expected_revision is not None and int(expected_revision) != int(record.control_revision):
         raise InvalidStatus("revision_conflict")
     next_round = _next_round(record, round_no, expected_revision)
@@ -180,6 +189,11 @@ async def _submit_once(
         assert_generation_current(record, generation)
     if record.status not in {"round1_independent", "round_n_revise"}:
         raise InvalidStatus(record.status)
+    try:
+        assert_scope_adopted(record)
+    except ValueError as exc:
+        raise InvalidStatus(str(exc)) from exc
+    scope = adopted_scope(record)
     if author_bot_id not in _proposer_ids(record):
         raise NotParticipant(author_bot_id)
     # A superseded (stale) proposal does not block the author's rewritten one.
@@ -195,7 +209,18 @@ async def _submit_once(
             round=record.current_round,
             sealed=1,
             body_md=body_md,
-            payload=dict(payload or {}),
+            payload={
+                **dict(payload or {}),
+                **(
+                    {
+                        "boundary_version": scope.version,
+                        "boundary_digest": scope_digest(scope),
+                        "round": record.current_round,
+                    }
+                    if scope is not None
+                    else {}
+                ),
+            },
         )
     )
     try:
@@ -303,6 +328,10 @@ async def _open_once(
         return record
     if record.status not in {"round1_independent", "round_n_revise"}:
         raise InvalidStatus(record.status)
+    try:
+        assert_scope_adopted(record)
+    except ValueError as exc:
+        raise InvalidStatus(str(exc)) from exc
     rows = await _round_rows(session, session_id, record.current_round)
     active = [row for row in rows if not _is_stale(row)]
     if not rows:
@@ -367,6 +396,8 @@ async def list_proposals(
                 "sealed": bool(row.sealed),
                 "stale": bool(payload.get("stale")),
                 "steer_id": payload.get("steer_id"),
+                "boundary_version": payload.get("boundary_version"),
+                "boundary_digest": payload.get("boundary_digest"),
                 "body_md": row.body_md if visible else None,
             }
         )

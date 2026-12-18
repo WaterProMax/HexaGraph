@@ -83,12 +83,20 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   const idea = page.getByLabel("一句话想法");
   await expect(idea).toBeVisible();
 
-  // 1. One-line idea → start discussion.
+  // 1. One-line idea → clarify → inspect and adopt the scope before any Bot proposal.
   await idea.fill(IDEA);
-  const start = page.getByRole("button", { name: "开始讨论" });
+  const start = page.getByRole("button", { name: "生成需求范围" });
   await expect(start).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath("discussion-00-composer.png"), fullPage: true });
   await start.click();
+  const firstAdopt = page.getByTestId("disc-adopt-scope");
+  await expect(firstAdopt).toBeEnabled({ timeout: 30000 });
+  await expect(page.getByTestId("disc-scope-panel")).toContainText("R-001");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByTestId("disc-scope-panel")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("discussion-00-scope-1280.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await firstAdopt.click();
 
   // 2. Chat scrolls with system + proposal messages (blind round already unsealed).
   const chat = page.getByTestId("disc-chat");
@@ -144,6 +152,10 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   await confirmReject.click();
   const secondSession = await (await created).json();
   expect(secondSession.previous_session_id).toBeTruthy();
+  const secondAdopt = page.getByTestId("disc-adopt-scope");
+  await expect(secondAdopt).toBeEnabled({ timeout: 30000 });
+  await expect(page.getByTestId("disc-scope-panel")).toContainText(REJECT_COMMENT);
+  await secondAdopt.click();
 
   // 5. Timeline keeps both sessions with the user's comment as a divider.
   await expect(chat.getByTestId("disc-divider").last()).toContainText(
@@ -170,6 +182,13 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   expect(await page.getByTestId("disc-layout").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: test.info().outputPath("discussion-02-chat.png"), fullPage: true });
   await page.getByRole("button", { name: "发送补充" }).click();
+  const thirdAdopt = page.getByTestId("disc-adopt-scope");
+  await expect(thirdAdopt).toBeEnabled({ timeout: 30000 });
+  await expect(thirdAdopt).toHaveText("采用 v2 并开始讨论");
+  await expect(page.getByTestId("disc-scope-panel")).toContainText("X-001");
+  await thirdAdopt.click();
+  // The scope stage replaces the chat while the user reviews the revision;
+  // after adoption the original supplement is still in the timeline.
   await expect(chat.getByTestId("disc-bubble-user").last()).toContainText(SUPPLEMENT);
   await expect(dialog).toBeVisible();
 
@@ -227,7 +246,9 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   await expect(history).toContainText("已打回");
   await page.screenshot({ path: test.info().outputPath("discussion-04-spec-viewer.png"), fullPage: true });
 
-  // The earlier decisions and the new requirement snapshot are persisted.
+  // Reject creates a second session; a later supplement revises that session's
+  // scope instead of creating a third one.  The original requirement stays
+  // immutable and the user's supplement lives on the adopted scope version.
   const sessions = await request.get(`${API}/projects/${projectId}/discussion-sessions`, {
     headers: { "X-Bot-Id": leaderId },
   });
@@ -236,22 +257,23 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
     status: string;
     previous_session_id: string | null;
     requirement_text: string;
+    adopted_scope_version: number | null;
+    requirement_scope: { supplements: Array<{ text: string }> } | null;
     decision_package: { body_md: string } | null;
   }> = (await sessions.json()).items;
-  expect(items).toHaveLength(3);
+  expect(items).toHaveLength(2);
   expect(items[0].status).toBe("rejected");
   expect(items[0].session_id).toBe(secondSession.previous_session_id);
   expect(items[0].decision_package?.body_md).toContain("自习座位查看工具");
-  expect(items[1].status).toBe("terminated");
+  expect(items[1].status).toBe("approved");
   expect(items[1].session_id).toBe(secondSession.session_id);
-  expect(items[1].decision_package?.body_md).toContain("自习座位查看工具");
-  expect(secondSession.requirement_text).toBe(IDEA);
-  expect(items[2].status).toBe("approved");
-  expect(items[2].previous_session_id).toBe(secondSession.session_id);
-  expect(items[2].requirement_text).toContain(SUPPLEMENT);
-  expect(items[2].decision_package?.body_md).toContain("座位数据超过 30 分钟未更新");
-  expect(items[0].decision_package?.body_md).not.toBe(items[2].decision_package?.body_md);
-  const repeated = await request.post(`${API}/discussion-sessions/${items[2].session_id}/plan`, {
+  expect(items[1].previous_session_id).toBe(secondSession.previous_session_id);
+  expect(items[1].requirement_text).toBe(IDEA);
+  expect(items[1].adopted_scope_version).toBe(2);
+  expect(items[1].requirement_scope?.supplements.map((item) => item.text)).toContain(SUPPLEMENT);
+  expect(items[1].decision_package?.body_md).toContain("座位数据超过 30 分钟未更新");
+  expect(items[0].decision_package?.body_md).not.toBe(items[1].decision_package?.body_md);
+  const repeated = await request.post(`${API}/discussion-sessions/${items[1].session_id}/plan`, {
     headers: leaderHeaders,
   });
   expect(await repeated.json()).toEqual({ run_id: runId });
@@ -320,7 +342,9 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   expect(finished.ok(), await finished.text()).toBeTruthy();
   expect((await (await request.get(`${API}/runs/${runId}`)).json()).status).toBe("done");
   await page.getByRole("button", { name: "任务", exact: true }).click();
-  await expect(page.getByTestId("task-plan-preview")).toContainText("已完成 4");
+  const planPreview = page.getByTestId("task-plan-preview");
+  await expect(planPreview).toContainText("4 / 4");
+  await expect(planPreview).toContainText("已完成");
   await page.screenshot({ path: test.info().outputPath("discussion-06-completed.png"), fullPage: true });
   expect(pageErrors).toEqual([]);
 });

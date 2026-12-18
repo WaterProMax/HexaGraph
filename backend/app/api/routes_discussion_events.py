@@ -8,10 +8,11 @@ from typing import Any, AsyncIterator
 
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from sqlalchemy import select
 
 from app.discussion.messages import LOG, message_item
 from app.discussion.session_store import DiscussionSessionStore, SessionNotFound
-from app.storage.models import DiscussionMessageRow
+from app.storage.models import DiscussionMessageRow, DiscussionProposalRow
 
 router = APIRouter()
 
@@ -97,7 +98,30 @@ async def list_messages(
         return error
     async with bench.db_session() as session:
         rows = await LOG.after(session, session_id, _parse_seq(after))
-    return {"items": [message_item(row) for row in rows]}
+        stale_proposals = {
+            row.proposal_id: bool((row.payload or {}).get("stale"))
+            for row in (
+                await session.execute(
+                    select(DiscussionProposalRow).where(
+                        DiscussionProposalRow.session_id == session_id
+                    )
+                )
+            ).scalars()
+        }
+    items = []
+    for row in rows:
+        item = message_item(row)
+        if row.kind == "proposal":
+            proposal_id = str(item["payload"].get("proposal_id") or "")
+            if proposal_id in stale_proposals:
+                # The timeline is append-only, but "superseded by a new scope"
+                # is current state: expose it without rewriting history.
+                item["payload"] = {
+                    **item["payload"],
+                    "stale": stale_proposals[proposal_id],
+                }
+        items.append(item)
+    return {"items": items}
 
 
 @router.get("/discussion-sessions/{session_id}/events")

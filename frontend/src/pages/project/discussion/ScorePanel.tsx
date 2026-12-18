@@ -8,6 +8,7 @@ import type {
 import { BotAvatar } from "../../../components/BotAvatar";
 import { discussionControlFlags, effectiveMaxRounds } from "./deriveStage";
 import { resolveBubbleBot } from "./MessageBubble";
+import { RequirementReportView } from "./RequirementScopePanel";
 
 /** Which write request is currently in flight, for honest button labels. */
 export type DiscussionPendingAction =
@@ -15,6 +16,7 @@ export type DiscussionPendingAction =
   | "resume"
   | "end-round"
   | "start-round"
+  | "scope"
   | "terminate"
   | "supplement";
 
@@ -83,7 +85,6 @@ export function ScorePanel({
   const botName = (botId: string) => bots.find((bot) => bot.bot_id === botId)?.display_name || botId;
 
   const proposalAuthor = new Map<string, string>();
-  const proposalOrder: string[] = [];
   const roundOrder: string[] = [];
   for (const message of messages) {
     if (message.kind !== "proposal") continue;
@@ -92,17 +93,23 @@ export function ScorePanel({
     if (!proposalId) continue;
     if (!proposalAuthor.has(proposalId)) {
       proposalAuthor.set(proposalId, message.bot_id || "");
-      proposalOrder.push(proposalId);
     }
+    if (message.payload?.stale === true) continue;
     const round = Number(message.payload?.round ?? message.round);
     if (round === session.current_round && !roundOrder.includes(proposalId)) {
       roundOrder.push(proposalId);
     }
   }
 
+  // A scope change starts a new round and marks old proposals stale.  Never
+  // let their ballots leak into the current round's quorum/averages.
+  const currentProposalIds = new Set(roundOrder);
+  const currentBallots = reviews.filter((ballot) =>
+    currentProposalIds.has(ballot.proposal_id),
+  );
   const ballotsByProposal = new Map<string, Map<string, number>>();
   const reviewers: string[] = [];
-  for (const ballot of reviews) {
+  for (const ballot of currentBallots) {
     if (!ballotsByProposal.has(ballot.proposal_id)) {
       ballotsByProposal.set(ballot.proposal_id, new Map());
     }
@@ -110,10 +117,7 @@ export function ScorePanel({
     if (!reviewers.includes(ballot.reviewer_bot_id)) reviewers.push(ballot.reviewer_bot_id);
   }
 
-  const rowOrder = roundOrder.length > 0 ? [...roundOrder] : [...proposalOrder];
-  for (const proposalId of ballotsByProposal.keys()) {
-    if (!rowOrder.includes(proposalId)) rowOrder.push(proposalId);
-  }
+  const rowOrder = [...roundOrder];
 
   const rows: ProposalRow[] = rowOrder.map((proposalId) => {
     const totals = ballotsByProposal.get(proposalId) ?? new Map<string, number>();
@@ -173,7 +177,9 @@ export function ScorePanel({
   const gateStates = HARD_GATES.map(([key, label]) => ({
     key,
     label,
-    passed: reviews.length > 0 && reviews.every((ballot) => ballot.hard_gate_results?.[key] === true),
+    passed:
+      currentBallots.length > 0 &&
+      currentBallots.every((ballot) => ballot.hard_gate_results?.[key] === true),
   }));
   const passedGates = gateStates.filter((gate) => gate.passed).length;
 
@@ -215,6 +221,8 @@ export function ScorePanel({
           </span>
         )}
       </div>
+
+      <RequirementReportView report={session.requirement_report ?? session.final_requirement_report} />
 
       {session.discussion_mode === "two_bot_advisory" && (
         <p className="disc-advisory-note" role="note" data-testid="disc-advisory-note">

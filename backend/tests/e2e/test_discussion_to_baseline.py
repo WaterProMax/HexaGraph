@@ -4,6 +4,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.agents.runtime import RoleRegistry
+from app.discussion.session_store import DiscussionSessionStore
 from app.llm.gateway import Gateway
 from app.llm.providers import ScriptedProvider
 from app.main import create_app
@@ -74,6 +75,12 @@ async def test_discussion_to_baseline_end_to_end(tmp_path, monkeypatch: pytest.M
         )
         assert created.status_code == 201, created.text
         session_id = created.json()["session_id"]
+        # This scenario covers the historical protocol-1 (score-only) flow.
+        async with bench.db_session() as db:
+            store = DiscussionSessionStore(db)
+            legacy = await store.get_locked(session_id)
+            await store.save(legacy.model_copy(update={"protocol_version": 1}))
+            await db.commit()
         grouped = await client.post(
             f"/api/discussion-sessions/{session_id}/group",
             json={"participant_bot_ids": [alice, bob]},

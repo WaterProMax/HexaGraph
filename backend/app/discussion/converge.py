@@ -24,6 +24,7 @@ from app.discussion.models import (
     DiscussionSession,
     ReviewBallot,
 )
+from app.discussion.requirement_scope import build_requirement_report, is_bounded
 from app.storage.models import DiscussionProposalRow, DiscussionReviewRow
 
 REQUIRED_HARD_GATES = ("coverage", "conflicts_closed_or_recorded", "evidence_complete")
@@ -164,6 +165,7 @@ async def build_round_state(
     dimension_scores: dict[str, float] = {}
     fallback_dimensions: list[str] = []
     min_single_dimension_score: float | None = None
+    requirement_report: dict | None = None
     checkpoint = record.checkpoint or {}
     snapshot_participants = (record.execution_snapshot or {}).get("participants") or {}
     primary_dims = {
@@ -218,6 +220,10 @@ async def build_round_state(
             expected_reviews = expected
             received_reviews = received
             review_quorum_met = quorum_met
+            if is_bounded(record):
+                requirement_report = build_requirement_report(
+                    record, ballots, proposals
+                )
             absent = checkpoint.get(f"round_{round_no}_absent") or []
             absent_bot_ids = [str(item) for item in absent]
     dissent: list[str] = list(current_dissent)
@@ -244,6 +250,7 @@ async def build_round_state(
         dimension_scores=dimension_scores,
         fallback_dimensions=fallback_dimensions,
         min_single_dimension_score=min_single_dimension_score,
+        requirement_report=requirement_report,
     )
 
 
@@ -330,6 +337,25 @@ def _converge_with_score_gap(
     )
 
 
+def _normal_round_gates_met(state: DiscussionRoundState) -> bool:
+    """The pre-existing convergence gates, without forced/limit exits.
+
+    Protocol 2 adds requirement evidence on top of these gates rather than
+    replacing them: both must pass before a normal submission.
+    """
+    if not state.review_quorum_met or not state.all_required_hard_gates_pass:
+        return False
+    threshold = state.budget.score_gap_threshold
+    if threshold is None:
+        return True
+    return (
+        state.score_spread is not None
+        and state.score_spread <= threshold
+        and _dimension_red_line_met(state)
+        and _dimension_spread_met(state)
+    )
+
+
 def should_converge(state: DiscussionRoundState) -> tuple[str, str]:
     budget = state.budget
     if budget.max_tokens is not None and state.tokens_used >= budget.max_tokens:
@@ -345,6 +371,33 @@ def should_converge(state: DiscussionRoundState) -> tuple[str, str]:
             "budget_exhausted",
             f"wallclock budget reached: {state.elapsed_seconds}/{budget.max_wallclock_seconds}",
         )
+    if state.requirement_report and state.requirement_report.get("protocol_version") == 2:
+        report = state.requirement_report
+        if report.get("user_decisions"):
+            return "ask_user", "存在需要用户裁决的需求边界或完成条件"
+        if state.discussion_mode == "two_bot_advisory":
+            # One advisory round only.  A failed requirement check goes to the
+            # human as unfinished; it must not auto-extend the discussion.
+            if report.get("ready"):
+                return "submit_human", "双 Bot 参考模式：需求完成条件均有有效证据"
+            return "submit_human", "双 Bot 参考模式：需求讨论未完成，交人工处理"
+        if not state.review_quorum_met:
+            if state.current_round >= budget.max_rounds:
+                return "submit_human", "轮次到顶：互评 Quorum 未满足，需求讨论未完成"
+            return "revise", "互评 Quorum 未满足，不能判定需求完成"
+        if report.get("ready") and _normal_round_gates_met(state):
+            return "submit_human", "全部阻塞需求完成条件均有有效证据，且现有收敛门槛通过"
+        if state.current_round >= budget.max_rounds:
+            if report.get("ready"):
+                return (
+                    "submit_human",
+                    "轮次到顶，需求证据已齐备，但现有评分门槛未达成，交人工裁决",
+                )
+            missing = ", ".join(report.get("blocking_item_ids") or [])
+            return "submit_human", f"轮次到顶，需求讨论未完成：{missing or '存在缺项'}"
+        if report.get("ready"):
+            return "revise", "需求证据已齐备，但现有收敛门槛尚未满足"
+        return "revise", "仍有需求条目缺证据、评审未通过或完成条件未核验"
     if state.discussion_mode == "two_bot_advisory":
         return (
             "submit_human",

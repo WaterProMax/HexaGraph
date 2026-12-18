@@ -95,18 +95,6 @@ def role_responsibility(bot: BotInstance) -> str:
     return ROLE_RESPONSIBILITY[dimension]
 
 
-def dimension_coverage_payload(
-    report: DimensionCoverageReport,
-) -> dict[str, object]:
-    return {
-        "covered": report.covered,
-        "missing": report.missing,
-        "duplicated": report.duplicated,
-        "labels": {dimension: DIMENSION_LABELS[dimension] for dimension in DIMENSIONS},
-        "fallback": "缺失维度回退为全体评委均值，不重复加权任何单一角色。",
-    }
-
-
 __all__ = [
     "DIMENSIONS",
     "DIMENSION_LABELS",
@@ -114,7 +102,6 @@ __all__ = [
     "ROLE_DEFAULT_DIMENSION",
     "DimensionCoverageReport",
     "check_dimension_coverage",
-    "dimension_coverage_payload",
     "resolve_primary_dimension",
     "role_responsibility",
 ]

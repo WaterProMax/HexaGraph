@@ -54,6 +54,10 @@ describe("deriveStage", () => {
     expect(deriveStage(session("cross_review"))).toBe("review");
   });
 
+  it("keeps the discussion visible while a boundary decision is pending", () => {
+    expect(deriveStage(session("awaiting_scope_decision"))).toBe("review");
+  });
+
   it("maps round_n_revise to revise", () => {
     expect(deriveStage(session("round_n_revise"))).toBe("revise");
   });

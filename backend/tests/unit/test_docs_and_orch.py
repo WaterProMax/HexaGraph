@@ -344,3 +344,64 @@ def test_hierarchical_work_packages() -> None:
         work_packages=packages,
     )
     assert any("工作包不存在" in e for e in check_task_graph(unknown, spec, design, 160))
+
+
+def test_work_package_and_task_sources_accept_data_and_scope_ids() -> None:
+    spec = SpecDoc(
+        features=[
+            SpecItem(
+                code="F1",
+                kind="功能",
+                title="t",
+                scenario="S1",
+                priority="P0",
+                impact="x",
+                acceptance=["a"],
+                sources=["初步做法"],
+            )
+        ],
+        scenarios=[{"code": "S1"}],
+    )
+    design = DesignDoc(
+        modules=[Module(code="M1", name="m", responsibility="r", sources=["F1"])],
+        data=[{"code": "D1", "name": "账号", "description": "账号数据"}],
+    )
+    packages = [
+        WorkPackage(
+            code=f"W{i}",
+            title=f"包{i}",
+            module="M1",
+            summary="范围",
+            sources=["F1", "D1", "R-001"],
+        )
+        for i in range(1, 4)
+    ]
+    warnings = check_work_packages(
+        TaskGraph(tasks=[], work_packages=packages), spec, design
+    )
+    assert not any("D1" in error for error in warnings)
+    assert any("R-001" in error for error in warnings)
+    assert (
+        check_work_packages(
+            TaskGraph(tasks=[], work_packages=packages),
+            spec,
+            design,
+            extra_sources={"R-001"},
+        )
+        == []
+    )
+    tasks = [
+        _card("T1", parent="W1", kind="impl", sources=["F1", "D1", "R-001"]),
+        _card("T2", parent="W1", kind="test", sources=["F1", "D1", "R-001"]),
+        _card("T3", parent="W2", kind="impl"),
+        _card("T4", parent="W2", kind="test"),
+        _card("T5", parent="W3", kind="impl"),
+        _card("T6", parent="W3", kind="test"),
+    ]
+    graph = TaskGraph(tasks=tasks, work_packages=packages)
+    assert (
+        check_task_graph(
+            graph, spec, design, 160, extra_sources={"R-001"}
+        )
+        == []
+    )

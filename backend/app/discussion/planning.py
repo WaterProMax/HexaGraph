@@ -6,13 +6,22 @@ import asyncio
 import json
 import logging
 import uuid
+from collections.abc import Iterable
 from graphlib import CycleError, TopologicalSorter
 
 from pydantic import BaseModel, Field, ValidationError
 
 from app.discussion.driver import _call, _extract_json, _load_bot_context, _system_for
 from app.discussion.models import DiscussionSession
-from app.docs.checks import check_design, check_spec, check_task_acceptance, check_task_graph, check_work_packages
+from app.discussion.requirement_scope import adopted_scope
+from app.docs.checks import (
+    _known_plan_sources,
+    check_design,
+    check_spec,
+    check_task_acceptance,
+    check_task_graph,
+    check_work_packages,
+)
 from app.errors import AgentOutputError, ValidationFailed
 from app.llm.providers import ScriptedProvider
 from app.schemas.docs import DesignDoc, SpecDoc, TaskCard, TaskGraph, WorkPackage
@@ -70,6 +79,8 @@ def _prepare_package_tasks(
     spec: SpecDoc,
     design: DesignDoc,
     allowed_packages: set[str],
+    *,
+    extra_sources: Iterable[str] = (),
 ) -> tuple[list[str], list[TaskCard]]:
     tasks = [task.model_copy(deep=True) for task in batch.tasks]
     errors: list[str] = []
@@ -109,12 +120,8 @@ def _prepare_package_tasks(
         task.parent = package.code
         task.points = 1
         task.depends_on = [mapping[dep] for dep in task.depends_on]
-    known_sources = (
-        {item.code for item in spec.features + spec.nonfunc}
-        | {module.code for module in design.modules}
-        | {item.code for item in design.interfaces}
-        | {str(item.get("code")) for item in design.decisions if item.get("code")}
-        | set(package.sources)
+    known_sources = _known_plan_sources(spec, design, extra_sources) | set(
+        package.sources
     )
     interface_codes = {item.code for item in design.interfaces}
     outputs_by_code = {task.code: set(task.outputs) for task in tasks}
@@ -191,6 +198,10 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
     package = record.decision_package
     if record.status != "approved" or package is None:
         raise ValidationFailed("需先确认需求规格")
+    scope = adopted_scope(record)
+    extra_sources = (
+        {item.item_id for item in scope.items} if scope is not None else set()
+    )
     initial = spec is None
     capacity = int(bench.limits["plan"]["capacity_points"])
     bot, memory, files = await _load_bot_context(bench, record, record.leader_bot_id)
@@ -242,8 +253,18 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
             sketch = TaskGraph(tasks=[], work_packages=outline.work_packages)
             errors = (
                 check_spec(target_spec, [])
-                + check_design(target_design, target_spec, [])
-                + check_work_packages(sketch, target_spec, target_design)
+                + check_design(
+                    target_design,
+                    target_spec,
+                    [],
+                    extra_sources=extra_sources,
+                )
+                + check_work_packages(
+                    sketch,
+                    target_spec,
+                    target_design,
+                    extra_sources=extra_sources,
+                )
             )
             if not errors:
                 if initial:
@@ -309,7 +330,13 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
                     errors = _schema_errors(exc)
                     continue
                 errors, prepared = _prepare_package_tasks(
-                    current, batch, target, spec, design, package_codes - {current.code}
+                    current,
+                    batch,
+                    target,
+                    spec,
+                    design,
+                    package_codes - {current.code},
+                    extra_sources=extra_sources,
                 )
                 if not errors:
                     logger.info("plan package %s done with %s tasks", current.code, len(prepared))
@@ -336,7 +363,9 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
             for task in graph.tasks
             if task.module not in modules or not task.sources
         ]
-        errors += check_task_graph(graph, spec, design, capacity)
+        errors += check_task_graph(
+            graph, spec, design, capacity, extra_sources=extra_sources
+        )
         if errors:
             raise ValidationFailed("Leader 的任务计划未通过校验：" + "、".join(errors[:5]))
         if initial:
@@ -384,7 +413,9 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
             for task in graph.tasks
             if task.module not in modules or not task.sources
         ]
-        errors += check_task_graph(graph, spec, design, capacity)
+        errors += check_task_graph(
+            graph, spec, design, capacity, extra_sources=extra_sources
+        )
         if not errors:
             if initial:
                 return LeaderPlan(spec=spec, design=design, plan=graph)
@@ -401,28 +432,107 @@ def _ensure_binding(existing, record: DiscussionSession) -> None:
         raise ValidationFailed("既有计划运行绑定了其它讨论会话")
 
 
+def _scope_text_tokens(text: str) -> set[str]:
+    import re
+
+    cleaned = re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]+", " ", str(text or ""))
+    tokens: set[str] = set()
+    for part in cleaned.split():
+        if part.isascii():
+            if len(part) >= 2:
+                tokens.add(part.lower())
+            continue
+        chunks = re.findall(r"[\u4e00-\u9fff]+", part)
+        for chunk in chunks:
+            for index in range(len(chunk) - 1):
+                pair = chunk[index : index + 2]
+                if pair not in {"本版", "本期", "首版", "不做", "包含", "支持", "提供", "实现", "用户", "可以", "必须", "需要"}:
+                    tokens.add(pair)
+    return tokens
+
+
+def _spec_scope_errors(spec: SpecDoc, record: DiscussionSession) -> list[str]:
+    from app.discussion.requirement_scope import adopted_scope
+
+    scope = adopted_scope(record)
+    if scope is None:
+        return []
+    errors: list[str] = []
+    out_text = " ".join(
+        f"{entry.get('code') or ''} {entry.get('title') or entry.get('text') or ''}"
+        for entry in spec.out_of_scope
+        if isinstance(entry, dict)
+    )
+    out_tokens = _scope_text_tokens(out_text)
+    feature_text = " ".join(
+        " ".join(
+            [
+                str(item.code or ""),
+                str(item.title or ""),
+                str(item.story or ""),
+                " ".join(str(x) for x in item.acceptance or []),
+                " ".join(str(x) for x in item.sources or []),
+            ]
+        )
+        for item in [*spec.features, *spec.nonfunc]
+    )
+    feature_tokens = _scope_text_tokens(feature_text)
+    open_text = " ".join(
+        f"{entry.get('code') or ''} {entry.get('text') or entry.get('title') or ''}"
+        for entry in spec.open_questions
+        if isinstance(entry, dict)
+    )
+    open_tokens = _scope_text_tokens(open_text)
+    for item in scope.items:
+        item_tokens = _scope_text_tokens(item.text)
+        if item.kind == "X":
+            if item.item_id in out_text or (item_tokens & out_tokens):
+                continue
+            errors.append(
+                f"结构化 SPEC 遗漏本版不做 {item.item_id}：{item.text[:60]}"
+            )
+        elif item.kind == "R":
+            if item.item_id in feature_text or (item_tokens & feature_tokens):
+                continue
+            errors.append(
+                f"结构化 SPEC 可能遗漏明确需求 {item.item_id}：{item.text[:60]}"
+            )
+        elif item.kind == "Q" and item.disposition == "open":
+            if item.item_id in open_text or (item_tokens & open_tokens):
+                continue
+            errors.append(
+                f"结构化 SPEC 遗漏待定问题 {item.item_id}：{item.text[:60]}"
+            )
+    return errors
+
+
 async def structure_spec(bench, record: DiscussionSession) -> SpecDoc:
     """Leader structures the approved markdown specification into SPEC (no design)."""
     package = record.decision_package
     if record.status != "approved" or package is None:
         raise ValidationFailed("需先确认需求规格")
+    from app.discussion.requirement_scope import adopted_scope, scope_prompt_payload
+
+    scope = adopted_scope(record)
     bot, memory, files = await _load_bot_context(bench, record, record.leader_bot_id)
     instructions = _system_for(bot, memory, files, "leader_spec.md")
     errors: list[str] = []
     for _ in range(2):
+        material: dict = {
+            "approved_specification": package.body_md,
+            "schema": LeaderSpec.model_json_schema(),
+            "validation_feedback": errors,
+        }
+        if scope is not None:
+            material["approved_scope"] = scope_prompt_payload(record)
+            material["boundary_version"] = scope.version
         result = await _call(
             bench,
             record.session_id,
             bot,
             [
                 {"role": "system", "content": instructions},
-                {"role": "user", "content": json.dumps(
-                    {
-                        "approved_specification": package.body_md,
-                        "schema": LeaderSpec.model_json_schema(),
-                        "validation_feedback": errors,
-                    }, ensure_ascii=False,
-                )},
+                {"role": "user", "content": json.dumps(material, ensure_ascii=False)},
             ],
             operation="plan",
             json_mode=True,
@@ -455,7 +565,7 @@ async def structure_spec(bench, record: DiscussionSession) -> SpecDoc:
         except ValidationError as exc:
             errors = _schema_errors(exc, root_name="需求规格 SPEC")
             continue
-        errors = check_spec(spec, [])
+        errors = check_spec(spec, []) + _spec_scope_errors(spec, record)
         if not errors:
             return spec
     raise ValidationFailed("Leader 的需求规格整理未通过校验：" + "、".join(errors[:5]))

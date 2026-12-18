@@ -135,7 +135,13 @@ async def _setup(app, names: list[str], *, budget: dict | None = None):
         headers=_headers(bots[0]),
     )
     assert created.status_code == 201, created.text
-    return client, bots, project_id, created.json()["session_id"]
+    session_id = created.json()["session_id"]
+    async with bench.db_session() as db:
+        store = DiscussionSessionStore(db)
+        record = await store.get_locked(session_id)
+        await store.save(record.model_copy(update={"protocol_version": 1}))
+        await db.commit()
+    return client, bots, project_id, session_id
 
 
 async def _get(bench, session_id: str) -> DiscussionSession:
@@ -236,10 +242,13 @@ async def test_token_budget_survives_driver_restart(app) -> None:
         await client.aclose()
 
     assert record.status == "budget_exhausted"
-    assert record.tokens_used >= 1000
+    # The restart must not lose the 900 already spent, and the driver must not
+    # start a paid review that cannot fit in the 100 remaining tokens.
+    assert record.tokens_used == 900
     assert any(
         message["kind"] == "system"
         and (message["payload"] or {}).get("event") == "budget_exhausted"
+        and (message["payload"] or {}).get("budget")
         for message in messages
     )
 

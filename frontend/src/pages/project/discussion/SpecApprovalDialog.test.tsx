@@ -13,6 +13,7 @@ import { SpecApprovalDialog } from "./SpecApprovalDialog";
 const apiMock = vi.hoisted(() => ({
   resolveDiscussion: vi.fn(),
   createDiscussionSession: vi.fn(),
+  clarifyDiscussionScope: vi.fn(),
   runDiscussion: vi.fn(),
   supplementDiscussion: vi.fn(),
 }));
@@ -231,7 +232,7 @@ describe("SpecApprovalDialog", () => {
     );
   });
 
-  it("shows the quality gate and historical revisions", () => {
+  it("shows the quality gate and hides historical revisions", () => {
     renderDialog({
       session: makeSession({
         checkpoint: {
@@ -268,8 +269,10 @@ describe("SpecApprovalDialog", () => {
     expect(screen.getByTestId("disc-quality-linter").textContent).toContain("拦截");
     expect(screen.getByTestId("disc-quality-post-review").textContent).toContain("阻塞");
     expect(screen.getByTestId("disc-quality-notes").textContent).toContain("1");
-    expect(screen.getByTestId("disc-revision-history")).toBeTruthy();
-    expect(screen.getByTestId("disc-revision-1").textContent).toContain("上一版意见");
+    const approve = screen.getByRole("button", { name: "通过，进入设计规格" }) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    expect(screen.queryByTestId("disc-revision-history")).toBeNull();
+    expect(screen.queryByText(/历史版本/)).toBeNull();
   });
 
   it("treats a demoted single non-high-risk block as passed", () => {
@@ -294,6 +297,81 @@ describe("SpecApprovalDialog", () => {
     expect(screen.getByTestId("disc-quality-post-review").textContent).not.toContain(
       "阻塞",
     );
+  });
+
+  it("stops in-session resynthesis when the token budget is exhausted", () => {
+    renderDialog({
+      session: makeSession({
+        tokens_used: 200,
+        budget: {
+          max_rounds: 3, max_tokens: 100, max_wallclock_seconds: null,
+          score_gap_threshold: 2,
+        },
+      }),
+    });
+    expect(screen.getByText(/本会话 token 预算不足/)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "要求修改终稿" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "要求大改（开启修改轮）" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "打回重新讨论" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it("shows an explicit unfinished handoff when the reserve is short but tokens remain", () => {
+    renderDialog({
+      session: makeSession({
+        tokens_used: 277819,
+        budget: {
+          max_rounds: 3, max_tokens: 294000, max_wallclock_seconds: null,
+          score_gap_threshold: 2,
+        },
+        checkpoint: {
+          synthesis_stage: "budget_handoff",
+          budget_handoff: true,
+          budget_snapshot: {
+            stage: "synthesis",
+            used: 277819,
+            limit: 294000,
+            remaining: 16181,
+            required: 95000,
+          },
+        },
+        final_requirement_report: {
+          protocol_version: 2,
+          boundary_version: 4,
+          round: 2,
+          stage: "final_spec",
+          ready: false,
+          items: [],
+          blocking_item_ids: ["R-001"],
+          user_decisions: [],
+          post_review_blocked: true,
+          post_review_issues: [],
+          generated_at: "2026-12-17T00:00:00Z",
+          budget_handoff: true,
+          budget_snapshot: {
+            stage: "synthesis",
+            used: 277819,
+            limit: 294000,
+            remaining: 16181,
+            required: 95000,
+          },
+        },
+      }),
+    });
+    expect(screen.getByTestId("disc-budget-handoff").textContent).toContain("277,819");
+    expect(screen.getByTestId("disc-budget-handoff").textContent).toContain("16,181");
+    expect(screen.getByTestId("disc-budget-handoff").textContent).toContain("95,000");
+    expect(
+      (screen.getByRole("button", { name: "要求修改终稿" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "打回重新讨论" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it("requires a non-blank reject comment, then resolves, recreates and runs the next round", async () => {
@@ -343,6 +421,41 @@ describe("SpecApprovalDialog", () => {
     const runOrder = apiMock.runDiscussion.mock.invocationCallOrder[0];
     expect(resolveOrder).toBeLessThan(createOrder);
     expect(createOrder).toBeLessThan(runOrder);
+  });
+
+  it("clarifies a protocol 2 rejection draft instead of auto-running it", async () => {
+    const created = makeSession({
+      session_id: "session-2", status: "draft", protocol_version: 2,
+      previous_session_id: "session-1",
+      requirement_scope: { version: 0, status: "pending" } as DiscussionSession["requirement_scope"],
+    });
+    const clarified = makeSession({
+      session_id: "session-2", status: "draft", protocol_version: 2,
+      previous_session_id: "session-1",
+      requirement_scope: { version: 1, status: "ready" } as DiscussionSession["requirement_scope"],
+    });
+    apiMock.resolveDiscussion.mockResolvedValue(makeSession({ status: "rejected" }));
+    apiMock.createDiscussionSession.mockResolvedValue(created);
+    apiMock.clarifyDiscussionScope.mockResolvedValue(clarified);
+    const props = renderDialog({
+      session: makeSession({
+        protocol_version: 2,
+        final_requirement_report: { ready: true } as DiscussionSession["final_requirement_report"],
+      }),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "打回重新讨论" }));
+    fireEvent.change(screen.getByLabelText("打回意见"), { target: { value: "补充验收标准" } });
+    fireEvent.click(screen.getByRole("button", { name: "确认打回并重新讨论" }));
+
+    await waitFor(() => expect(props.onRestarted).toHaveBeenCalledTimes(2));
+    expect(apiMock.clarifyDiscussionScope).toHaveBeenCalledWith(
+      "session-2",
+      { expected_version: 0, text: "补充验收标准" },
+      "bot-leader",
+    );
+    expect(apiMock.runDiscussion).not.toHaveBeenCalled();
+    expect(props.onRestarted).toHaveBeenLastCalledWith(clarified);
   });
 
   it("opens the per-dissent resolver and submits supplement opinions", async () => {

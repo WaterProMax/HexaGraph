@@ -358,3 +358,19 @@ describe("ScorePanel controls", () => {
     expect(screen.getByTestId("disc-absent-reviewers").textContent).toContain("郑一");
   });
 });
+it("does not mix stale scope ballots into the current round", () => {
+  const oldProposal = proposalMessage(1, "prop-old", "bot-a");
+  const messages: DiscussionMessage[] = [
+    { ...oldProposal, payload: { ...oldProposal.payload, stale: true } },
+    proposalMessage(2, "prop-current", "bot-b"),
+  ];
+  renderPanel({
+    messages,
+    reviews: [
+      ballot("bot-c", "prop-old", 1),
+      ballot("bot-c", "prop-current", 4),
+    ],
+  });
+  expect(document.querySelector('tr[data-proposal-id="prop-old"]')).toBeNull();
+  expect(rowCells("prop-current")).toEqual(["16", "16.0"]);
+});

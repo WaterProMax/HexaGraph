@@ -408,6 +408,13 @@ async def _http_cross_reviewed(tmp_path):
             headers={"X-Bot-Id": leader},
         )
         session_id = created.json()["session_id"]
+        # Legacy ballot-validation fixture; protocol 2 evidence contracts
+        # are covered by test_discussion_scope_api.py.
+        async with bench.db_session() as db:
+            store = DiscussionSessionStore(db)
+            record = await store.get_locked(session_id)
+            await store.save(record.model_copy(update={"protocol_version": 1}))
+            await db.commit()
         await client.post(
             f"/api/discussion-sessions/{session_id}/group",
             json={"participant_bot_ids": [alice, bob]},

@@ -23,6 +23,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from pydantic import ValidationError
@@ -49,12 +50,16 @@ from app.discussion.cross_review import (
 from app.discussion.decision import submit_decision
 from app.discussion.messages import LOG
 from app.discussion.models import (
+    CompletionCondition,
+    ConditionResult,
     DiscussionGenerationToken,
     DiscussionSession,
     ReviewBallot,
 )
 from app.discussion.post_review import (
     ArbitrationResult,
+    BlockingIssue,
+    NormalizedVerdict,
     arbitrate,
     format_blocking_feedback,
     normalize_verdict,
@@ -70,9 +75,16 @@ from app.discussion.proposals import (
     submit_proposal,
     unseal_if_complete,
 )
+from app.discussion.requirement_scope import (
+    adopted_scope,
+    assert_scope_adopted,
+    build_requirement_report,
+    is_bounded,
+    repair_review_ballot,
+    report_with_limit,
+    scope_prompt_payload,
+)
 from app.discussion.role_profiles import (
-    check_dimension_coverage,
-    dimension_coverage_payload,
     resolve_primary_dimension,
     role_responsibility,
 )
@@ -119,6 +131,31 @@ TERMINAL_STATUSES = frozenset(
 )
 MAX_PROPOSAL_CHARS = 6000
 BOT_TIMEOUT_SECONDS = 120.0
+# --- token budget estimation -------------------------------------------------
+# The provider bills the rendered request, not our logical materials.  Chinese
+# text is roughly 1.5-2.2 characters per token for the configured models; 1.8
+# with a per-message overhead keeps the estimate conservative without making a
+# useful phase look unaffordable.  These values are estimates, not a substitute
+# for the settled usage returned by the provider.
+TOKEN_ESTIMATE_CHARS_PER_TOKEN = 1.8
+TOKEN_ESTIMATE_MESSAGE_OVERHEAD = 32
+TOKEN_ESTIMATE_PROMPT_OVERHEAD = 256
+# A request that can only emit a handful of tokens cannot produce a usable
+# proposal/review; treat it as unaffordable instead of paying for a truncation.
+MIN_USEFUL_OUTPUT_TOKENS = 512
+# Measured outputs for the discussion contract.  Reserving the provider's full
+# per-slot cap (often 32k) made a finite budget stop with >200k tokens left even
+# though the real synthesis + two reviews cost far less.  These caps are passed
+# to the provider, so the reservation is also the actual output ceiling.
+EXPECTED_OUTPUT_TOKENS = {
+    "synthesis": 8192,
+    "post_review": 8192,
+    "review": 8192,
+    "proposal": 6144,
+    "clarification": 8192,
+}
+# Keep a small margin for chat-template tokens, JSON mode and tool markers.
+TOKEN_ESTIMATE_SAFETY = 1.08
 REVIEW_DIMENSIONS = ("value", "feasibility", "testability", "clarity")
 # One global synthesis budget shared by the JSON-format retry, lint-driven
 # rewrites and the post-synthesis review bounce.  It is persisted in
@@ -139,6 +176,7 @@ _CONVERGE_STATUS = {
     "budget_exhausted": "budget_exhausted",
     "submit_human": "converged_pending_human",
     "no_improvement": "converged_pending_human",
+    "ask_user": "awaiting_scope_decision",
 }
 
 REVIEW_RETRY_HINT = (
@@ -224,7 +262,7 @@ def _tasks(bench: Any) -> dict[str, asyncio.Task]:
     return tasks
 
 
-def _metrics(bench: Any) -> dict[str, dict[str, float]]:
+def _metrics(bench: Any) -> dict[str, dict[str, Any]]:
     metrics = getattr(bench, "_discussion_driver_metrics", None)
     if metrics is None:
         metrics = {}
@@ -232,13 +270,14 @@ def _metrics(bench: Any) -> dict[str, dict[str, float]]:
     return metrics
 
 
-def _metric(bench: Any, session_id: str) -> dict[str, float]:
+def _metric(bench: Any, session_id: str) -> dict[str, Any]:
     entry = _metrics(bench).get(session_id)
     if entry is None:
         entry = {
             "tokens": 0.0,
             "elapsed_base": 0.0,
             "started_at": time.monotonic(),
+            "usage_unknown": [],
         }
         _metrics(bench)[session_id] = entry
     return entry
@@ -270,23 +309,530 @@ def _seed_metric(
     A fresh driver task starts from the values SQLite holds, so a process
     restart neither loses usage nor counts the paused interval again.
     """
+    limits = getattr(bench, "_discussion_budget_limits", None)
+    if limits is None:
+        limits = {}
+        setattr(bench, "_discussion_budget_limits", limits)
+    limits[session_id] = record.budget.max_tokens
     metrics = _metrics(bench)
     if not force and session_id in metrics:
-        return metrics[session_id]
+        entry = metrics[session_id]
+        # A restart or an out-of-band persisted update may have a newer total
+        # than the in-process counter.  Token usage is cumulative, so the max
+        # is the only safe seed and can never hide the hard cap.
+        entry["tokens"] = max(
+            float(entry.get("tokens", 0.0)), float(record.tokens_used)
+        )
+        known_ids = {
+            str(item.get("id"))
+            for item in entry.get("usage_unknown") or []
+            if isinstance(item, dict)
+        }
+        merged = list(entry.get("usage_unknown") or [])
+        for item in record.usage_unknown or []:
+            if isinstance(item, dict) and str(item.get("id")) not in known_ids:
+                merged.append(dict(item))
+        entry["usage_unknown"] = merged
+        return entry
     _seed_phase_tokens(bench, session_id, record)
     entry = {
         "tokens": float(record.tokens_used),
         "elapsed_base": float(record.elapsed_seconds),
         "started_at": time.monotonic(),
+        "usage_unknown": list(record.usage_unknown or []),
     }
     metrics[session_id] = entry
     return entry
 
 
-def _elapsed(entry: dict[str, float]) -> int:
+def _elapsed(entry: dict[str, Any]) -> int:
     started_at = float(entry.get("started_at", time.monotonic()))
     elapsed_base = float(entry.get("elapsed_base", 0.0))
     return max(int(elapsed_base + max(time.monotonic() - started_at, 0.0)), 0)
+
+
+def _discussion_budget_exhausted(
+    bench: Any, session_id: str, record: DiscussionSession
+) -> bool:
+    limit = record.budget.max_tokens
+    if limit is None:
+        return False
+    entry = _metrics(bench).get(session_id)
+    used = max(
+        int(record.tokens_used),
+        int(entry.get("tokens", 0.0)) if entry else 0,
+    )
+    return used >= int(limit)
+
+
+class BudgetLow(Exception):
+    """The next paid request cannot start without risking the hard cap.
+
+    This is a control signal, not a model failure: callers must stop the
+    current phase and use the same unfinished-handoff path as an exhausted
+    budget.  ``snapshot`` is safe to persist and show to the user.
+    """
+
+    def __init__(self, snapshot: dict[str, Any]) -> None:
+        super().__init__(str(snapshot.get("reason") or "token_budget_low"))
+        self.snapshot = snapshot
+
+
+def _usage_now(bench: Any, session_id: str, record: DiscussionSession) -> int:
+    """Latest settled usage, never a stale session copy."""
+    entry = _metrics(bench).get(session_id)
+    return max(
+        int(record.tokens_used),
+        int(entry.get("tokens", 0.0)) if entry else 0,
+    )
+
+
+def _token_reservations(bench: Any) -> dict[str, int]:
+    reservations = getattr(bench, "_discussion_token_reservations", None)
+    if reservations is None:
+        reservations = {}
+        setattr(bench, "_discussion_token_reservations", reservations)
+    return reservations
+
+
+def _slot_output_cap(bench: Any, bot: BotInstance) -> int:
+    slot = getattr(bench.gateway.models, "slots", {}).get(bot.slot)
+    cap = getattr(slot, "max_tokens", None)
+    return int(cap) if isinstance(cap, int) and cap > 0 else 4096
+
+
+def _expected_output_cap(bench: Any, bot: BotInstance, operation: str) -> int:
+    cap = _slot_output_cap(bench, bot)
+    expected = EXPECTED_OUTPUT_TOKENS.get(operation)
+    return min(cap, int(expected)) if expected else cap
+
+
+def _estimate_text_tokens(text: str) -> int:
+    return int(len(text) / TOKEN_ESTIMATE_CHARS_PER_TOKEN) + 1
+
+
+def _estimate_messages_tokens(messages: list[dict[str, Any]]) -> int:
+    total = TOKEN_ESTIMATE_PROMPT_OVERHEAD
+    for message in messages:
+        content = message.get("content")
+        text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+        total += _estimate_text_tokens(text or "") + TOKEN_ESTIMATE_MESSAGE_OVERHEAD
+    return int(total * TOKEN_ESTIMATE_SAFETY)
+
+
+def _budget_snapshot(
+    bench: Any,
+    session_id: str,
+    record: DiscussionSession,
+    *,
+    stage: str,
+    required: int = 0,
+    breakdown: dict[str, Any] | None = None,
+    reason: str = "",
+) -> dict[str, Any]:
+    limit = record.budget.max_tokens
+    used = _usage_now(bench, session_id, record)
+    reserved = int(_token_reservations(bench).get(session_id, 0))
+    remaining = None if limit is None else max(int(limit) - used, 0)
+    available = None if limit is None else max(int(limit) - used - reserved, 0)
+    return {
+        "stage": stage,
+        "used": used,
+        "limit": limit,
+        "remaining": remaining,
+        "reserved": reserved,
+        "available": available,
+        "required": int(required),
+        "breakdown": breakdown or {},
+        "reason": reason,
+    }
+
+
+def _available_tokens(
+    bench: Any, session_id: str, record: DiscussionSession
+) -> int | None:
+    limit = record.budget.max_tokens
+    if limit is None:
+        return None
+    return max(
+        int(limit)
+        - _usage_now(bench, session_id, record)
+        - int(_token_reservations(bench).get(session_id, 0)),
+        0,
+    )
+
+
+def _reserve_tokens_for_call(
+    bench: Any,
+    session_id: str,
+    record: DiscussionSession,
+    bot: BotInstance,
+    messages: list[dict[str, Any]],
+    *,
+    stage: str,
+    breakdown: dict[str, Any] | None = None,
+) -> tuple[int, int]:
+    """Reserve this request's worst case and return ``(output_cap, reservation)``.
+
+    Input usage is estimated from the exact rendered messages; the output side
+    is capped at the model's real slot limit and at the remaining balance.  This
+    makes concurrent proposal calls share one balance instead of each spending
+    the same remainder.
+    """
+    limit = record.budget.max_tokens
+    output_cap = _expected_output_cap(bench, bot, stage)
+    if limit is None:
+        return output_cap, 0
+    input_est = _estimate_messages_tokens(messages)
+    available = _available_tokens(bench, session_id, record)
+    assert available is not None
+    unknown_usage = _metrics(bench).get(session_id, {}).get("usage_unknown") or []
+    if unknown_usage:
+        raise BudgetLow(
+            _budget_snapshot(
+                bench,
+                session_id,
+                record,
+                stage=stage,
+                required=input_est + MIN_USEFUL_OUTPUT_TOKENS,
+                breakdown={
+                    **(breakdown or {}),
+                    "input_estimate": input_est,
+                    "unknown_usage_calls": len(unknown_usage),
+                },
+                reason=(
+                    "上游模型响应未返回 token 用量，无法确认剩余预算；"
+                    "停止新增付费调用，保留已有成果交人工处理"
+                ),
+            )
+        )
+    required = input_est + MIN_USEFUL_OUTPUT_TOKENS
+    if available < required:
+        raise BudgetLow(
+            _budget_snapshot(
+                bench,
+                session_id,
+                record,
+                stage=stage,
+                required=required,
+                breakdown={
+                    **(breakdown or {}),
+                    "input_estimate": input_est,
+                    "minimum_output": MIN_USEFUL_OUTPUT_TOKENS,
+                },
+                reason=(
+                    f"预算不足以启动下一阶段（{stage}）："
+                    f"已用 {_usage_now(bench, session_id, record)}"
+                    f" / {limit}，可用 {available}，至少需要 {required}"
+                ),
+            )
+        )
+    actual_cap = max(MIN_USEFUL_OUTPUT_TOKENS, min(output_cap, available - input_est))
+    reservation = input_est + actual_cap
+    reservations = _token_reservations(bench)
+    reservations[session_id] = int(reservations.get(session_id, 0)) + reservation
+    return actual_cap, reservation
+
+
+def _release_token_reservation(
+    bench: Any, session_id: str, reservation: int
+) -> None:
+    if not reservation:
+        return
+    reservations = _token_reservations(bench)
+    left = max(int(reservations.get(session_id, 0)) - reservation, 0)
+    if left:
+        reservations[session_id] = left
+    else:
+        reservations.pop(session_id, None)
+
+
+def _budget_handoff_spec(
+    record: DiscussionSession,
+    proposals: list[DiscussionProposalRow],
+    *,
+    used: int,
+    limit: int | None,
+    reason: str,
+) -> str:
+    scope = adopted_scope(record)
+    lines = [
+        "# 需求规格（预算耗尽，未完成）",
+        "",
+        "> 本会话在 Leader 完成综合与终稿独立复验前耗尽了模型 token。"
+        "以下内容是已采用需求边界和本轮方案的原文交接，不是已通过评审的规格；"
+        "批准入口会被服务端拒绝。",
+        "",
+        f"- 已用 token：{used}" + (f" / {limit}" if limit is not None else ""),
+        f"- 交接原因：{reason}",
+        "",
+    ]
+    if scope is not None:
+        lines.extend(["## 已采用的需求边界", ""])
+        for kind, label in (
+            ("R", "本期要做"),
+            ("X", "本期不做"),
+            ("A", "暂时假设"),
+            ("Q", "还没确定"),
+        ):
+            items = [item for item in scope.items if item.kind == kind]
+            if not items:
+                continue
+            lines.extend([f"### {label}", ""])
+            lines.extend(f"- {item.item_id} {item.text}" for item in items)
+            lines.append("")
+    if proposals:
+        lines.extend(["## 最近有效方案（原文交接）", ""])
+        for proposal in proposals:
+            lines.extend(
+                [
+                    f"### 方案 {proposal.proposal_id[:8]}",
+                    "",
+                    proposal.body_md.strip(),
+                    "",
+                ]
+            )
+    lines.extend(
+        [
+            "## 未完成项",
+            "",
+            "- Leader 综合：未完成（预算耗尽）。",
+            "- 终稿独立评审：未完成，全部完成条件均未复验。",
+            "- 因此本规格只能作为人工兜底材料；不能批准进入设计规格。",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+async def _handoff_budget_exhausted(
+    bench: Any,
+    session_id: str,
+    record: DiscussionSession,
+    *,
+    reason: str,
+    snapshot: dict[str, Any] | None = None,
+) -> bool:
+    """Turn a token dead end into an explicitly unfinished human package.
+
+    The cap remains a hard safety valve, but reaching it must not leave the
+    user with no decision package.  This path does not call a model: it hands
+    the adopted scope and the current proposals to the human, marks the final
+    report as blocked, and lets the normal reject/new-session flow continue.
+    """
+    fallback = False
+    used = _usage_now(bench, session_id, record)
+    limit = record.budget.max_tokens
+    if snapshot is None:
+        snapshot = _budget_snapshot(
+            bench, session_id, record, stage="budget_handoff", reason=reason
+        )
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(session_id)
+        if (
+            locked.status in TERMINAL_STATUSES
+            and locked.status != "budget_exhausted"
+        ) or locked.decision_package is not None:
+            await session.rollback()
+            return False
+        scope = adopted_scope(locked)
+        all_proposals = list(
+            (
+                await session.execute(
+                    select(DiscussionProposalRow)
+                    .where(DiscussionProposalRow.session_id == session_id)
+                    .order_by(DiscussionProposalRow.round, DiscussionProposalRow.proposal_id)
+                )
+            ).scalars()
+        )
+        proposals = [
+            proposal
+            for proposal in all_proposals
+            if proposal.round == locked.current_round
+            and not (proposal.payload or {}).get("stale")
+        ]
+        if not proposals:
+            # A new revise round may exhaust the budget before its first
+            # proposal call.  The previous round's valid proposals are still
+            # the best human handoff material; never fabricate a spec or drop
+            # the already delivered work.
+            previous = [
+                proposal
+                for proposal in all_proposals
+                if not (proposal.payload or {}).get("stale")
+            ]
+            if previous:
+                latest_round = max(proposal.round for proposal in previous)
+                proposals = [
+                    proposal
+                    for proposal in previous
+                    if proposal.round == latest_round
+                ]
+        if not is_bounded(locked) or scope is None or locked.current_round <= 0 or not proposals:
+            fallback = True
+        else:
+            draft = (locked.checkpoint or {}).get("synthesis_draft")
+            spec = ""
+            if (
+                isinstance(draft, dict)
+                and int(draft.get("round") or -1) == locked.current_round
+            ):
+                spec = str(draft.get("spec") or "").strip()
+            if not spec.strip():
+                spec = _budget_handoff_spec(
+                    locked,
+                    proposals,
+                    used=used,
+                    limit=limit,
+                    reason=reason,
+                )
+            message = (
+                f"模型 token 预算不足（已用 {used}"
+                + (f" / {limit}" if limit is not None else "")
+                + "），Leader 未完成综合与终稿独立复验；"
+                "已按未完成状态交人工处理，本规格不能批准进入设计。"
+            )
+            checkpoint = dict(locked.checkpoint or {})
+            checkpoint.update(
+                {
+                    "round": locked.current_round,
+                    "synthesis_stage": "budget_handoff",
+                    "budget_handoff": True,
+                    "budget_reason": reason,
+                    "budget_snapshot": snapshot,
+                }
+            )
+            updated = locked.model_copy(
+                update={
+                    "status": "converged_pending_human",
+                    "checkpoint": checkpoint,
+                    "paused": False,
+                    "pause_requested": False,
+                    "tokens_used": used,
+                }
+            )
+            await store.save(updated)
+            await _ensure_final_requirement_report(
+                store,
+                updated,
+                spec,
+                post_review_blocked=True,
+                post_review_issues=[
+                    {
+                        "category": "untestable_or_infeasible",
+                        "target": "终稿",
+                        "reason": message,
+                    }
+                ],
+            )
+            # Bind the exact handoff facts to the report the approval gate
+            # reads.  An existing partial post-review report keeps its
+            # evidence, but can never look approved.
+            current = await store.get_locked(session_id)
+            report = dict(current.final_requirement_report or {})
+            report["ready"] = False
+            report["post_review_blocked"] = True
+            report["budget_handoff"] = True
+            report["budget_snapshot"] = snapshot
+            issues = list(report.get("post_review_issues") or [])
+            if not any(
+                str(issue.get("reason") or "") == message
+                for issue in issues
+                if isinstance(issue, dict)
+            ):
+                issues.append(
+                    {
+                        "category": "untestable_or_infeasible",
+                        "target": "终稿",
+                        "reason": message,
+                    }
+                )
+            report["post_review_issues"] = issues
+            await store.save(
+                current.model_copy(
+                    update={
+                        "final_requirement_report": report,
+                        "tokens_used": used,
+                    }
+                )
+            )
+            await submit_decision(
+                session_id,
+                spec,
+                [
+                    message,
+                    f"预算不足前未完成 Leader 综合与终稿独立评审：{reason}",
+                ],
+                actor_bot_id=locked.leader_bot_id,
+                session=session,
+            )
+            await session.commit()
+    if fallback:
+        await _publish_budget_exhausted(
+            bench, session_id, record, used=used, snapshot=snapshot
+        )
+        return False
+    await _system(
+        bench,
+        session_id,
+        "budget_handoff",
+        (
+            f"模型 token 预算不足（已用 {used}"
+            + (f" / {limit}" if limit is not None else "")
+            + "）；已生成未完成决策包交人工处理，批准被禁用。"
+        ),
+        round_no=record.current_round,
+        tokens_used=used,
+        max_tokens=limit,
+        reason=reason,
+        budget=snapshot,
+    )
+    return True
+
+
+async def _publish_budget_exhausted(
+    bench: Any,
+    session_id: str,
+    record: DiscussionSession,
+    *,
+    used: int | None = None,
+    snapshot: dict[str, Any] | None = None,
+) -> None:
+    used = _usage_now(bench, session_id, record) if used is None else used
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(session_id)
+        if locked.status in TERMINAL_STATUSES:
+            await session.rollback()
+            return
+        await store.save(
+            locked.model_copy(
+                update={"status": "budget_exhausted", "tokens_used": used}
+            )
+        )
+        await session.commit()
+    if snapshot and snapshot.get("required"):
+        text = (
+            "剩余模型 token 预算不足以启动下一阶段："
+            f"已用 {used}/{record.budget.max_tokens}，"
+            f"可用 {snapshot.get('available')}，"
+            f"至少需要 {snapshot.get('required')}（阶段：{snapshot.get('stage')}）。讨论已停止。"
+        )
+    else:
+        text = (
+            f"模型 token 预算已耗尽（{used}/{record.budget.max_tokens}），讨论已停止。"
+        )
+    await _system(
+        bench,
+        session_id,
+        "budget_exhausted",
+        text,
+        round_no=record.current_round,
+        tokens_used=used,
+        max_tokens=record.budget.max_tokens,
+        budget=snapshot,
+    )
 
 
 async def _persist_usage(bench: Any, session_id: str) -> None:
@@ -297,6 +843,11 @@ async def _persist_usage(bench: Any, session_id: str) -> None:
     tokens = int(entry.get("tokens", 0.0))
     elapsed = _elapsed(entry)
     phase_tokens = dict(_phase_tokens(bench).get(session_id, {}))
+    unknown_usage = [
+        dict(item)
+        for item in entry.get("usage_unknown") or []
+        if isinstance(item, dict)
+    ]
     try:
         async with bench.db_session() as session:
             store = DiscussionSessionStore(session)
@@ -307,12 +858,23 @@ async def _persist_usage(bench: Any, session_id: str) -> None:
                     **dict(locked.tokens_by_phase or {}),
                     **phase_tokens,
                 }
+                merged_unknown = list(locked.usage_unknown or [])
+                known_ids = {
+                    str(item.get("id"))
+                    for item in merged_unknown
+                    if isinstance(item, dict)
+                }
+                for item in unknown_usage:
+                    if str(item.get("id")) not in known_ids:
+                        merged_unknown.append(item)
+                        known_ids.add(str(item.get("id")))
                 await store.save(
                     locked.model_copy(
                         update={
                             "tokens_used": tokens,
                             "elapsed_seconds": elapsed,
                             "tokens_by_phase": merged_phases,
+                            "usage_unknown": merged_unknown,
                         }
                     )
                 )
@@ -1240,6 +1802,11 @@ async def accept_supplement(
     record = await _get(bench, session_id)
     if record.status in TERMINAL_STATUSES:
         raise InvalidStatus(record.status)
+    if (
+        record.budget.max_tokens is not None
+        and record.tokens_used >= record.budget.max_tokens
+    ):
+        raise InvalidStatus("token_budget_exhausted")
     action = "append"
     instruction = cleaned
     reason = "讨论尚未开始，直接采用用户原话。"
@@ -1317,6 +1884,8 @@ async def accept_supplement(
                 update={
                     "decision_package": None,
                     "checkpoint": {},
+                    "post_review_summary": [],
+                    "final_requirement_report": None,
                     "control_revision": int(locked.control_revision or 0) + 1,
                     "control_epoch": int(locked.control_epoch or 0) + 1,
                 }
@@ -1532,6 +2101,21 @@ async def _call(
     if generation is not None:
         inflight.add(generation.work_key)
     last_error: BaseException | None = None
+    budget_record: DiscussionSession | None = None
+    if track_discussion_usage:
+        # The cap lives on the session and is immutable after creation.  The
+        # driver caches it in ``_seed_metric`` so a budget guard does not add a
+        # database round-trip before every model call (which also keeps the
+        # concurrent proposal batch's scripted/real ordering deterministic).
+        limits = getattr(bench, "_discussion_budget_limits", {})
+        if session_id in limits:
+            budget_record = SimpleNamespace(  # type: ignore[assignment]
+                budget=SimpleNamespace(max_tokens=limits[session_id]),
+                tokens_used=0,
+            )
+        else:
+            # Read only the limit; never seed from a stale token total.
+            budget_record = await _get(bench, session_id)
     try:
         for _attempt in range(2):
             if checkpoint and (checkpoint_before or _attempt > 0):
@@ -1554,6 +2138,17 @@ async def _call(
                     round_no=generation.round_no if generation else 0,
                     bot_id=bot.bot_id,
                 )
+            reservation = 0
+            output_cap: int | None = None
+            if budget_record is not None:
+                output_cap, reservation = _reserve_tokens_for_call(
+                    bench,
+                    session_id,
+                    budget_record,
+                    bot,
+                    messages,
+                    stage=operation,
+                )
             kwargs: dict[str, Any] = {
                 "role": "bot_chat",
                 "discussion_operation": operation,
@@ -1562,24 +2157,24 @@ async def _call(
                 "temperature": 0.6,
                 "json_mode": json_mode,
             }
+            if output_cap is not None:
+                kwargs["max_tokens"] = output_cap
             if endpoint is not None:
                 kwargs["endpoint"] = endpoint
             try:
-                result = await asyncio.wait_for(
-                    bench.gateway.complete(bot.slot, messages, **kwargs),
-                    timeout=timeout,
-                )
+                try:
+                    result = await asyncio.wait_for(
+                        bench.gateway.complete(bot.slot, messages, **kwargs),
+                        timeout=timeout,
+                    )
+                finally:
+                    _release_token_reservation(bench, session_id, reservation)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - classified below
                 last_error = exc
                 continue
             if track_discussion_usage:
-                token_delta = int(
-                    getattr(result, "tokens_in", 0) or 0
-                ) + int(getattr(result, "tokens_out", 0) or 0)
-                entry = _metric(bench, session_id)
-                entry["tokens"] = float(entry.get("tokens", 0)) + token_delta
                 phase = (
                     "synthesis"
                     if operation == "synthesis"
@@ -1589,11 +2184,34 @@ async def _call(
                     if operation == "proposal"
                     else "review"
                     if operation == "review"
+                    else "clarification"
+                    if operation == "clarification"
                     else ""
                 )
-                if phase:
-                    phases = _phase_tokens(bench).setdefault(session_id, {})
-                    phases[phase] = phases.get(phase, 0) + token_delta
+                entry = _metric(bench, session_id)
+                if bool(getattr(result, "usage_known", True)):
+                    token_delta = int(
+                        getattr(result, "tokens_in", 0) or 0
+                    ) + int(getattr(result, "tokens_out", 0) or 0)
+                    entry["tokens"] = float(entry.get("tokens", 0)) + token_delta
+                    if phase:
+                        phases = _phase_tokens(bench).setdefault(session_id, {})
+                        phases[phase] = phases.get(phase, 0) + token_delta
+                else:
+                    # Unknown usage is not known-zero: keep an explicit audit
+                    # entry, do not add fabricated tokens, and stop further
+                    # paid calls for finite-budget sessions.
+                    events = list(entry.get("usage_unknown") or [])
+                    events.append(
+                        {
+                            "id": uuid.uuid4().hex,
+                            "operation": operation,
+                            "phase": phase,
+                            "round": generation.round_no if generation else 0,
+                            "at": _now_iso(),
+                        }
+                    )
+                    entry["usage_unknown"] = events
             # Re-read control state after the response and before the caller
             # persists it: a pause/manual end (or a newer generation) that
             # arrived during the call wins and this result is discarded.
@@ -1774,13 +2392,11 @@ async def _step_group(bench: Any, session_id: str) -> bool:
     insufficient = False
     started: DiscussionSession | None = None
     budget_hit = False
-    coverage_payload: dict[str, object] | None = None
     discussion_mode = "standard"
     proposer_ids: list[str] = []
     async with bench.db_session() as session:
         ids = await _active_bot_ids(session, record.project_id, record.leader_bot_id)
         store = DiscussionSessionStore(session)
-        bots = {bot.bot_id: bot for bot in await BotRegistry(session).list_all()}
         mode = "standard" if len(ids) >= 3 else "two_bot_advisory"
         discussion_mode = mode
         proposer_ids = (
@@ -1788,10 +2404,6 @@ async def _step_group(bench: Any, session_id: str) -> bool:
             if mode == "standard"
             else list(ids)
         )
-        reviewers = [bots[bot_id] for bot_id in proposer_ids if bot_id in bots]
-        coverage = check_dimension_coverage(reviewers)
-        if coverage.missing:
-            coverage_payload = dimension_coverage_payload(coverage)
         if len(ids) < 2 or record.leader_bot_id not in ids:
             locked = await store.get_locked(session_id)
             await store.save(locked.model_copy(update={"status": "terminated"}))
@@ -1884,18 +2496,6 @@ async def _step_group(bench: Any, session_id: str) -> bool:
             round_no=started.current_round,
             mode=discussion_mode,
             proposer_bot_ids=proposer_ids,
-        )
-    if coverage_payload is not None:
-        missing = list(coverage_payload.get("missing") or [])
-        labels = dict(coverage_payload.get("labels") or {})
-        missing_text = "、".join(str(labels.get(item, item)) for item in missing)
-        await _system(
-            bench,
-            session_id,
-            "dimension_coverage_warning",
-            f"主责维度覆盖不完整：缺少 {missing_text}。缺失维度将回退为全体评委均值。",
-            round_no=started.current_round,
-            **coverage_payload,
         )
     if record.previous_session_id:
         await _system(
@@ -2027,6 +2627,13 @@ async def _proposal_messages(
     blocks: list[str] = []
     if record.requirement_text:
         blocks.append(_material("需求", record.requirement_text))
+    if scope_prompt_payload(record):
+        blocks.append(
+            _material(
+                "已采用的需求边界与完成条件",
+                json.dumps(scope_prompt_payload(record), ensure_ascii=False, indent=2),
+            )
+        )
     blocks.extend(await _prior_blocks(bench, record))
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
@@ -2270,6 +2877,41 @@ async def _step_proposals(bench: Any, session_id: str) -> bool:
         generations[bot_id] = _generation(
             record, "proposal", f"proposal:{bot_id}"
         )
+    available = _available_tokens(bench, session_id, record)
+    batch_floor = int(
+        sum(
+            _estimate_messages_tokens(messages)
+            + _expected_output_cap(bench, bot, "proposal")
+            for bot, messages in prepared
+        )
+        * TOKEN_ESTIMATE_SAFETY
+    )
+    if available is not None and available < batch_floor:
+        await _handoff_budget_exhausted(
+            bench,
+            session_id,
+            record,
+            reason=(
+                "预算不足以完成本轮全部方案："
+                f"可用 {available}，至少需要 {batch_floor}"
+            ),
+            snapshot=_budget_snapshot(
+                bench,
+                session_id,
+                record,
+                stage="proposal",
+                required=batch_floor,
+                breakdown={
+                    "proposals": len(prepared),
+                    "per_proposal_cap": [
+                        _expected_output_cap(bench, bot, "proposal")
+                        for bot, _ in prepared
+                    ],
+                },
+                reason="预算不足以完成本轮全部方案",
+            ),
+        )
+        return False
     # One shared checkpoint right before the concurrent batch: a pause/manual
     # end observed here prevents every not-yet-started model call.
     await _checkpoint(
@@ -2298,12 +2940,16 @@ async def _step_proposals(bench: Any, session_id: str) -> bool:
     stop: CooperativeStop | None = None
     successes: list[tuple[BotInstance, tuple[str, bool]]] = []
     failures: list[BotFailed] = []
+    budget_low: BudgetLow | None = None
     for (bot, _messages), outcome in zip(prepared, results):
         if isinstance(outcome, BaseException):
             if isinstance(outcome, asyncio.CancelledError):
                 raise outcome
             if isinstance(outcome, CooperativeStop):
                 stop = stop or outcome
+                continue
+            if isinstance(outcome, BudgetLow):
+                budget_low = budget_low or outcome
                 continue
             if isinstance(outcome, BotFailed):
                 failures.append(outcome)
@@ -2332,6 +2978,19 @@ async def _step_proposals(bench: Any, session_id: str) -> bool:
         # without persisting any remaining generated value.
         await _finalize_control_stop(bench, session_id, control_stop)
         raise
+
+    if budget_low is not None:
+        await _handoff_budget_exhausted(
+            bench,
+            session_id,
+            record,
+            reason=str(
+                budget_low.snapshot.get("reason")
+                or "token budget low during proposal batch"
+            ),
+            snapshot=budget_low.snapshot,
+        )
+        return False
 
     if failures:
         valid_proposals = len(existing) + len(successes)
@@ -2420,8 +3079,132 @@ def _valid_scores(scores: Any) -> bool:
     return True
 
 
+_CONDITION_PAYLOAD_KEYS = (
+    "condition_results",
+    "conditions",
+    "completion_conditions",
+)
+_VERDICT_ALIASES = {
+    "passed": "pass",
+    "covered": "pass",
+    "ok": "pass",
+    "failed": "fail",
+    "missing": "insufficient",
+    "unknown": "insufficient",
+}
+
+
+def _condition_id_candidates(raw: dict[str, Any]) -> list[str]:
+    values = [
+        raw.get("condition_id"),
+        raw.get("conditionId"),
+        raw.get("condition"),
+        raw.get("id"),
+    ]
+    return [str(value).strip() for value in values if str(value or "").strip()]
+
+
+def _raw_condition_items(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    raw: Any = None
+    for key in _CONDITION_PAYLOAD_KEYS:
+        if payload.get(key) is not None:
+            raw = payload.get(key)
+            break
+    if isinstance(raw, dict):
+        items: list[dict[str, Any]] = []
+        for key, value in raw.items():
+            if isinstance(value, dict):
+                item = dict(value)
+                item.setdefault("condition_id", key)
+            else:
+                item = {"condition_id": key, "verdict": str(value)}
+            items.append(item)
+        return items
+    if isinstance(raw, list):
+        return [dict(item) for item in raw if isinstance(item, dict)]
+    return []
+
+
+def _normalize_condition_results(
+    payload: dict[str, Any],
+    *,
+    proposal_id: str,
+    conditions: list[CompletionCondition] | None,
+) -> list[dict[str, Any]]:
+    """Accept the common real-model variants before strict validation.
+
+    Reviewers occasionally use ``R-001``/``item_id`` instead of
+    ``C-R-001``, omit the proposal id from every evidence item, or park the
+    array under ``conditions``.  None of those variants mean the vote is
+    missing: the driver can bind them to the one proposal being reviewed.
+    Truly absent results still fall through to the conservative repair path.
+    """
+    items = _raw_condition_items(payload)
+    if not items:
+        return []
+    by_id = {condition.condition_id: condition for condition in conditions or []}
+    by_item = {condition.item_id: condition.condition_id for condition in conditions or []}
+    if (
+        conditions
+        and len(items) == len(conditions)
+        and all(not _condition_id_candidates(item) for item in items)
+    ):
+        for index, item in enumerate(items):
+            item["condition_id"] = conditions[index].condition_id
+    normalized: list[dict[str, Any]] = []
+    for item in items:
+        candidates = _condition_id_candidates(item)
+        condition_id = candidates[0] if candidates else ""
+        if condition_id not in by_id:
+            for candidate in candidates:
+                if candidate in by_id:
+                    condition_id = candidate
+                    break
+                if candidate in by_item:
+                    condition_id = by_item[candidate]
+                    break
+                if f"C-{candidate}" in by_id:
+                    condition_id = f"C-{candidate}"
+                    break
+                if candidate.startswith("C-") and candidate[2:] in by_item:
+                    condition_id = by_item[candidate[2:]]
+                    break
+        item["condition_id"] = condition_id
+        item_id = str(item.get("item_id") or "").strip()
+        if not condition_id and item_id in by_item:
+            item["condition_id"] = by_item[item_id]
+        verdict = str(item.get("verdict") or "").strip().lower()
+        if verdict in _VERDICT_ALIASES:
+            item["verdict"] = _VERDICT_ALIASES[verdict]
+        evidence: list[dict[str, Any]] = []
+        for raw_evidence in item.get("evidence") or []:
+            if not isinstance(raw_evidence, dict):
+                continue
+            ref = {
+                "artifact_kind": str(raw_evidence.get("artifact_kind") or "proposal"),
+                "artifact_id": str(raw_evidence.get("artifact_id") or proposal_id),
+                "section": str(raw_evidence.get("section") or ""),
+                "excerpt": str(raw_evidence.get("excerpt") or ""),
+            }
+            evidence.append(ref)
+        normalized.append(
+            {
+                "condition_id": str(item.get("condition_id") or ""),
+                "verdict": str(item.get("verdict") or ""),
+                "evidence": evidence,
+                "rationale": str(item.get("rationale") or ""),
+            }
+        )
+    return normalized
+
+
 def _ballot_from(
-    payload: Any, reviewer_bot_id: str, proposal_id: str
+    payload: Any,
+    reviewer_bot_id: str,
+    proposal_id: str,
+    *,
+    conditions: list[CompletionCondition] | None = None,
+    boundary_version: int | None = None,
 ) -> ReviewBallot | None:
     if not isinstance(payload, dict):
         return None
@@ -2434,11 +3217,39 @@ def _ballot_from(
         "score_justification": payload.get("score_justification"),
         "hard_gate_results": payload.get("hard_gate_results"),
         "dissent_items": payload.get("dissent_items", []),
+        "boundary_version": payload.get("boundary_version") or boundary_version,
+        "condition_results": _normalize_condition_results(
+            payload, proposal_id=proposal_id, conditions=conditions
+        ),
+        "boundary_challenges": payload.get("boundary_challenges", []),
     }
     try:
         return ReviewBallot.model_validate(data)
     except ValidationError:
         return None
+
+
+def _missing_condition_ids(
+    ballot: ReviewBallot, conditions: list[CompletionCondition] | None
+) -> list[str]:
+    if not conditions:
+        return []
+    actual = {result.condition_id for result in ballot.condition_results}
+    return [
+        condition.condition_id
+        for condition in conditions
+        if condition.condition_id not in actual
+    ]
+
+
+def _condition_retry_hint(conditions: list[CompletionCondition]) -> str:
+    ids = "、".join(condition.condition_id for condition in conditions)
+    return (
+        "上面的评审 JSON 没有覆盖本次任务的全部需求完成条件。请保留已有评分，"
+        f"重新输出完整 JSON，并在 condition_results 中对以下每个 C 恰好输出一项：{ids}。"
+        "每项必须包含 condition_id、verdict、evidence、rationale；"
+        "pass 必须引用被评方案的原文连续摘录。不要省略、不要只输出部分条件、不要解释。"
+    )
 
 
 _SENTENCE = re.compile(r"[^。！？!?]+[。！？!?]?")
@@ -2497,11 +3308,16 @@ async def _review_ballot(
     proposal_id: str,
     *,
     primary_dim: str = "clarity",
+    conditions: list[CompletionCondition] | None = None,
+    boundary_version: int | None = None,
     generation: DiscussionGenerationToken | None = None,
 ) -> ReviewBallot | None:
     current = messages
     first_valid: ReviewBallot | None = None
+    best_valid: ReviewBallot | None = None
+    best_missing: list[str] | None = None
     quality_retried = False
+    coverage_retried = False
     format_retries = 0
     while True:
         result = await _call(
@@ -2514,15 +3330,21 @@ async def _review_ballot(
             generation=generation,
         )
         payload = result.parsed if isinstance(result.parsed, dict) else _extract_json(result.text)
-        ballot = _ballot_from(payload, bot.bot_id, proposal_id)
+        ballot = _ballot_from(
+            payload,
+            bot.bot_id,
+            proposal_id,
+            conditions=conditions,
+            boundary_version=boundary_version,
+        )
         if ballot is None:
-            if quality_retried:
-                # A failed quality re-evaluation never loses the first parsed
-                # ballot; it is the safety fallback required by the plan.
-                return first_valid
+            if quality_retried or coverage_retried:
+                # A failed re-evaluation never loses the first parsed ballot;
+                # it is the safety fallback required by the plan.
+                return best_valid or first_valid
             format_retries += 1
             if format_retries > 1:
-                return first_valid
+                return best_valid or first_valid
             current = [
                 *current,
                 {"role": "assistant", "content": result.text or ""},
@@ -2531,6 +3353,26 @@ async def _review_ballot(
             continue
         if first_valid is None:
             first_valid = ballot
+        missing = _missing_condition_ids(ballot, conditions)
+        if best_valid is None or len(missing) < len(best_missing or []):
+            best_valid = ballot
+            best_missing = missing
+        if (
+            missing
+            and not coverage_retried
+            and len(missing) >= max(1, len(conditions or []) // 2)
+        ):
+            # An all-``insufficient`` ballot caused by an omitted/misnamed
+            # condition list must not silently become the round's evidence.
+            # Retry once with the exact condition ids; only a second failure
+            # falls through to the conservative repair path.
+            coverage_retried = True
+            current = [
+                *current,
+                {"role": "assistant", "content": result.text or ""},
+                {"role": "user", "content": _condition_retry_hint(conditions or [])},
+            ]
+            continue
         if not quality_retried and _is_hollow_ballot(ballot, primary_dim):
             quality_retried = True
             current = [
@@ -2539,7 +3381,7 @@ async def _review_ballot(
                 {"role": "user", "content": QUALITY_RETRY_HINT},
             ]
             continue
-        return ballot
+        return best_valid or ballot
 
 
 def _review_materials(
@@ -2551,7 +3393,7 @@ def _review_materials(
         _material("需求", requirement),
         _material(
             "被评方案",
-            f"作者：{author_name}\n轮次：第 {proposal.round} 轮\n\n{proposal.body_md}",
+            f"方案 ID：{proposal.proposal_id}\n作者：{author_name}\n轮次：第 {proposal.round} 轮\n\n{proposal.body_md}",
         ),
     ]
     return "\n\n".join(
@@ -2567,6 +3409,9 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
     await _checkpoint(bench, session_id, phase="reviews")
     record = await _get(bench, session_id)
     round_no = record.current_round
+    scope = adopted_scope(record)
+    review_conditions = scope.conditions if scope is not None else None
+    review_boundary_version = scope.version if scope is not None else None
     async with bench.db_session() as session:
         proposals = [
             row
@@ -2615,11 +3460,50 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
         return await _converge_round(bench, session_id, record)
 
     for reviewer, proposal in work:
+        if _discussion_budget_exhausted(bench, session_id, record):
+            # Reviews are sequential.  Stop before starting another paid call;
+            # the unfinished package is built from the proposals already saved.
+            used_now = _usage_now(bench, session_id, record)
+            await _handoff_budget_exhausted(
+                bench,
+                session_id,
+                record,
+                reason=(
+                    "token budget reached before the next review call "
+                    f"({used_now}/{record.budget.max_tokens})"
+                ),
+            )
+            return False
         generation = _generation(
             record, "review", f"review:{reviewer}:{proposal.proposal_id}"
         )
         try:
             messages = await _review_messages(bench, record, reviewer, proposal, names)
+            available = _available_tokens(bench, session_id, record)
+            request_floor = _estimate_messages_tokens(messages) + MIN_USEFUL_OUTPUT_TOKENS
+            if available is not None and available < request_floor:
+                await _handoff_budget_exhausted(
+                    bench,
+                    session_id,
+                    record,
+                    reason=(
+                        "预算不足以启动下一条互评："
+                        f"可用 {available}，至少需要 {request_floor}"
+                    ),
+                    snapshot=_budget_snapshot(
+                        bench,
+                        session_id,
+                        record,
+                        stage="review",
+                        required=request_floor,
+                        breakdown={
+                            "reviewer": reviewer,
+                            "proposal_id": proposal.proposal_id,
+                        },
+                        reason="预算不足以启动下一条互评",
+                    ),
+                )
+                return False
             bot = await _bot_for(bench, reviewer, record)
             ballot = await _review_ballot(
                 bench,
@@ -2628,8 +3512,19 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
                 messages,
                 proposal.proposal_id,
                 primary_dim=resolve_primary_dimension(bot),
+                conditions=review_conditions,
+                boundary_version=review_boundary_version,
                 generation=generation,
             )
+        except BudgetLow as low:
+            await _handoff_budget_exhausted(
+                bench,
+                session_id,
+                record,
+                reason=str(low.snapshot.get("reason") or "token budget low during review"),
+                snapshot=low.snapshot,
+            )
+            return False
         except BotFailed as failure:
             await _pause_after_failure(
                 bench,
@@ -2648,6 +3543,22 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
                 round_no=round_no,
                 reviewer_bot_id=reviewer,
                 proposal_id=proposal.proposal_id,
+            )
+            continue
+        try:
+            ballot = repair_review_ballot(
+                ballot, record, proposal_body=proposal.body_md
+            )
+        except ValueError as exc:
+            await _system(
+                bench,
+                session_id,
+                "review_abstained",
+                f"{names.get(reviewer, reviewer)} 的评审绑定到了过期的需求边界，已弃权。",
+                round_no=round_no,
+                reviewer_bot_id=reviewer,
+                proposal_id=proposal.proposal_id,
+                reason=str(exc),
             )
             continue
         await _checkpoint(
@@ -2669,8 +3580,21 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
                 SelfReviewForbidden,
                 ProposalNotFound,
                 NotParticipant,
-            ):
+            ) as exc:
                 await session.rollback()
+                if isinstance(exc, InvalidStatus):
+                    # Never drop a real review silently: the UI and the report
+                    # must distinguish "no ballot" from "stored condition miss".
+                    await _system(
+                        bench,
+                        session_id,
+                        "review_abstained",
+                        f"{names.get(reviewer, reviewer)} 的评审未写入：{exc}",
+                        round_no=round_no,
+                        reviewer_bot_id=reviewer,
+                        proposal_id=proposal.proposal_id,
+                        reason=str(exc),
+                    )
                 continue
         await _emit(
             bench,
@@ -2684,6 +3608,9 @@ async def _step_reviews(bench: Any, session_id: str) -> bool:
                 "total": sum(ballot.scores.values()),
                 "scores": ballot.scores,
                 "hard_gate_results": ballot.hard_gate_results,
+                "boundary_version": ballot.boundary_version,
+                "condition_results": [item.model_dump() for item in ballot.condition_results],
+                "boundary_challenges": [item.model_dump() for item in ballot.boundary_challenges],
                 "summary": _summary(ballot.score_justification),
             },
         )
@@ -2767,7 +3694,20 @@ async def _review_messages(
             await _previous_review_material(session, record, reviewer, proposal)
         )
     user = "\n\n".join(
-        [*blocks, _review_materials(record.requirement_text, author_name, proposal)]
+        [
+            *blocks,
+            _review_materials(record.requirement_text, author_name, proposal),
+            *(
+                [
+                    _material(
+                        "需求完成条件与证据要求",
+                        json.dumps(scope_prompt_payload(record), ensure_ascii=False, indent=2),
+                    )
+                ]
+                if scope_prompt_payload(record)
+                else []
+            ),
+        ]
     )
     return [
         {
@@ -2806,12 +3746,18 @@ async def _converge_round(
             elapsed_seconds=_elapsed(entry),
         )
         action, reason = should_converge(state)
-        if action != "revise":
-            status = _CONVERGE_STATUS.get(action, "converged_pending_human")
-            await store.save(locked.model_copy(update={"status": status}))
-            await session.commit()
-        else:
-            await session.rollback()
+        bounded_report = (
+            report_with_limit(locked, state.requirement_report)
+            if state.requirement_report
+            else None
+        )
+        update: dict[str, Any] = {"requirement_report": bounded_report}
+        if action not in {"revise", "budget_exhausted"}:
+            update["status"] = _CONVERGE_STATUS.get(
+                action, "converged_pending_human"
+            )
+        await store.save(locked.model_copy(update=update))
+        await session.commit()
     round_no = locked.current_round
     threshold = state.budget.score_gap_threshold
     conditions_met = (
@@ -2837,14 +3783,19 @@ async def _converge_round(
         )
     )
 
-    if action == "budget_exhausted":
+    if action == "ask_user":
         await _system(
             bench,
             session_id,
-            "budget_exhausted",
-            "讨论预算已耗尽。",
+            "scope_decision_required",
+            "需求边界存在需要用户裁决的阻塞项；讨论已暂停自动收敛。",
             round_no=round_no,
-            reason=reason,
+            requirement_report=bounded_report,
+        )
+        return False
+    if action == "budget_exhausted":
+        await _handoff_budget_exhausted(
+            bench, session_id, record, reason=reason
         )
         return False
     if state.discussion_mode == "two_bot_advisory":
@@ -2905,6 +3856,7 @@ async def _start_revision(
     await _checkpoint(bench, session_id, phase="start_revision")
     started: DiscussionSession | None = None
     exhausted = False
+    stopped_round = 0
     async with bench.db_session() as session:
         try:
             started = await start_round(
@@ -2924,13 +3876,38 @@ async def _start_revision(
                 ) from exc
             return False
     if exhausted:
+        # ``start_round`` only raises here when the next round would exceed the
+        # hard round limit (the token cap is checked before phases).  Do not
+        # dead-end: hand the current round to the Leader for a forced synthesis
+        # and let the existing forced-submit path produce the package.
+        async with bench.db_session() as session:
+            store = DiscussionSessionStore(session)
+            locked = await store.get_locked(session_id)
+            checkpoint = dict(locked.checkpoint or {})
+            stopped_round = locked.current_round
+            checkpoint.update(
+                {
+                    "round": stopped_round,
+                    "round_limit_handoff": True,
+                }
+            )
+            await store.save(
+                locked.model_copy(
+                    update={
+                        "status": "converged_pending_human",
+                        "checkpoint": checkpoint,
+                    }
+                )
+            )
+            await session.commit()
         await _system(
             bench,
             session_id,
-            "budget_exhausted",
-            "讨论轮次或预算已耗尽。",
+            "round_limit_handoff",
+            f"已达到 {stopped_round} 轮上限，转 Leader 强制综合并交人工审批。",
+            round_no=stopped_round,
         )
-        return False
+        return True
     assert started is not None
     await _system(
         bench,
@@ -2948,16 +3925,252 @@ async def _start_revision(
 # leader synthesis
 
 
+class _PairsDict(dict):
+    """JSON object that also retains the original key/value pairs.
+
+    ``json.loads`` normally overwrites an earlier duplicate key, so the Leader
+    trace parser uses this local hook to detect conflicting duplicates before
+    any normalization can hide them.  Other JSON parsing paths stay unchanged.
+    """
+
+    def __init__(self, pairs: list[tuple[str, Any]]) -> None:
+        super().__init__()
+        self.pairs = list(pairs)
+        for key, value in pairs:
+            self[key] = value
+
+
+_TRACE_ID_KEYS = {
+    "item_id",
+    "itemId",
+    "item",
+    "requirement_id",
+    "requirementId",
+    "requirement",
+    "id",
+}
+_TRACE_COVER_KEYS = {
+    "covered",
+    "coverage",
+    "is_covered",
+    "isCovered",
+    "passed",
+    "ok",
+}
+_TRACE_SECTION_KEYS = {"sections", "section", "section_refs", "chapters"}
+
+
+def _plain_json_value(value: Any) -> Any:
+    if isinstance(value, _PairsDict):
+        return {key: _plain_json_value(item) for key, item in value.items()}
+    if isinstance(value, dict):
+        return {key: _plain_json_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_plain_json_value(item) for item in value]
+    return value
+
+
+def _trace_bool(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in {0, 1}:
+        return bool(value)
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if text in {"true", "1", "yes", "pass", "passed", "covered", "已覆盖", "是"}:
+        return True
+    if text in {"false", "0", "no", "fail", "failed", "missing", "uncovered", "未覆盖", "否"}:
+        return False
+    return None
+
+
+def _trace_sections_value(value: Any) -> tuple[list[str] | None, str | None]:
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            return None, "章节为空"
+        return [cleaned], None
+    if not isinstance(value, list):
+        return None, "章节必须是字符串或字符串数组"
+    sections: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            return None, "章节数组包含非字符串"
+        cleaned = item.strip()
+        if not cleaned:
+            return None, "章节为空"
+        sections.append(cleaned)
+    if not sections:
+        return None, "章节为空"
+    return sections, None
+
+
+def _normalize_trace_entry(
+    entry: Any, index: int
+) -> tuple[Any, list[str]]:
+    prefix = f"requirement_trace[{index}]"
+    if not isinstance(entry, dict):
+        return entry, [f"{prefix}: 条目不是对象"]
+    pairs = (
+        list(entry.pairs)
+        if isinstance(entry, _PairsDict)
+        else list(entry.items())
+    )
+    id_values: list[tuple[str, str]] = []
+    cover_values: list[tuple[str, bool]] = []
+    section_values: list[tuple[str, list[str]]] = []
+    reason_values: list[tuple[str, str]] = []
+    unknown: set[str] = set()
+    diagnostics: list[str] = []
+    for raw_key, value in pairs:
+        key = str(raw_key).strip()
+        if key in _TRACE_ID_KEYS:
+            if not isinstance(value, str) or not value.strip():
+                diagnostics.append(f"{prefix}.{key}: item_id 类型非法或为空")
+            else:
+                id_values.append((key, value.strip()))
+        elif key in _TRACE_COVER_KEYS:
+            covered = _trace_bool(value)
+            if covered is None:
+                diagnostics.append(f"{prefix}.{key}: 覆盖状态类型非法或值无法识别")
+            else:
+                cover_values.append((key, covered))
+        elif key in _TRACE_SECTION_KEYS:
+            sections, error = _trace_sections_value(value)
+            if error is not None or sections is None:
+                diagnostics.append(f"{prefix}.{key}: {error}")
+            else:
+                section_values.append((key, sections))
+        elif key == "reason":
+            if not isinstance(value, str):
+                diagnostics.append(f"{prefix}.{key}: reason 必须是字符串")
+            else:
+                reason_values.append((key, value.strip()))
+        else:
+            unknown.add(str(raw_key))
+    if unknown:
+        for key in sorted(unknown):
+            diagnostics.append(f"{prefix}: 未知字段 {key!r}")
+    distinct_ids = sorted({value for _, value in id_values})
+    if len(distinct_ids) > 1:
+        diagnostics.append(
+            f"{prefix}: item_id 字段冲突，规范化后不一致: "
+            + ", ".join(repr(value) for value in distinct_ids)
+        )
+    distinct_covers = sorted({value for _, value in cover_values})
+    if len(distinct_covers) > 1:
+        diagnostics.append(
+            f"{prefix}: 覆盖状态字段冲突: "
+            + ", ".join("true" if value else "false" for value in distinct_covers)
+        )
+    distinct_sections: dict[tuple[str, ...], list[str]] = {}
+    for _, sections in section_values:
+        key_tuple = tuple(sorted(set(sections)))
+        distinct_sections.setdefault(key_tuple, sections)
+    if len(distinct_sections) > 1:
+        rendered = " | ".join(
+            "[" + ", ".join(repr(item) for item in key_tuple) + "]"
+            for key_tuple in sorted(distinct_sections)
+        )
+        diagnostics.append(f"{prefix}: 章节字段冲突: {rendered}")
+    distinct_reasons = sorted({value for _, value in reason_values})
+    if len(distinct_reasons) > 1:
+        diagnostics.append(
+            f"{prefix}: reason 字段冲突: "
+            + ", ".join(repr(value) for value in distinct_reasons)
+        )
+    item_id = distinct_ids[0] if len(distinct_ids) == 1 else ""
+    covered = distinct_covers[0] if len(distinct_covers) == 1 else None
+    sections = next(iter(distinct_sections.values())) if len(distinct_sections) == 1 else []
+    reason = distinct_reasons[0] if len(distinct_reasons) == 1 else ""
+    return (
+        {
+            "item_id": item_id,
+            "covered": covered,
+            "sections": sections,
+            "reason": reason,
+        },
+        diagnostics,
+    )
+
+
+def _normalize_requirement_trace_with_diagnostics(
+    raw: Any,
+) -> tuple[Any, list[str]]:
+    if not isinstance(raw, list):
+        return raw, []
+    normalized: list[Any] = []
+    diagnostics: list[str] = []
+    for index, entry in enumerate(raw, start=1):
+        item, issues = _normalize_trace_entry(entry, index)
+        normalized.append(item)
+        diagnostics.extend(issues)
+    return normalized, diagnostics
+
+
+def _normalize_requirement_trace(raw: Any) -> Any:
+    normalized, _ = _normalize_requirement_trace_with_diagnostics(raw)
+    return normalized
+
+
+def _trace_mapping(entry: dict[str, Any]) -> dict[str, Any]:
+    return {str(key).strip(): value for key, value in entry.items()}
+
+
+def _trace_item_id(data: dict[str, Any]) -> str:
+    for key in (
+        "item_id",
+        "itemId",
+        "item",
+        "requirement_id",
+        "requirementId",
+        "requirement",
+        "id",
+    ):
+        value = data.get(key)
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return ""
+
+
+def _trace_covered(data: dict[str, Any]) -> bool | None:
+    for key in ("covered", "coverage", "is_covered", "isCovered", "passed", "ok"):
+        if key not in data:
+            continue
+        return _trace_bool(data.get(key))
+    return None
+
+
+def _trace_sections(data: dict[str, Any]) -> list[str]:
+    for key in ("sections", "section", "section_refs", "chapters"):
+        if key in data:
+            sections, _ = _trace_sections_value(data[key])
+            return sections or []
+    return []
+
+
 def _parse_leader_output(text: str) -> tuple[str, dict[str, Any] | None]:
     blocks = list(re.finditer(r"```json\s*(.*?)```", text or "", re.S))
     if not blocks:
         return (text or "").strip(), None
     match = blocks[-1]
     try:
-        data = json.loads(match.group(1).strip())
+        data = json.loads(match.group(1).strip(), object_pairs_hook=_PairsDict)
     except json.JSONDecodeError:
         return (text or "")[: match.start()].strip(), None
-    if not isinstance(data, dict) or not isinstance(data.get("ok"), bool):
+    if not isinstance(data, dict):
+        return (text or "")[: match.start()].strip(), None
+    if isinstance(data, _PairsDict):
+        grouped: dict[str, list[Any]] = {}
+        for key, value in data.pairs:
+            grouped.setdefault(key, []).append(_plain_json_value(value))
+        for key, values in grouped.items():
+            if len(values) > 1 and any(value != values[0] for value in values[1:]):
+                # Duplicate top-level fields with contradictory values are not
+                # a trustworthy self-check object.
+                return (text or "")[: match.start()].strip(), None
+    if not isinstance(data.get("ok"), bool):
         return (text or "")[: match.start()].strip(), None
     reason = data.get("reason", "")
     dissent = data.get("dissent_items", [])
@@ -2965,11 +4178,142 @@ def _parse_leader_output(text: str) -> tuple[str, dict[str, Any] | None]:
         return (text or "")[: match.start()].strip(), None
     if not all(isinstance(item, str) for item in dissent):
         return (text or "")[: match.start()].strip(), None
-    return (text or "")[: match.start()].strip(), {
+    parsed: dict[str, Any] = {
         "ok": data["ok"],
         "reason": reason,
         "dissent_items": dissent,
     }
+    if "requirement_trace" in data:
+        trace, diagnostics = _normalize_requirement_trace_with_diagnostics(
+            data.get("requirement_trace")
+        )
+        parsed["requirement_trace"] = trace
+        parsed["trace_diagnostics"] = diagnostics
+        parsed["trace_diagnostics_version"] = 1
+    return (text or "")[: match.start()].strip(), parsed
+
+
+def _leader_retry_text(spec: str, verdict: dict[str, Any]) -> str:
+    clean = {
+        key: value
+        for key, value in (verdict or {}).items()
+        if key not in {"trace_diagnostics", "trace_diagnostics_version"}
+    }
+    return (
+        str(spec or "").strip()
+        + "\n\n```json\n"
+        + json.dumps(clean, ensure_ascii=False)
+        + "\n```"
+    )
+
+
+def _spec_heading_sections(spec: str) -> list[tuple[str, str]]:
+    lines = str(spec or "").splitlines()
+    headings: list[tuple[int, str]] = []
+    for index, line in enumerate(lines):
+        match = re.match(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
+        if not match:
+            continue
+        name = match.group(1).strip()
+        name = re.sub(r"^\d+[.、)]\s*", "", name).strip().strip("*").strip()
+        if name:
+            headings.append((index, name))
+    sections: list[tuple[str, str]] = []
+    for position, (line_index, name) in enumerate(headings):
+        end = headings[position + 1][0] if position + 1 < len(headings) else len(lines)
+        sections.append((name, "\n".join(lines[line_index + 1 : end])))
+    return sections
+
+
+def _match_spec_section(section: str, headings: list[str]) -> str | None:
+    target = str(section or "").strip()
+    if not target:
+        return None
+    for heading in headings:
+        if target == heading:
+            return heading
+    for heading in sorted(set(headings), key=len, reverse=True):
+        if not target.startswith(heading):
+            continue
+        rest = target[len(heading) :]
+        if (
+            not rest
+            or rest[0] in " \t:：/·-—#（("
+            or rest.startswith("第")
+        ):
+            return heading
+    return None
+
+
+def _requirement_trace_issues(
+    record: DiscussionSession, spec: str, verdict: dict[str, Any]
+) -> list[str]:
+    scope = adopted_scope(record)
+    if scope is None:
+        return []
+    expected = {item.item_id for item in scope.items if item.kind in {"R", "X"}}
+    if "requirement_trace" not in verdict:
+        return ["缺少 requirement_trace"]
+    raw = verdict.get("requirement_trace")
+    if not isinstance(raw, list):
+        issues = [
+            item
+            for item in (verdict.get("trace_diagnostics") or [])
+            if isinstance(item, str)
+        ]
+        return [*issues, "requirement_trace 不是数组"]
+    normalized, diagnostics = _normalize_requirement_trace_with_diagnostics(raw)
+    issues: list[str] = []
+    for item in verdict.get("trace_diagnostics") or []:
+        if isinstance(item, str) and item not in issues:
+            issues.append(item)
+    for item in diagnostics:
+        if item not in issues:
+            issues.append(item)
+    sections_in_spec = _spec_heading_sections(spec)
+    heading_names = [name for name, _ in sections_in_spec]
+    heading_bodies = {name: body for name, body in sections_in_spec}
+    seen: set[str] = set()
+    for entry in normalized:
+        if not isinstance(entry, dict):
+            issues.append("requirement_trace 含非法条目")
+            continue
+        item_id = str(entry.get("item_id") or "").strip()
+        if item_id not in expected or item_id in seen:
+            issues.append(f"未知或重复追踪项 {item_id or '空'}")
+            continue
+        seen.add(item_id)
+        covered = entry.get("covered")
+        sections = entry.get("sections") or []
+        if covered is None or not sections:
+            issues.append(f"{item_id} 缺少覆盖状态或章节")
+        elif covered is not True:
+            issues.append(f"{item_id} 未被 Leader 标记为覆盖")
+        boundary = re.compile(
+            r"(?<![A-Za-z0-9_-])" + re.escape(item_id) + r"(?![A-Za-z0-9_-])"
+        )
+        if not boundary.search(spec or ""):
+            issues.append(f"{item_id} 未在终稿正文出现")
+        matched_headings: list[str] = []
+        for section in sections:
+            heading = _match_spec_section(section, heading_names)
+            if heading is None:
+                issues.append(
+                    f"{item_id} 引用不存在或伪造的章节: {section}"
+                )
+            else:
+                matched_headings.append(heading)
+        if (
+            covered is True
+            and matched_headings
+            and not any(
+                boundary.search(heading_bodies.get(heading, ""))
+                for heading in matched_headings
+            )
+        ):
+            issues.append(f"{item_id} 引用的章节正文与追踪项不匹配")
+    issues.extend(f"缺少原始需求追踪 {item_id}" for item_id in sorted(expected - seen))
+    return issues
 
 
 def _feature_entries(text: str) -> list[dict[str, str]]:
@@ -3060,6 +4404,9 @@ async def _synthesis_checkpoint(
         if increment_attempt:
             attempts += 1
             checkpoint["synthesis_attempts"] = attempts
+            # A new paid synthesis attempt invalidates any partial review of
+            # the previous candidate.
+            checkpoint.pop("post_review_verdicts", None)
         if stage is not None:
             checkpoint["synthesis_stage"] = stage
         if lint_report is not None:
@@ -3075,7 +4422,17 @@ async def _synthesis_checkpoint(
                 and isinstance(previous.get("verdict"), dict)
             )
             if not keep_previous:
-                checkpoint["synthesis_draft"] = draft
+                stored = dict(draft)
+                stored.setdefault("boundary_version", locked.adopted_scope_version)
+                stored["synthesis_attempt"] = attempts
+                changed_body = (
+                    not isinstance(previous, dict)
+                    or previous.get("round") != stored.get("round")
+                    or previous.get("spec") != stored.get("spec")
+                )
+                if changed_body:
+                    checkpoint.pop("post_review_verdicts", None)
+                checkpoint["synthesis_draft"] = stored
         await store.save(locked.model_copy(update={"checkpoint": checkpoint}))
         await session.commit()
     return attempts
@@ -3122,6 +4479,13 @@ async def _leader_materials(
     blocks: list[str] = []
     if record.requirement_text:
         blocks.append(_material("需求", record.requirement_text))
+    if scope_prompt_payload(record):
+        blocks.append(
+            _material(
+                "已采用的需求边界与完成条件",
+                json.dumps(scope_prompt_payload(record), ensure_ascii=False, indent=2),
+            )
+        )
     blocks.extend(await _prior_blocks(bench, record))
     blocks.extend(_intervention_blocks(record))
     blocks.extend(_conductor_instruction_block(record))
@@ -3179,7 +4543,7 @@ async def _leader_materials(
     if unresolved_dissent:
         blocks.append(
             _material(
-                "未解决分歧",
+                "评审中提出的待处理意见（可由终稿解决；未处理项才列入还没定的问题）",
                 json.dumps(unresolved_dissent, ensure_ascii=False, indent=2),
             )
         )
@@ -3263,6 +4627,16 @@ async def _post_review_materials(
     ]
     blocks = [
         _material("Leader 终稿", spec),
+        *(
+            [
+                _material(
+                    "原始需求、采用版边界与最终完成条件",
+                    json.dumps(scope_prompt_payload(record), ensure_ascii=False, indent=2),
+                )
+            ]
+            if scope_prompt_payload(record)
+            else []
+        ),
         _material(
             "当前轮提案功能清单（Feature Inventory）",
             json.dumps(list(inventory.values()), ensure_ascii=False, indent=2),
@@ -3279,6 +4653,146 @@ async def _post_review_materials(
         "non_blocking_notes / dimension_verdicts / summary）。",
     ]
     return blocks
+
+
+async def _scope_review_ballots(
+    bench: Any, session_id: str, version: int, round_no: int
+) -> list[ReviewBallot]:
+    """All round ballots bound to one scope version.
+
+    Final review evidence is separate, but unresolved ``requires_user``
+    challenges raised in earlier rounds must not disappear from the final
+    report while the same boundary version is active.
+    """
+    async with bench.db_session() as session:
+        proposal_ids = list(
+            (
+                await session.execute(
+                    select(DiscussionProposalRow.proposal_id).where(
+                        DiscussionProposalRow.session_id == session_id,
+                        DiscussionProposalRow.round == round_no,
+                    )
+                )
+            ).scalars()
+        )
+        if not proposal_ids:
+            return []
+        rows = list(
+            (
+                await session.execute(
+                    select(DiscussionReviewRow).where(
+                        DiscussionReviewRow.session_id == session_id,
+                        DiscussionReviewRow.proposal_id.in_(proposal_ids),
+                    )
+                )
+            ).scalars()
+        )
+    ballots: list[ReviewBallot] = []
+    for row in rows:
+        try:
+            ballot = ReviewBallot.model_validate(row.payload)
+        except ValidationError:
+            continue
+        if ballot.boundary_version == version:
+            ballots.append(ballot)
+    return ballots
+
+
+def _final_binding_issues(
+    verdict: Any, scope: Any, spec: str
+) -> list[str]:
+    """Deterministic check for the final reviewer's condition evidence.
+
+    A reviewer's ``pass`` must quote a continuous excerpt from this exact final
+    body.  Real models sometimes paraphrase with ellipses; that is a format
+    defect, not evidence, so it gets one bounded retry instead of silently
+    zeroing the condition or accepting the quote.
+    """
+    if scope is None:
+        return []
+    expected = {condition.condition_id for condition in scope.conditions}
+    seen: set[str] = set()
+    issues: list[str] = []
+    for raw in verdict.condition_results:
+        try:
+            result = ConditionResult.model_validate(raw)
+        except ValidationError:
+            issues.append("完成条件结论格式非法")
+            continue
+        if result.condition_id not in expected or result.condition_id in seen:
+            issues.append(f"未知或重复完成条件 {result.condition_id or '空'}")
+            continue
+        seen.add(result.condition_id)
+        if result.verdict == "pass":
+            if not result.evidence:
+                issues.append(f"{result.condition_id} 的 pass 缺少终稿原文证据")
+                continue
+            for ref in result.evidence:
+                if (
+                    ref.artifact_kind != "final_spec"
+                    or ref.artifact_id not in {"final_spec", "decision_package"}
+                    or not ref.excerpt.strip()
+                    or ref.excerpt not in spec
+                ):
+                    issues.append(
+                        f"{result.condition_id} 的证据不是终稿中的逐字连续摘录"
+                    )
+                    break
+        elif result.verdict in {"fail", "insufficient", "user_decision"} and not result.rationale.strip():
+            issues.append(f"{result.condition_id} 的负面结论缺少具体理由")
+    missing = sorted(expected - seen)
+    if missing:
+        issues.append("缺少完成条件结论：" + "、".join(missing))
+    return issues
+
+
+_FINAL_EVIDENCE_RETRY_HINT = (
+    "上面的终稿评审 JSON 中，condition_results 的 pass 证据无法在本份终稿里逐字定位，"
+    "或缺少部分条件。请保留你的判断，重新输出完整 JSON：每个 C 恰好一项；"
+    "pass 的 evidence 必须从上面的「Leader 终稿」中复制一段连续、逐字、非空的原文"
+    "（不得改写、不得用省略号拼接），artifact_kind 必须为 final_spec、"
+    "artifact_id 必须为 final_spec。不要解释，只输出 JSON 对象。"
+)
+
+
+async def _persist_post_review_verdict(
+    bench: Any,
+    session_id: str,
+    *,
+    generation: DiscussionGenerationToken,
+    binding: dict[str, Any],
+    reviewer_bot_id: str,
+    verdict: NormalizedVerdict,
+) -> None:
+    """Checkpoint one completed reviewer under the exact review object.
+
+    A crash after reviewer 1 must not pay for reviewer 1 again after restart.
+    The checkpoint is bound to the body digest, scope version, round and the
+    exact reviewer set; any change invalidates it.
+    """
+    async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
+        locked = await store.get_locked(session_id)
+        try:
+            assert_generation_current(locked, generation)
+        except InvalidStatus as exc:
+            await session.rollback()
+            raise CooperativeStop(
+                "stale_generation",
+                phase="post_review:persist",
+                round_no=generation.round_no,
+                bot_id=reviewer_bot_id,
+            ) from exc
+        checkpoint = dict(locked.checkpoint or {})
+        current = checkpoint.get("post_review_verdicts")
+        if not isinstance(current, dict) or current.get("binding") != binding:
+            current = {"binding": binding, "reviewers": {}}
+        reviewers = dict(current.get("reviewers") or {})
+        reviewers[reviewer_bot_id] = verdict.model_dump()
+        current["reviewers"] = reviewers
+        checkpoint["post_review_verdicts"] = current
+        await store.save(locked.model_copy(update={"checkpoint": checkpoint}))
+        await session.commit()
 
 
 async def _run_post_review(
@@ -3301,12 +4815,99 @@ async def _run_post_review(
         leader_bot_id=record.leader_bot_id,
         proposer_bot_ids=proposers,
     )
+    scope = adopted_scope(record)
+    ballots = (
+        await _scope_review_ballots(
+            bench, session_id, scope.version, record.current_round
+        )
+        if scope is not None
+        else []
+    )
     if not reviewers:
+        if scope is not None:
+            report = build_requirement_report(
+                record,
+                ballots,
+                [],
+                post_review_summary=[],
+                final_body=spec,
+                post_review_blocked=True,
+                post_review_issues=[
+                    {
+                        "category": "untestable_or_infeasible",
+                        "target": "验收标准",
+                        "reason": "没有可用的独立评委，最终需求覆盖尚未复验",
+                    }
+                ],
+            )
+            async with bench.db_session() as session:
+                store = DiscussionSessionStore(session)
+                locked = await store.get_locked(session_id)
+                await store.save(
+                    locked.model_copy(update={"final_requirement_report": report})
+                )
+                await session.commit()
+            return ArbitrationResult(
+                blocked=True,
+                issues=[
+                    BlockingIssue(
+                        category="untestable_or_infeasible",
+                        target="验收标准",
+                        reason="没有可用的独立评委，最终需求覆盖尚未复验",
+                    )
+                ],
+                verdicts=[],
+                summary="最终需求复验未完成",
+            )
         return None
     blocks = await _post_review_materials(bench, record, spec, lint_report)
+    body_sha = hashlib.sha256(spec.encode("utf-8")).hexdigest()
+    review_binding = {
+        "body_sha256": body_sha,
+        "boundary_version": scope.version if scope is not None else None,
+        "round": record.current_round,
+        "reviewer_ids": sorted(reviewer.bot_id for reviewer in reviewers),
+    }
+    cached_reviewers: dict[str, Any] = {}
+    saved_reviews = (record.checkpoint or {}).get("post_review_verdicts")
+    if (
+        isinstance(saved_reviews, dict)
+        and saved_reviews.get("binding") == review_binding
+        and isinstance(saved_reviews.get("reviewers"), dict)
+    ):
+        cached_reviewers = dict(saved_reviews["reviewers"])
     verdicts = []
     failed: list[dict] = []
+    budget_stopped = False
+    budget_snapshot: dict[str, Any] | None = None
     for reviewer in reviewers:
+        cached = cached_reviewers.get(reviewer.bot_id)
+        if isinstance(cached, dict):
+            try:
+                cached_verdict = NormalizedVerdict.model_validate(cached)
+            except ValidationError:
+                cached_verdict = None
+            if (
+                cached_verdict is not None
+                and cached_verdict.reviewer_bot_id == reviewer.bot_id
+                and not (
+                    scope is not None
+                    and cached_verdict.approved
+                    and _final_binding_issues(cached_verdict, scope, spec)
+                )
+            ):
+                verdicts.append(cached_verdict)
+                continue
+        if _discussion_budget_exhausted(bench, session_id, record):
+            budget_stopped = True
+            budget_snapshot = _budget_snapshot(
+                bench,
+                session_id,
+                record,
+                stage="post_review",
+                reason="token 预算已耗尽，终稿独立复验未完成",
+            )
+            break
         await _synthesis_checkpoint(bench, session_id, stage="post_review")
         try:
             bot, memory, files_text = await _load_bot_context(
@@ -3330,27 +4931,94 @@ async def _run_post_review(
             },
             {"role": "user", "content": "\n\n".join(blocks)},
         ]
-        try:
-            result = await _call(
+        current_messages = messages
+        verdict = None
+        evidence_retried = False
+        for attempt in range(2):
+            try:
+                result = await _call(
+                    bench,
+                    session_id,
+                    bot,
+                    current_messages,
+                    operation="post_review",
+                    json_mode=True,
+                    generation=generation,
+                )
+            except BudgetLow as low:
+                budget_stopped = True
+                budget_snapshot = low.snapshot
+                break
+            except BotFailed as failure:
+                failed.append(
+                    {"reviewer_bot_id": reviewer.bot_id, "category": failure.category}
+                )
+                verdict = None
+                break
+            payload = (
+                result.parsed
+                if isinstance(result.parsed, dict)
+                else _extract_json(result.text or "")
+            )
+            verdict = normalize_verdict(payload, reviewer.bot_id)
+            if scope is not None and verdict.boundary_version is None:
+                verdict = verdict.model_copy(
+                    update={"boundary_version": scope.version}
+                )
+            binding_issues = (
+                _final_binding_issues(verdict, scope, spec)
+                if scope is not None and verdict.approved
+                else []
+            )
+            if binding_issues and attempt == 0:
+                evidence_retried = True
+                current_messages = [
+                    *current_messages,
+                    {"role": "assistant", "content": result.text or ""},
+                    {
+                        "role": "user",
+                        "content": (
+                            _FINAL_EVIDENCE_RETRY_HINT
+                            + "\n未通过项："
+                            + "；".join(binding_issues)
+                        ),
+                    },
+                ]
+                continue
+            break
+        if budget_stopped:
+            break
+        if verdict is None:
+            continue
+        await _persist_post_review_verdict(
+            bench,
+            session_id,
+            generation=generation,
+            binding=review_binding,
+            reviewer_bot_id=reviewer.bot_id,
+            verdict=verdict,
+        )
+        if evidence_retried:
+            await _system(
                 bench,
                 session_id,
-                bot,
-                messages,
-                operation="post_review",
-                json_mode=True,
-                generation=generation,
+                "post_synthesis_review_evidence_retry",
+                f"{reviewer.bot_id} 的终稿条件证据不是逐字原文，已要求一次针对性重出。",
+                round_no=record.current_round,
+                reviewer_bot_id=reviewer.bot_id,
             )
-        except BotFailed as failure:
-            failed.append(
-                {"reviewer_bot_id": reviewer.bot_id, "category": failure.category}
-            )
-            continue
-        payload = (
-            result.parsed
-            if isinstance(result.parsed, dict)
-            else _extract_json(result.text or "")
-        )
-        verdict = normalize_verdict(payload, reviewer.bot_id)
+        if scope is not None and verdict.approved:
+            remaining_issues = _final_binding_issues(verdict, scope, spec)
+            if remaining_issues:
+                await _system(
+                    bench,
+                    session_id,
+                    "post_synthesis_review_evidence_invalid",
+                    f"{reviewer.bot_id} 的终稿条件证据仍未通过确定性校验，相关条件按缺失处理。",
+                    round_no=record.current_round,
+                    reviewer_bot_id=reviewer.bot_id,
+                    issues=remaining_issues,
+                )
         verdicts.append(verdict)
     if failed:
         await _system(
@@ -3362,12 +5030,63 @@ async def _run_post_review(
             failures=failed,
         )
     decision = arbitrate(verdicts)
+    if budget_stopped:
+        reason = "模型 token 预算耗尽，终稿独立复验未完成"
+        if budget_snapshot:
+            reason = str(budget_snapshot.get("reason") or reason)
+            if budget_snapshot.get("available") is not None:
+                reason += (
+                    f"（可用 {budget_snapshot.get('available')}"
+                    f"，至少需要 {budget_snapshot.get('required')}）"
+                )
+        decision = ArbitrationResult(
+            blocked=True,
+            issues=[
+                BlockingIssue(
+                    category="untestable_or_infeasible",
+                    target="验收标准",
+                    reason=reason,
+                )
+            ],
+            verdicts=decision.verdicts,
+            summary="终稿独立复验因预算不足未完成",
+        )
     summary_payload = post_review_payload(decision)
     async with bench.db_session() as session:
         store = DiscussionSessionStore(session)
         locked = await store.get_locked(session_id)
+        try:
+            assert_generation_current(locked, generation)
+        except InvalidStatus as exc:
+            await session.rollback()
+            raise CooperativeStop(
+                "stale_generation",
+                phase="post_review:commit",
+                round_no=record.current_round,
+            ) from exc
+        if locked.adopted_scope_version != (scope.version if scope is not None else None):
+            await session.rollback()
+            raise CooperativeStop(
+                "stale_generation",
+                phase="post_review:scope_changed",
+                round_no=record.current_round,
+            )
+        final_report = build_requirement_report(
+            locked,
+            ballots,
+            [],
+            post_review_summary=summary_payload,
+            final_body=spec,
+            post_review_blocked=decision.blocked,
+            post_review_issues=[issue.model_dump() for issue in decision.issues],
+        )
         await store.save(
-            locked.model_copy(update={"post_review_summary": summary_payload})
+            locked.model_copy(
+                update={
+                    "post_review_summary": summary_payload,
+                    "final_requirement_report": final_report,
+                }
+            )
         )
         await session.commit()
     await _system(
@@ -3394,6 +5113,91 @@ async def _run_post_review(
         stage="post_review_blocked" if decision.blocked else "ready_for_human",
     )
     return decision
+
+
+async def _reviewers_for(
+    bench: Any, record: DiscussionSession
+) -> list[BotInstance]:
+    async with bench.db_session() as session:
+        bots = [
+            _apply_execution_snapshot(record, bot)
+            for bot in await BotRegistry(session).list_all()
+        ]
+    return select_reviewers(
+        bots,
+        leader_bot_id=record.leader_bot_id,
+        proposer_bot_ids=record.proposer_bot_ids or record.participant_bot_ids,
+    )
+
+
+async def _post_review_minimum(
+    bench: Any,
+    record: DiscussionSession,
+    *,
+    spec_tokens: int,
+) -> tuple[int, dict[str, Any]]:
+    """Conservative token floor for all selected independent final reviewers.
+
+    The same reviewer set owns the approval evidence, so budgeting for only one
+    of two selected reviewers would either skip an independent check or spend
+    on an approval that cannot be completed.  Linter/report computation is
+    local and costs zero tokens.
+    """
+    reviewers = await _reviewers_for(bench, record)
+    if not reviewers:
+        return 0, {"reviewers": 0, "per_reviewer": 0}
+    blocks = await _post_review_materials(bench, record, "", None)
+    base = _estimate_messages_tokens(
+        [{"role": "user", "content": "\n\n".join(blocks)}]
+    )
+    per_reviewer = base + int(spec_tokens * TOKEN_ESTIMATE_SAFETY) + 2048
+    total = 0
+    caps: list[int] = []
+    for reviewer in reviewers:
+        cap = _expected_output_cap(bench, reviewer, "post_review")
+        caps.append(cap)
+        total += per_reviewer + cap
+    return total, {
+        "reviewers": len(reviewers),
+        "per_reviewer": per_reviewer,
+        "reviewer_output_caps": caps,
+    }
+
+
+async def _leader_budget_plan(
+    bench: Any,
+    session_id: str,
+    record: DiscussionSession,
+    messages: list[dict[str, Any]],
+    leader_bot: BotInstance,
+    *,
+    stage: str = "synthesis",
+) -> dict[str, Any]:
+    synthesis_input = _estimate_messages_tokens(messages)
+    synthesis_output = _expected_output_cap(bench, leader_bot, "synthesis")
+    post_total, post_breakdown = await _post_review_minimum(
+        bench, record, spec_tokens=synthesis_output
+    )
+    required = int(
+        (synthesis_input + synthesis_output + post_total) * TOKEN_ESTIMATE_SAFETY
+    )
+    snapshot = _budget_snapshot(
+        bench,
+        session_id,
+        record,
+        stage=stage,
+        required=required,
+        breakdown={
+            "synthesis_input": synthesis_input,
+            "synthesis_output_cap": synthesis_output,
+            "independent_reviews": post_breakdown,
+        },
+        reason="Leader 综合与独立终稿复验的最低预算",
+    )
+    available = snapshot.get("available")
+    affordable = available is None or int(available) >= required
+    snapshot["affordable"] = affordable
+    return {"affordable": affordable, "required": required, "snapshot": snapshot}
 
 
 async def _step_leader(bench: Any, session_id: str) -> bool:
@@ -3436,48 +5240,157 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
     lint_exhausted = False
     post_review: ArbitrationResult | None = None
     post_review_exhausted = False
+    budget_stopped = False
+    last_budget_snapshot: dict[str, Any] | None = None
     attempts = int(record.checkpoint.get("synthesis_attempts", 0))
     last_text = ""
+    # Crash recovery: reuse the latest parsed draft bound to this round and
+    # adopted boundary version instead of paying for another Leader call.
+    current_scope = adopted_scope(record)
+    checkpoint_state = record.checkpoint or {}
+    synthesis_stage = str(checkpoint_state.get("synthesis_stage") or "")
+    reused_draft = False
+    if attempts < MAX_SYNTHESIS_ATTEMPTS:
+        draft = checkpoint_state.get("synthesis_draft")
+        if isinstance(draft, dict) and int(draft.get("round") or -1) == round_no:
+            draft_spec = str(draft.get("spec") or "")
+            draft_verdict = draft.get("verdict")
+            draft_boundary = draft.get("boundary_version")
+            boundary_matches = (
+                draft_boundary is None
+                or current_scope is None
+                or int(draft_boundary) == current_scope.version
+            )
+            draft_attempt = draft.get("synthesis_attempt")
+            reusable_stage = (
+                synthesis_stage in {"post_review", "ready_for_human"}
+                or (
+                    synthesis_stage == "synthesizing"
+                    and draft_attempt == attempts
+                )
+            )
+            if (
+                reusable_stage
+                and boundary_matches
+                and draft_spec.strip()
+                and isinstance(draft_verdict, dict)
+            ):
+                spec = draft_spec
+                verdict = draft_verdict
+                reused_draft = True
+                last_text = _leader_retry_text(spec, verdict)
     # Crash recovery: the attempt counter is persisted before the model call,
     # so a restart may see the cap reached with no in-memory output.  Restore
     # the last parsed draft instead of fabricating a placeholder spec.
     resumed_exhausted = attempts >= MAX_SYNTHESIS_ATTEMPTS
     if resumed_exhausted:
-        draft = record.checkpoint.get("synthesis_draft")
+        draft = checkpoint_state.get("synthesis_draft")
         if isinstance(draft, dict) and int(draft.get("round") or -1) == round_no:
             spec = str(draft.get("spec") or "")
             raw_verdict = draft.get("verdict")
             if isinstance(raw_verdict, dict):
                 verdict = raw_verdict
+            if spec and verdict is not None:
+                # A restart must re-validate the persisted body instead of
+                # trusting the model's original ok=true self-check.  Derived
+                # defects (trace/coverage) may have been found after the draft
+                # was written.
+                resumed_trace_issues = _requirement_trace_issues(
+                    record, spec, verdict
+                )
+                if resumed_trace_issues:
+                    verdict = {
+                        **verdict,
+                        "ok": False,
+                        "reason": "原始需求覆盖追踪不完整："
+                        + "；".join(resumed_trace_issues),
+                    }
     try:
         while attempts < MAX_SYNTHESIS_ATTEMPTS:
-            attempts = await _synthesis_checkpoint(
-                bench, session_id, stage="synthesizing", increment_attempt=True
-            )
-            result = await _call(
-                bench,
-                session_id,
-                bot,
-                messages,
-                operation="synthesis",
-                generation=generation,
-            )
-            last_text = result.text or ""
-            spec, verdict = _parse_leader_output(last_text)
-            await _synthesis_checkpoint(
-                bench,
-                session_id,
-                draft={"round": round_no, "spec": spec, "verdict": verdict},
-            )
-            if verdict is None:
+            if reused_draft:
+                reused_draft = False
+                last_text = _leader_retry_text(spec, verdict or {})
+            else:
+                plan = await _leader_budget_plan(
+                    bench, session_id, record, messages, bot
+                )
+                if not plan["affordable"]:
+                    budget_stopped = True
+                    last_budget_snapshot = plan["snapshot"]
+                    last_budget_snapshot["reason"] = (
+                        "预算不足以同时完成 Leader 综合和独立终稿复验："
+                        f"可用 {last_budget_snapshot.get('available')}，"
+                        f"至少需要 {plan['required']}"
+                    )
+                    break
+                if _discussion_budget_exhausted(bench, session_id, record):
+                    budget_stopped = True
+                    last_budget_snapshot = _budget_snapshot(
+                        bench,
+                        session_id,
+                        record,
+                        stage="synthesis",
+                        reason="token 预算已耗尽，Leader 综合无法启动",
+                    )
+                    break
+                attempts = await _synthesis_checkpoint(
+                    bench, session_id, stage="synthesizing", increment_attempt=True
+                )
+                try:
+                    result = await _call(
+                        bench,
+                        session_id,
+                        bot,
+                        messages,
+                        operation="synthesis",
+                        generation=generation,
+                    )
+                except BudgetLow as low:
+                    budget_stopped = True
+                    last_budget_snapshot = low.snapshot
+                    break
+                last_text = result.text or ""
+                spec, verdict = _parse_leader_output(last_text)
+                await _synthesis_checkpoint(
+                    bench,
+                    session_id,
+                    draft={"round": round_no, "spec": spec, "verdict": verdict},
+                )
+                if verdict is None:
+                    if attempts < MAX_SYNTHESIS_ATTEMPTS:
+                        messages = [
+                            *messages,
+                            {"role": "assistant", "content": last_text},
+                            {"role": "user", "content": LEADER_RETRY_HINT},
+                        ]
+                        continue
+                    break
+            trace_issues = _requirement_trace_issues(record, spec, verdict)
+            if trace_issues:
+                verdict = {
+                    **verdict,
+                    "ok": False,
+                    "reason": "原始需求覆盖追踪不完整：" + "；".join(trace_issues),
+                }
+                # Bind the derived failure to the persisted draft: a restart
+                # must not resurrect the model's original ok=true self-check.
+                await _synthesis_checkpoint(
+                    bench,
+                    session_id,
+                    draft={"round": round_no, "spec": spec, "verdict": verdict},
+                )
                 if attempts < MAX_SYNTHESIS_ATTEMPTS:
                     messages = [
                         *messages,
                         {"role": "assistant", "content": last_text},
-                        {"role": "user", "content": LEADER_RETRY_HINT},
+                        {
+                            "role": "user",
+                            "content": "原始需求覆盖追踪未通过："
+                            + "；".join(trace_issues)
+                            + "。请输出完整规格与修正后的 JSON 自查块。",
+                        },
                     ]
                     continue
-                break
             if not verdict.get("ok"):
                 # A failed self-check is a content decision, not a lint error:
                 # keep the existing "request another round" behaviour.
@@ -3485,7 +5398,11 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
             lint_result = lint_synthesized_spec(
                 spec,
                 proposal_features=proposal_features,
-                unresolved_dissent=review_dissent,
+                # Free-form round-review dissent is feedback to resolve, not a
+                # user decision.  The independent post-review judges whether the
+                # final body actually handled it; requiring every historical
+                # item to stay "open" here created an unresolvable deadlock.
+                unresolved_dissent=[],
                 resolved_dissent=resolved_dissent,
                 declared_dissent=list(verdict.get("dissent_items") or []),
             )
@@ -3523,6 +5440,40 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
                 ]
                 continue
             # Linter passed: persist the report, then run the independent review.
+            report_digest = hashlib.sha256(spec.encode("utf-8")).hexdigest()
+            existing_report = record.final_requirement_report or {}
+            if (
+                existing_report.get("decision_body_sha256") == report_digest
+                and existing_report.get("boundary_version")
+                == (current_scope.version if current_scope is not None else None)
+                and existing_report.get("ready") is True
+                and not existing_report.get("post_review_blocked")
+            ):
+                post_review = ArbitrationResult(
+                    blocked=False,
+                    verdicts=[],
+                    summary="复用已绑定同一正文和边界的独立终稿复验结果。",
+                )
+                break
+            post_total, post_breakdown = await _post_review_minimum(
+                bench, record, spec_tokens=_estimate_text_tokens(spec)
+            )
+            available = _available_tokens(bench, session_id, record)
+            if available is not None and available < post_total:
+                budget_stopped = True
+                last_budget_snapshot = _budget_snapshot(
+                    bench,
+                    session_id,
+                    record,
+                    stage="post_review",
+                    required=post_total,
+                    breakdown={"independent_reviews": post_breakdown},
+                    reason=(
+                        "预算不足以完成独立终稿复验："
+                        f"可用 {available}，至少需要 {post_total}"
+                    ),
+                )
+                break
             await _synthesis_checkpoint(
                 bench,
                 session_id,
@@ -3557,6 +5508,29 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
         )
         return False
 
+    if budget_stopped:
+        snapshot = last_budget_snapshot or _budget_snapshot(
+            bench,
+            session_id,
+            record,
+            stage="synthesis",
+            reason="token 预算已耗尽，Leader 综合与终稿复验未完成",
+        )
+        failed_used = int(snapshot.get("used") or _usage_now(bench, session_id, record))
+        snapshot["used"] = failed_used
+        snapshot["remaining"] = (
+            None
+            if record.budget.max_tokens is None
+            else max(int(record.budget.max_tokens) - failed_used, 0)
+        )
+        await _handoff_budget_exhausted(
+            bench,
+            session_id,
+            record,
+            reason=str(snapshot.get("reason") or "token budget reached before a verified spec"),
+            snapshot=snapshot,
+        )
+        return False
     if not spec.strip() and attempts >= MAX_SYNTHESIS_ATTEMPTS:
         await _system(
             bench,
@@ -3594,7 +5568,7 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
         lint_result = lint_synthesized_spec(
             spec,
             proposal_features=proposal_features,
-            unresolved_dissent=review_dissent,
+            unresolved_dissent=[],
             resolved_dissent=resolved_dissent,
             declared_dissent=list(verdict.get("dissent_items") or []),
         )
@@ -3637,6 +5611,7 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
     if (
         lint_result is not None
         and lint_result.ok
+        and not selfcheck_exhausted
         and post_review is None
         and not post_review_exhausted
         and resumed_exhausted
@@ -3666,22 +5641,57 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
             if post_review is not None:
                 post_review_exhausted = True
         elif stage != "ready_for_human":
-            await _synthesis_checkpoint(
-                bench,
-                session_id,
-                stage="post_review",
-                lint_report=lint_report_payload(lint_result),
+            post_total, post_breakdown = await _post_review_minimum(
+                bench, record, spec_tokens=_estimate_text_tokens(spec)
             )
-            post_review = await _run_post_review(
-                bench,
-                session_id,
-                record,
-                spec,
-                lint_report=lint_report_payload(lint_result),
-                generation=generation,
-            )
-            if post_review is not None and post_review.blocked:
-                post_review_exhausted = True
+            available = _available_tokens(bench, session_id, record)
+            if available is not None and available < post_total:
+                budget_stopped = True
+                last_budget_snapshot = _budget_snapshot(
+                    bench,
+                    session_id,
+                    record,
+                    stage="post_review",
+                    required=post_total,
+                    breakdown={"independent_reviews": post_breakdown},
+                    reason=(
+                        "恢复时预算不足以完成独立终稿复验："
+                        f"可用 {available}，至少需要 {post_total}"
+                    ),
+                )
+            else:
+                await _synthesis_checkpoint(
+                    bench,
+                    session_id,
+                    stage="post_review",
+                    lint_report=lint_report_payload(lint_result),
+                )
+                post_review = await _run_post_review(
+                    bench,
+                    session_id,
+                    record,
+                    spec,
+                    lint_report=lint_report_payload(lint_result),
+                    generation=generation,
+                )
+                if post_review is not None and post_review.blocked:
+                    post_review_exhausted = True
+    if budget_stopped:
+        snapshot = last_budget_snapshot or _budget_snapshot(
+            bench,
+            session_id,
+            record,
+            stage="post_review",
+            reason="恢复时 token 预算不足，终稿独立复验未完成",
+        )
+        await _handoff_budget_exhausted(
+            bench,
+            session_id,
+            record,
+            reason=str(snapshot.get("reason") or "token budget reached during recovery"),
+            snapshot=snapshot,
+        )
+        return False
     if post_review_exhausted and post_review is not None:
         await _synthesis_checkpoint(
             bench,
@@ -3704,6 +5714,13 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
                 *verdict.get("dissent_items", []),
                 *review_dissent,
                 *([forced_note] if forced_note else []),
+                *(
+                    [
+                        f"模型 token 预算不足（{_usage_now(bench, session_id, record)}/{record.budget.max_tokens}），需求讨论未完成，按未完成结果交人工处理。"
+                    ]
+                    if budget_stopped
+                    else []
+                ),
                 *post_review_dissent,
                 *(post_review.high_priority_notes if post_review else []),
                 *(
@@ -3731,8 +5748,34 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
         or lint_exhausted
         or post_review_exhausted
         or selfcheck_exhausted
+        or budget_stopped
     ):
-        if not lint_exhausted and not post_review_exhausted:
+        blocked = lint_exhausted or post_review_exhausted or selfcheck_exhausted
+        blocked_issues: list[dict[str, Any]] = []
+        if post_review_exhausted and post_review is not None:
+            blocked_issues.extend(issue.model_dump() for issue in post_review.issues)
+        if lint_exhausted and lint_result is not None:
+            blocked_issues.extend(
+                {
+                    "category": "untestable_or_infeasible",
+                    "target": issue.section or "终稿",
+                    "reason": issue.message,
+                }
+                for issue in lint_result.issues
+                if issue.severity == "error"
+            )
+        if selfcheck_exhausted:
+            blocked_issues.append(
+                {
+                    "category": "untestable_or_infeasible",
+                    "target": "终稿",
+                    "reason": (
+                        "Leader 自查未通过："
+                        + (str(verdict.get("reason") or "").strip() or "未通过自查")
+                    ),
+                }
+            )
+        if not blocked:
             await _synthesis_checkpoint(
                 bench,
                 session_id,
@@ -3746,6 +5789,8 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
             dissent,
             round_no,
             generation=generation,
+            blocked=blocked,
+            blocked_issues=blocked_issues,
         )
     return await _leader_request_revision(
         bench,
@@ -3760,6 +5805,46 @@ async def _step_leader(bench: Any, session_id: str) -> bool:
     )
 
 
+async def _ensure_final_requirement_report(
+    store: DiscussionSessionStore,
+    record: DiscussionSession,
+    spec: str,
+    *,
+    post_review_blocked: bool = False,
+    post_review_issues: list[dict[str, Any]] | None = None,
+) -> None:
+    """Make the exact spec submit-able without pretending it passed review."""
+    if not is_bounded(record):
+        return
+    digest = hashlib.sha256(spec.encode("utf-8")).hexdigest()
+    report = record.final_requirement_report
+    if (
+        report
+        and report.get("decision_body_sha256") == digest
+        and report.get("boundary_version") == record.adopted_scope_version
+        and bool(report.get("post_review_blocked")) == post_review_blocked
+    ):
+        return
+    # A failed self-check/Linter or an exhausted post-review may reach the
+    # round limit without a final report.  Every condition is marked missing;
+    # approval remains blocked, but the human receives the real spec/dissent.
+    report = report_with_limit(
+        record,
+        build_requirement_report(
+            record,
+            [],
+            [],
+            post_review_summary=[],
+            final_body=spec,
+            post_review_blocked=post_review_blocked,
+            post_review_issues=post_review_issues,
+        ),
+    )
+    await store.save(
+        record.model_copy(update={"final_requirement_report": report})
+    )
+
+
 async def _leader_submit(
     bench: Any,
     session_id: str,
@@ -3769,6 +5854,9 @@ async def _leader_submit(
     round_no: int,
     *,
     generation: DiscussionGenerationToken | None = None,
+    blocked: bool = False,
+    blocked_reason: str = "",
+    blocked_issues: list[dict[str, Any]] | None = None,
 ) -> bool:
     await _checkpoint(
         bench,
@@ -3778,7 +5866,39 @@ async def _leader_submit(
         generation=generation,
     )
     async with bench.db_session() as session:
+        store = DiscussionSessionStore(session)
         try:
+            # Legacy protocol 1 has no final report to bind atomically, and the
+            # decision submit re-locks and revalidates the row itself.  Avoid
+            # holding a write transaction across the custom pause race: the
+            # pause hook must be able to commit before the veto check.
+            snapshot_record = await store.get(session_id)
+            locked = (
+                await store.get_locked(session_id)
+                if is_bounded(snapshot_record)
+                else snapshot_record
+            )
+            await _ensure_final_requirement_report(
+                store,
+                locked,
+                spec,
+                post_review_blocked=blocked,
+                post_review_issues=(
+                    blocked_issues
+                    if blocked_issues is not None
+                    else (
+                        [
+                            {
+                                "category": "untestable_or_infeasible",
+                                "target": "终稿",
+                                "reason": blocked_reason or "终稿未通过质量门",
+                            }
+                        ]
+                        if blocked
+                        else None
+                    )
+                ),
+            )
             await submit_decision(
                 session_id,
                 spec,
@@ -3853,9 +5973,9 @@ async def _leader_request_revision(
             await session.commit()
         except BudgetExhausted:
             locked = await store.get_locked(session_id)
-            await store.save(
-                locked.model_copy(update={"status": "converged_pending_human"})
-            )
+            forced_record = locked.model_copy(update={"status": "converged_pending_human"})
+            await store.save(forced_record)
+            await _ensure_final_requirement_report(store, forced_record, spec)
             forced_dissent = list(
                 dict.fromkeys([*dissent, f"Leader 未满意：{reason}"])
             )
@@ -4043,13 +6163,46 @@ async def step(bench: Any, session_id: str) -> bool:
     """
     record = await _get(bench, session_id)
     if (
-        record.status in TERMINAL_STATUSES
+        (record.status in TERMINAL_STATUSES and record.status != "budget_exhausted")
         or record.paused
         or record.pause_requested
         or is_manual_round_ended(record)
     ):
         return False
+    try:
+        assert_scope_adopted(record)
+    except ValueError:
+        # Stop at the next safe boundary while a clarification is pending.
+        # Old proposals/reviews are also rejected by their own write gates.
+        return False
     _seed_metric(bench, session_id, record)
+    if record.status == "budget_exhausted":
+        used_now = _usage_now(bench, session_id, record)
+        await _handoff_budget_exhausted(
+            bench,
+            session_id,
+            record,
+            reason=f"session is budget_exhausted ({used_now}/{record.budget.max_tokens})",
+        )
+        return False
+    if (
+        record.status != "converged_pending_human"
+        and _discussion_budget_exhausted(bench, session_id, record)
+    ):
+        # Do not start another proposal/review phase after the hard token cap.
+        # Protocol 2 still owes the human a package: hand over the adopted scope
+        # and current proposals as an explicitly unfinished decision instead of
+        # dead-ending at ``budget_exhausted``.
+        await _handoff_budget_exhausted(
+            bench,
+            session_id,
+            record,
+            reason=(
+                "token budget reached: "
+                f"{_usage_now(bench, session_id, record)}/{record.budget.max_tokens}"
+            ),
+        )
+        return False
     try:
         if record.status in {"draft", "grouping"}:
             return await _step_group(bench, session_id)
@@ -4070,6 +6223,16 @@ async def step(bench: Any, session_id: str) -> bool:
         # call has finished, so no stale sibling can write afterwards.
         _remember_stop(bench, session_id, stop)
         return False
+    except BudgetLow as low:
+        record = await _get(bench, session_id)
+        await _handoff_budget_exhausted(
+            bench,
+            session_id,
+            record,
+            reason=str(low.snapshot.get("reason") or "token budget low"),
+            snapshot=low.snapshot,
+        )
+        return False
     finally:
         await _persist_usage(bench, session_id)
 
@@ -4077,6 +6240,10 @@ async def step(bench: Any, session_id: str) -> bool:
 async def run_session(bench: Any, session_id: str) -> None:
     """Start the background driver once per session (idempotent)."""
     record = await _get(bench, session_id)
+    try:
+        assert_scope_adopted(record)
+    except ValueError as exc:
+        raise InvalidStatus(str(exc)) from exc
     if record.pause_requested:
         if is_running(bench, session_id):
             # The live driver owns the stop; do not mark paused under it.

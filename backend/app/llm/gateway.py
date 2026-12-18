@@ -55,7 +55,13 @@ class Gateway:
         self.data_dir = data_dir
         self.sema = asyncio.Semaphore(int(models.limits.get("max_concurrency", 6)))
         self.bucket = TokenBucket(int(models.limits.get("requests_per_minute", 120)), clock=clock)
-        self.stats = {"tokens_in": 0, "tokens_out": 0, "calls": 0, "fallbacks": 0}
+        self.stats = {
+            "tokens_in": 0,
+            "tokens_out": 0,
+            "calls": 0,
+            "fallbacks": 0,
+            "unknown_usage_calls": 0,
+        }
         self.events: list[dict[str, Any]] = []
         self.last_provider_ref = ""
 
@@ -99,6 +105,8 @@ class Gateway:
                 self.stats["tokens_in"] += result.tokens_in
                 self.stats["tokens_out"] += result.tokens_out
                 self.stats["calls"] += 1
+                if not result.usage_known:
+                    self.stats["unknown_usage_calls"] += 1
                 record_usage(result.tokens_in, result.tokens_out)
                 self._persist(slot, messages, result)
                 return result
@@ -119,6 +127,8 @@ class Gateway:
                 self.stats["tokens_in"] += result.tokens_in
                 self.stats["tokens_out"] += result.tokens_out
                 self.stats["calls"] += 1
+                if not result.usage_known:
+                    self.stats["unknown_usage_calls"] += 1
                 record_usage(result.tokens_in, result.tokens_out)
                 self._persist(slot, messages, result)
                 return result
@@ -131,7 +141,12 @@ class Gateway:
             return
         folder = self.data_dir / "llm"
         folder.mkdir(parents=True, exist_ok=True)
-        n = self.stats["calls"]
+        existing = [
+            int(path.name.split("-", 1)[0])
+            for path in folder.glob("*.json")
+            if path.name.split("-", 1)[0].isdigit()
+        ]
+        n = max(existing, default=0) + 1
         (folder / f"{n:04d}-{slot}.json").write_text(
             json.dumps({
                 "messages": _redact(messages),
@@ -141,6 +156,7 @@ class Gateway:
                 "finish_reason": result.finish_reason,
                 "tokens_in": result.tokens_in,
                 "tokens_out": result.tokens_out,
+                "usage_known": result.usage_known,
             }, ensure_ascii=False),
             encoding="utf-8",
         )

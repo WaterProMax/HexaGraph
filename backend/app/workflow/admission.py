@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.errors import Test3Error
+from app.discussion.requirement_scope import assert_final_requirement_gate, is_bounded
 from app.workflow.stages import DESIGN_GATE_KIND, PLAN_GATE_KIND
 
 
@@ -78,6 +79,17 @@ def assert_phase_admission(
                 category="invalid_status",
                 blocked_reason="spec_not_approved",
             )
+        if is_bounded(discussion):
+            try:
+                assert_final_requirement_gate(
+                    discussion, discussion.decision_package.body_md
+                )
+            except ValueError as exc:
+                raise WorkflowRejected(
+                    "最终需求覆盖复验未通过或已过期",
+                    category="invalid_status",
+                    blocked_reason=str(exc),
+                ) from exc
         if action == "design":
             return
         # plan：DESIGN 基线必须先经人工确认（第 5 步），才能进入任务拆解（第 6 步）。

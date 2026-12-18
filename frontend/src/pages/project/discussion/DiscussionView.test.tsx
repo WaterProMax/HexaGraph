@@ -277,7 +277,7 @@ describe("DiscussionView stage routing", () => {
     expect(stageBarStage()).toBe("revise");
     const bar = screen.getByTestId("disc-stage-bar");
     const items = within(bar).getAllByRole("listitem");
-    expect(items[1].getAttribute("aria-current")).toBe("step");
+    expect(items[2].getAttribute("aria-current")).toBe("step");
     expect(within(bar).getByTestId("disc-stage-subtitle").textContent).toBe("第 2 轮 · 修改方案");
     expect(screen.getByTestId("disc-chat")).toBeTruthy();
     expect(screen.getByTestId("disc-score-panel")).toBeTruthy();

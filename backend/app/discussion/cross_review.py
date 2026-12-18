@@ -19,6 +19,10 @@ from app.discussion.models import (
     ReviewBallot,
 )
 from app.discussion.proposals import open_cross_review as _open_cross_review
+from app.discussion.requirement_scope import (
+    assert_scope_adopted,
+    validate_condition_results,
+)
 from app.discussion.session_store import (
     DiscussionSessionStore,
     InvalidStatus,
@@ -56,12 +60,22 @@ async def _submit_once(
         assert_generation_current(record, generation)
     if record.status != "cross_review":
         raise InvalidStatus(record.status)
+    try:
+        assert_scope_adopted(record)
+    except ValueError as exc:
+        raise InvalidStatus(str(exc)) from exc
     proposers = record.proposer_bot_ids or record.participant_bot_ids
     if ballot.reviewer_bot_id not in proposers:
         raise NotParticipant(ballot.reviewer_bot_id)
     proposal = await session.get(DiscussionProposalRow, ballot.proposal_id)
     if proposal is None or proposal.session_id != session_id:
         raise ProposalNotFound(ballot.proposal_id)
+    if proposal.round != record.current_round:
+        raise ProposalNotFound("proposal is not in the current round")
+    try:
+        validate_condition_results(ballot, record, proposal_body=proposal.body_md)
+    except ValueError as exc:
+        raise InvalidStatus(str(exc)) from exc
     if (proposal.payload or {}).get("stale"):
         raise ProposalNotFound(ballot.proposal_id)
     if ballot.reviewer_bot_id == proposal.author_bot_id:
@@ -98,6 +112,9 @@ async def _submit_once(
         "score_justification": ballot.score_justification,
         "hard_gate_results": ballot.hard_gate_results,
         "dissent_items": ballot.dissent_items,
+        "boundary_version": ballot.boundary_version,
+        "condition_results": [item.model_dump() for item in ballot.condition_results],
+        "boundary_challenges": [item.model_dump() for item in ballot.boundary_challenges],
     }
 
 

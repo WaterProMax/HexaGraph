@@ -35,6 +35,7 @@ export function effectiveMaxRounds(session: DiscussionSession): number {
 
 export type DiscussionStage =
   | "idea"
+  | "scope"
   | "independent"
   | "revise"
   | "review"
@@ -57,13 +58,26 @@ export type DiscussionStage =
  */
 export function deriveStage(session: DiscussionSession | null): DiscussionStage {
   if (!session) return "idea";
+  if (
+    (session.protocol_version ?? 1) >= 2 &&
+    session.requirement_scope &&
+    (session.adopted_scope_version !== session.requirement_scope.version ||
+      ["pending", "clarifying", "ready", "failed"].includes(session.requirement_scope.status)) &&
+    !["approved", "rejected", "terminated", "budget_exhausted"].includes(session.status)
+  ) return "scope";
   switch (session.status) {
     case "draft":
-      return "idea";
+      return (session.protocol_version ?? 1) >= 2 && session.adopted_scope_version == null
+        ? "scope"
+        : "idea";
     case "grouping":
     case "round1_independent":
       return "independent";
     case "cross_review":
+    // A blocking boundary question pauses automatic convergence until the
+    // user answers.  Keep the conversation and requirement report visible so
+    // the supplement composer remains the recovery entry point.
+    case "awaiting_scope_decision":
       return "review";
     case "round_n_revise":
       return "revise";

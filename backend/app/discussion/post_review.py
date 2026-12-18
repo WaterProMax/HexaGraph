@@ -62,6 +62,9 @@ class NormalizedVerdict(BaseModel):
     non_blocking_notes: list[str] = Field(default_factory=list)
     dimension_verdicts: dict[str, str] = Field(default_factory=dict)
     summary: str = ""
+    boundary_version: int | None = None
+    condition_results: list[dict] = Field(default_factory=list)
+    boundary_challenges: list[dict] = Field(default_factory=list)
 
 
 class ArbitrationResult(BaseModel):
@@ -76,6 +79,16 @@ class ArbitrationResult(BaseModel):
 def _valid_target(target: object) -> bool:
     text = str(target or "").strip()
     return bool(_FEATURE_TARGET.match(text) or text in SECTION_TARGETS)
+
+
+def _optional_int(value: object) -> int | None:
+    """Real models often quote numeric ids; do not silently drop the binding."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
 
 
 def normalize_verdict(
@@ -133,6 +146,9 @@ def normalize_verdict(
         non_blocking_notes=notes,
         dimension_verdicts=dimension_verdicts,
         summary=summary,
+        boundary_version=_optional_int(data.get("boundary_version")),
+        condition_results=data.get("condition_results") if isinstance(data.get("condition_results"), list) else [],
+        boundary_challenges=data.get("boundary_challenges") if isinstance(data.get("boundary_challenges"), list) else [],
     )
 
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { DissentResolutionDialog } from "./DissentResolutionDialog";
+import { RequirementReportView } from "./RequirementScopePanel";
 import { collectDissentQuestions, extractOpenQuestions } from "./dissentResolution";
 import { matchesRejectedSpec, rejectedVersions } from "./specRevision";
 import { ApiError, api } from "../../../api/client";
@@ -203,6 +204,35 @@ export function SpecApprovalDialog({
     0,
   );
   const rejectCommentValid = rejectComment.trim().length > 0;
+  const requirementReady = (session.protocol_version ?? 1) < 2 || session.final_requirement_report?.ready === true;
+  const tokenBudgetExhausted =
+    typeof session.budget.max_tokens === "number" &&
+    typeof session.tokens_used === "number" &&
+    session.tokens_used >= session.budget.max_tokens;
+  const budgetSnapshot = (() => {
+    const raw = session.checkpoint?.budget_snapshot;
+    return raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  })();
+  const budgetHandoff =
+    session.checkpoint?.budget_handoff === true ||
+    (typeof budgetSnapshot?.stage === "string" && budgetSnapshot.stage === "budget_handoff");
+  const budgetBlocked = tokenBudgetExhausted || budgetHandoff;
+  const budgetUsed = Number(
+    budgetSnapshot?.used ?? session.tokens_used ?? 0,
+  ).toLocaleString();
+  const budgetLimit =
+    typeof (budgetSnapshot?.limit ?? session.budget.max_tokens) === "number"
+      ? Number(budgetSnapshot?.limit ?? session.budget.max_tokens).toLocaleString()
+      : "不限";
+  const budgetRemaining =
+    typeof budgetSnapshot?.remaining === "number"
+      ? Number(budgetSnapshot.remaining).toLocaleString()
+      : null;
+  const budgetRequired =
+    typeof budgetSnapshot?.required === "number"
+      ? Number(budgetSnapshot.required).toLocaleString()
+      : null;
+  const budgetStage = budgetSnapshot?.stage;
   const rejected = rejectedVersions(session, sessions);
   const unchanged = matchesRejectedSpec(session, rejected);
   const priorFeedback = rejected[0]?.resolution_comment;
@@ -241,6 +271,19 @@ export function SpecApprovalDialog({
       },
       actorBotId,
     );
+    if ((created.protocol_version ?? 1) >= 2) {
+      onRestarted(created);
+      const scope = created.requirement_scope;
+      const clarified = scope && (scope.status === "pending" || scope.status === "failed")
+        ? await api.clarifyDiscussionScope(
+            created.session_id,
+            { expected_version: scope.version, text: comment },
+            actorBotId,
+          )
+        : created;
+      onRestarted(clarified);
+      return;
+    }
     await api.runDiscussion(created.session_id, actorBotId);
     onRestarted(created);
   }
@@ -273,6 +316,19 @@ export function SpecApprovalDialog({
   }
 
   async function performSupplement(comment: string) {
+    if ((session.protocol_version ?? 1) >= 2) {
+      const revised = await api.clarifyDiscussionScope(
+        session.session_id,
+        {
+          expected_version: session.requirement_scope?.version ?? 0,
+          text: comment,
+        },
+        actorBotId,
+      );
+      onRestarted(revised);
+      onSupplemented?.();
+      return;
+    }
     await api.supplementDiscussion(session.session_id, comment, actorBotId, {
       resolveDissent: true,
     });
@@ -351,36 +407,22 @@ export function SpecApprovalDialog({
         </div>
 
         <div className="disc-dialog-body">
+          <RequirementReportView report={session.final_requirement_report} />
+          {!requirementReady && <p className="disc-view-error" role="status">最终需求覆盖尚未通过，可要求修改或打回，不能批准进入规划。</p>}
+          {requirementReady && postBlocked && <p className="disc-view-error" role="status">终稿独立评审仍有阻塞问题，可要求修改或打回，不能批准进入规划。</p>}
+          {budgetBlocked && (
+            <p className="disc-view-error" role="status" data-testid="disc-budget-handoff">
+              本会话 token 预算不足，Leader 综合或终稿独立复验未完成：已用 {budgetUsed} / {budgetLimit}
+              {budgetRemaining !== null ? `，剩余 ${budgetRemaining}` : ""}
+              {budgetRequired !== null ? `，下一阶段至少需要 ${budgetRequired}` : ""}
+              {typeof budgetStage === "string" ? `（阶段：${budgetStage}）` : ""}。
+              不能在本会话重综合；请打回创建新会话，或复制已有成果人工处理。
+            </p>
+          )}
           {priorFeedback && <p className="disc-revision-note"><strong>上次驳回意见</strong> {priorFeedback}</p>}
           {unchanged && <p className="disc-view-error" role="alert">本版正文与被打回版本相同，请先修改需求规格。</p>}
           <ReactMarkdown>{packageData.body_md}</ReactMarkdown>
         </div>
-
-        {(session.decision_revisions?.length ?? 0) > 0 && (
-          <details className="disc-dialog-fold disc-revision-history" data-testid="disc-revision-history">
-            <summary>历史版本（{session.decision_revisions!.length}）</summary>
-            <ul className="disc-revision-list">
-              {[...session.decision_revisions!].reverse().map((revision) => (
-                <li key={revision.revision} data-testid={`disc-revision-${revision.revision}`}>
-                  <div className="disc-revision-head">
-                    <strong>rev {revision.revision}</strong>
-                    <span className="disc-tag is-muted">{revision.status}</span>
-                    <span className="mono muted" title={revision.package.sha256}>
-                      {revision.package.sha256.slice(0, 12)}
-                    </span>
-                  </div>
-                  {revision.comment && <p className="disc-revision-comment">{revision.comment}</p>}
-                  <details>
-                    <summary>查看正文</summary>
-                    <div className="disc-dialog-body disc-revision-body">
-                      <ReactMarkdown>{revision.package.body_md}</ReactMarkdown>
-                    </div>
-                  </details>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
 
         <details className="disc-dialog-fold" open={dissentCount > 0}>
           <summary>未解决分歧（{dissentCount}）</summary>
@@ -495,7 +537,8 @@ export function SpecApprovalDialog({
             <button
               type="button"
               className="disc-button-secondary"
-              disabled={busy}
+              disabled={busy || budgetBlocked}
+              title={budgetBlocked ? "本会话 token 预算不足，请打回创建新会话" : undefined}
               onClick={() => setResolutionOpen(true)}
             >
               逐条确认分歧
@@ -504,7 +547,8 @@ export function SpecApprovalDialog({
           <button
             type="button"
             className="disc-button-secondary"
-            disabled={busy}
+            disabled={busy || budgetBlocked}
+            title={budgetBlocked ? "本会话 token 预算不足，请打回创建新会话" : undefined}
             onClick={() => {
               setChangeMode("resynthesize");
               setShowReject(true);
@@ -515,7 +559,8 @@ export function SpecApprovalDialog({
           <button
             type="button"
             className="disc-button-secondary"
-            disabled={busy}
+            disabled={busy || budgetBlocked}
+            title={budgetBlocked ? "本会话 token 预算不足，请打回创建新会话" : undefined}
             onClick={() => {
               setChangeMode("revise_round");
               setShowReject(true);
@@ -537,7 +582,7 @@ export function SpecApprovalDialog({
           <button
             type="button"
             className="disc-button-primary"
-            disabled={busy || unchanged}
+            disabled={busy || unchanged || !requirementReady || postBlocked}
             onClick={approve}
           >
             {approving ? "提交中…" : "通过，进入设计规格"}

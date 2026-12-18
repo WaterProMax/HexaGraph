@@ -4752,3 +4752,108 @@
   white-space: nowrap;
 }
 
+/* Requirement-scope preview: reuse the existing Ice Glass tokens and controls. */
+.ws .disc-scope-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  margin: 12px;
+  padding: 16px;
+  overflow: auto;
+  color: var(--glass-text);
+}
+.ws .disc-scope-panel-head,
+.ws .disc-scope-item-head,
+.ws .disc-scope-actions,
+.ws .disc-requirement-report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ws .disc-scope-panel-head h2 { margin: 0 0 4px; font-size: 16px; }
+.ws .disc-scope-panel-head p { margin: 0; color: var(--glass-muted); font-size: 12px; }
+.ws .disc-scope-original { font-size: 12px; color: var(--glass-muted); }
+.ws .disc-scope-original summary { cursor: pointer; color: var(--glass-text); }
+.ws .disc-scope-original p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws .disc-scope-diff,
+.ws .disc-scope-warning {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(0, 102, 250, 0.07);
+  font-size: 12px;
+}
+.ws .disc-scope-warning { background: rgba(220, 130, 30, 0.1); color: #8a4c00; }
+.ws .disc-scope-items { display: grid; gap: 10px; }
+.ws .disc-scope-group { display: grid; gap: 8px; }
+.ws .disc-scope-group + .disc-scope-group { margin-top: 4px; }
+.ws .disc-scope-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--glass-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.ws .disc-scope-group-title span {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(100, 130, 155, 0.14);
+  color: var(--glass-text);
+  font-size: 10px;
+  text-align: center;
+}
+.ws .disc-scope-item {
+  padding: 12px;
+  border: 1px solid rgba(100, 130, 155, 0.18);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.32);
+}
+.ws .disc-scope-item.is-a,
+.ws .disc-scope-item.is-q { border-style: dashed; }
+.ws .disc-scope-kind { font-weight: 650; font-size: 12px; }
+.ws .disc-scope-text { margin: 8px 0; line-height: 1.55; white-space: pre-wrap; }
+.ws .disc-scope-source,
+.ws .disc-scope-reason { margin: 4px 0; color: var(--glass-muted); font-size: 11px; overflow-wrap: anywhere; }
+.ws .disc-scope-conditions { margin: 8px 0 0; padding-left: 18px; color: var(--glass-muted); font-size: 11px; }
+.ws .disc-scope-conditions li { margin-top: 4px; }
+.ws .disc-scope-conditions span { margin-right: 6px; color: var(--glass-text); font-weight: 600; }
+.ws .disc-scope-revise { display: grid; gap: 8px; }
+.ws .disc-scope-revise label { font-size: 12px; font-weight: 600; }
+.ws .disc-scope-revise textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid rgba(100, 130, 155, 0.25);
+  border-radius: 10px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.46);
+  color: var(--glass-text);
+  font: inherit;
+}
+.ws .disc-scope-actions { justify-content: flex-end; }
+.ws .disc-requirement-report {
+  margin: 10px 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.28);
+  font-size: 11px;
+}
+.ws .disc-requirement-report-list { margin: 8px 0 0; padding: 0; list-style: none; }
+.ws .disc-requirement-report-list > li { padding: 8px 0; border-top: 1px solid rgba(100, 130, 155, 0.14); }
+.ws .disc-requirement-report-list > li > div { display: flex; gap: 6px; align-items: flex-start; }
+.ws .disc-requirement-report-list > li > .disc-tag { float: right; margin-top: -20px; }
+.ws .disc-requirement-report-list p { margin: 5px 0 0; color: var(--glass-muted); }
+.ws .disc-requirement-report-list blockquote { margin: 6px 0 0; padding-left: 8px; border-left: 2px solid rgba(0, 102, 250, 0.25); color: var(--glass-muted); overflow-wrap: anywhere; }
+.ws .disc-scope-decisions { margin-top: 8px; color: #8a4c00; }
+.ws .disc-scope-decisions ul { margin-bottom: 0; }
+@media (max-width: 900px) {
+  .ws .disc-scope-panel { margin: 8px; padding: 12px; }
+  .ws .disc-scope-actions { justify-content: stretch; }
+  .ws .disc-scope-actions .disc-btn { flex: 1 1 160px; }
+}
+

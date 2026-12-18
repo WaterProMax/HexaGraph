@@ -347,23 +347,31 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 
 ### 状态机
 
-`draft → grouping → round1_independent → cross_review ⇄ round_n_revise → cross_review → converged_pending_human → approved | rejected`；`budget_exhausted`、`terminated` 为终态。不会自动 approved。
+协议 2（所有通过 HTTP 新建的会话）先经过需求范围门：`draft → scope/clarify → 用户检查并 scope/adopt → grouping → round1_independent → cross_review ⇄ round_n_revise → cross_review → converged_pending_human → approved | rejected`。存在必须由用户决定的阻塞条件时进入 `awaiting_scope_decision`；`budget_exhausted`、`terminated` 为终态。不会自动 approved。
+
+历史协议 1 会话不补做范围门，仍按原评分规则运行。协议 2 的轮次到顶只允许提交“需求未完成”的人工处理结果，不代表需求讨论成功。
 
 - 编组先判定 `discussion_mode`：
   - **standard**（参与者 ≥ 3）：`proposer_bot_ids` 为非 Leader 参与者；Leader 不写盲提案、不参与互评，只编组、综合与终稿评审。
   - **two_bot_advisory**（参与者 = 2）：双方各写 1 份提案并互评，1 轮后直接交 Leader 综合并强制经 Linter + 人工审批；消息流写 `two_bot_advisory_mode`，不假装达成多方独立共识。
-- 编组同时冻结 `execution_snapshot`：每个参与者的 `role_template / primary_dimension / model / provider_ref` 与 `prompts/discussion_p4/*.md` 的 version/sha256；缺失主责维度写 `dimension_coverage_warning`。
+- 编组同时冻结 `execution_snapshot`：每个参与者的 `role_template / primary_dimension / model / provider_ref` 与 `prompts/discussion_p4/*.md` 的 version/sha256。缺失主责维度回退为全体评委均值，不在消息流里告警。
 
 - `converged_pending_human` 且尚无决策包时，Leader 可 `rounds/start` 开下一轮（`current_round+1`，计入 `max_rounds`；超限置 `budget_exhausted` 并 409）。
 - `terminated` 来自三种情况：grouping 时项目内可用 Bot 少于 2 个（或 Leader 不在其中）；`resume` 的 `skip_bot_ids` 使剩余参与者少于 2 个或跳过了 Leader；显式 `terminate`。
 - 会话对象新增 `requirement_text`、`previous_session_id`、`resolution_comment`、`paused`；`resolve` 的 `comment` 写入 `resolution_comment`。
+- 协议 2 会话另含 `protocol_version=2`、`requirement_scope`、`scope_versions`、`adopted_scope_version`、`scope_adoptions`、`requirement_report`、`final_requirement_report`。范围与报告复用会话 JSON 持久化，重启后不会退回未采用状态。
+- `RequirementScope` 包含稳定 ID 的 R（用户明确需求）、X（明确排除）、A（模型假设）、Q（待确认问题）及 C（完成条件）、来源摘录、用户补充、父版本和差异摘要。R/X 摘录必须逐字来自原始需求或已保存的用户补充；模型推断不能写成 R/X。澄清请求会显式带上上一版 Q/A 与已答条目，提示模型先消化答案；已答 Q 不得重复追问。
+- 采用新范围时，如果当前轮已有方案，旧方案会被标记 stale 并开启下一轮（`current_round + 1`），旧票不再进入评分表、Quorum 或报告。若采用发生在任何方案之前，则仍在原轮次开始。轮次已到上限时，采用视为一次有人工记录的重跑扩展。`GET /messages` 读取时会为 proposal 消息附带当前的 `stale` 状态（历史消息本身不改写），因此旧前端/旧会话也能正确隐藏过期方案。
+- 互评结果会先做兼容归一化：`conditions`/`completion_conditions` 别名、`R-001`/`item_id` 形式的条件 ID、缺失 `artifact_id` 的证据都会绑定到当前被评方案；归一化后仍缺少大量 C 时先重试一次，只有重试仍缺项才按 `insufficient` 保守补齐，不会再把整票或整轮完成度静默清零。
 - 会话对象新增 `tokens_used`、`elapsed_seconds`（随会话 JSON payload 持久化；老记录缺字段时按 0 读取）。`tokens_used` 是已累计的模型 `tokens_in + tokens_out`；`elapsed_seconds` 只统计驱动器实际运行的时间，暂停期间和无后台任务时不计。驱动器在每个 `step` 结束以及暂停 / 终止后写回这两个字段，进程重启或恢复时从记录续算，因此 `DiscussionBudget.max_tokens` / `max_wallclock_seconds` 跨重启仍然生效。
 
 ### 路由
 
 | 方法 | 路径 | 成功 | 主要错误 |
 |---|---|---|---|
-| POST | `/api/projects/{project_id}/discussion-sessions` | 201 `DiscussionSession`（draft） | 400 validation_error / secret_in_body；403 forbidden；404 project_not_found；409 leader_not_in_project |
+| POST | `/api/projects/{project_id}/discussion-sessions` | 201 `DiscussionSession`（draft，协议 2） | 400 validation_error / secret_in_body；403 forbidden；404 project_not_found；409 leader_not_in_project |
+| POST | `/api/discussion-sessions/{sid}/scope/clarify` | 200 `DiscussionSession`，生成或修订范围 | 400 validation_error；403 forbidden；404 session_not_found；409 版本冲突或已有澄清请求 |
+| POST | `/api/discussion-sessions/{sid}/scope/adopt` | 200 `DiscussionSession`，采用指定版本并启动驱动 | 400 validation_error；403 forbidden；404 session_not_found；409 非 ready、旧版本或状态冲突 |
 | POST | `/api/discussion-sessions/{sid}/group` | 200 `DiscussionSession`（grouping） | 403 forbidden；409 invalid_status |
 | POST | `/api/discussion-sessions/{sid}/rounds/start` | 200 `DiscussionSession` | 403 forbidden；409 invalid_status / budget_exhausted |
 | POST | `/api/discussion-sessions/{sid}/proposals` | 201 `{proposal_id, sealed}` | 403 forbidden / not_participant；409 invalid_status / duplicate_proposal |
@@ -378,6 +386,14 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 | POST | `/api/discussion-sessions/{sid}/terminate` | 200 `DiscussionSession`（必须 `{"confirm": true}`） | 400 validation_error；403 forbidden；404 session_not_found；409 invalid_status |
 | GET | `/api/discussion-sessions/{sid}/messages?after=<seq>` | 200 `{"items": [...]}` | 400 validation_error；403 not_participant；404 session_not_found |
 | GET | `/api/discussion-sessions/{sid}/events` | SSE（允许 `?bot_id=`） | 400 validation_error；403 not_participant；404 session_not_found |
+
+### 需求范围澄清与采用
+
+- `scope/clarify` 仅会话 Leader 可调用，请求为 `{expected_version, text?}`。无 `text` 时生成当前版本；有 `text` 时先持久化用户补充，再基于当前范围生成下一版。`expected_version` 防止旧页面覆盖新草稿；同一时刻只允许一个澄清请求。已答/已解决/已接受的 Q 会强制为非阻塞条件；用户已回答过主题后，模型仍带“已确认”前缀的剩余细节 Q 也降为非阻塞，保留条目和来源链，不再触发裁决或重复追问。
+- 澄清调用真实模型，但不创建提案、评审或决策包。失败时保留补充、上一版内容和错误，可用当前 `expected_version` 重试。模型遗漏、删除或降低 R/X 最低完成条件时，服务端恢复对应的 `C-<item_id>` 与阻塞属性。
+- `scope/adopt` 仅 Leader 可调用，请求为 `{version}`。版本必须等于当前 ready 草稿；重复采用当前版本幂等。讨论中采用新版会使旧提案、旧评审证据、决策包和终审报告失效，再从新边界开始。
+- 未采用最新范围时，协议 2 的 `run`、`group`、开轮、提案、评审和 `converge` 均由服务端返回 409 `requirement_scope_not_adopted` / `requirement_scope_revision_not_adopted`；隐藏前端按钮不是门禁。
+- 提案与互评绑定 `boundary_version`；`GET proposals` 同时返回 `boundary_version` 和 `boundary_digest`。互评的 `condition_results` 应覆盖当前全部 C，`pass` 必须引用当前提案 ID、对应章节和非空连续原文摘录；负面结论必须给出理由。真实模型漏写某个 C 时，该票仍会保存；归一化后仍缺失大量 C 会先重试一次，重试仍缺才按 `insufficient` 记录，不会整票丢弃；伪造摘录的 `pass` 同样降级为 `insufficient`。同一提案上另一评委的有效 `pass` 不会被这种 `insufficient` 反向清零；显式 `fail` 仍然否决该条件。`boundary_challenges` 可质疑范围，但不能由 Bot 单方面改写用户原始需求；`requires_user=true` 且目标条目阻塞时，即使 severity 为 non-blocking 也会进入用户裁决。
 
 ### 盲首轮与密封形状
 
@@ -395,7 +411,17 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 
 ### 收敛决策表
 
-`score_gap_threshold` 有值（新建会话默认 2.0）时，按方案分数差收敛：
+协议 2 不使用分数判断需求是否完成，也不使用 `no_improvement` 捷径；但原有评分/硬门槛仍是正常收敛的独立门槛，需求证据不能替代它们。确定性 `requirement_report` 汇总当前边界版本、每个条件的 `pass/fail/insufficient/user_decision/missing`、真实证据、待用户裁决项、`ready` 和 `recommended_action`：
+
+| 顺序 | 条件 | action |
+|---|---|---|
+| 1 | token 或 wallclock 预算耗尽 | budget_exhausted |
+| 2 | 存在阻塞的用户裁决项 | ask_user → `awaiting_scope_decision` |
+| 3 | 全部阻塞 C 均有有效通过证据，且互评 Quorum、硬门槛与评分阈值均达标 | submit_human → Leader 综合 |
+| 4 | 已到有效轮次上限但仍有需求缺项，或需求证据已齐备而评分门槛未达成 | submit_human，报告明确 `ready`；需求未完成时不得批准 |
+| 5 | 其他（含证据齐备但评分门槛尚未达成的正常轮次） | revise |
+
+以下评分阈值表仅适用于历史协议 1。`score_gap_threshold` 有值（历史新建会话默认 2.0）时，按方案分数差收敛：
 
 | 顺序 | 条件 | action |
 |---|---|---|
@@ -432,6 +458,9 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 ### DecisionPackage、Append-Only 历史与人工规格门
 
 - `submit-decision` 仅 leader 可提交；status 必须 converged_pending_human，且当前无待审批 package。首次提交写入 `decision_revisions[1]`；同会话重综合后追加 `decision_revisions[N+1]`，旧的正文、sha256、Lint 报告与驳回意见永不删除。
+- 协议 2 的 Leader 终稿必须带完整 `requirement_trace`，随后由独立评委按同一边界逐条复验。`requirement_trace` 接受字符串 `section` 或字符串数组 `sections`，每个 R/X 恰好一条；键名与 ID 的首尾空白会先规范化，未知/缺失/重复/`covered=false` 仍失败。`final_requirement_report` 绑定边界版本、轮次和最终 Markdown 的 SHA-256；终审证据必须是 `artifact_kind=final_spec` 的非空终稿原文摘录。终稿独立评审判定阻塞时，报告写入 `post_review_blocked=true`（含 `post_review_issues`），即使所有 C 都通过也不能批准。
+- 终审评委的 `pass` 证据无法在终稿中逐字定位时，服务端对该评委做一次有界证据重出（事件 `post_synthesis_review_evidence_retry`）；仍不合格的条件按缺失处理（事件 `post_synthesis_review_evidence_invalid`），不得用改写、省略号或模型自述替代原文。
+- 手动提交、`resolve=approved`、`/design` 和 `/plan` 都再次验证最终报告。正文修改、采用新版或要求修改后，旧报告失效；`ready=false` 的到顶结果可交人工处理，但不能批准或进入设计/规划。
 - `DecisionRevision`：`{revision, package, status: pending|approved|changes_requested|rejected|superseded, comment, created_at, resolved_at, lint_report, post_review_summary}`；`decision_package` 始终等于最新 revision 的 package。
 - `decision_package_digest` 只取 `session_id` / `requirement_snapshot_hash` / `proposal_ids` / `dissent_items` / `hard_gate_summary` / `body_md`，对规范化对象做一次 sha256，不对 sha256 再 hash。
 - `resolve` 接受 `decision=approved|rejected|request_changes`，可选 `comment`、`run_id`、`reopen_mode`。
@@ -448,8 +477,12 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 
 - 请求体：`{leader_bot_id, participant_bot_ids, requirement_snapshot, budget?, previous_session_id?}`；`leader_bot_id` 必须等于 `X-Bot-Id`。
 - `requirement_snapshot` 为字符串或对象都接受；对象会 JSON 序列化后写入 `requirement_text`，原始值仍参与 `requirement_snapshot_hash`。
-- `budget` 缺省时按参与人数动态计算：`N = max(2, participant_count - 1 if participant_count >= 3 else participant_count)`；`max_tokens = (8000*N + 3500*N*(N-1)) * max_rounds + 60000`；`max_wallclock_seconds = max(300, (60 + 25*N + 15*N*(N-1)) * max_rounds + 120)`；`score_gap_threshold=2.0`。显式传入 budget 时完全尊重调用方（包括 `score_gap_threshold: null`）。
-- 会话对象记录 `tokens_by_phase: {proposal, review, synthesis, post_review}`，随 `tokens_used` / `elapsed_seconds` 持久化。
+- `budget` 缺省时按参与人数动态计算：`N = max(2, participant_count - 1 if participant_count >= 3 else participant_count)`；`max_tokens = (24000*N + 10000*N*(N-1)) * max_rounds + 90000`；`max_wallclock_seconds = max(600, (90 + 35*N + 20*N*(N-1)) * max_rounds + 180)`；`score_gap_threshold=2.0`。该默认值按协议 2 的澄清阶段与逐条 C 证据评审估算，仍是硬上限，不是无限预算。显式传入 budget 时完全尊重调用方（包括 `max_tokens: null` 与 `score_gap_threshold: null`）。
+- 会话对象记录 `tokens_by_phase: {clarification, proposal, review, synthesis, post_review}`，随 `tokens_used` / `elapsed_seconds` 持久化。范围澄清不会重置已有用量。达到 `max_tokens` 后不再启动新的提案/评审阶段；综合阶段在每次 attempt 和终稿复验前检查预算。
+- 协议 2 在预算耗尽但已有采用边界和当前轮方案时，不再停在无包的 `budget_exhausted`：服务端会用已采用边界与方案原文生成一份明确标注“未完成”的决策包，`final_requirement_report.ready=false` 且 `post_review_blocked=true`，批准被拒绝，仍可打回创建新会话。只有连方案都没有的早期阶段才保留 `budget_exhausted`。
+- 预算不足不等于已耗尽：若 `remaining > 0` 但不足以完成 Leader 综合与全部独立终稿复验，服务端同样生成未完成交接包，并在 `checkpoint.budget_snapshot` / `final_requirement_report.budget_snapshot` 记录 `{stage, used, limit, remaining, available, required, breakdown}`，事件名为 `budget_handoff`；不会把 `52,148/60,000` 写成“已耗尽”。新开修改轮但本轮尚无方案时，交接包使用最近一轮未作废方案，不伪造规格。
+- 普通批准在交接包上返回 409 `final_requirement_post_review_blocked`（`error_category` 与 `detail` 均为该代码）；报告未完成但未标记阻塞时返回 409 `final_requirement_unresolved`。正文变更导致摘要失配返回 `final_requirement_review_stale`。
+- 协议 2 在轮次上限也会转入 Leader 强制综合；Leader 未满意时沿用既有 forced-submit 路径生成未完成决策包，而不是因为无法开启下一轮而直接终止。
 - `participant_bot_ids` 去重后少于 2 个返回 400 validation_error；`requirement_text` 含 `sk-` 类密钥返回 400 secret_in_body。
 
 ### 多 Bot 群聊（消息流与驱动器）
@@ -478,17 +511,18 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 - 身份：`messages` 只认 `X-Bot-Id`；`events` 认 `X-Bot-Id`，也接受 `?bot_id=`（讨论路由中唯一放宽查询参数的）。Leader 或参与者可读，其他 Bot 403 not_participant；会话不存在 404 session_not_found。
 - `messages` 的 `after` 默认 0，按 `seq` 升序；非数字或负数按 0 处理。
 - SSE 帧：`id: <seq>\nevent: message\ndata: <消息 JSON>\n\n`；连接建立先发一次 `: ping`，空闲 15 秒再发；`Last-Event-ID` 为 seq，只补发更大的 seq（非数字或负数按 0）。
-- 消息 JSON：`{session_id, seq, kind, bot_id, round, payload, created_at}`，`kind ∈ system | proposal | review | leader`。
+- 消息 JSON：`{session_id, seq, kind, bot_id, round, payload, created_at}`，`kind ∈ system | proposal | review | leader | user`。
 - payload 只带元数据，**消息不含方案正文**：
-  - `system`：`{event, text, ...}`，event 如 `session_started` / `round_started` / `proposals_unsealed` / `dimension_coverage_warning` / `two_bot_advisory_mode` / `bot_degraded_quorum` / `leader_feature_dedup_retry` / `leader_feature_dedup_unresolved` / `leader_lint_retry` / `leader_lint_failed` / `post_synthesis_review` / `post_synthesis_review_failed` / `converged` / `quorum_unmet` / `budget_exhausted` / `paused` / `resumed` / `terminated` / `bot_failed` / `bot_skipped` / `review_abstained` / `forced_submit` / `restarted_after_rejection`。`leader_lint_failed` 带完整 `lint_report`；`post_synthesis_review` 带 `blocked`、`verdicts`、`issues`、`notes`。
+  - `system`：`{event, text, ...}`，event 如 `session_started` / `scope_clarified` / `scope_decision_required` / `round_started` / `proposals_unsealed` / `two_bot_advisory_mode` / `bot_degraded_quorum` / `leader_feature_dedup_retry` / `leader_feature_dedup_unresolved` / `leader_lint_retry` / `leader_lint_failed` / `post_synthesis_review` / `post_synthesis_review_failed` / `converged` / `quorum_unmet` / `budget_exhausted` / `paused` / `resumed` / `terminated` / `bot_failed` / `bot_skipped` / `review_abstained` / `forced_submit` / `restarted_after_rejection`。`leader_lint_failed` 带完整 `lint_report`；`post_synthesis_review` 带 `blocked`、`verdicts`、`issues`、`notes`。
   - `proposal`：`{proposal_id, chars, truncated, round}`。
   - `review`：`{proposal_id, reviewer_bot_id, total, scores, hard_gate_results, summary}`。
   - `leader`：`{action: "submit" | "request_revision", text}`。
+  - `user`：`{event: "supplement", text, supplement_id, scope_version}`；这是范围修订时原样保留的用户输入，不替代不可变的原始需求。
 - 看方案或规格正文仍走 `GET /proposals`（密封期规则不变）与会话对象里的 `decision_package.body_md`。
 
 驱动器流程与失败处理：
 
-- `run` 起一个后台任务，每次只按 SQLite 状态推进一步：`draft` / `grouping` → 按 standard / two_bot_advisory 编组并开第 1 轮；`round1_independent` / `round_n_revise` → 每位 proposer 各写一份方案（上限 6000 字符），交齐后解封转 `cross_review`；`cross_review` → proposer 互评（Leader 在 standard 模式不投票），随后调 `should_converge`；`converged_pending_human` 且无决策包 → Leader 综合写规格。
+- `run` 起一个后台任务，每次只按 SQLite 状态推进一步。协议 2 必须由 `scope/adopt` 启动，未采用范围时 `draft` / `grouping` 不会自动进入提案；采用后按 standard / two_bot_advisory 编组并开第 1 轮。`round1_independent` / `round_n_revise` → 每位 proposer 各写一份方案（上限 6000 字符），交齐后解封转 `cross_review`；`cross_review` → proposer 互评（Leader 在 standard 模式不投票），协议 2 按需求证据报告决定继续、询问用户或交 Leader，协议 1 调原 `should_converge` 评分规则；可综合且无决策包时 → Leader 综合写规格。
 - Leader 综合有全局 `MAX_SYNTHESIS_ATTEMPTS = 3`（记录在 `checkpoint.synthesis_attempts`，JSON 修复、Linter 复检与终稿评审退回共享）。每条 attempt 后执行确定性 Linter：六段齐全、编号连续、精确 `(proposal_id, F-xx)` 来源、反向功能覆盖、去重、过程残留、分歧保真与可判定验收。Linter 有 error 时把完整报告回灌 Leader 重写并**强制复检**；耗尽上限写 `leader_lint_failed` 阻断自动放行。
 - Linter 通过后，以非 Leader 的 qa(testability) + backend/coder(feasibility) 最多 2 名做终稿独立评审；非法 category / 缺 target 确定性降级为非阻塞；2 名评委时只有双票阻塞或单票命中 `missing_user_decision` / `internal_contradiction` 才退回，其他单票转高优提示。状态机用 `checkpoint.synthesis_stage = synthesizing | post_review | post_review_blocked | lint_blocked | ready_for_human` 暴露给前端。
 - 模型调用失败（重试一次仍失败）：置 `paused=true`，写 system `bot_failed`（带 `bot_id`、`category`），不丢已有进度；Leader 用 `resume` 重试或 `skip_bot_ids` 跳过该 Bot。
@@ -535,7 +569,7 @@ P4 讨论协议使用新的 `discussion_sessions` / `discussion_proposals` / `di
 | POST | `/api/discussion-sessions/{session_id}/design` | 空或 `{retry:boolean}`（OpenAPI `DesignBody`） | 新 attempt 返回 202 `{run_id,status,attempt,started:true}`；复用/读取现有状态返回 200 且 `started:false` | 403 非项目 Leader，409 需求未批准，422 请求体或同步设计校验失败，502 同步模型失败 |
 | POST | `/api/discussion-sessions/{session_id}/plan` | 无请求体 | 200 `{run_id}`，进入 PLAN 确认 | 403 非项目 Leader，409 需求未批准或 DESIGN 基线未确认（`design_not_approved`），422 计划校验失败，502 模型失败 |
 
-补充信息写入新讨论的需求快照。需求批准后先由 `/design` 进入第 5 步：接口只登记运行和后台 attempt，不在会话锁或 HTTP 请求内等待模型。Leader 把已批准规格整理成结构化 SPEC，架构师据此写 DESIGN，经设计检查与双评审后开出 `DESIGN基线确认` 关卡；骨架运行不会提前写 SPEC 基线。
+历史协议的讨论中补充仍使用 `/supplement`；协议 2 前端把讨论中的范围补充送入 `scope/clarify`，生成新版并重新采用后才恢复讨论。需求批准后先由 `/design` 进入设计规格阶段：接口只登记运行和后台 attempt，不在会话锁或 HTTP 请求内等待模型。Leader 把已批准规格整理成结构化 SPEC，架构师据此写 DESIGN，经设计检查与双评审后开出 `DESIGN基线确认` 关卡；骨架运行不会提前写 SPEC 基线。
 
 前端必须即使已有 `workflow.run_id` 也调用 `/design` 获取权威状态，随后轮询 `GET /api/runs/{run_id}` 的 **`workflow.design_progress`**；该字段包含 `status=running|awaiting_confirmation|failed|blocked`、`step=spec|architect|check|review_arch|review_quality`、attempt、开始/更新时间、安全错误消息及当前 attempt 已完成的评审。`GET /runs/{id}` 不返回 `artifacts`，设计和评审正文仍分别从 DESIGN 关卡 payload 或 `/runs/{id}/artifacts` 读取。
 

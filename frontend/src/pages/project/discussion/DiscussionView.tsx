@@ -10,6 +10,7 @@ import { DiscussionDesign, type DesignStatus } from "./DiscussionDesign";
 import { DiscussionChat } from "./DiscussionChat";
 import { IdeaComposer, MAX_IDEA_LENGTH } from "./IdeaComposer";
 import { DiscussionControls, ScorePanel, type DiscussionPendingAction } from "./ScorePanel";
+import { RequirementScopePanel } from "./RequirementScopePanel";
 import { SpecApprovalDialog } from "./SpecApprovalDialog";
 import { SpecViewer } from "./SpecViewer";
 import { StageBar } from "./StageBar";
@@ -320,6 +321,17 @@ export function DiscussionView({
     }
   };
 
+  const reviseScope = (text: string) => {
+    const version = session?.requirement_scope?.version;
+    if (version === undefined) return Promise.resolve(false);
+    return withSession(
+      (id) => api.clarifyDiscussionScope(id, { expected_version: version, text }, actorBotId),
+      "scope",
+    );
+  };
+  const adoptScope = (version: number) =>
+    withSession((id) => api.adoptDiscussionScope(id, version, actorBotId), "scope");
+
   const pause = () =>
     withSession((id) => {
       const revision = session?.control_revision;
@@ -414,6 +426,12 @@ export function DiscussionView({
   // The session status is authoritative even if a lifecycle SSE event has not
   // advanced the derived stage yet: once the discussion has started, the user
   // must be able to supplement it immediately.
+  const tokenBudgetExhausted = Boolean(
+    session &&
+      typeof session.budget.max_tokens === "number" &&
+      typeof session.tokens_used === "number" &&
+      session.tokens_used >= session.budget.max_tokens,
+  );
   const canSupplement = Boolean(
     session &&
       session.status !== "draft" &&
@@ -492,6 +510,8 @@ export function DiscussionView({
                         ? "规格已确认"
                         : stage === "idea"
                           ? "待开始"
+                          : stage === "scope"
+                            ? "确认范围"
                           : "讨论中"}
             </span>
             {session && CHAT_STAGES.includes(stage) && (
@@ -517,6 +537,15 @@ export function DiscussionView({
               onApproved={refresh}
               onViewFull={(runId) => openDesignSpec(runId)}
               onStateChange={(status) => setDesignState({ sessionId, status })}
+            />
+          ) : stage === "scope" && session?.requirement_scope ? (
+            <RequirementScopePanel
+              scope={session.requirement_scope}
+              adoptedVersion={session.adopted_scope_version}
+              report={session.requirement_report}
+              busy={actionBusy}
+              onRevise={reviseScope}
+              onAdopt={adoptScope}
             />
           ) : (
             <DiscussionChat
@@ -560,9 +589,11 @@ export function DiscussionView({
             <form className="disc-composer disc-supplement" onSubmit={async (event) => {
               event.preventDefault();
               const value = supplement.trim();
-              if (value && await withSession((id) => api.supplementDiscussion(id, value, actorBotId), "supplement")) {
-                setSupplement("");
-              }
+              if (!value) return;
+              const saved = (session?.protocol_version ?? 1) >= 2
+                ? await reviseScope(value)
+                : await withSession((id) => api.supplementDiscussion(id, value, actorBotId), "supplement");
+              if (saved) setSupplement("");
             }}>
               <label className="disc-composer-field">
                 <span className="disc-composer-label">补充信息</span>
@@ -573,12 +604,18 @@ export function DiscussionView({
                   value={supplement}
                   onChange={(event) => setSupplement(event.target.value)}
                   placeholder="补充范围、约束或验收条件"
-                  disabled={actionBusy}
+                  disabled={actionBusy || tokenBudgetExhausted}
                 />
               </label>
               <div className="disc-composer-actions">
-                <span className="disc-composer-hint">补充会先交给协调模型，再通知尚未完成的 Bot。已经展示的方案不会被删掉。</span>
-                <button type="submit" className="disc-btn disc-plan-link" disabled={actionBusy || !supplement.trim()}>
+                <span className="disc-composer-hint">
+                  {tokenBudgetExhausted
+                    ? "本会话 token 预算已耗尽，请打回创建新会话。"
+                    : (session?.protocol_version ?? 1) >= 2
+                      ? "补充会生成新的范围版本；你采用后才会替换当前讨论前提。"
+                      : "补充会先交给协调模型，再通知尚未完成的 Bot。已经展示的方案不会被删掉。"}
+                </span>
+                <button type="submit" className="disc-btn disc-plan-link" disabled={actionBusy || tokenBudgetExhausted || !supplement.trim()}>
                   <SendOutlined aria-hidden /> 发送补充
                 </button>
               </div>

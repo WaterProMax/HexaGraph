@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import uuid
 from datetime import datetime, timezone
 
@@ -18,6 +19,11 @@ from app.discussion.models import (
     ReviewBallot,
 )
 from app.discussion.proposals import start_round
+from app.discussion.requirement_scope import (
+    assert_final_requirement_gate,
+    assert_scope_adopted,
+    is_bounded,
+)
 from app.discussion.session_store import (
     DiscussionSessionStore,
     Forbidden,
@@ -113,6 +119,15 @@ async def _submit_once(
         raise InvalidStatus("manual_round_ended")
     if record.decision_package is not None:
         raise InvalidStatus("decision package already exists")
+    if is_bounded(record):
+        try:
+            assert_scope_adopted(record)
+        except ValueError as exc:
+            raise InvalidStatus(str(exc)) from exc
+        report = record.final_requirement_report or {}
+        digest = hashlib.sha256(body_md.encode("utf-8")).hexdigest()
+        if report.get("decision_body_sha256") != digest:
+            raise InvalidStatus("final_requirement_review_stale")
     proposal_rows = list(
         (
             await session.execute(
@@ -265,6 +280,17 @@ async def _request_changes(
 ) -> DiscussionSession:
     if not (comment or "").strip():
         raise InvalidDecision("comment_required")
+    if (record.checkpoint or {}).get("budget_handoff"):
+        # The unfinished package is a terminal handoff for this session: the
+        # remaining balance is below the minimum for Leader synthesis plus
+        # independent review.  Only a new session (or a human scope change) can
+        # spend model tokens again.
+        raise InvalidStatus("token_budget_insufficient")
+    if (
+        record.budget.max_tokens is not None
+        and record.tokens_used >= record.budget.max_tokens
+    ):
+        raise InvalidStatus("token_budget_exhausted")
     mode = reopen_mode or "resynthesize"
     if mode not in {"resynthesize", "revise_round"}:
         raise InvalidDecision(mode)
@@ -299,6 +325,7 @@ async def _request_changes(
         "resolution_comment": comment,
         "checkpoint": checkpoint,
         "post_review_summary": [],
+        "final_requirement_report": None,
     }
     if mode == "revise_round":
         extensions = list(record.human_round_extensions)
@@ -360,6 +387,11 @@ async def _resolve_once(
         raise InvalidStatus(record.status)
     package = record.decision_package
     if decision == "approved":
+        try:
+            assert_scope_adopted(record)
+            assert_final_requirement_gate(record, package.body_md)
+        except ValueError as exc:
+            raise InvalidStatus(str(exc)) from exc
         body = package.body_md.split()
         async for previous in store.predecessors(record):
             rejected = previous.decision_package

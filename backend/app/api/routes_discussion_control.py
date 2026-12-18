@@ -11,15 +11,13 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.bots.registry import BotNotFound
 from app.discussion import driver, planning
-from app.discussion.decision import _resolve_lock
-from app.discussion.messages import LOG
+from app.discussion.requirement_scope import assert_scope_adopted
 from app.discussion.session_store import (
     DiscussionSessionStore,
     InvalidStatus,
     SessionNotFound,
 )
 from app.errors import AgentOutputError, ValidationFailed, user_message_for_category, user_message_for_error
-from app.leader.steward import DiscussionSteward, InvalidParticipant, LeaderNotInProject
 from app.memory.organizer import contains_secret
 from app.storage.models import ProjectMembershipRow
 from app.workflow.admission import WorkflowRejected, assert_phase_admission
@@ -122,6 +120,10 @@ async def run_discussion(session_id: str, request: Request) -> Any:
     if error is not None:
         return error
     assert record is not None
+    try:
+        assert_scope_adopted(record)
+    except ValueError as exc:
+        return _json_error(409, str(exc), "请先检查并采用需求边界版本")
     if record.status in driver.TERMINAL_STATUSES:
         return _json_error(409, "invalid_status", record.status)
     if driver.is_manual_round_ended(record):

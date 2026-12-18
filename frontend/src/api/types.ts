@@ -142,6 +142,112 @@ export type ExecutionProfile = {
   execution_safety_ready: boolean;
 };
 
+export type ScopeSource = {
+  source_type: "user_original" | "user_supplement" | "user_edit" | "model_inferred" | "bot_challenge";
+  source_id: string;
+  excerpt: string;
+  document_id?: string | null;
+};
+
+export type ScopeResolution = {
+  question_item_id: string;
+  source: ScopeSource;
+  resolved_content: string;
+  answer_status: "complete" | "partial";
+  remaining_question: string;
+  resolved_in_version?: number | null;
+};
+
+export type RequirementScopeItem = {
+  item_id: string;
+  kind: "R" | "X" | "A" | "Q";
+  text: string;
+  source: ScopeSource;
+  blocking: boolean;
+  blocking_reason: string;
+  disposition: string;
+  resolution?: ScopeResolution | null;
+  resolves_question_ids?: string[];
+  replaces_item_id?: string | null;
+  history?: Array<Record<string, unknown>>;
+};
+
+export type CompletionCondition = {
+  condition_id: string;
+  item_id: string;
+  question: string;
+  evidence_types: string[];
+  minimum_required: boolean;
+  blocking: boolean;
+  stage: "round" | "final_spec" | string;
+};
+
+export type RequirementScope = {
+  version: number;
+  status: "pending" | "clarifying" | "ready" | "failed" | "adopted" | string;
+  original_requirement: string;
+  original_message_id: string;
+  items: RequirementScopeItem[];
+  conditions: CompletionCondition[];
+  supplements: Array<{ supplement_id: string; text: string; created_at: string; actor: string; used_in_version?: number | null }>;
+  parent_version?: number | null;
+  change_summary: { added: string[]; removed: string[]; changed: string[]; unresolved: string[] };
+  prompt_version: number;
+  created_by: string;
+  created_at: string;
+  adopted_at?: string | null;
+  adopted_by?: string | null;
+  error?: string | null;
+  generation: number;
+};
+
+export type ConditionEvidence = {
+  artifact_kind: string;
+  artifact_id: string;
+  section: string;
+  excerpt: string;
+};
+
+export type ConditionResult = {
+  condition_id: string;
+  verdict: "pass" | "fail" | "insufficient" | "user_decision";
+  evidence: ConditionEvidence[];
+  rationale: string;
+};
+
+export type RequirementReportItem = {
+  condition_id: string;
+  item_id: string;
+  kind: "R" | "X" | "A" | "Q";
+  requirement: string;
+  question: string;
+  blocking: boolean;
+  status: "missing" | "pass" | "fail" | "insufficient" | "user_decision" | string;
+  evidence: ConditionEvidence[];
+  reasons: string[];
+};
+
+export type RequirementReport = {
+  protocol_version: number;
+  boundary_version?: number;
+  round?: number;
+  stage?: string;
+  ready: boolean;
+  items: RequirementReportItem[];
+  blocking_item_ids?: string[];
+  user_decisions?: Array<{ item_id?: string; condition_id?: string; question: string }>;
+  post_review_blocked?: boolean;
+  post_review_issues?: Array<{ category?: string; target?: string; reason?: string }>;
+  scope_safety_issues?: string[];
+  scope_revalidation_required?: boolean;
+  limit_reached?: boolean;
+  recommended_action?: string;
+  decision_body_sha256?: string;
+  generated_at?: string;
+  budget_handoff?: boolean;
+  budget_snapshot?: Record<string, unknown>;
+};
+
 export type ReviewBallot = {
   reviewer_bot_id: string;
   proposal_id: string;
@@ -149,6 +255,9 @@ export type ReviewBallot = {
   score_justification: Record<string, string>;
   hard_gate_results: Record<string, boolean>;
   dissent_items: string[];
+  boundary_version?: number | null;
+  condition_results?: ConditionResult[];
+  boundary_challenges?: Array<{ item_id: string; challenge: string; severity: string; requires_user: boolean; evidence?: string }>;
 };
 
 export type DecisionPackage = {
@@ -185,6 +294,7 @@ export type DiscussionSessionStatus =
   | "grouping"
   | "round1_independent"
   | "cross_review"
+  | "awaiting_scope_decision"
   | "round_n_revise"
   | "converged_pending_human"
   | "approved"
@@ -237,6 +347,19 @@ export type DesignReviewProgress = {
   opinions: Array<Record<string, unknown>>;
 };
 
+export type DesignDiagnostic = {
+  code?: string;
+  category?: string;
+  message?: string;
+  object?: string;
+  field_path?: string;
+  evidence?: string[];
+  constraint?: string;
+  related_modules?: string[];
+  related_interfaces?: string[];
+  suggested_scope?: string[];
+};
+
 export type DiscussionDesignProgress = {
   status: "running" | "awaiting_confirmation" | "failed" | "blocked";
   step: "spec" | "architect" | "check" | "review_arch" | "review_quality" | "";
@@ -244,6 +367,9 @@ export type DiscussionDesignProgress = {
   message: string;
   error_category?: string | null;
   errors?: string[];
+  diagnostics?: DesignDiagnostic[];
+  rework_used?: number;
+  max_rewrites?: number;
   reviews?: DesignReviewProgress[];
   started_at?: string;
   updated_at?: string;
@@ -273,6 +399,8 @@ export type DiscussionSession = {
   decision_package: DecisionPackage | null;
   decision_revisions?: DecisionRevision[];
   human_round_extensions?: Array<Record<string, any>>;
+  tokens_used?: number;
+  elapsed_seconds?: number;
   tokens_by_phase?: Record<string, number>;
   discussion_mode?: "standard" | "two_bot_advisory";
   proposer_bot_ids?: string[];
@@ -298,6 +426,13 @@ export type DiscussionSession = {
   round_end_reason?: DiscussionRoundEndReason | null;
   /** Read-only workflow projection; present on session reads from the server. */
   workflow?: DiscussionWorkflow;
+  protocol_version?: number;
+  requirement_scope?: RequirementScope | null;
+  scope_versions?: RequirementScope[];
+  adopted_scope_version?: number | null;
+  scope_adoptions?: Array<Record<string, unknown>>;
+  requirement_report?: RequirementReport | null;
+  final_requirement_report?: RequirementReport | null;
 };
 
 export type DiscussionSessionCreate = {

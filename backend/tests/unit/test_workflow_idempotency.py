@@ -67,7 +67,75 @@ def _stub_design(monkeypatch, bench) -> dict:
         return _Doc()
 
     async def fake_run_design(run):
-        gate = {"id": f"G-{run.artifacts.get('design_attempt')}", "kind": "DESIGN基线确认", "status": "pending", "payload": {}}
+        spec = {
+            "chapters": ["用户与场景", "功能", "非功能需求", "还没定的问题", "附录"],
+            "features": [
+                {
+                    "code": "F1",
+                    "kind": "功能",
+                    "title": "离线查看",
+                    "scenario": "S1",
+                    "priority": "P0",
+                    "impact": "核心",
+                    "acceptance": ["断网可看"],
+                    "sources": ["已批准的需求规格"],
+                }
+            ],
+            "nonfunc": [],
+            "scenarios": [{"code": "S1"}],
+            "out_of_scope": [],
+            "open_questions": [],
+            "review_followup": [],
+        }
+        design = {
+            "chapters": ["概述", "模块", "接口", "数据", "决策", "预案", "附录"],
+            "modules": [
+                {
+                    "code": "M1",
+                    "name": "离线查看",
+                    "responsibility": "查看离线作业",
+                    "sources": ["F1"],
+                    "provides": [],
+                    "depends_on": [],
+                    "data": [],
+                }
+            ],
+            "interfaces": [],
+            "data": [],
+            "decisions": [],
+            "contingencies": [],
+            "appendix": "",
+        }
+        reviews = [
+            {
+                "reviewer": "架构评审",
+                "dimension": "架构一致性",
+                "score": 5,
+                "opinions": [],
+                "role": "review_arch",
+            },
+            {
+                "reviewer": "质量评审",
+                "dimension": "实现质量",
+                "score": 5,
+                "opinions": [],
+                "role": "review_quality",
+            },
+        ]
+        run.artifacts["spec"] = spec
+        run.artifacts["design"] = design
+        run.artifacts["design_reviews"] = reviews
+        run.artifacts["design_review_pass"] = True
+        gate = {
+            "id": f"G-{run.artifacts.get('design_attempt')}",
+            "kind": "DESIGN基线确认",
+            "status": "pending",
+            "payload": {
+                "design": design,
+                "reviews": reviews,
+                "attempt": int(run.artifacts.get("design_attempt") or 0),
+            },
+        }
         run.gates.append(gate)
         run.status = "waiting"
         return {"status": "need_human", "gate": gate}
@@ -228,6 +296,7 @@ async def test_events_only_design_restores_as_retryable_failure(tmp_path, monkey
     }) + "\n", encoding="utf-8")
 
     restored = _bench(tmp_path)
+    await _seed(restored, record)
     run = restored.runs[run_id]
     assert run.project_id == record.project_id
     assert run.artifacts["design_progress"]["status"] == "failed"

@@ -201,10 +201,14 @@ async function startDiscussionFromUi(page: Page, projectId: string): Promise<str
       response.request().method() === "POST" &&
       new URL(response.url()).pathname === `/api/projects/${projectId}/discussion-sessions`,
   );
-  await page.getByRole("button", { name: "开始讨论" }).click();
+  await page.getByRole("button", { name: "生成需求范围" }).click();
   const createdResponse = await created;
   expect(createdResponse.status(), await createdResponse.text()).toBe(201);
-  return (await createdResponse.json()).session_id as string;
+  const sessionId = (await createdResponse.json()).session_id as string;
+  const adopt = page.getByTestId("disc-adopt-scope");
+  await expect(adopt).toBeEnabled({ timeout: 30000 });
+  await adopt.click();
+  return sessionId;
 }
 
 /** Wait until the scripted `review` call is held by the test-only gate. */

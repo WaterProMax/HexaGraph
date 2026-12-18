@@ -1,0 +1,844 @@
+{
+  "case": "budget-handoff-v3",
+  "project": "dc779866-61c8-448c-95ae-49c214ea2cb0",
+  "idea": "做一个个人待办事项网页：输入文字点击“添加”新增任务；每项可点击复选框在已完成和未完成之间切换；点击“删除”直接删除任务且不提供撤销或确认弹窗；任务文本创建后不可编辑；除任务文本与完成状态外无其他字段；任务按创建顺序显示，空文本不能添加；数据只用浏览器 localStorage 保存；不做登录、后端、云同步、协作或提醒推送。",
+  "screenshots": [
+    "00-composer.png",
+    "01-scope-v1.png",
+    "03-dispatch.png",
+    "04-review-progress.png",
+    "05-approval.png",
+    "06-budget-handoff.png"
+  ],
+  "sessions": [
+    {
+      "stage": "scope-v1",
+      "session_id": "d1868981-1e33-4547-8704-1ae19d13cbe3",
+      "version": 1,
+      "scope": {
+        "version": 1,
+        "status": "ready",
+        "original_requirement": "做一个个人待办事项网页：输入文字点击“添加”新增任务；每项可点击复选框在已完成和未完成之间切换；点击“删除”直接删除任务且不提供撤销或确认弹窗；任务文本创建后不可编辑；除任务文本与完成状态外无其他字段；任务按创建顺序显示，空文本不能添加；数据只用浏览器 localStorage 保存；不做登录、后端、云同步、协作或提醒推送。",
+        "original_message_id": "original",
+        "items": [
+          {
+            "item_id": "R-001",
+            "kind": "R",
+            "text": "提供一个个人待办事项网页：输入文字并点击“添加”按钮新增任务。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "做一个个人待办事项网页：输入文字点击“添加”新增任务",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "核心添加交互，决定主流程与验收。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "R-002",
+            "kind": "R",
+            "text": "每个任务项可点击复选框，在“已完成”和“未完成”之间切换。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "每项可点击复选框在已完成和未完成之间切换",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "核心状态切换交互，必须可核验。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "R-003",
+            "kind": "R",
+            "text": "点击“删除”直接删除任务，且不提供撤销或确认弹窗。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "点击“删除”直接删除任务且不提供撤销或确认弹窗",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确删除行为与禁止项，影响验收。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "R-004",
+            "kind": "R",
+            "text": "任务文本创建后不可编辑。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "任务文本创建后不可编辑",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确不可编辑约束，影响功能范围与验收。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "R-005",
+            "kind": "R",
+            "text": "除任务文本与完成状态外，任务不包含其他字段。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "除任务文本与完成状态外无其他字段",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "界定数据模型边界，防止范围蔓延。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "R-006",
+            "kind": "R",
+            "text": "任务按创建顺序显示。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "任务按创建顺序显示",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确列表排序规则，可直接验收。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "R-007",
+            "kind": "R",
+            "text": "空文本不能添加任务。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "空文本不能添加",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确输入校验规则，可直接验收。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "R-008",
+            "kind": "R",
+            "text": "数据只使用浏览器 localStorage 保存。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "数据只用浏览器 localStorage 保存",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确持久化方式与范围。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "X-001",
+            "kind": "X",
+            "text": "不做登录功能。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "不做登录",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确排除项，防止范围扩张。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "X-002",
+            "kind": "X",
+            "text": "不做后端。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "不做登录、后端",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确排除项，防止范围扩张。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "X-003",
+            "kind": "X",
+            "text": "不做云同步。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "不做登录、后端、云同步",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确排除项，防止范围扩张。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "X-004",
+            "kind": "X",
+            "text": "不做协作功能。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "不做登录、后端、云同步、协作",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确排除项，防止范围扩张。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "X-005",
+            "kind": "X",
+            "text": "不做提醒推送。",
+            "source": {
+              "source_type": "user_original",
+              "source_id": "original",
+              "excerpt": "不做登录、后端、云同步、协作或提醒推送",
+              "document_id": null
+            },
+            "blocking": true,
+            "blocking_reason": "明确排除项，防止范围扩张。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "A-001",
+            "kind": "A",
+            "text": "假设“空文本”指去除首尾空白后长度仍为 0 的输入；纯空白输入视为空文本，不予添加。",
+            "source": {
+              "source_type": "model_inferred",
+              "source_id": "original",
+              "excerpt": "空文本不能添加",
+              "document_id": null
+            },
+            "blocking": false,
+            "blocking_reason": "可按工作假设处理，不改变产品范围。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "A-002",
+            "kind": "A",
+            "text": "假设任务文本保存用户输入原文（不做首尾空白裁剪），仅在判断是否为空时使用去空白后的结果。",
+            "source": {
+              "source_type": "model_inferred",
+              "source_id": "original",
+              "excerpt": "空文本不能添加",
+              "document_id": null
+            },
+            "blocking": false,
+            "blocking_reason": "实现细节，可在方案中作为工作假设。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "A-003",
+            "kind": "A",
+            "text": "假设任务列表在页面刷新后从 localStorage 恢复，并保持原有创建顺序。",
+            "source": {
+              "source_type": "model_inferred",
+              "source_id": "original",
+              "excerpt": "数据只用浏览器 localStorage 保存",
+              "document_id": null
+            },
+            "blocking": false,
+            "blocking_reason": "由持久化要求自然推导，可作为工作假设。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          },
+          {
+            "item_id": "A-004",
+            "kind": "A",
+            "text": "假设删除任务后列表顺序保持其余任务的相对创建顺序不变。",
+            "source": {
+              "source_type": "model_inferred",
+              "source_id": "original",
+              "excerpt": "任务按创建顺序显示",
+              "document_id": null
+            },
+            "blocking": false,
+            "blocking_reason": "排序规则的合理推论，可作为工作假设。",
+            "disposition": "open",
+            "resolution": null,
+            "resolves_question_ids": [],
+            "replaces_item_id": null,
+            "history": []
+          }
+        ],
+        "conditions": [
+          {
+            "condition_id": "C-R-001",
+            "item_id": "R-001",
+            "question": "方案是否描述了输入框与“添加”按钮的交互，并在验收标准中给出“输入文字→点击添加→列表新增一项”的可执行步骤？",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-R-002",
+            "item_id": "R-002",
+            "question": "验收标准是否覆盖点击复选框在已完成与未完成之间双向切换，并说明状态如何反映在界面与 localStorage 中？",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-R-003",
+            "item_id": "R-003",
+            "question": "验收标准是否验证点击“删除”后任务立即消失，且方案明确不含撤销与确认弹窗？",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-R-004",
+            "item_id": "R-004",
+            "question": "方案是否明确任务文本创建后无编辑入口，并在验收标准中体现无法修改已有任务文本？",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-R-005",
+            "item_id": "R-005",
+            "question": "方案的数据结构是否只包含任务文本与完成状态两项业务字段，并说明不引入其他字段？",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-R-006",
+            "item_id": "R-006",
+            "question": "验收标准是否验证新增任务追加在列表末尾，刷新后顺序与创建顺序一致？",
+            "evidence_types": [
+              "acceptance_criterion",
+              "data_evidence"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-R-007",
+            "item_id": "R-007",
+            "question": "验收标准是否包含空文本（含纯空白）提交后列表不新增任务的用例？",
+            "evidence_types": [
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-R-008",
+            "item_id": "R-008",
+            "question": "方案是否说明仅使用 localStorage 持久化，并给出刷新页面后数据恢复的验收证据？",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-X-001",
+            "item_id": "X-001",
+            "question": "方案是否明确不包含登录流程或账号体系？",
+            "evidence_types": [
+              "proposal_section"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-X-002",
+            "item_id": "X-002",
+            "question": "方案是否明确无后端服务与接口？",
+            "evidence_types": [
+              "proposal_section"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-X-003",
+            "item_id": "X-003",
+            "question": "方案是否明确无云同步能力？",
+            "evidence_types": [
+              "proposal_section"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-X-004",
+            "item_id": "X-004",
+            "question": "方案是否明确无协作相关功能？",
+            "evidence_types": [
+              "proposal_section"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-X-005",
+            "item_id": "X-005",
+            "question": "方案是否明确无提醒推送功能？",
+            "evidence_types": [
+              "proposal_section"
+            ],
+            "minimum_required": true,
+            "blocking": true,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-A-001",
+            "item_id": "A-001",
+            "question": "方案是否以可核验证据处理 A-001：假设“空文本”指去除首尾空白后长度仍为 0 的输入；纯空白输入视为空文本，不予添加。",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": false,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-A-002",
+            "item_id": "A-002",
+            "question": "方案是否以可核验证据处理 A-002：假设任务文本保存用户输入原文（不做首尾空白裁剪），仅在判断是否为空时使用去空白后的结果。",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": false,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-A-003",
+            "item_id": "A-003",
+            "question": "方案是否以可核验证据处理 A-003：假设任务列表在页面刷新后从 localStorage 恢复，并保持原有创建顺序。",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": false,
+            "stage": "round"
+          },
+          {
+            "condition_id": "C-A-004",
+            "item_id": "A-004",
+            "question": "方案是否以可核验证据处理 A-004：假设删除任务后列表顺序保持其余任务的相对创建顺序不变。",
+            "evidence_types": [
+              "proposal_section",
+              "acceptance_criterion"
+            ],
+            "minimum_required": true,
+            "blocking": false,
+            "stage": "round"
+          }
+        ],
+        "supplements": [],
+        "parent_version": null,
+        "change_summary": {
+          "added": [
+            "R-001",
+            "R-002",
+            "R-003",
+            "R-004",
+            "R-005",
+            "R-006",
+            "R-007",
+            "R-008",
+            "X-001",
+            "X-002",
+            "X-003",
+            "X-004",
+            "X-005",
+            "A-001",
+            "A-002",
+            "A-003",
+            "A-004"
+          ],
+          "removed": [],
+          "changed": [],
+          "unresolved": []
+        },
+        "prompt_version": 3,
+        "created_by": "49d734e4-30f6-4446-a93a-87df7ced5e40",
+        "created_at": "2026-12-18T02:57:52.110249+00:00",
+        "adopted_at": null,
+        "adopted_by": null,
+        "error": null,
+        "generation": 1
+      }
+    },
+    {
+      "stage": "decision",
+      "session_id": "d1868981-1e33-4547-8704-1ae19d13cbe3",
+      "status": "converged_pending_human",
+      "tokens_used": 40688,
+      "tokens_by_phase": {
+        "clarification": 4983,
+        "proposal": 14266,
+        "review": 21439
+      },
+      "final_report": {
+        "protocol_version": 2,
+        "boundary_version": 1,
+        "round": 1,
+        "stage": "final_spec",
+        "ready": false,
+        "items": [
+          {
+            "condition_id": "C-R-001",
+            "item_id": "R-001",
+            "kind": "R",
+            "requirement": "提供一个个人待办事项网页：输入文字并点击“添加”按钮新增任务。",
+            "question": "方案是否描述了输入框与“添加”按钮的交互，并在验收标准中给出“输入文字→点击添加→列表新增一项”的可执行步骤？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-R-002",
+            "item_id": "R-002",
+            "kind": "R",
+            "requirement": "每个任务项可点击复选框，在“已完成”和“未完成”之间切换。",
+            "question": "验收标准是否覆盖点击复选框在已完成与未完成之间双向切换，并说明状态如何反映在界面与 localStorage 中？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-R-003",
+            "item_id": "R-003",
+            "kind": "R",
+            "requirement": "点击“删除”直接删除任务，且不提供撤销或确认弹窗。",
+            "question": "验收标准是否验证点击“删除”后任务立即消失，且方案明确不含撤销与确认弹窗？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-R-004",
+            "item_id": "R-004",
+            "kind": "R",
+            "requirement": "任务文本创建后不可编辑。",
+            "question": "方案是否明确任务文本创建后无编辑入口，并在验收标准中体现无法修改已有任务文本？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-R-005",
+            "item_id": "R-005",
+            "kind": "R",
+            "requirement": "除任务文本与完成状态外，任务不包含其他字段。",
+            "question": "方案的数据结构是否只包含任务文本与完成状态两项业务字段，并说明不引入其他字段？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-R-006",
+            "item_id": "R-006",
+            "kind": "R",
+            "requirement": "任务按创建顺序显示。",
+            "question": "验收标准是否验证新增任务追加在列表末尾，刷新后顺序与创建顺序一致？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-R-007",
+            "item_id": "R-007",
+            "kind": "R",
+            "requirement": "空文本不能添加任务。",
+            "question": "验收标准是否包含空文本（含纯空白）提交后列表不新增任务的用例？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-R-008",
+            "item_id": "R-008",
+            "kind": "R",
+            "requirement": "数据只使用浏览器 localStorage 保存。",
+            "question": "方案是否说明仅使用 localStorage 持久化，并给出刷新页面后数据恢复的验收证据？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-X-001",
+            "item_id": "X-001",
+            "kind": "X",
+            "requirement": "不做登录功能。",
+            "question": "方案是否明确不包含登录流程或账号体系？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-X-002",
+            "item_id": "X-002",
+            "kind": "X",
+            "requirement": "不做后端。",
+            "question": "方案是否明确无后端服务与接口？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-X-003",
+            "item_id": "X-003",
+            "kind": "X",
+            "requirement": "不做云同步。",
+            "question": "方案是否明确无云同步能力？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-X-004",
+            "item_id": "X-004",
+            "kind": "X",
+            "requirement": "不做协作功能。",
+            "question": "方案是否明确无协作相关功能？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-X-005",
+            "item_id": "X-005",
+            "kind": "X",
+            "requirement": "不做提醒推送。",
+            "question": "方案是否明确无提醒推送功能？",
+            "blocking": true,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-A-001",
+            "item_id": "A-001",
+            "kind": "A",
+            "requirement": "假设“空文本”指去除首尾空白后长度仍为 0 的输入；纯空白输入视为空文本，不予添加。",
+            "question": "方案是否以可核验证据处理 A-001：假设“空文本”指去除首尾空白后长度仍为 0 的输入；纯空白输入视为空文本，不予添加。",
+            "blocking": false,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-A-002",
+            "item_id": "A-002",
+            "kind": "A",
+            "requirement": "假设任务文本保存用户输入原文（不做首尾空白裁剪），仅在判断是否为空时使用去空白后的结果。",
+            "question": "方案是否以可核验证据处理 A-002：假设任务文本保存用户输入原文（不做首尾空白裁剪），仅在判断是否为空时使用去空白后的结果。",
+            "blocking": false,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-A-003",
+            "item_id": "A-003",
+            "kind": "A",
+            "requirement": "假设任务列表在页面刷新后从 localStorage 恢复，并保持原有创建顺序。",
+            "question": "方案是否以可核验证据处理 A-003：假设任务列表在页面刷新后从 localStorage 恢复，并保持原有创建顺序。",
+            "blocking": false,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          },
+          {
+            "condition_id": "C-A-004",
+            "item_id": "A-004",
+            "kind": "A",
+            "requirement": "假设删除任务后列表顺序保持其余任务的相对创建顺序不变。",
+            "question": "方案是否以可核验证据处理 A-004：假设删除任务后列表顺序保持其余任务的相对创建顺序不变。",
+            "blocking": false,
+            "status": "missing",
+            "evidence": [],
+            "reasons": []
+          }
+        ],
+        "blocking_item_ids": [
+          "R-001",
+          "R-002",
+          "R-003",
+          "R-004",
+          "R-005",
+          "R-006",
+          "R-007",
+          "R-008",
+          "X-001",
+          "X-002",
+          "X-003",
+          "X-004",
+          "X-005"
+        ],
+        "user_decisions": [],
+        "post_review_blocked": true,
+        "post_review_issues": [
+          {
+            "category": "untestable_or_infeasible",
+            "target": "终稿",
+            "reason": "模型 token 预算不足（已用 40688 / 50000），Leader 未完成综合与终稿独立复验；已按未完成状态交人工处理，本规格不能批准进入设计。"
+          }
+        ],
+        "scope_safety_issues": [],
+        "scope_revalidation_required": false,
+        "generated_at": "2026-12-18T02:58:17.022083+00:00",
+        "decision_body_sha256": "d13d90694eee4f582d2b2dd6d08093cccf400c2721bd2d53efd2bdcadcc55650",
+        "limit_reached": false,
+        "recommended_action": "continue_discussion",
+        "budget_handoff": true,
+        "budget_snapshot": {
+          "stage": "review",
+          "used": 40688,
+          "limit": 50000,
+          "remaining": 9312,
+          "reserved": 0,
+          "available": 9312,
+          "required": 13608,
+          "breakdown": {
+            "reviewer": "89fe2e71-33e2-41c3-87d3-767b17d0abbc",
+            "proposal_id": "a89f4f73-c31b-41d3-af29-8af01c795e92"
+          },
+          "reason": "预算不足以启动下一条互评"
+        }
+      },
+      "checkpoint": {
+        "round": 1,
+        "synthesis_stage": "budget_handoff",
+        "budget_handoff": true,
+        "budget_reason": "预算不足以启动下一条互评：可用 9312，至少需要 13608",
+        "budget_snapshot": {
+          "stage": "review",
+          "used": 40688,
+          "limit": 50000,
+          "remaining": 9312,
+          "reserved": 0,
+          "available": 9312,
+          "required": 13608,
+          "breakdown": {
+            "reviewer": "89fe2e71-33e2-41c3-87d3-767b17d0abbc",
+            "proposal_id": "a89f4f73-c31b-41d3-af29-8af01c795e92"
+          },
+          "reason": "预算不足以启动下一条互评"
+        }
+      },
+      "decision_sha256": "56501df3ba657029c11aff03513fe011dacb8b2a274b3b99ee799af04aade619"
+    }
+  ],
+  "approval_dialog": "需求规格待你审批\n×\n第 1 轮\n分差 0.0 / 阈值 2.0\n硬门槛 3/3\n未解决分歧 3 条\nLinter 未运行终稿独立评审 未运行\n终稿需求完成度0 / 13 项有有效证据\n\n终稿尚未完成独立复验；下列“待评审”只表示终稿证据未返回，不代表讨论阶段没有通过任何条件。\n\n终稿独立评审判定阻塞\n[untestable_or_infeasible] 终稿：模型 token 预算不足（已用 40688 / 50000），Leader 未完成综合与终稿独立复验；已按未完成状态交人工处理，本规格不能批准进入设计。\nR-001提供一个个人待办事项网页：输入文字并点击“添加”按钮新增任务。\n待评审\nR-002每个任务项可点击复选框，在“已完成”和“未完成”之间切换。\n待评审\nR-003点击“删除”直接删除任务，且不提供撤销或确认弹窗。\n待评审\nR-004任务文本创建后不可编辑。\n待评审\nR-005除任务文本与完成状态外，任务不包含其他字段。\n待评审\nR-006任务按创建顺序显示。\n待评审\nR-007空文本不能添加任务。\n待评审\nR-008数据只使用浏览器 localStorage 保存。\n待评审\nX-001不做登录功能。\n待评审\nX-002不做后端。\n待评审\nX-003不做云同步。\n待评审\nX-004不做协作功能。\n待评审\nX-005不做提醒推送。\n待评审\nA-001假设“空文本”指去除首尾空白后长度仍为 0 的输入；纯空白输入视为空文本，不予添加。\n待评审\nA-002假设任务文本保存用户输入原文（不做首尾空白裁剪），仅在判断是否为空时使用去空白后的结果。\n待评审\nA-003假设任务列表在页面刷新后从 localStorage 恢复，并保持原有创建顺序。\n待评审\nA-004假设删除任务后列表顺序保持其余任务的相对创建顺序不变。\n待评审\n\n最终需求覆盖尚未通过，可要求修改或打回，不能批准进入规划。\n\n本会话 token 预算不足，Leader 综合或终稿独立复验未完成：已用 40,688 / 50,000，剩余 9,312，下一阶段至少需要 13,608（阶段：review）。 不能在本会话重综合；请打回创建新会话，或复制已有成果人工处理。\n\n需求规格（预算耗尽，未完成）\n\n本会话在 Leader 完成综合与终稿独立复验前耗尽了模型 token。以下内容是已采用需求边界和本轮方案的原文交接，不是已通过评审的规格；批准入口会被服务端拒绝。\n\n已用 token：40688 / 50000\n交接原因：预算不足以启动下一条互评：可用 9312，至少需要 13608\n已采用的需求边界\n本期要做\nR-001 提供一个个人待办事项网页：输入文字并点击“添加”按钮新增任务。\nR-002 每个任务项可点击复选框，在“已完成”和“未完成”之间切换。\nR-003 点击“删除”直接删除任务，且不提供撤销或确认弹窗。\nR-004 任务文本创建后不可编辑。\nR-005 除任务文本与完成状态外，任务不包含其他字段。\nR-006 任务按创建顺序显示。\nR-007 空文本不能添加任务。\nR-008 数据只使用浏览器 localStorage 保存。\n本期不做\nX-001 不做登录功能。\nX-002 不做后端。\nX-003 不做云同步。\nX-004 不做协作功能。\nX-005 不做提醒推送。\n暂时假设\nA-001 假设“空文本”指去除首尾空白后长度仍为 0 的输入；纯空白输入视为空文本，不予添加。\nA-002 假设任务文本保存用户输入原文（不做首尾空白裁剪），仅在判断是否为空时使用去空白后的结果。\nA-003 假设任务列表在页面刷新后从 localStorage 恢复，并保持原有创建顺序。\nA-004 假设删除任务后列表顺序保持其余任务的相对创建顺序不变。\n最近有效方案（原文交接）\n方案 8529c0ff\n1. 目标用户与痛点\n\n目标用户是只想快速记下几件事、随手勾掉完成的个人用户，比如在电脑前临时记事的人。现在他们要么用纸笔，要么用功能繁多的待办 App，这些 App 需要注册、同步、分类、提醒，反而增加了操作负担。本方案只保留“输入、添加、勾选、删除”四个动作，数据留在本机浏览器里，不引入账号和网络依赖。\n\n2. 功能清单\nF-01 输入与添加（R-001）：页面提供文本输入框和“添加”按钮，点击“添加”后把输入内容作为新任务追加到列表末尾。验收要点：输入“买牛奶”并点击“添加”后，列表末尾出现一条文本为“买牛奶”的任务。\nF-02 空文本拦截（R-007、A-001）：提交时先去掉输入内容的首尾空白，再判断是否为空；如果为空，就不新增任务。验收要点：输入框为空、或只输入空格/制表符后点击“添加”，任务数量不变。\nF-03 原文保存（A-002）：任务文本按用户输入的原样保存，不去掉首尾空白，只在判断是否为空时使用去掉首尾空白后的结果。验收要点：输入“ 买牛奶 ”后添加，任务显示文本保留前后空格，且该任务确实被创建。\nF-04 完成状态切换（R-002）：每个任务项前有复选框，点击后在已完成与未完成之间双向切换，界面同步反映当前状态。验收要点：连续点击同一复选框两次，任务状态依次变为已完成、未完成，界面表现随之改变。\nF-05 直接删除（R-003）：每个任务项有“删除”按钮，点击后该任务立即从列表移除，不弹出确认框，也不提供撤销。验收要点：点击某任务“删除”后该任务立即消失，页面无任何确认或撤销提示。\nF-06 文本不可编辑（R-004）：任务文本以只读方式展示，不提供输入框、双击编辑或任何修改入口。验收要点：页面上不存在可修改已有任务文本的控件，任务文本无法被改动。\nF-07 创建顺序显示（R-006、A-004）：列表按创建先后从上到下排列，新增任务追加在末尾，删除后其余任务相对顺序不变。验收要点：依次添加 A、B、C 后顺序为 A、B、C；删除 B 后为 A、C。\nF-08 localStorage 持久化（R-008、A-003）：任务数据只写入浏览器 localStorage；页面加载时读取并恢复列表，保持原有创建顺序。验收要点：添加若干任务并切换部分状态后刷新页面，任务文本、完成状态与顺序均与刷新前一致。\nF-09 最小数据模型（R-005）：每条任务只保存任务文本与完成状态两项业务字段，不引入标题、时间、标签、优先级等字段。验收要点：localStorage 中每条任务记录只含文本与完成状态两项业务字段。\n\n功能共 9 条，均可在一次交付内完成，无需拆到二期：它们同属一个最小闭环，拆开会导致“能添加但不能保存”或“能保存但不能删除”的半成品状态，对用户没有独立价值。\n\n3. 验收标准\n给定页面已打开，当在输入框输入“买牛奶”并点击“添加”，则列表末尾新增一项，文本为“买牛奶”（F-01）。\n给定输入框为空，或仅含空格、制表符，当点击“添加”，则列表不新增任何任务，任务总数不变（F-02）。\n给定输入“ 买牛奶 ”（前后带空格），当点击“添加”，则任务被创建且显示文本保留前后空格（F-03）。\n给定列表中存在一项未完成任务，当点击其复选框，则该项变为已完成；再次点击，则回到未完成，界面两次均正确反映状态（F-02 对应 R-002，F-04）。\n给定列表中存在一项任务，当点击其“删除”按钮，则该任务立即从列表消失，全程不出现确认弹窗或撤销入口（F-05）。\n给定列表中已有任务，当检查页面控件，则不存在任何可编辑已有任务文本的输入框或编辑入口；尝试双击任务文本不进入编辑态（F-06）。\n给定依次添加 A、B、C，则列表自上而下为 A、B、C；删除 B 后为 A、C（F-07）。\n给定已添加任务并切换过部分完成状态，当刷新页面，则任务文本、完成状态与顺序均恢复为刷新前状态（F-08、A-003）。\n给定任意时刻，当检查 localStorage 中的任务数据，则每条记录只含文本与完成状态两项业务字段（F-09）。\n给定页面源码与网络面板，当执行全部操作，则不产生任何后端请求，也不存在登录、云同步、协作或提醒推送相关入口（X-001～X-005）。\n4. 非功能需求\n持久化范围：只使用 localStorage 单一存储键保存任务数组；不写 Cookie、IndexedDB 或服务端（R-008）。\n数据量：本版不承诺大规模任务量下的性能，按个人使用场景（数十条量级）验收。\n兼容性：以现代桌面浏览器（Chrome、Edge、Firefox 当前版本）为验收环境；移动端适配本版不承诺。\n隐私与权限：数据仅存于本机浏览器，不发起任何网络传输。\n可维护性：单页面实现，任务渲染与存储读写逻辑分离，便于后续修改。\n可访问性：复选框与“删除”按钮使用原生可聚焦控件；本版不做完整无障碍审计。\n5. 本版不做\n不做登录与账号体系（X-001）。\n不做后端服务与任何接口（X-002）。\n不做云同步与跨设备同步（X-003）。\n不做协作、共享清单（X-004）。\n不做提醒与推送（X-005）。\n不做任务文本编辑、撤销删除、删除确认弹窗（R-003、R-004 明确禁止）。\n不做任务排序调整、筛选、搜索、批量操作、截止时间、标签、优先级等附加字段（R-005）。\n不做多列表/多项目分组。\n6. 风险与待定\n待定（A-001、A-002，需用户确认）：纯空白输入视为空文本、任务文本保留用户输入原文（含首尾空格）。若用户希望裁剪首尾空白后保存，则 F-03 验收需调整。不解决则按当前工作假设交付，影响面仅限文本显示细节。\n待定（A-003、A-004，需用户确认）：刷新后从 localStorage 恢",
+  "approve_disabled": true,
+  "consoleErrors": [],
+  "pageErrors": []
+}

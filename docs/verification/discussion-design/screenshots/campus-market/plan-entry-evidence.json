@@ -1,0 +1,5021 @@
+{
+  "run_id": "043e1c6e-4482-5363-a991-60fcb7c336b8",
+  "screenshots": [
+    "09-plan-retry-gate.png",
+    "10-plan-retry-running.png",
+    "12-plan-gate-pending.png"
+  ],
+  "consoleErrors": [
+    "Warning: [antd: message] Static function can not consume context like dynamic theme. Please use 'App' component instead."
+  ],
+  "gate_text": "等待你确认\n文档检查失败\nLeader 的工作包划分未通过校验：W1 来源不存在: D1、W1 来源不存在: D2、W2 来源不存在: D1、W2 来源不存在: D2、W3 来源不存在: D3\n确认重试\n驳回重写",
+  "retry_http_status": 200,
+  "run_status": "waiting",
+  "workflow": {
+    "stage": "plan_pending",
+    "status": "waiting",
+    "project_id": "bb81b690-d5e6-407d-a353-d5050a0e75d1",
+    "session_id": "545c36ce-b316-44b2-9fef-f35f6f11a908",
+    "run_id": "043e1c6e-4482-5363-a991-60fcb7c336b8",
+    "spec_approved": true,
+    "design_approved": true,
+    "plan_approved": false,
+    "blocked": [],
+    "baseline_hashes": {
+      "DecisionPackage": "720994984176d0c307a92f7796c070a88a4b098f2918eff4615d2adcb533afc5",
+      "SPEC": "0d794b00194062f17b37442999f6a87bba6bc98fda8263538ef2b96e627eaaf9",
+      "DESIGN": "b9deeab78ab3568f803a0eb5c1b17fe0bf08e6d263cd27fd0a2c91a54a47d770"
+    },
+    "model_mode": "real",
+    "execution_mode": "not_run",
+    "design_progress": {
+      "status": "awaiting_confirmation",
+      "step": "",
+      "attempt": 1,
+      "started_at": "2026-12-18T02:39:02.292022+00:00",
+      "updated_at": "2026-12-18T02:40:07.634881+00:00",
+      "message": "设计规格与双评审已完成，等待你确认",
+      "error_category": null,
+      "errors": [],
+      "diagnostics": [],
+      "reviews": [
+        {
+          "reviewer": "架构评审",
+          "dimension": "架构一致性",
+          "score": 5,
+          "opinions": [
+            {
+              "code": "R-01",
+              "text": "事实：模块与接口的引用关系一致，构建依赖方向无环且与接口调用一致。",
+              "kind": "设计类",
+              "blocking": false
+            },
+            {
+              "code": "R-02",
+              "text": "事实：接口提供方/调用方、输入输出与错误定义一致。",
+              "kind": "设计类",
+              "blocking": false
+            },
+            {
+              "code": "R-03",
+              "text": "事实：用户明确排除项如在线支付（X-001）、跨校市场（X-002）、平台内下单与成交确认（X-003）等未被实现或以同义方式/接口字段变相引入。",
+              "kind": "需求类",
+              "blocking": false
+            },
+            {
+              "code": "R-04",
+              "text": "事实：approved_scope 的每条最新用户裁决与明确要求已落到模块/接口/数据/验收标准中。例如，R-005 和 R-006 中关于注册流程和身份声明的要求已在 M1 模块及 C1 接口中体现；R-007 关于商品发布、搜索与交易限定在当前所属学校范围内的要求已在 M2 模块及 C2 接口中体现。",
+              "kind": "需求类",
+              "blocking": false
+            }
+          ],
+          "role": "review_arch"
+        },
+        {
+          "reviewer": "质量评审",
+          "dimension": "实现质量",
+          "score": 5,
+          "opinions": [
+            {
+              "code": "R-05",
+              "text": "事实：模块数量未超过上限，未发现 SPEC 外的模块职责。",
+              "kind": "设计类",
+              "blocking": false
+            },
+            {
+              "code": "R-06",
+              "text": "事实：设计中没有引入在线支付功能（X-001），符合已批准边界。",
+              "kind": "设计类",
+              "blocking": false
+            },
+            {
+              "code": "R-07",
+              "text": "事实：设计中没有提供跨校市场、跨校可见与跨校搜索功能（X-002），符合已批准边界。",
+              "kind": "设计类",
+              "blocking": false
+            },
+            {
+              "code": "R-08",
+              "text": "事实：设计中没有提供平台内下单与成交确认功能（X-003），符合已批准边界。",
+              "kind": "设计类",
+              "blocking": false
+            },
+            {
+              "code": "R-09",
+              "text": "事实：设计中没有进行学校邮箱验证与学号核验（X-004），符合已批准边界。",
+              "kind": "设计类",
+              "blocking": false
+            },
+            {
+              "code": "R-10",
+              "text": "事实：设计中没有包含收藏、举报与封禁、信誉评分、信用评价等功能（X-005），符合已批准边界。",
+              "kind": "设计类",
+              "blocking": false
+            },
+            {
+              "code": "R-11",
+              "text": "事实：设计中没有包含图片搜索、商品分类筛选与多维排序、相关度排序等功能（X-006），符合已批准边界。",
+              "kind": "设计类",
+              "blocking": false
+            },
+            {
+              "code": "R-12",
+              "text": "事实：设计中没有包含图片压缩与 CDN 加速、消息推送等功能（X-007），符合已批准边界。",
+              "kind": "设计类",
+              "blocking": false
+            }
+          ],
+          "role": "review_quality"
+        }
+      ],
+      "rework_used": 1,
+      "max_rewrites": 2
+    },
+    "evidence": {
+      "level": "real_model",
+      "model_mode": "real",
+      "execution_mode": "not_run",
+      "verification_status": "not_run",
+      "verification_label": "仅真实模型生成，未真实执行",
+      "verification": {
+        "status": "not_run",
+        "tool": "pytest",
+        "command": "",
+        "exit_code": null,
+        "artifact_ref": ""
+      },
+      "source": "run:043e1c6e-4482-5363-a991-60fcb7c336b8",
+      "recorded_at": "2026-12-18T02:48:13.909270+00:00",
+      "project_id": "bb81b690-d5e6-407d-a353-d5050a0e75d1",
+      "run_id": "043e1c6e-4482-5363-a991-60fcb7c336b8"
+    }
+  },
+  "gates": [
+    {
+      "kind": "DESIGN基线确认",
+      "status": "approved"
+    },
+    {
+      "kind": "文档检查失败",
+      "status": "approved"
+    },
+    {
+      "kind": "PLAN基线确认",
+      "status": "pending"
+    }
+  ],
+  "plan_gate": {
+    "id": "edf350b5-4669-4bc6-a124-aa675ce516f1",
+    "kind": "PLAN基线确认",
+    "status": "pending",
+    "payload": {
+      "plan": {
+        "tasks": [
+          {
+            "code": "W1-01",
+            "title": "初始化 Node 工程与 package.json",
+            "parent": "W1",
+            "kind": "scaffold",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "在仓库根目录创建 package.json，声明项目名 campus-market、type=module、engines.node>=20，并配置 npm test 脚本为 node --test tests/。只做工程元数据，不写业务代码。",
+            "inputs": [],
+            "write_set": [
+              "package.json"
+            ],
+            "outputs": [
+              "package.json"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "package.json"
+                ],
+                "pass_criteria": "node --check 退出码为 0（package.json 为合法 JSON 且可被解析）",
+                "from_criterion": "工程可运行骨架"
+              },
+              {
+                "cmd": [
+                  "grep",
+                  "-q",
+                  "\"test\"",
+                  "package.json"
+                ],
+                "pass_criteria": "package.json 中存在 test 脚本定义",
+                "from_criterion": "工程可运行骨架"
+              }
+            ],
+            "depends_on": [],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W1-02",
+            "title": "创建目录骨架与入口占位文件",
+            "parent": "W1",
+            "kind": "scaffold",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "创建 src/、src/config/、src/db/、migrations/、tests/ 目录，并在 src/index.js 写入最小可加载入口（导出 start 函数占位，不实现业务）。完成后目录结构固定，供后续任务写入。",
+            "inputs": [
+              "package.json"
+            ],
+            "write_set": [
+              "src/index.js"
+            ],
+            "outputs": [
+              "src/index.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "src/index.js"
+                ],
+                "pass_criteria": "语法检查通过，退出码 0",
+                "from_criterion": "工程可运行骨架"
+              },
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/skeleton.test.js"
+                ],
+                "pass_criteria": "测试断言 src/index.js 可被 import 且导出 start 函数，全部通过",
+                "from_criterion": "工程可运行骨架"
+              }
+            ],
+            "depends_on": [
+              "W1-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W1-03",
+            "title": "编写骨架冒烟测试",
+            "parent": "W1",
+            "kind": "test",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "新增 tests/skeleton.test.js，用 node:test 断言 src/index.js 可被 import、导出 start 为函数，作为工程可加载性的基线测试。不重写业务实现。",
+            "inputs": [
+              "src/index.js"
+            ],
+            "write_set": [
+              "tests/skeleton.test.js"
+            ],
+            "outputs": [
+              "tests/skeleton.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/skeleton.test.js"
+                ],
+                "pass_criteria": "测试文件被执行且全部用例通过，退出码 0",
+                "from_criterion": "工程可运行骨架"
+              }
+            ],
+            "depends_on": [
+              "W1-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W1-04",
+            "title": "实现配置读取模块",
+            "parent": "W1",
+            "kind": "impl",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "实现 src/config/index.js：从环境变量读取 PORT、DATABASE_URL、SMS_CODE_TTL_SECONDS，提供默认值与必填校验，导出 loadConfig()。不涉及任何业务逻辑。",
+            "inputs": [
+              "src/index.js"
+            ],
+            "write_set": [
+              "src/config/index.js"
+            ],
+            "outputs": [
+              "src/config/index.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "src/config/index.js"
+                ],
+                "pass_criteria": "语法检查通过，退出码 0",
+                "from_criterion": "配置管理"
+              },
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/config.test.js"
+                ],
+                "pass_criteria": "测试断言默认值与缺失必填项报错行为，全部通过",
+                "from_criterion": "配置管理"
+              }
+            ],
+            "depends_on": [
+              "W1-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W1-05",
+            "title": "编写配置模块单元测试",
+            "parent": "W1",
+            "kind": "test",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "新增 tests/config.test.js，覆盖：无环境变量时返回默认 PORT 与 TTL；DATABASE_URL 缺失时抛错。测试只调用 loadConfig 真实实现。",
+            "inputs": [
+              "src/config/index.js"
+            ],
+            "write_set": [
+              "tests/config.test.js"
+            ],
+            "outputs": [
+              "tests/config.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/config.test.js"
+                ],
+                "pass_criteria": "全部用例通过，覆盖默认值与必填校验两条断言",
+                "from_criterion": "配置管理"
+              }
+            ],
+            "depends_on": [
+              "W1-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W1-06",
+            "title": "实现数据库连接与迁移执行器",
+            "parent": "W1",
+            "kind": "impl",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "实现 src/db/index.js：提供 openDatabase(url) 连接工厂与 runMigrations(db, dir) 顺序执行 migrations/ 下 .sql 文件并记录已执行版本；本任务只做框架，不写具体业务表。",
+            "inputs": [
+              "src/config/index.js"
+            ],
+            "write_set": [
+              "src/db/index.js"
+            ],
+            "outputs": [
+              "src/db/index.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "src/db/index.js"
+                ],
+                "pass_criteria": "语法检查通过，退出码 0",
+                "from_criterion": "数据库迁移框架"
+              },
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/db.test.js"
+                ],
+                "pass_criteria": "测试断言迁移按文件名顺序执行且重复执行不重复应用，全部通过",
+                "from_criterion": "数据库迁移框架"
+              }
+            ],
+            "depends_on": [
+              "W1-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W1-07",
+            "title": "编写数据库迁移执行器测试",
+            "parent": "W1",
+            "kind": "test",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "新增 tests/db.test.js，使用内存数据库与临时迁移目录，断言 runMigrations 顺序执行、记录版本、二次执行幂等。测试消费 src/db/index.js 真实实现。",
+            "inputs": [
+              "src/db/index.js"
+            ],
+            "write_set": [
+              "tests/db.test.js"
+            ],
+            "outputs": [
+              "tests/db.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/db.test.js"
+                ],
+                "pass_criteria": "全部用例通过，含顺序执行与幂等两条断言",
+                "from_criterion": "数据库迁移框架"
+              }
+            ],
+            "depends_on": [
+              "W1-06"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W1-08",
+            "title": "编写用户与学校基础表迁移",
+            "parent": "W1",
+            "kind": "impl",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "在 migrations/001_init.sql 中创建 users 表（user_id、phone、nickname、school_id、identity_declaration、created_at）与 schools 表（school_id、name），phone 唯一，identity_declaration 限定 student/alumni。不建商品与消息表。",
+            "inputs": [],
+            "write_set": [
+              "migrations/001_init.sql"
+            ],
+            "outputs": [
+              "migrations/001_init.sql"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/migrations.test.js"
+                ],
+                "pass_criteria": "测试执行迁移后 users、schools 表存在且 phone 唯一约束生效，全部通过",
+                "from_criterion": "数据库迁移框架"
+              }
+            ],
+            "depends_on": [
+              "W1-07"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W1-09",
+            "title": "编写迁移结构测试",
+            "parent": "W1",
+            "kind": "test",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "新增 tests/migrations.test.js，对内存库执行 migrations/001_init.sql，断言 users 与 schools 表存在、users.phone 唯一、identity_declaration 非法值被拒。",
+            "inputs": [
+              "migrations/001_init.sql"
+            ],
+            "write_set": [
+              "tests/migrations.test.js"
+            ],
+            "outputs": [
+              "tests/migrations.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/migrations.test.js"
+                ],
+                "pass_criteria": "全部用例通过，覆盖表存在、唯一约束、身份枚举三条断言",
+                "from_criterion": "数据库迁移框架"
+              }
+            ],
+            "depends_on": [
+              "W1-08"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W1-10",
+            "title": "编写工程骨架与测试基座说明文档",
+            "parent": "W1",
+            "kind": "doc",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "新增 docs/engineering-baseline.md，说明目录结构、配置项、迁移执行方式、测试运行命令（node --test tests/），作为后续工作包的接入说明。不写业务设计。",
+            "inputs": [],
+            "write_set": [
+              "docs/engineering-baseline.md"
+            ],
+            "outputs": [
+              "docs/engineering-baseline.md"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "grep",
+                  "-q",
+                  "node --test tests/",
+                  "docs/engineering-baseline.md"
+                ],
+                "pass_criteria": "文档中包含测试运行命令且文件存在",
+                "from_criterion": "可维护性 N-08"
+              }
+            ],
+            "depends_on": [
+              "W1-03",
+              "W1-05",
+              "W1-07",
+              "W1-09"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-01",
+            "title": "创建账号模块目录与用户数据模型骨架文件",
+            "parent": "W2",
+            "kind": "scaffold",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "C1"
+            ],
+            "description": "在 src/modules/account/ 下创建 index.js 与 model.js 骨架，定义用户账号 D1 与学校字典 D2 的字段常量（user_id、phone、nickname、school_id、identity_declaration、created_at；school_id、school_name），仅导出常量与空函数占位，不实现业务逻辑。完成定义：文件存在且可被 require 不报错。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/account/model.js"
+            ],
+            "outputs": [
+              "src/modules/account/model.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "src/modules/account/model.js"
+                ],
+                "pass_criteria": "node --check 退出码为 0，无语法错误",
+                "from_criterion": "F-01 账号数据模型可加载"
+              }
+            ],
+            "depends_on": [],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-02",
+            "title": "实现学校字典与身份声明取值校验",
+            "parent": "W2",
+            "kind": "impl",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "C1"
+            ],
+            "description": "在 src/modules/account/validation.js 实现 validateSchoolId(schoolId) 与 validateIdentity(identity) 两个纯函数：schoolId 必须非空字符串，identity 仅允许 student 或 alumni，非法时返回对应错误码 school_required / identity_required。不涉及数据库与网络。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/account/validation.js"
+            ],
+            "outputs": [
+              "src/modules/account/validation.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/account/validation.test.js"
+                ],
+                "pass_criteria": "测试覆盖空 schoolId 返回 school_required、identity 为 teacher 返回 identity_required、合法值返回 ok，全部通过",
+                "from_criterion": "F-01 注册需选择学校并自我声明身份"
+              }
+            ],
+            "depends_on": [
+              "W2-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-03",
+            "title": "编写学校与身份校验单元测试",
+            "parent": "W2",
+            "kind": "test",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "C1"
+            ],
+            "description": "新建 tests/account/validation.test.js，使用 node:test 与 node:assert 对 validateSchoolId、validateIdentity 做边界用例：空串、null、teacher、student、alumni。测试只调用真实实现，不重写被测逻辑。",
+            "inputs": [],
+            "write_set": [
+              "tests/account/validation.test.js"
+            ],
+            "outputs": [
+              "tests/account/validation.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/account/validation.test.js"
+                ],
+                "pass_criteria": "用例数 ≥5 且全部通过，退出码 0",
+                "from_criterion": "F-01 身份声明校验可验证"
+              }
+            ],
+            "depends_on": [
+              "W2-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-04",
+            "title": "实现验证码校验与手机号格式校验",
+            "parent": "W2",
+            "kind": "impl",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "C1",
+              "N-01"
+            ],
+            "description": "在 src/modules/account/sms.js 实现 verifySmsCode(phone, code) 与 isValidPhone(phone)：手机号须为 11 位数字，验证码与内存中登记的验证码一致才返回 ok，否则返回 invalid_sms_code。不实现真实短信网关，仅提供可注入的验证码存储接口。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/account/sms.js"
+            ],
+            "outputs": [
+              "src/modules/account/sms.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/account/sms.test.js"
+                ],
+                "pass_criteria": "测试覆盖手机号格式非法、验证码错误返回 invalid_sms_code、验证码正确返回 ok，全部通过",
+                "from_criterion": "F-01 完成验证码校验后注册成功"
+              }
+            ],
+            "depends_on": [
+              "W2-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-05",
+            "title": "编写验证码与手机号校验单元测试",
+            "parent": "W2",
+            "kind": "test",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "新建 tests/account/sms.test.js，对 isValidPhone 与 verifySmsCode 做用例：非数字、位数不足、验证码不匹配、验证码匹配。使用真实实现。",
+            "inputs": [],
+            "write_set": [
+              "tests/account/sms.test.js"
+            ],
+            "outputs": [
+              "tests/account/sms.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/account/sms.test.js"
+                ],
+                "pass_criteria": "用例数 ≥4 且全部通过，退出码 0",
+                "from_criterion": "F-01 验证码校验可验证"
+              }
+            ],
+            "depends_on": [
+              "W2-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-06",
+            "title": "实现注册服务：落库用户并绑定唯一学校",
+            "parent": "W2",
+            "kind": "impl",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "F-02",
+              "C1",
+              "N-01"
+            ],
+            "description": "在 src/modules/account/register.js 实现 registerUser({phone, sms_code, school_id, identity_declaration})：依次调用手机号校验、验证码校验、学校与身份校验，通过后写入用户存储（内存/注入的仓储接口），生成 user_id 与昵称，返回 C1 输出字段 user_id、school_id、identity_declaration、nickname。不采集学校邮箱与学号。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/account/register.js"
+            ],
+            "outputs": [
+              "src/modules/account/register.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/account/register.test.js"
+                ],
+                "pass_criteria": "测试覆盖注册成功返回 user_id 与 school_id、缺学校返回 school_required、缺身份返回 identity_required，全部通过",
+                "from_criterion": "F-01 选择学校与身份后注册成功"
+              }
+            ],
+            "depends_on": [
+              "W2-02",
+              "W2-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-07",
+            "title": "编写注册服务单元测试",
+            "parent": "W2",
+            "kind": "test",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "F-02",
+              "C1"
+            ],
+            "description": "新建 tests/account/register.test.js，使用真实 registerUser 实现与内存仓储，断言注册成功后返回的 school_id 与传入一致、返回对象不含 school_email 与 student_no 字段、错误分支返回对应错误码。",
+            "inputs": [],
+            "write_set": [
+              "tests/account/register.test.js"
+            ],
+            "outputs": [
+              "tests/account/register.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/account/register.test.js"
+                ],
+                "pass_criteria": "用例数 ≥4 且全部通过，退出码 0",
+                "from_criterion": "F-01 注册全程无需填写学校邮箱或学号"
+              }
+            ],
+            "depends_on": [
+              "W2-06"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-08",
+            "title": "实现登录与当前用户上下文接口",
+            "parent": "W2",
+            "kind": "impl",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "F-02",
+              "C1",
+              "N-01"
+            ],
+            "description": "在 src/modules/account/session.js 实现 login({phone, sms_code}) 返回 user_id 与 school_id，以及 getCurrentUserContext(user_id) 返回 {user_id, school_id, identity_declaration, nickname}，供 M2 同校过滤使用；未登录或用户不存在返回 401。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/account/session.js"
+            ],
+            "outputs": [
+              "src/modules/account/session.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/account/session.test.js"
+                ],
+                "pass_criteria": "测试覆盖登录成功返回 school_id、用户不存在返回 401、上下文含 school_id 与 nickname，全部通过",
+                "from_criterion": "F-01 登录后进入本校首页"
+              }
+            ],
+            "depends_on": [
+              "W2-06"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-09",
+            "title": "编写登录与用户上下文单元测试",
+            "parent": "W2",
+            "kind": "test",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "F-02",
+              "C1"
+            ],
+            "description": "新建 tests/account/session.test.js，调用真实 login 与 getCurrentUserContext，断言登录后 school_id 正确、上下文不含手机号明文以外的隐私字段、未注册用户返回 401。",
+            "inputs": [],
+            "write_set": [
+              "tests/account/session.test.js"
+            ],
+            "outputs": [
+              "tests/account/session.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/account/session.test.js"
+                ],
+                "pass_criteria": "用例数 ≥3 且全部通过，退出码 0",
+                "from_criterion": "F-01 登录与身份上下文可验证"
+              }
+            ],
+            "depends_on": [
+              "W2-08"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W2-10",
+            "title": "编写账号模块接口文档与 C1 契约说明",
+            "parent": "W2",
+            "kind": "doc",
+            "module": "M1",
+            "sources": [
+              "F-01",
+              "F-02",
+              "C1",
+              "N-01"
+            ],
+            "description": "新建 docs/account.md，记录 C1 接口的输入输出字段、错误码 invalid_sms_code / school_required / identity_required、注册不采集学校邮箱与学号的说明，以及同校上下文供 M2 使用的约定。",
+            "inputs": [],
+            "write_set": [
+              "docs/account.md"
+            ],
+            "outputs": [
+              "docs/account.md"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "grep",
+                  "-q",
+                  "identity_required",
+                  "docs/account.md"
+                ],
+                "pass_criteria": "grep 退出码为 0，文档含错误码与 C1 字段说明",
+                "from_criterion": "C1 接口契约可查阅"
+              }
+            ],
+            "depends_on": [
+              "W2-08"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-01",
+            "title": "创建学校过滤层模块目录与占位导出",
+            "parent": "W3",
+            "kind": "scaffold",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-08",
+              "C2"
+            ],
+            "description": "在 src/school/ 下创建模块目录与 index.js 占位导出（导出空对象），不实现任何过滤逻辑；确保 node --check 通过。仅做骨架，不涉及业务。",
+            "inputs": [],
+            "write_set": [
+              "src/school/index.js"
+            ],
+            "outputs": [
+              "src/school/index.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "src/school/index.js"
+                ],
+                "pass_criteria": "文件存在且语法检查通过，退出码 0",
+                "from_criterion": "F-02 同校可见范围需有统一查询层载体"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-02",
+            "title": "实现学校过滤上下文构建函数",
+            "parent": "W3",
+            "kind": "impl",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-01",
+              "C2"
+            ],
+            "description": "在 src/school/context.js 实现 buildSchoolFilter(user)，从当前登录用户上下文（含 school_id）生成强制过滤条件对象 {school_id}；user 缺失 school_id 时抛出 school_required 错误。不查询数据库。",
+            "inputs": [],
+            "write_set": [
+              "src/school/context.js"
+            ],
+            "outputs": [
+              "src/school/context.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/school_context.test.js"
+                ],
+                "pass_criteria": "测试覆盖：正常用户返回 {school_id}；缺少 school_id 抛 school_required；全部用例通过",
+                "from_criterion": "F-02 所有查询强制带学校过滤条件"
+              }
+            ],
+            "depends_on": [
+              "W3-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-03",
+            "title": "编写学校过滤上下文单元测试",
+            "parent": "W3",
+            "kind": "test",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-01"
+            ],
+            "description": "新建 tests/school_context.test.js，使用 node:test 与 assert 直接调用 src/school/context.js 的 buildSchoolFilter，覆盖正常、缺 school_id、缺 user 三种情况。测试消费真实实现，不重写业务。",
+            "inputs": [
+              "src/school/context.js"
+            ],
+            "write_set": [
+              "tests/school_context.test.js"
+            ],
+            "outputs": [
+              "tests/school_context.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/school_context.test.js"
+                ],
+                "pass_criteria": "至少 3 个用例执行且全部通过，退出码 0",
+                "from_criterion": "F-02 同校过滤条件生成需可验证"
+              }
+            ],
+            "depends_on": [
+              "W3-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-04",
+            "title": "实现跨校可见性判定函数",
+            "parent": "W3",
+            "kind": "impl",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-01",
+              "C2"
+            ],
+            "description": "在 src/school/guard.js 实现 assertSameSchool(user, resourceSchoolId)：同校返回 {allowed:true, school_filter}；不同校抛出 forbidden_cross_school 错误（携带 status 403）。不访问数据库。",
+            "inputs": [],
+            "write_set": [
+              "src/school/guard.js"
+            ],
+            "outputs": [
+              "src/school/guard.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/school_guard.test.js"
+                ],
+                "pass_criteria": "同校返回 allowed=true 且 school_filter 等于用户学校；跨校抛出 forbidden_cross_school 且 status=403；全部通过",
+                "from_criterion": "F-02 乙校账号访问甲校商品详情提示不可见"
+              }
+            ],
+            "depends_on": [
+              "W3-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-05",
+            "title": "编写跨校可见性判定单元测试",
+            "parent": "W3",
+            "kind": "test",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-01"
+            ],
+            "description": "新建 tests/school_guard.test.js，调用真实 assertSameSchool，覆盖同校通过、跨校 403、错误码与 status 字段校验。",
+            "inputs": [
+              "src/school/guard.js"
+            ],
+            "write_set": [
+              "tests/school_guard.test.js"
+            ],
+            "outputs": [
+              "tests/school_guard.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/school_guard.test.js"
+                ],
+                "pass_criteria": "至少 3 个用例（同校、跨校、错误码）全部通过，退出码 0",
+                "from_criterion": "F-02 越权访问返回 403"
+              }
+            ],
+            "depends_on": [
+              "W3-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-06",
+            "title": "实现统一查询包装器注入学校过滤",
+            "parent": "W3",
+            "kind": "impl",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-08",
+              "C2"
+            ],
+            "description": "在 src/school/query.js 实现 scopedQuery(user, buildQuery)：先经 buildSchoolFilter 得到 school_filter，再调用 buildQuery(school_filter) 返回查询描述对象；禁止调用方绕过，若 buildQuery 返回对象缺少 school_id 字段则抛 school_filter_missing。不连接真实数据库，仅生成查询描述。",
+            "inputs": [
+              "src/school/context.js"
+            ],
+            "write_set": [
+              "src/school/query.js"
+            ],
+            "outputs": [
+              "src/school/query.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/school_query.test.js"
+                ],
+                "pass_criteria": "包装器把 school_id 注入到查询描述；buildQuery 丢弃 school_id 时抛 school_filter_missing；全部通过",
+                "from_criterion": "N-08 学校过滤作为统一查询层强制注入，禁止业务代码绕过"
+              }
+            ],
+            "depends_on": [
+              "W3-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-07",
+            "title": "编写统一查询包装器单元测试",
+            "parent": "W3",
+            "kind": "test",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-08"
+            ],
+            "description": "新建 tests/school_query.test.js，调用真实 scopedQuery，覆盖正常注入、绕过检测抛错、缺少用户学校抛错三类用例。",
+            "inputs": [
+              "src/school/query.js"
+            ],
+            "write_set": [
+              "tests/school_query.test.js"
+            ],
+            "outputs": [
+              "tests/school_query.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/school_query.test.js"
+                ],
+                "pass_criteria": "覆盖注入成功与绕过被拒两类场景，全部用例通过",
+                "from_criterion": "N-08 业务代码不得绕过学校过滤"
+              }
+            ],
+            "depends_on": [
+              "W3-06"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-08",
+            "title": "编写商品与消息表 school_id 索引迁移",
+            "parent": "W3",
+            "kind": "impl",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-08"
+            ],
+            "description": "新建 migrations/003_school_indexes.sql，为 items 与 messages 表按 school_id 建立索引（CREATE INDEX IF NOT EXISTS），不修改表结构。仅 SQL 文件。",
+            "inputs": [],
+            "write_set": [
+              "migrations/003_school_indexes.sql"
+            ],
+            "outputs": [
+              "migrations/003_school_indexes.sql"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "grep",
+                  "-c",
+                  "school_id",
+                  "migrations/003_school_indexes.sql"
+                ],
+                "pass_criteria": "文件存在且包含 items 与 messages 两处 school_id 索引定义，grep 计数 ≥2",
+                "from_criterion": "N-08 商品与消息表按学校字段建立索引"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-09",
+            "title": "实现 403 错误响应映射",
+            "parent": "W3",
+            "kind": "impl",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-01",
+              "C2"
+            ],
+            "description": "在 src/school/error.js 实现 toHttpError(err)：将 forbidden_cross_school 映射为 {status:403, code:'forbidden_cross_school'}，school_required 映射 400，未知错误映射 500；不修改其他模块。",
+            "inputs": [],
+            "write_set": [
+              "src/school/error.js"
+            ],
+            "outputs": [
+              "src/school/error.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/school_error.test.js"
+                ],
+                "pass_criteria": "forbidden_cross_school 映射 status 403；school_required 映射 400；未知映射 500；全部通过",
+                "from_criterion": "N-01 越权访问返回 403"
+              }
+            ],
+            "depends_on": [
+              "W3-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W3-10",
+            "title": "编写 403 错误映射单元测试与模块导出整合",
+            "parent": "W3",
+            "kind": "test",
+            "module": "M2",
+            "sources": [
+              "F-02",
+              "N-01",
+              "C2"
+            ],
+            "description": "新建 tests/school_error.test.js 覆盖三类映射；同时更新 src/school/index.js 导出 buildSchoolFilter、assertSameSchool、scopedQuery、toHttpError，并在测试中校验导出齐全。",
+            "inputs": [
+              "src/school/error.js",
+              "src/school/query.js",
+              "src/school/guard.js"
+            ],
+            "write_set": [
+              "tests/school_error.test.js",
+              "src/school/index.js"
+            ],
+            "outputs": [
+              "tests/school_error.test.js",
+              "src/school/index.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/school_error.test.js"
+                ],
+                "pass_criteria": "错误映射 3 个用例通过，且断言 index.js 导出 4 个函数齐全，全部通过",
+                "from_criterion": "C2 同校过滤层对外提供 allowed 与 school_filter，越权返回 403"
+              }
+            ],
+            "depends_on": [
+              "W3-09",
+              "W3-06",
+              "W3-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-01",
+            "title": "初始化 M3 商品发布模块目录与占位入口",
+            "parent": "W4",
+            "kind": "scaffold",
+            "module": "M3",
+            "sources": [
+              "F-03",
+              "C3"
+            ],
+            "description": "创建 src/items/ 目录与 index.js 占位入口，导出空对象；不实现任何业务逻辑，仅保证后续任务有稳定落点。",
+            "inputs": [],
+            "write_set": [
+              "src/items/index.js"
+            ],
+            "outputs": [
+              "src/items/index.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "src/items/index.js"
+                ],
+                "pass_criteria": "语法检查通过，退出码 0",
+                "from_criterion": "F-03 商品发布需要模块入口"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-02",
+            "title": "定义商品字段校验规则常量与校验函数",
+            "parent": "W4",
+            "kind": "impl",
+            "module": "M3",
+            "sources": [
+              "F-03",
+              "F-04",
+              "N-06",
+              "C3"
+            ],
+            "description": "在 src/items/validate.js 中实现 validateItemInput(payload)，校验 title/description/price_cents/images/category/condition 必填，images 数量 1–9，返回 {ok, errors[]}，错误码含 missing_price、missing_image、too_many_images。不涉及存储与图片格式。",
+            "inputs": [
+              "src/items/index.js"
+            ],
+            "write_set": [
+              "src/items/validate.js"
+            ],
+            "outputs": [
+              "src/items/validate.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/items/validate.test.js"
+                ],
+                "pass_criteria": "测试覆盖缺价格返回 missing_price、缺图片返回 missing_image、10 张图片返回 too_many_images、完整字段返回 ok=true，全部通过",
+                "from_criterion": "F-03 缺价格或缺图片时提交被拒并提示具体字段"
+              }
+            ],
+            "depends_on": [
+              "W4-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-03",
+            "title": "编写商品字段校验单元测试",
+            "parent": "W4",
+            "kind": "test",
+            "module": "M3",
+            "sources": [
+              "F-03",
+              "N-06"
+            ],
+            "description": "新建 tests/items/validate.test.js，用 node:test 断言 validateItemInput 的各类错误码与通过路径；测试只调用真实实现，不重写校验逻辑。",
+            "inputs": [
+              "src/items/validate.js"
+            ],
+            "write_set": [
+              "tests/items/validate.test.js"
+            ],
+            "outputs": [
+              "tests/items/validate.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/items/validate.test.js"
+                ],
+                "pass_criteria": "用例数 ≥4 且全部通过，退出码 0",
+                "from_criterion": "F-03 商品发布字段校验"
+              }
+            ],
+            "depends_on": [
+              "W4-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-04",
+            "title": "实现图片格式与大小校验",
+            "parent": "W4",
+            "kind": "impl",
+            "module": "M3",
+            "sources": [
+              "F-04",
+              "N-06",
+              "C3"
+            ],
+            "description": "在 src/items/image.js 实现 validateImages(images)，按 mimeType 仅允许 image/jpeg、image/png，单张 size ≤5MB，返回错误码 image_format_invalid、image_too_large；不落盘。",
+            "inputs": [
+              "src/items/validate.js"
+            ],
+            "write_set": [
+              "src/items/image.js"
+            ],
+            "outputs": [
+              "src/items/image.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/items/image.test.js"
+                ],
+                "pass_criteria": "超过 5MB 返回 image_too_large，gif 返回 image_format_invalid，合法 jpg/png 通过，全部用例通过",
+                "from_criterion": "F-04 单张超过 5MB 或非 jpg/png 的图片被拒绝"
+              }
+            ],
+            "depends_on": [
+              "W4-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-05",
+            "title": "编写图片校验单元测试",
+            "parent": "W4",
+            "kind": "test",
+            "module": "M3",
+            "sources": [
+              "F-04",
+              "N-06"
+            ],
+            "description": "新建 tests/items/image.test.js，构造 5MB+ 与 gif/png/jpg 的模拟对象，断言 validateImages 返回码。",
+            "inputs": [
+              "src/items/image.js"
+            ],
+            "write_set": [
+              "tests/items/image.test.js"
+            ],
+            "outputs": [
+              "tests/items/image.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/items/image.test.js"
+                ],
+                "pass_criteria": "覆盖超限、格式非法、合法三类用例且全部通过",
+                "from_criterion": "F-04 图片校验"
+              }
+            ],
+            "depends_on": [
+              "W4-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-06",
+            "title": "实现商品与图片内存存储及事务回滚",
+            "parent": "W4",
+            "kind": "impl",
+            "module": "M3",
+            "sources": [
+              "F-03",
+              "F-04",
+              "N-04",
+              "C3"
+            ],
+            "description": "在 src/items/store.js 实现 createItemWithImages(item, images)：先写商品与图片，任一图片写入失败则整体回滚不保留商品记录；提供 getItem(item_id) 供测试断言。",
+            "inputs": [
+              "src/items/image.js"
+            ],
+            "write_set": [
+              "src/items/store.js"
+            ],
+            "outputs": [
+              "src/items/store.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/items/store.test.js"
+                ],
+                "pass_criteria": "模拟图片写入抛错后 getItem 返回 null，成功路径返回商品与图片，用例全部通过",
+                "from_criterion": "F-04 上传失败不产生半成品商品记录"
+              }
+            ],
+            "depends_on": [
+              "W4-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-07",
+            "title": "编写存储回滚单元测试",
+            "parent": "W4",
+            "kind": "test",
+            "module": "M3",
+            "sources": [
+              "F-04",
+              "N-04"
+            ],
+            "description": "新建 tests/items/store.test.js，注入失败图片写入器验证回滚，验证成功路径落库商品与图片数量。",
+            "inputs": [
+              "src/items/store.js"
+            ],
+            "write_set": [
+              "tests/items/store.test.js"
+            ],
+            "outputs": [
+              "tests/items/store.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/items/store.test.js"
+                ],
+                "pass_criteria": "回滚与成功两类用例全部通过，退出码 0",
+                "from_criterion": "N-04 图片上传失败整体回滚"
+              }
+            ],
+            "depends_on": [
+              "W4-06"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-08",
+            "title": "实现发布接口 client_request_id 幂等",
+            "parent": "W4",
+            "kind": "impl",
+            "module": "M3",
+            "sources": [
+              "F-03",
+              "N-03",
+              "C3"
+            ],
+            "description": "在 src/items/publish.js 实现 publishItem(payload, ctx)：先校验字段与图片，再以 client_request_id 查重，重复提交返回同一 item_id 且不新增记录；成功返回 {item_id, status:'on_sale'}，ctx 提供 user_id 与 school_id 写入商品。",
+            "inputs": [
+              "src/items/store.js"
+            ],
+            "write_set": [
+              "src/items/publish.js"
+            ],
+            "outputs": [
+              "src/items/publish.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/items/publish.test.js"
+                ],
+                "pass_criteria": "同 client_request_id 两次调用返回相同 item_id 且存储中仅一条记录，错误码透传，用例全部通过",
+                "from_criterion": "N-03 发布接口重复提交返回同一商品 ID"
+              }
+            ],
+            "depends_on": [
+              "W4-06"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-09",
+            "title": "编写发布幂等与失败路径测试",
+            "parent": "W4",
+            "kind": "test",
+            "module": "M3",
+            "sources": [
+              "F-03",
+              "N-03",
+              "N-04",
+              "C3"
+            ],
+            "description": "新建 tests/items/publish.test.js，覆盖幂等、缺价格拒绝、图片超限拒绝且无商品记录、成功发布带 school_id 与 user_id。",
+            "inputs": [
+              "src/items/publish.js"
+            ],
+            "write_set": [
+              "tests/items/publish.test.js"
+            ],
+            "outputs": [
+              "tests/items/publish.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/items/publish.test.js"
+                ],
+                "pass_criteria": "幂等、缺字段、图片非法、成功四类用例全部通过",
+                "from_criterion": "F-03/F-04 发布与校验"
+              }
+            ],
+            "depends_on": [
+              "W4-08"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W4-10",
+            "title": "导出 C3 接口契约并补充模块文档",
+            "parent": "W4",
+            "kind": "doc",
+            "module": "M3",
+            "sources": [
+              "F-03",
+              "F-04",
+              "N-03",
+              "N-04",
+              "N-06",
+              "C3"
+            ],
+            "description": "在 src/items/index.js 导出 publishItem、validateItemInput、validateImages 等，并写 docs/w4-c3.md 说明 C3 输入输出、错误码与幂等/回滚语义。",
+            "inputs": [
+              "src/items/publish.js"
+            ],
+            "write_set": [
+              "src/items/index.js",
+              "docs/w4-c3.md"
+            ],
+            "outputs": [
+              "src/items/index.js",
+              "docs/w4-c3.md"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/items/contract.test.js"
+                ],
+                "pass_criteria": "测试断言 index.js 导出 publishItem 且返回含 item_id/status，文档文件存在且包含各错误码，用例全部通过",
+                "from_criterion": "C3 接口契约"
+              }
+            ],
+            "depends_on": [
+              "W4-08"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-01",
+            "title": "初始化 M4 商品浏览模块目录与导出入口",
+            "parent": "W5",
+            "kind": "scaffold",
+            "module": "M4",
+            "sources": [
+              "F-05",
+              "F-06",
+              "C4"
+            ],
+            "description": "在 src/modules/catalog/ 下建立目录与 index.js 导出入口，仅声明 listItems、getItemDetail、searchItems、listMyItems、updateItem、offShelfItem 六个占位导出（抛 not_implemented），不写业务逻辑。完成定义：文件存在且可被 require 加载。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/catalog/index.js"
+            ],
+            "outputs": [
+              "src/modules/catalog/index.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "src/modules/catalog/index.js"
+                ],
+                "pass_criteria": "语法检查通过，退出码 0",
+                "from_criterion": "F-05/F-06 模块骨架可加载"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-02",
+            "title": "定义商品浏览模块的查询参数与结果结构",
+            "parent": "W5",
+            "kind": "impl",
+            "module": "M4",
+            "sources": [
+              "F-05",
+              "F-06",
+              "C4"
+            ],
+            "description": "在 src/modules/catalog/types.js 中定义 C4 的输入规范化函数 normalizeQuery({keyword,item_id,owner_scope}) 与输出构造函数 buildItemSummary/buildItemDetail，字段含 item_id、title、description、price_cents、category、condition、status、published_at、seller_nickname、seller_school_id、can_edit、contact_seller_entry。不访问数据库。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/catalog/types.js"
+            ],
+            "outputs": [
+              "src/modules/catalog/types.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/types.test.js"
+                ],
+                "pass_criteria": "测试通过：normalizeQuery 去除空白关键词、buildItemDetail 含 seller_nickname 与 can_edit 字段",
+                "from_criterion": "F-06 详情含发布者昵称与所属学校"
+              }
+            ],
+            "depends_on": [
+              "W5-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-03",
+            "title": "编写商品浏览模块类型单测",
+            "parent": "W5",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-06",
+              "C4"
+            ],
+            "description": "新建 tests/catalog/types.test.js，覆盖 normalizeQuery 空关键词、owner_scope=mine 透传、buildItemDetail 输出 can_edit 与 seller_school_id、buildItemSummary 不含手机号字段。测试消费 L2 的真实实现。",
+            "inputs": [
+              "src/modules/catalog/types.js"
+            ],
+            "write_set": [
+              "tests/catalog/types.test.js"
+            ],
+            "outputs": [
+              "tests/catalog/types.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/types.test.js"
+                ],
+                "pass_criteria": "全部用例通过，且断言结果中不含 phone 字段",
+                "from_criterion": "N-01 列表与详情只显示昵称"
+              }
+            ],
+            "depends_on": [
+              "W5-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-04",
+            "title": "实现本校在售商品列表查询",
+            "parent": "W5",
+            "kind": "impl",
+            "module": "M4",
+            "sources": [
+              "F-05",
+              "F-06",
+              "C4"
+            ],
+            "description": "在 src/modules/catalog/list.js 实现 listItems(ctx)，通过 C2 获取 school_filter 强制注入，仅返回 status=on_sale 且 school_id 匹配的商品，按 published_at 倒序。禁止接受外部 school_id 参数。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/catalog/list.js"
+            ],
+            "outputs": [
+              "src/modules/catalog/list.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/list.test.js"
+                ],
+                "pass_criteria": "测试通过：仅返回本校 on_sale 商品且按 published_at 倒序，他校商品不出现",
+                "from_criterion": "F-05 仅返回本校在售商品"
+              }
+            ],
+            "depends_on": [
+              "W5-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-05",
+            "title": "编写本校在售列表过滤与排序测试",
+            "parent": "W5",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-05",
+              "F-06",
+              "C4"
+            ],
+            "description": "新建 tests/catalog/list.test.js，用内存仓储夹具注入甲/乙两校商品与已下架商品，断言 listItems 只返回甲校 on_sale 且按发布时间倒序；断言传入他校 school_id 参数被忽略。",
+            "inputs": [
+              "src/modules/catalog/list.js"
+            ],
+            "write_set": [
+              "tests/catalog/list.test.js"
+            ],
+            "outputs": [
+              "tests/catalog/list.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/list.test.js"
+                ],
+                "pass_criteria": "用例全部通过：乙校商品与 off_shelf 商品均不出现，顺序为发布时间倒序",
+                "from_criterion": "验收 2 甲校列表不出现乙校商品"
+              }
+            ],
+            "depends_on": [
+              "W5-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-06",
+            "title": "实现商品详情查询与跨校 403",
+            "parent": "W5",
+            "kind": "impl",
+            "module": "M4",
+            "sources": [
+              "F-06",
+              "C4"
+            ],
+            "description": "在 src/modules/catalog/detail.js 实现 getItemDetail(ctx,item_id)：经 C2 校验同校，不同校返回 forbidden_cross_school（HTTP 403 语义），不存在返回 item_not_found；同校返回 buildItemDetail，含发布者昵称、所属学校、can_edit 与 contact_seller_entry。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/catalog/detail.js"
+            ],
+            "outputs": [
+              "src/modules/catalog/detail.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/detail.test.js"
+                ],
+                "pass_criteria": "测试通过：他校访问返回 forbidden_cross_school，本校访问返回含 seller_nickname 与 contact_seller_entry 的详情",
+                "from_criterion": "F-06 详情含发布者昵称、所属学校与联系卖家入口"
+              }
+            ],
+            "depends_on": [
+              "W5-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-07",
+            "title": "编写商品详情跨校不可见与字段完整性测试",
+            "parent": "W5",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-06",
+              "C4"
+            ],
+            "description": "新建 tests/catalog/detail.test.js，覆盖：甲校账号访问甲校商品成功且 can_edit=true；乙校账号访问甲校商品返回 forbidden_cross_school；不存在 item_id 返回 item_not_found；详情不含手机号。",
+            "inputs": [
+              "src/modules/catalog/detail.js"
+            ],
+            "write_set": [
+              "tests/catalog/detail.test.js"
+            ],
+            "outputs": [
+              "tests/catalog/detail.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/detail.test.js"
+                ],
+                "pass_criteria": "全部用例通过，跨校返回 forbidden_cross_school，非发布者 can_edit=false",
+                "from_criterion": "验收 2 乙校访问甲校详情提示不可见"
+              }
+            ],
+            "depends_on": [
+              "W5-06"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-08",
+            "title": "实现关键词检索（标题+描述，本校在售，倒序）",
+            "parent": "W5",
+            "kind": "impl",
+            "module": "M4",
+            "sources": [
+              "F-05",
+              "C4",
+              "N-05"
+            ],
+            "description": "在 src/modules/catalog/search.js 实现 searchItems(ctx,keyword)：经 C2 注入 school_filter，匹配标题或描述包含关键词，仅 status=on_sale，按 published_at 倒序；空关键词返回空数组。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/catalog/search.js"
+            ],
+            "outputs": [
+              "src/modules/catalog/search.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/search.test.js"
+                ],
+                "pass_criteria": "测试通过：命中标题含「自行车」的本校商品，乙校同标题商品不出现，结果按发布时间倒序",
+                "from_criterion": "验收 7 搜索命中且仅含本校在售并按发布时间倒序"
+              }
+            ],
+            "depends_on": [
+              "W5-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-09",
+            "title": "编写关键词检索同校与倒序测试",
+            "parent": "W5",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-05",
+              "C4"
+            ],
+            "description": "新建 tests/catalog/search.test.js，覆盖：甲校搜索「自行车」命中本校两条并按时间倒序；乙校同标题商品不出现；甲校搜索乙校独有标题返回空数组；已下架商品不命中。",
+            "inputs": [
+              "src/modules/catalog/search.js"
+            ],
+            "write_set": [
+              "tests/catalog/search.test.js"
+            ],
+            "outputs": [
+              "tests/catalog/search.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/search.test.js"
+                ],
+                "pass_criteria": "全部用例通过，乙校标题搜索结果为空数组",
+                "from_criterion": "验收 3 甲校搜索乙校同标题结果为空"
+              }
+            ],
+            "depends_on": [
+              "W5-08"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-10",
+            "title": "实现我的发布列表与发布者权限判定",
+            "parent": "W5",
+            "kind": "impl",
+            "module": "M4",
+            "sources": [
+              "F-06",
+              "C4",
+              "N-01"
+            ],
+            "description": "在 src/modules/catalog/mine.js 实现 listMyItems(ctx)：经 C2 注入 school_filter 且限定 seller_user_id=当前用户，返回本人全部商品（含 off_shelf）；实现 canManage(ctx,item) 仅当 user_id 等于 seller_user_id 返回 true。",
+            "inputs": [],
+            "write_set": [
+              "src/modules/catalog/mine.js"
+            ],
+            "outputs": [
+              "src/modules/catalog/mine.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/mine.test.js"
+                ],
+                "pass_criteria": "测试通过：我的发布仅含本人商品，canManage 对他人商品返回 false",
+                "from_criterion": "F-06 发布者可查看我的发布，非发布者无编辑/下架入口"
+              }
+            ],
+            "depends_on": [
+              "W5-06"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-11",
+            "title": "实现商品编辑与下架接口",
+            "parent": "W5",
+            "kind": "impl",
+            "module": "M4",
+            "sources": [
+              "F-06",
+              "C4",
+              "N-01"
+            ],
+            "description": "在 src/modules/catalog/manage.js 实现 updateItem(ctx,item_id,patch) 与 offShelfItem(ctx,item_id)：先经 canManage 校验，非发布者返回 forbidden_cross_school（403 语义）；下架将 status 置 off_shelf，之后列表与检索不再返回。",
+            "inputs": [
+              "src/modules/catalog/mine.js"
+            ],
+            "write_set": [
+              "src/modules/catalog/manage.js"
+            ],
+            "outputs": [
+              "src/modules/catalog/manage.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/manage.test.js"
+                ],
+                "pass_criteria": "测试通过：发布者可下架且下架后列表与搜索均不返回；非发布者调用返回 403 语义错误",
+                "from_criterion": "验收 6 下架后列表与搜索不再出现，非发布者无权限"
+              }
+            ],
+            "depends_on": [
+              "W5-10"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W5-12",
+            "title": "编写编辑下架权限与下架后不可见测试",
+            "parent": "W5",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-06",
+              "C4"
+            ],
+            "description": "新建 tests/catalog/manage.test.js，覆盖：发布者下架成功、下架后 listItems 与 searchItems 均不含该商品；非发布者调用 updateItem/offShelfItem 返回 forbidden_cross_school；编辑标题后详情同步更新。",
+            "inputs": [
+              "src/modules/catalog/manage.js"
+            ],
+            "write_set": [
+              "tests/catalog/manage.test.js"
+            ],
+            "outputs": [
+              "tests/catalog/manage.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/catalog/manage.test.js"
+                ],
+                "pass_criteria": "全部用例通过，下架后列表与搜索结果均不含该 item_id",
+                "from_criterion": "验收 6 下架后从列表与搜索消失"
+              }
+            ],
+            "depends_on": [
+              "W5-11",
+              "W5-09"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-01",
+            "title": "创建会话与消息数据模型文件",
+            "parent": "W6",
+            "kind": "scaffold",
+            "module": "M5",
+            "sources": [
+              "F-07",
+              "F-08",
+              "N-02",
+              "C5"
+            ],
+            "description": "新建 src/m5/conversationStore.js，定义会话（conversation_id、school_id、item_id、buyer_id、seller_id、last_message、created_at）与消息（conversation_id、seq、sender_id、content、client_msg_id、created_at、read）的内存数据结构与工厂函数，不实现业务逻辑。完成定义：文件可被 node --check 通过，导出 createStore。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationStore.js"
+            ],
+            "outputs": [
+              "src/m5/conversationStore.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "src/m5/conversationStore.js"
+                ],
+                "pass_criteria": "语法检查通过，退出码 0",
+                "from_criterion": "F-07 私聊发起需要会话数据结构"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W5-08",
+              "W5-11"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-02",
+            "title": "实现按商品+买家复用会话的创建逻辑",
+            "parent": "W6",
+            "kind": "impl",
+            "module": "M5",
+            "sources": [
+              "F-07",
+              "N-02",
+              "C5"
+            ],
+            "description": "在 src/m5/conversationStore.js 中实现 createConversation(itemId, buyerId, sellerId, schoolId)：以 item_id+buyer_id 为唯一键，已存在则返回原 conversation_id，不存在则新建；重复调用不增加会话数。完成定义：函数导出且行为可被测试调用。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationStore.js"
+            ],
+            "outputs": [
+              "src/m5/conversationStore.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_reuse.test.js"
+                ],
+                "pass_criteria": "同一商品+买家连续调用两次返回相同 conversation_id 且会话总数为 1",
+                "from_criterion": "F-07 给定买家两次点击联系卖家则进入同一会话且会话数不增加"
+              }
+            ],
+            "depends_on": [
+              "W6-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-03",
+            "title": "编写会话复用单元测试",
+            "parent": "W6",
+            "kind": "test",
+            "module": "M5",
+            "sources": [
+              "F-07",
+              "C5"
+            ],
+            "description": "新建 tests/conversation_reuse.test.js，用 node:test 断言 createConversation 两次调用返回同一 ID、会话数不增加；不同买家对同一商品各自建会话。完成定义：测试文件存在且通过。",
+            "inputs": [],
+            "write_set": [
+              "tests/conversation_reuse.test.js"
+            ],
+            "outputs": [
+              "tests/conversation_reuse.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_reuse.test.js"
+                ],
+                "pass_criteria": "全部用例通过，退出码 0",
+                "from_criterion": "F-07 会话按商品+买家维度复用"
+              }
+            ],
+            "depends_on": [
+              "W6-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-04",
+            "title": "实现会话创建并发唯一约束",
+            "parent": "W6",
+            "kind": "impl",
+            "module": "M5",
+            "sources": [
+              "F-07",
+              "N-02",
+              "C5"
+            ],
+            "description": "在 src/m5/conversationStore.js 中为 createConversation 增加唯一键冲突捕获：并发调用时先写入者成功，后到者捕获冲突返回已存在会话 ID，保证两次并发只建一个会话（DEC-04/Q-02 预案）。完成定义：并发测试可验证会话数为 1。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationStore.js"
+            ],
+            "outputs": [
+              "src/m5/conversationStore.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_concurrent.test.js"
+                ],
+                "pass_criteria": "并发两次创建后会话总数为 1，两次返回同一 conversation_id",
+                "from_criterion": "N-02 并发一致性；Q-02 并发点击只建一个会话"
+              }
+            ],
+            "depends_on": [
+              "W6-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-05",
+            "title": "编写并发创建会话测试",
+            "parent": "W6",
+            "kind": "test",
+            "module": "M5",
+            "sources": [
+              "F-07",
+              "N-02",
+              "C5"
+            ],
+            "description": "新建 tests/conversation_concurrent.test.js，用 Promise.all 并发调用 createConversation 两次，断言会话总数 1 且 ID 相同。完成定义：测试通过。",
+            "inputs": [],
+            "write_set": [
+              "tests/conversation_concurrent.test.js"
+            ],
+            "outputs": [
+              "tests/conversation_concurrent.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_concurrent.test.js"
+                ],
+                "pass_criteria": "并发用例通过，退出码 0",
+                "from_criterion": "Q-02 两次并发点击只建一个会话的判据"
+              }
+            ],
+            "depends_on": [
+              "W6-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-06",
+            "title": "实现消息发送与会话内自增序号",
+            "parent": "W6",
+            "kind": "impl",
+            "module": "M5",
+            "sources": [
+              "F-08",
+              "N-02",
+              "C5"
+            ],
+            "description": "在 src/m5/conversationStore.js 中实现 sendMessage(conversationId, senderId, content, clientMsgId)：按会话维度分配自增 seq、写入消息、更新 last_message；非参与者发送抛 not_participant。完成定义：发送后消息带连续 seq。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationStore.js"
+            ],
+            "outputs": [
+              "src/m5/conversationStore.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/message_seq.test.js"
+                ],
+                "pass_criteria": "同一会话连续发送两条消息 seq 为 1、2，且按 seq 可取回",
+                "from_criterion": "F-08 双方可查看历史消息；N-02 会话内自增序号保证顺序"
+              }
+            ],
+            "depends_on": [
+              "W6-01",
+              "W6-02",
+              "W6-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-07",
+            "title": "实现 client_msg_id 消息幂等去重",
+            "parent": "W6",
+            "kind": "impl",
+            "module": "M5",
+            "sources": [
+              "F-08",
+              "N-03",
+              "C5"
+            ],
+            "description": "在 src/m5/conversationStore.js 的 sendMessage 中按 client_msg_id 去重：同一会话内相同 client_msg_id 重复提交只落一条并返回原消息。完成定义：重复提交后消息数不增加。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationStore.js"
+            ],
+            "outputs": [
+              "src/m5/conversationStore.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/message_idempotent.test.js"
+                ],
+                "pass_criteria": "相同 client_msg_id 提交两次后该会话消息数为 1",
+                "from_criterion": "N-03 消息接口以 client_msg_id 去重，重复提交只落一条"
+              }
+            ],
+            "depends_on": [
+              "W6-06"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-08",
+            "title": "编写消息顺序与幂等测试",
+            "parent": "W6",
+            "kind": "test",
+            "module": "M5",
+            "sources": [
+              "F-08",
+              "N-02",
+              "N-03",
+              "C5"
+            ],
+            "description": "新建 tests/message_seq.test.js 与 tests/message_idempotent.test.js，分别断言 seq 连续递增、client_msg_id 重复只落一条。完成定义：两个测试文件均通过。",
+            "inputs": [],
+            "write_set": [
+              "tests/message_seq.test.js",
+              "tests/message_idempotent.test.js"
+            ],
+            "outputs": [
+              "tests/message_seq.test.js",
+              "tests/message_idempotent.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/message_seq.test.js"
+                ],
+                "pass_criteria": "seq 顺序用例通过",
+                "from_criterion": "N-02 消息按会话维度顺序写入"
+              },
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/message_idempotent.test.js"
+                ],
+                "pass_criteria": "幂等去重用例通过",
+                "from_criterion": "N-03 重复提交只落一条"
+              }
+            ],
+            "depends_on": [
+              "W6-07"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-09",
+            "title": "实现未读数累加与打开会话清零",
+            "parent": "W6",
+            "kind": "impl",
+            "module": "M5",
+            "sources": [
+              "F-08",
+              "C5"
+            ],
+            "description": "在 src/m5/conversationStore.js 中实现收件方未读数：sendMessage 使对方未读 +1，openConversation(conversationId, userId) 将该用户未读清零并返回历史消息。完成定义：未读数变化可被测试观察。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationStore.js"
+            ],
+            "outputs": [
+              "src/m5/conversationStore.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/unread.test.js"
+                ],
+                "pass_criteria": "发送后卖家未读为 1，打开会话后为 0",
+                "from_criterion": "F-08 未读数 +1，进入会话后清零"
+              }
+            ],
+            "depends_on": [
+              "W6-06",
+              "W6-07"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-10",
+            "title": "编写未读数测试",
+            "parent": "W6",
+            "kind": "test",
+            "module": "M5",
+            "sources": [
+              "F-08",
+              "C5"
+            ],
+            "description": "新建 tests/unread.test.js，断言发送消息后收件方未读 +1、打开会话后清零，且发送方自身未读不增加。完成定义：测试通过。",
+            "inputs": [],
+            "write_set": [
+              "tests/unread.test.js"
+            ],
+            "outputs": [
+              "tests/unread.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/unread.test.js"
+                ],
+                "pass_criteria": "未读累加与清零用例全部通过",
+                "from_criterion": "F-08 未读数随打开会话清零"
+              }
+            ],
+            "depends_on": [
+              "W6-09"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-11",
+            "title": "实现本人会话列表与新会话置首",
+            "parent": "W6",
+            "kind": "impl",
+            "module": "M5",
+            "sources": [
+              "F-09",
+              "C5"
+            ],
+            "description": "在 src/m5/conversationStore.js 中实现 listConversations(userId)：返回本人全部会话，含对方昵称、关联商品、最后一条消息，按创建/活跃时间倒序使新会话置首。完成定义：列表字段齐全且顺序正确。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationStore.js"
+            ],
+            "outputs": [
+              "src/m5/conversationStore.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_list.test.js"
+                ],
+                "pass_criteria": "新会话出现在列表首位且含对方昵称、关联商品、最后一条消息",
+                "from_criterion": "F-09 新会话出现在列表首位并显示对方昵称、关联商品与最后一条消息"
+              }
+            ],
+            "depends_on": [
+              "W6-06",
+              "W6-07",
+              "W6-09"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-12",
+            "title": "编写会话列表测试",
+            "parent": "W6",
+            "kind": "test",
+            "module": "M5",
+            "sources": [
+              "F-09",
+              "C5"
+            ],
+            "description": "新建 tests/conversation_list.test.js，构造两个会话断言新会话置首、字段完整、仅返回本人参与的会话。完成定义：测试通过。",
+            "inputs": [],
+            "write_set": [
+              "tests/conversation_list.test.js"
+            ],
+            "outputs": [
+              "tests/conversation_list.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_list.test.js"
+                ],
+                "pass_criteria": "列表顺序与字段用例通过",
+                "from_criterion": "F-09 本人会话列表展示对方昵称、关联商品与最后一条消息"
+              }
+            ],
+            "depends_on": [
+              "W6-11"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-13",
+            "title": "实现会话参与者权限校验",
+            "parent": "W6",
+            "kind": "impl",
+            "module": "M5",
+            "sources": [
+              "F-08",
+              "N-01",
+              "C5"
+            ],
+            "description": "在 src/m5/conversationStore.js 中为 openConversation、sendMessage、listMessages 增加参与者校验：非会话双方访问抛 not_participant，越权返回 403 语义错误码。完成定义：第三方访问被拒绝。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationStore.js"
+            ],
+            "outputs": [
+              "src/m5/conversationStore.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_permission.test.js"
+                ],
+                "pass_criteria": "非参与者读取或发送消息返回 not_participant",
+                "from_criterion": "N-01 会话仅两名参与者可读，越权访问返回 403"
+              }
+            ],
+            "depends_on": [
+              "W6-09",
+              "W6-11"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-14",
+            "title": "编写会话权限测试",
+            "parent": "W6",
+            "kind": "test",
+            "module": "M5",
+            "sources": [
+              "N-01",
+              "C5"
+            ],
+            "description": "新建 tests/conversation_permission.test.js，断言第三方用户打开会话与发送消息均被拒绝，参与者可正常读写。完成定义：测试通过。",
+            "inputs": [],
+            "write_set": [
+              "tests/conversation_permission.test.js"
+            ],
+            "outputs": [
+              "tests/conversation_permission.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_permission.test.js"
+                ],
+                "pass_criteria": "越权用例全部被拒绝且参与者用例通过",
+                "from_criterion": "N-01 会话仅两名参与者可读"
+              }
+            ],
+            "depends_on": [
+              "W6-13"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-15",
+            "title": "实现降级下拉刷新拉取消息",
+            "parent": "W6",
+            "kind": "impl",
+            "module": "M5",
+            "sources": [
+              "F-08",
+              "N-04",
+              "C5"
+            ],
+            "description": "在 src/m5/conversationStore.js 中实现 pullMessages(conversationId, userId, sinceSeq)：按 seq 增量拉取历史消息，供实时通道不可用时下拉刷新使用，保证消息不丢。完成定义：sinceSeq 之后的消息按序返回。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationStore.js"
+            ],
+            "outputs": [
+              "src/m5/conversationStore.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/message_pull.test.js"
+                ],
+                "pass_criteria": "按 sinceSeq 增量拉取返回后续全部消息且顺序正确",
+                "from_criterion": "N-04 私聊实时通道不可用时降级为下拉刷新拉取，消息不丢"
+              }
+            ],
+            "depends_on": [
+              "W6-06",
+              "W6-07",
+              "W6-09",
+              "W6-11",
+              "W6-13"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-16",
+            "title": "编写降级拉取测试",
+            "parent": "W6",
+            "kind": "test",
+            "module": "M5",
+            "sources": [
+              "N-04",
+              "C5"
+            ],
+            "description": "新建 tests/message_pull.test.js，断言 sinceSeq 增量拉取不丢消息、不重复。完成定义：测试通过。",
+            "inputs": [],
+            "write_set": [
+              "tests/message_pull.test.js"
+            ],
+            "outputs": [
+              "tests/message_pull.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/message_pull.test.js"
+                ],
+                "pass_criteria": "增量拉取用例通过，消息无缺失无重复",
+                "from_criterion": "N-04 降级拉取消息不丢"
+              }
+            ],
+            "depends_on": [
+              "W6-15"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-17",
+            "title": "实现 C5 接口门面并接入同校过滤",
+            "parent": "W6",
+            "kind": "impl",
+            "module": "M5",
+            "sources": [
+              "F-07",
+              "F-08",
+              "F-09",
+              "C2",
+              "C5"
+            ],
+            "description": "新建 src/m5/conversationService.js，对外暴露 C5 接口（发起会话、发消息、打开会话、会话列表、拉取消息），调用前通过 C2 同校过滤校验商品与用户学校一致，跨校返回 forbidden_cross_school。完成定义：服务层可被集成测试调用。",
+            "inputs": [],
+            "write_set": [
+              "src/m5/conversationService.js"
+            ],
+            "outputs": [
+              "src/m5/conversationService.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_service.test.js"
+                ],
+                "pass_criteria": "服务层各方法可调用且跨校请求返回 forbidden_cross_school",
+                "from_criterion": "C5 接口契约；F-02 同校可见范围"
+              }
+            ],
+            "depends_on": [
+              "W6-02",
+              "W6-06",
+              "W6-09",
+              "W6-11",
+              "W6-13",
+              "W6-15"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W6-18",
+            "title": "编写 C5 服务层集成测试",
+            "parent": "W6",
+            "kind": "test",
+            "module": "M5",
+            "sources": [
+              "F-07",
+              "F-08",
+              "F-09",
+              "C2",
+              "C5"
+            ],
+            "description": "新建 tests/conversation_service.test.js，通过 conversationService 走完整链路：发起会话→发消息→未读→打开清零→会话列表→增量拉取，并断言跨校被拒。完成定义：测试通过。",
+            "inputs": [],
+            "write_set": [
+              "tests/conversation_service.test.js"
+            ],
+            "outputs": [
+              "tests/conversation_service.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/conversation_service.test.js"
+                ],
+                "pass_criteria": "全链路用例与跨校拒绝用例全部通过",
+                "from_criterion": "C5 接口输出 conversation_id、messages、unread_count、conversations"
+              }
+            ],
+            "depends_on": [
+              "W6-17"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-01",
+            "title": "创建线下交易提示模块目录与常量文件骨架",
+            "parent": "W7",
+            "kind": "scaffold",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "C6"
+            ],
+            "description": "在 src/m6/ 下创建 notice.js 骨架，导出空对象占位；仅建立文件与目录结构，不实现文案逻辑。完成定义：文件存在且可被 node --check 通过。",
+            "inputs": [],
+            "write_set": [
+              "src/m6/notice.js"
+            ],
+            "outputs": [
+              "src/m6/notice.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "src/m6/notice.js"
+                ],
+                "pass_criteria": "node --check 退出码为 0，无语法错误",
+                "from_criterion": "F-10 固定提示文案模块需可加载"
+              }
+            ],
+            "depends_on": [],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-02",
+            "title": "实现固定提示文案常量与不可关闭标记",
+            "parent": "W7",
+            "kind": "impl",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "C6"
+            ],
+            "description": "在 notice.js 中实现 NOTICE_TEXT 常量，值严格为「平台不提供下单与支付，请线下自行交易」，并导出 DISMISSIBLE=false。不涉及页面渲染。",
+            "inputs": [],
+            "write_set": [
+              "src/m6/notice.js"
+            ],
+            "outputs": [
+              "src/m6/notice.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/m6/notice_text.test.js"
+                ],
+                "pass_criteria": "测试断言 NOTICE_TEXT 等于指定文案且 DISMISSIBLE 为 false，全部通过",
+                "from_criterion": "F-10 固定提示文案不可关闭"
+              }
+            ],
+            "depends_on": [
+              "W7-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-03",
+            "title": "编写提示文案常量单元测试",
+            "parent": "W7",
+            "kind": "test",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "C6"
+            ],
+            "description": "新建 tests/m6/notice_text.test.js，从 src/m6/notice.js 导入常量，断言文案精确匹配、dismissible 为 false、不包含下单/支付按钮相关字段。",
+            "inputs": [],
+            "write_set": [
+              "tests/m6/notice_text.test.js"
+            ],
+            "outputs": [
+              "tests/m6/notice_text.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/m6/notice_text.test.js"
+                ],
+                "pass_criteria": "测试文件运行通过，至少 3 条断言成功",
+                "from_criterion": "F-10 文案与不可关闭标记"
+              }
+            ],
+            "depends_on": [
+              "W7-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-04",
+            "title": "实现 C6 接口 getNotice(pageType)",
+            "parent": "W7",
+            "kind": "impl",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "C6"
+            ],
+            "description": "在 notice.js 中实现 getNotice(pageType)，接受 item_detail 或 conversation，返回 { notice_text, dismissible:false }；非法 page_type 抛错。仅实现接口，不接页面。",
+            "inputs": [],
+            "write_set": [
+              "src/m6/notice.js"
+            ],
+            "outputs": [
+              "src/m6/notice.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/m6/get_notice.test.js"
+                ],
+                "pass_criteria": "测试调用 getNotice('item_detail') 与 getNotice('conversation') 均返回指定文案且 dismissible 为 false，非法输入抛错，全部通过",
+                "from_criterion": "C6 接口输出 notice_text 与 dismissible"
+              }
+            ],
+            "depends_on": [
+              "W7-02"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-05",
+            "title": "编写 C6 接口单元测试",
+            "parent": "W7",
+            "kind": "test",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "C6"
+            ],
+            "description": "新建 tests/m6/get_notice.test.js，覆盖 item_detail、conversation 两种页面类型与非法类型，断言返回结构与文案。",
+            "inputs": [],
+            "write_set": [
+              "tests/m6/get_notice.test.js"
+            ],
+            "outputs": [
+              "tests/m6/get_notice.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/m6/get_notice.test.js"
+                ],
+                "pass_criteria": "测试通过，覆盖 2 种合法页面类型与 1 种非法类型",
+                "from_criterion": "C6 接口契约"
+              }
+            ],
+            "depends_on": [
+              "W7-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-06",
+            "title": "实现商品详情页提示渲染函数",
+            "parent": "W7",
+            "kind": "impl",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "C6"
+            ],
+            "description": "在 src/m6/render.js 中实现 renderItemDetailNotice()，调用 getNotice('item_detail') 并返回含文案的 HTML 片段，不提供关闭按钮。",
+            "inputs": [],
+            "write_set": [
+              "src/m6/render.js"
+            ],
+            "outputs": [
+              "src/m6/render.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/m6/render_detail.test.js"
+                ],
+                "pass_criteria": "测试断言渲染结果包含指定文案且不含关闭按钮元素，通过",
+                "from_criterion": "F-10 商品详情页固定提示"
+              }
+            ],
+            "depends_on": [
+              "W7-04"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-07",
+            "title": "实现会话页提示渲染函数",
+            "parent": "W7",
+            "kind": "impl",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "C6"
+            ],
+            "description": "在 src/m6/render.js 中实现 renderConversationNotice()，调用 getNotice('conversation') 并返回含文案的 HTML 片段，不提供关闭按钮。",
+            "inputs": [],
+            "write_set": [
+              "src/m6/render.js"
+            ],
+            "outputs": [
+              "src/m6/render.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/m6/render_conversation.test.js"
+                ],
+                "pass_criteria": "测试断言渲染结果包含指定文案且不含关闭按钮元素，通过",
+                "from_criterion": "F-10 会话页固定提示"
+              }
+            ],
+            "depends_on": [
+              "W7-06"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "coder",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-08",
+            "title": "编写详情页与会话页渲染测试",
+            "parent": "W7",
+            "kind": "test",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "C6"
+            ],
+            "description": "新建 tests/m6/render_detail.test.js 与 tests/m6/render_conversation.test.js，分别断言两个渲染函数输出文案正确且不存在关闭控件。",
+            "inputs": [],
+            "write_set": [
+              "tests/m6/render_detail.test.js",
+              "tests/m6/render_conversation.test.js"
+            ],
+            "outputs": [
+              "tests/m6/render_detail.test.js",
+              "tests/m6/render_conversation.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/m6/render_detail.test.js"
+                ],
+                "pass_criteria": "两个测试文件均通过，断言文案与无关闭控件",
+                "from_criterion": "F-10 两页面固定提示"
+              }
+            ],
+            "depends_on": [
+              "W7-07"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-09",
+            "title": "编写禁止下单/支付/成交确认入口的静态检查测试",
+            "parent": "W7",
+            "kind": "test",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "R-008",
+              "X-001",
+              "X-003"
+            ],
+            "description": "新建 tests/m6/no_trade_entry.test.js，扫描 src/m6 下所有文件与渲染输出，断言不含「下单」「购买」「支付」「成交确认」「订单状态」等按钮或字段标识。",
+            "inputs": [],
+            "write_set": [
+              "tests/m6/no_trade_entry.test.js"
+            ],
+            "outputs": [
+              "tests/m6/no_trade_entry.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/m6/no_trade_entry.test.js"
+                ],
+                "pass_criteria": "测试通过，确认源码与渲染输出中无交易流程入口关键词",
+                "from_criterion": "F-10 不存在下单/购买/成交确认按钮或订单状态字段"
+              }
+            ],
+            "depends_on": [
+              "W7-07"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W7-10",
+            "title": "编写提示模块与详情/会话页面集成测试",
+            "parent": "W7",
+            "kind": "integration",
+            "module": "M6",
+            "sources": [
+              "F-10",
+              "C6"
+            ],
+            "description": "新建 tests/m6/integration_notice.test.js，模拟商品详情页与会话页组装流程，调用渲染函数并断言固定提示在两种页面均出现且不可关闭，同时确认无下单/支付入口。",
+            "inputs": [],
+            "write_set": [
+              "tests/m6/integration_notice.test.js"
+            ],
+            "outputs": [
+              "tests/m6/integration_notice.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/m6/integration_notice.test.js"
+                ],
+                "pass_criteria": "集成测试通过，两种页面均含指定文案，dismissible 为 false，且无交易入口",
+                "from_criterion": "F-10 验收 9：任意详情页与会话页存在固定提示且无交易按钮"
+              }
+            ],
+            "depends_on": [
+              "W7-08",
+              "W7-09"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-01",
+            "title": "搭建端到端测试目录与共享测试夹具骨架",
+            "parent": "W8",
+            "kind": "scaffold",
+            "module": "M4",
+            "sources": [
+              "F-01",
+              "N-01"
+            ],
+            "description": "在 tests/e2e 下建立端到端测试基座：目录、共享夹具文件（构造甲校/乙校用户、商品、会话的工厂函数）与运行脚本说明。夹具只构造输入数据，不实现被测业务逻辑。完成定义：目录与夹具文件存在，node --test 可加载且无语法错误。",
+            "inputs": [
+              "C1",
+              "C2"
+            ],
+            "write_set": [
+              "tests/e2e/fixtures.js"
+            ],
+            "outputs": [
+              "tests/e2e/fixtures.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--check",
+                  "tests/e2e/fixtures.js"
+                ],
+                "pass_criteria": "文件语法检查通过，退出码为 0",
+                "from_criterion": "F-01 注册链路可被端到端测试驱动"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-02",
+            "title": "编写注册与身份声明端到端用例（验收 1）",
+            "parent": "W8",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-01",
+              "C1",
+              "N-01"
+            ],
+            "description": "编写端到端用例：新用户仅提供手机号与验证码、选择学校与身份后注册成功并进入本校首页；断言请求体不含学校邮箱与学号字段。消费 W2 的真实注册实现，不得在测试内重写注册逻辑。",
+            "inputs": [
+              "C1"
+            ],
+            "write_set": [
+              "tests/e2e/register.test.js"
+            ],
+            "outputs": [
+              "tests/e2e/register.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/e2e/register.test.js"
+                ],
+                "pass_criteria": "用例全部通过，注册成功返回 user_id 与 school_id，且无邮箱/学号字段参与",
+                "from_criterion": "验收 1（F-01，R-005/R-006）"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08",
+              "W5-08",
+              "W5-11",
+              "W6-04",
+              "W6-07",
+              "W6-17",
+              "W7-07",
+              "W8-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-03",
+            "title": "编写跨校可见性端到端用例（验收 2、3）",
+            "parent": "W8",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-02",
+              "F-05",
+              "C2",
+              "C4",
+              "N-01"
+            ],
+            "description": "编写端到端用例：甲校账号浏览列表/详情/搜索不出现乙校商品；乙校账号访问甲校商品详情返回不可见（403）；甲校用户搜索乙校同标题商品结果为空。消费 W3 过滤层与 W5 浏览检索真实实现。",
+            "inputs": [
+              "C2",
+              "C4"
+            ],
+            "write_set": [
+              "tests/e2e/cross-school.test.js"
+            ],
+            "outputs": [
+              "tests/e2e/cross-school.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/e2e/cross-school.test.js"
+                ],
+                "pass_criteria": "跨校访问断言 403、跨校搜索结果为空、列表与详情均不含他校商品，全部断言通过",
+                "from_criterion": "验收 2、3（F-02/F-05，R-007/X-002）"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08",
+              "W5-08",
+              "W5-11",
+              "W6-04",
+              "W6-07",
+              "W6-17",
+              "W7-07",
+              "W8-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-04",
+            "title": "编写商品发布与字段校验端到端用例（验收 4）",
+            "parent": "W8",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-03",
+              "C3",
+              "N-03"
+            ],
+            "description": "编写端到端用例：完整字段发布后商品出现在同校列表与「我的发布」；缺价格或缺图片时被拒并返回具体字段错误码 missing_price/missing_image。消费 W4 发布实现。",
+            "inputs": [
+              "C3"
+            ],
+            "write_set": [
+              "tests/e2e/publish.test.js"
+            ],
+            "outputs": [
+              "tests/e2e/publish.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/e2e/publish.test.js"
+                ],
+                "pass_criteria": "完整字段发布成功且可在列表与我的发布中查到；缺价格/缺图片分别返回对应错误码，断言全部通过",
+                "from_criterion": "验收 4（F-03，R-001）"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08",
+              "W5-08",
+              "W5-11",
+              "W6-04",
+              "W6-07",
+              "W6-17",
+              "W7-07",
+              "W8-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-05",
+            "title": "编写图片上传限制与回滚端到端用例（验收 5）",
+            "parent": "W8",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-04",
+              "C3",
+              "N-04",
+              "N-06"
+            ],
+            "description": "编写端到端用例：单张超过 5MB 或非 jpg/png 图片提交发布被拒，且数据库中不产生商品记录（整体回滚）。消费 W4 图片校验与回滚实现。",
+            "inputs": [
+              "C3"
+            ],
+            "write_set": [
+              "tests/e2e/image-upload.test.js"
+            ],
+            "outputs": [
+              "tests/e2e/image-upload.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/e2e/image-upload.test.js"
+                ],
+                "pass_criteria": "超限与格式不符均返回 image_too_large/image_format_invalid，且商品记录数为 0，断言全部通过",
+                "from_criterion": "验收 5（F-04）"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08",
+              "W5-08",
+              "W5-11",
+              "W6-04",
+              "W6-07",
+              "W6-17",
+              "W7-07",
+              "W8-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-06",
+            "title": "编写下架与发布者权限端到端用例（验收 6）",
+            "parent": "W8",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-06",
+              "C4",
+              "N-01"
+            ],
+            "description": "编写端到端用例：发布者下架后商品从同校列表与搜索中消失；非发布者调用编辑/下架返回 403 且详情 can_edit 为 false。消费 W5 详情与下架实现。",
+            "inputs": [
+              "C4"
+            ],
+            "write_set": [
+              "tests/e2e/off-shelf.test.js"
+            ],
+            "outputs": [
+              "tests/e2e/off-shelf.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/e2e/off-shelf.test.js"
+                ],
+                "pass_criteria": "下架后列表与搜索均查不到该商品；非发布者编辑/下架返回 403，断言全部通过",
+                "from_criterion": "验收 6（F-06，R-001）"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08",
+              "W5-08",
+              "W5-11",
+              "W6-04",
+              "W6-07",
+              "W6-17",
+              "W7-07",
+              "W8-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-07",
+            "title": "编写关键词搜索与排序端到端用例（验收 7）",
+            "parent": "W8",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-05",
+              "C4",
+              "N-05"
+            ],
+            "description": "编写端到端用例：本校用户搜索「自行车」命中标题含该词的在校商品，结果仅含本校在售商品且按发布时间倒序。消费 W5 检索实现。",
+            "inputs": [
+              "C4"
+            ],
+            "write_set": [
+              "tests/e2e/search.test.js"
+            ],
+            "outputs": [
+              "tests/e2e/search.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/e2e/search.test.js"
+                ],
+                "pass_criteria": "命中预期商品、结果不含他校与已下架商品、发布时间严格倒序，断言全部通过",
+                "from_criterion": "验收 7（F-05，R-002）"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08",
+              "W5-08",
+              "W5-11",
+              "W6-04",
+              "W6-07",
+              "W6-17",
+              "W7-07",
+              "W8-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-08",
+            "title": "编写私聊发起、消息与未读数端到端用例（验收 8）",
+            "parent": "W8",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-07",
+              "F-08",
+              "C5",
+              "N-02",
+              "N-03"
+            ],
+            "description": "编写端到端用例：买家两次点击「联系卖家」进入同一会话且会话数不增加；发送消息后卖家可见、未读数 +1，进入会话后清零；client_msg_id 重复提交只落一条。消费 W6 私聊实现。",
+            "inputs": [
+              "C5"
+            ],
+            "write_set": [
+              "tests/e2e/chat.test.js"
+            ],
+            "outputs": [
+              "tests/e2e/chat.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/e2e/chat.test.js"
+                ],
+                "pass_criteria": "两次发起会话 conversation_id 相同且会话数为 1；未读数先 +1 后清零；重复 client_msg_id 仅一条消息，断言全部通过",
+                "from_criterion": "验收 8（F-07/F-08，R-003）"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08",
+              "W5-08",
+              "W5-11",
+              "W6-04",
+              "W6-07",
+              "W6-17",
+              "W7-07",
+              "W8-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-09",
+            "title": "编写线下交易提示与无交易入口端到端用例（验收 9、10）",
+            "parent": "W8",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-10",
+              "F-06",
+              "C6",
+              "X-001",
+              "X-002",
+              "X-003"
+            ],
+            "description": "编写端到端用例：商品详情页与会话页均含固定文案「平台不提供下单与支付，请线下自行交易」且 dismissible 为 false；页面与接口中不存在下单、购买、成交确认按钮或订单状态字段，不存在支付与跨校市场入口。消费 W7 提示实现。",
+            "inputs": [
+              "C6"
+            ],
+            "write_set": [
+              "tests/e2e/notice.test.js"
+            ],
+            "outputs": [
+              "tests/e2e/notice.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/e2e/notice.test.js"
+                ],
+                "pass_criteria": "详情与会话页均返回固定文案且不可关闭；扫描页面与接口未发现下单/支付/成交确认/订单状态/跨校市场入口，断言全部通过",
+                "from_criterion": "验收 9、10（F-06/F-10，R-008/X-001/X-002/X-003）"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08",
+              "W5-08",
+              "W5-11",
+              "W6-04",
+              "W6-07",
+              "W6-17",
+              "W7-07",
+              "W8-01"
+            ],
+            "points": 1,
+            "priority": "P0",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          },
+          {
+            "code": "W8-10",
+            "title": "编写会话列表排序与展示端到端用例（验收 11）",
+            "parent": "W8",
+            "kind": "test",
+            "module": "M4",
+            "sources": [
+              "F-09",
+              "C5",
+              "N-02"
+            ],
+            "description": "编写端到端用例：新会话产生后出现在本人会话列表首位，并显示对方昵称、关联商品与最后一条消息。消费 W6 会话列表实现。",
+            "inputs": [
+              "C5"
+            ],
+            "write_set": [
+              "tests/e2e/conversation-list.test.js"
+            ],
+            "outputs": [
+              "tests/e2e/conversation-list.test.js"
+            ],
+            "acceptance": [
+              {
+                "cmd": [
+                  "node",
+                  "--test",
+                  "tests/e2e/conversation-list.test.js"
+                ],
+                "pass_criteria": "新会话位于列表首位，且包含对方昵称、关联商品与最后一条消息字段，断言全部通过",
+                "from_criterion": "验收 11（F-09）"
+              }
+            ],
+            "depends_on": [
+              "W1-06",
+              "W1-08",
+              "W2-08",
+              "W3-06",
+              "W3-08",
+              "W3-09",
+              "W4-08",
+              "W5-08",
+              "W5-11",
+              "W6-04",
+              "W6-07",
+              "W6-17",
+              "W7-07",
+              "W8-01"
+            ],
+            "points": 1,
+            "priority": "P1",
+            "role": "tester",
+            "budget": {
+              "max_tool_steps": 30,
+              "max_tokens": 1500000,
+              "max_seconds": 600
+            }
+          }
+        ],
+        "work_packages": [
+          {
+            "code": "W1",
+            "title": "工程骨架与测试基座",
+            "module": "M1",
+            "summary": "搭建前后端工程骨架、配置管理、数据库迁移框架与测试基座（单元/接口测试脚手架），为后续模块提供可运行的空壳与 CI 校验。",
+            "sources": [
+              "F-01",
+              "N-01"
+            ]
+          },
+          {
+            "code": "W2",
+            "title": "账号注册登录与身份声明",
+            "module": "M1",
+            "summary": "实现手机号+验证码注册登录、选择唯一所属学校与自我声明学生/校友，不采集学校邮箱与学号；输出用户身份与学校上下文接口 C1。",
+            "sources": [
+              "F-01",
+              "F-02",
+              "N-01",
+              "C1"
+            ]
+          },
+          {
+            "code": "W3",
+            "title": "同校查询过滤层",
+            "module": "M2",
+            "summary": "实现统一查询层，对商品列表、详情、检索与会话入口强制注入学校过滤，越权返回 403，建立按 school_id 的索引，提供接口 C2。",
+            "sources": [
+              "F-02",
+              "N-01",
+              "N-08",
+              "C2"
+            ]
+          },
+          {
+            "code": "W4",
+            "title": "商品发布与图片上传",
+            "module": "M3",
+            "summary": "实现商品字段校验与保存、图片 1–9 张且单张 ≤5MB 仅 jpg/png、上传失败整体回滚、client_request_id 发布幂等，提供接口 C3。",
+            "sources": [
+              "F-03",
+              "F-04",
+              "N-03",
+              "N-04",
+              "N-06",
+              "C3"
+            ]
+          },
+          {
+            "code": "W5",
+            "title": "商品浏览、详情与检索",
+            "module": "M4",
+            "summary": "实现本校在售列表、商品详情（含发布者昵称与所属学校、联系卖家入口）、关键词检索按发布时间倒序、我的发布与编辑下架权限控制，提供接口 C4。",
+            "sources": [
+              "F-05",
+              "F-06",
+              "N-05",
+              "C4"
+            ]
+          },
+          {
+            "code": "W6",
+            "title": "私聊会话与消息",
+            "module": "M5",
+            "summary": "实现按商品+买家复用会话（并发唯一约束）、文本消息收发与会话内自增序号、client_msg_id 去重、未读数清零、会话列表置首，实时通道不可用时降级下拉刷新，提供接口 C5。",
+            "sources": [
+              "F-07",
+              "F-08",
+              "F-09",
+              "N-02",
+              "N-03",
+              "N-04",
+              "C5"
+            ]
+          },
+          {
+            "code": "W7",
+            "title": "线下交易提示",
+            "module": "M6",
+            "summary": "在商品详情页与会话页接入不可关闭的固定文案「平台不提供下单与支付，请线下自行交易」，提供接口 C6，并确保无下单/支付/成交确认入口。",
+            "sources": [
+              "F-10",
+              "C6"
+            ]
+          },
+          {
+            "code": "W8",
+            "title": "端到端集成与验收",
+            "module": "M4",
+            "summary": "串联注册、发布、搜索、详情、私聊全链路，逐条跑通 11 条验收标准，覆盖跨校不可见、幂等、降级与提示文案的端到端验证。",
+            "sources": [
+              "F-01",
+              "F-02",
+              "F-03",
+              "F-04",
+              "F-05",
+              "F-06",
+              "F-07",
+              "F-08",
+              "F-09",
+              "F-10",
+              "N-01",
+              "N-02",
+              "N-03",
+              "N-04",
+              "N-05",
+              "N-06",
+              "N-08",
+              "C1",
+              "C2",
+              "C3",
+              "C4",
+              "C5",
+              "C6"
+            ]
+          }
+        ],
+        "notes": "",
+        "capacity": 600
+      },
+      "design": {
+        "chapters": [
+          "概述",
+          "模块",
+          "接口",
+          "数据",
+          "决策",
+          "预案",
+          "附录"
+        ],
+        "modules": [
+          {
+            "code": "M1",
+            "name": "账号与身份模块",
+            "responsibility": "提供手机号+验证码注册登录，注册时选择唯一所属学校并自我声明「学生/校友」；不采集学校邮箱与学号；对外提供当前登录用户的身份与所属学校上下文，供其他模块做同校过滤与权限判定。",
+            "sources": [
+              "F-01",
+              "F-02",
+              "R-004",
+              "R-005",
+              "R-006",
+              "N-01"
+            ],
+            "provides": [
+              "C1"
+            ],
+            "depends_on": [],
+            "data": [
+              "D1",
+              "D2"
+            ]
+          },
+          {
+            "code": "M2",
+            "name": "同校查询过滤层",
+            "responsibility": "作为统一查询层，对商品列表、详情、关键词检索与会话入口强制注入所属学校过滤条件，业务代码不得绕过；越权访问返回 403；商品与消息表按学校字段建立索引。",
+            "sources": [
+              "F-02",
+              "R-007",
+              "N-01",
+              "N-08"
+            ],
+            "provides": [
+              "C2"
+            ],
+            "depends_on": [
+              "M1"
+            ],
+            "data": [
+              "D3"
+            ]
+          },
+          {
+            "code": "M3",
+            "name": "商品发布与图片上传模块",
+            "responsibility": "校验并保存商品字段（标题、描述、价格、图片 1–9 张、分类、成色），校验图片单张 ≤5MB 且仅 jpg/png；图片上传失败整体回滚不落半成品；接受 client_request_id 实现发布幂等；发布后进入本校在售列表与本人「我的发布」。",
+            "sources": [
+              "F-03",
+              "F-04",
+              "R-001",
+              "N-03",
+              "N-04",
+              "N-06"
+            ],
+            "provides": [
+              "C3"
+            ],
+            "depends_on": [
+              "M1",
+              "M2"
+            ],
+            "data": [
+              "D4",
+              "D5"
+            ]
+          },
+          {
+            "code": "M4",
+            "name": "商品浏览与检索模块",
+            "responsibility": "提供本校在售商品列表、商品详情（含商品字段、发布者昵称与所属学校、「联系卖家」入口）与关键词检索（匹配标题与描述，仅本校在售，按发布时间倒序）；提供「我的发布」及发布者编辑、下架能力，下架后从列表与检索结果中消失，非发布者无编辑/下架入口。",
+            "sources": [
+              "F-05",
+              "F-06",
+              "R-001",
+              "R-002",
+              "R-007",
+              "N-05"
+            ],
+            "provides": [
+              "C4"
+            ],
+            "depends_on": [
+              "M1",
+              "M2",
+              "M3"
+            ],
+            "data": [
+              "D4",
+              "D5"
+            ]
+          },
+          {
+            "code": "M5",
+            "name": "私聊会话与消息模块",
+            "responsibility": "从商品详情「联系卖家」发起会话，会话按「商品+买家」维度复用（并发点击只建一个会话）；收发文本消息，按会话维度自增序号保证顺序，client_msg_id 去重；维护未读数并在打开会话时清零；提供本人会话列表（对方昵称、关联商品、最后一条消息，新会话置首）；实时通道不可用时支持下拉刷新拉取。",
+            "sources": [
+              "F-07",
+              "F-08",
+              "F-09",
+              "R-003",
+              "N-02",
+              "N-03",
+              "N-04"
+            ],
+            "provides": [
+              "C5"
+            ],
+            "depends_on": [
+              "M1",
+              "M2",
+              "M4"
+            ],
+            "data": [
+              "D6",
+              "D7"
+            ]
+          },
+          {
+            "code": "M6",
+            "name": "线下交易提示模块",
+            "responsibility": "在商品详情页与会话页提供不可关闭的固定文案「平台不提供下单与支付，请线下自行交易」；本模块仅输出该提示文案与不可关闭标记，不承载任何交易流程能力。",
+            "sources": [
+              "F-10",
+              "R-008"
+            ],
+            "provides": [
+              "C6"
+            ],
+            "depends_on": [],
+            "data": []
+          }
+        ],
+        "interfaces": [
+          {
+            "code": "C1",
+            "provider": "M1",
+            "consumers": [
+              "M2",
+              "M3",
+              "M4",
+              "M5"
+            ],
+            "inputs": [
+              {
+                "name": "phone",
+                "type": "string",
+                "required": true,
+                "description": "手机号"
+              },
+              {
+                "name": "sms_code",
+                "type": "string",
+                "required": true,
+                "description": "短信验证码"
+              },
+              {
+                "name": "school_id",
+                "type": "string",
+                "required": true,
+                "description": "注册时选择的所属学校"
+              },
+              {
+                "name": "identity_declaration",
+                "type": "string",
+                "required": true,
+                "description": "自我声明身份：student 或 alumni"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "user_id",
+                "type": "string",
+                "required": true,
+                "description": "用户唯一标识"
+              },
+              {
+                "name": "school_id",
+                "type": "string",
+                "required": true,
+                "description": "账号绑定的唯一所属学校"
+              },
+              {
+                "name": "identity_declaration",
+                "type": "string",
+                "required": true,
+                "description": "已声明的身份"
+              },
+              {
+                "name": "nickname",
+                "type": "string",
+                "required": true,
+                "description": "对外展示昵称"
+              }
+            ],
+            "errors": [
+              "invalid_sms_code",
+              "school_required",
+              "identity_required"
+            ]
+          },
+          {
+            "code": "C2",
+            "provider": "M2",
+            "consumers": [
+              "M3",
+              "M4",
+              "M5"
+            ],
+            "inputs": [
+              {
+                "name": "user_id",
+                "type": "string",
+                "required": true,
+                "description": "当前登录用户"
+              },
+              {
+                "name": "resource_school_id",
+                "type": "string",
+                "required": true,
+                "description": "被访问资源所属学校"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "allowed",
+                "type": "boolean",
+                "required": true,
+                "description": "是否同校可见"
+              },
+              {
+                "name": "school_filter",
+                "type": "string",
+                "required": true,
+                "description": "强制注入查询的学校过滤条件"
+              }
+            ],
+            "errors": [
+              "forbidden_cross_school"
+            ]
+          },
+          {
+            "code": "C3",
+            "provider": "M3",
+            "consumers": [
+              "M4"
+            ],
+            "inputs": [
+              {
+                "name": "client_request_id",
+                "type": "string",
+                "required": true,
+                "description": "发布幂等键"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "required": true,
+                "description": "商品标题"
+              },
+              {
+                "name": "description",
+                "type": "string",
+                "required": true,
+                "description": "商品描述"
+              },
+              {
+                "name": "price_cents",
+                "type": "integer",
+                "required": true,
+                "description": "价格，以分计"
+              },
+              {
+                "name": "images",
+                "type": "array",
+                "required": true,
+                "description": "1–9 张图片，单张 ≤5MB，仅 jpg/png"
+              },
+              {
+                "name": "category",
+                "type": "string",
+                "required": true,
+                "description": "分类"
+              },
+              {
+                "name": "condition",
+                "type": "string",
+                "required": true,
+                "description": "成色"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "item_id",
+                "type": "string",
+                "required": true,
+                "description": "商品 ID，重复提交返回同一 ID"
+              },
+              {
+                "name": "status",
+                "type": "string",
+                "required": true,
+                "description": "商品状态：on_sale"
+              }
+            ],
+            "errors": [
+              "missing_price",
+              "missing_image",
+              "image_too_large",
+              "image_format_invalid",
+              "upload_failed_rollback"
+            ]
+          },
+          {
+            "code": "C4",
+            "provider": "M4",
+            "consumers": [
+              "M5"
+            ],
+            "inputs": [
+              {
+                "name": "keyword",
+                "type": "string",
+                "required": false,
+                "description": "关键词，匹配标题与描述"
+              },
+              {
+                "name": "item_id",
+                "type": "string",
+                "required": false,
+                "description": "商品详情查询标识"
+              },
+              {
+                "name": "owner_scope",
+                "type": "string",
+                "required": false,
+                "description": "mine 表示查询本人「我的发布」"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "items",
+                "type": "array",
+                "required": true,
+                "description": "本校在售商品列表，按发布时间倒序"
+              },
+              {
+                "name": "item_detail",
+                "type": "object",
+                "required": false,
+                "description": "商品字段、发布者昵称与所属学校、是否本人发布"
+              },
+              {
+                "name": "can_edit",
+                "type": "boolean",
+                "required": false,
+                "description": "当前用户是否为发布者，决定编辑/下架入口"
+              }
+            ],
+            "errors": [
+              "forbidden_cross_school",
+              "item_not_found"
+            ]
+          },
+          {
+            "code": "C5",
+            "provider": "M5",
+            "consumers": [
+              "M4"
+            ],
+            "inputs": [
+              {
+                "name": "item_id",
+                "type": "string",
+                "required": true,
+                "description": "发起会话的商品"
+              },
+              {
+                "name": "buyer_id",
+                "type": "string",
+                "required": true,
+                "description": "买家用户标识"
+              },
+              {
+                "name": "client_msg_id",
+                "type": "string",
+                "required": false,
+                "description": "消息幂等键"
+              },
+              {
+                "name": "content",
+                "type": "string",
+                "required": false,
+                "description": "文本消息内容"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "conversation_id",
+                "type": "string",
+                "required": true,
+                "description": "会话 ID，商品+买家维度唯一"
+              },
+              {
+                "name": "messages",
+                "type": "array",
+                "required": false,
+                "description": "历史消息，含会话内自增序号"
+              },
+              {
+                "name": "unread_count",
+                "type": "integer",
+                "required": false,
+                "description": "未读数，打开会话后清零"
+              },
+              {
+                "name": "conversations",
+                "type": "array",
+                "required": false,
+                "description": "本人会话列表：对方昵称、关联商品、最后一条消息，新会话置首"
+              }
+            ],
+            "errors": [
+              "forbidden_cross_school",
+              "conversation_not_found",
+              "not_participant"
+            ]
+          },
+          {
+            "code": "C6",
+            "provider": "M6",
+            "consumers": [
+              "M4",
+              "M5"
+            ],
+            "inputs": [
+              {
+                "name": "page_type",
+                "type": "string",
+                "required": true,
+                "description": "页面类型：item_detail 或 conversation"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "notice_text",
+                "type": "string",
+                "required": true,
+                "description": "固定文案：平台不提供下单与支付，请线下自行交易"
+              },
+              {
+                "name": "dismissible",
+                "type": "boolean",
+                "required": true,
+                "description": "是否可关闭，固定为 false"
+              }
+            ],
+            "errors": []
+          }
+        ],
+        "data": [
+          {
+            "name": "D1",
+            "description": "用户账号：user_id、手机号（仅本人与后台可见）、昵称、所属学校 school_id、自我声明身份、注册时间"
+          },
+          {
+            "name": "D2",
+            "description": "学校字典：school_id、学校名称"
+          },
+          {
+            "name": "D3",
+            "description": "同校过滤索引：商品表与消息表按 school_id 建立索引，供统一查询层强制注入"
+          },
+          {
+            "name": "D4",
+            "description": "商品：item_id、school_id、发布者 user_id、标题、描述、价格（分）、分类、成色、状态（on_sale/off_shelf）、发布时间、client_request_id"
+          },
+          {
+            "name": "D5",
+            "description": "商品图片：item_id、图片序号、存储地址、格式（jpg/png）、大小"
+          },
+          {
+            "name": "D6",
+            "description": "会话：conversation_id、school_id、item_id、买家 user_id、卖家 user_id、最后一条消息摘要、创建时间；商品+买家维度唯一"
+          },
+          {
+            "name": "D7",
+            "description": "消息：conversation_id、会话内自增序号、发送者 user_id、内容、client_msg_id、发送时间、已读状态"
+          }
+        ],
+        "decisions": [
+          {
+            "id": "DEC-01",
+            "text": "同校过滤集中在 M2 统一查询层强制注入，商品与会话模块只能通过 C2 获取过滤条件，落实 N-08 与 R-007。"
+          },
+          {
+            "id": "DEC-02",
+            "text": "注册仅采集手机号、验证码、所属学校与自我声明身份，不设学校邮箱与学号字段，落实 R-005/R-006。"
+          },
+          {
+            "id": "DEC-03",
+            "text": "商品发布以 client_request_id 幂等，图片校验失败整体回滚，落实 N-03/N-04。"
+          },
+          {
+            "id": "DEC-04",
+            "text": "会话以「商品+买家」唯一约束保证并发点击只建一个会话，消息以会话内自增序号排序、client_msg_id 去重，落实 N-02/N-03 与 Q-02 预案。"
+          },
+          {
+            "id": "DEC-05",
+            "text": "线下交易提示由 M6 统一提供固定不可关闭文案，详情与会话页均引用，落实 F-10 与 R-008。"
+          }
+        ],
+        "contingencies": [
+          {
+            "code": "Q-01",
+            "plan": "F-08 消息收发与未读数、F-09 会话列表均为已批准 P0/P1 功能，本设计按本期实现；若后续裁决将 F-09 延后，仅移除 M5 的会话列表输出与对应验收，不影响消息收发与未读数。"
+          },
+          {
+            "code": "Q-02",
+            "plan": "会话表对（item_id, buyer_id）建唯一约束，并发创建时以唯一冲突捕获后返回已存在会话 ID，保证两次并发点击只建一个会话。"
+          }
+        ],
+        "appendix": "边界核对：本设计模块职责、接口字段与数据仅覆盖 F-01 至 F-10 与 N-01 至 N-08；M6 仅输出固定提示文案与不可关闭标记，不承载任何交易流程能力。"
+      }
+    }
+  },
+  "plan": {
+    "packages": [
+      {
+        "code": "W1",
+        "title": "工程骨架与测试基座",
+        "module": "M1",
+        "summary": "搭建前后端工程骨架、配置管理、数据库迁移框架与测试基座（单元/接口测试脚手架），为后续模块提供可运行的空壳与 CI 校验。",
+        "sources": [
+          "F-01",
+          "N-01"
+        ]
+      },
+      {
+        "code": "W2",
+        "title": "账号注册登录与身份声明",
+        "module": "M1",
+        "summary": "实现手机号+验证码注册登录、选择唯一所属学校与自我声明学生/校友，不采集学校邮箱与学号；输出用户身份与学校上下文接口 C1。",
+        "sources": [
+          "F-01",
+          "F-02",
+          "N-01",
+          "C1"
+        ]
+      },
+      {
+        "code": "W3",
+        "title": "同校查询过滤层",
+        "module": "M2",
+        "summary": "实现统一查询层，对商品列表、详情、检索与会话入口强制注入学校过滤，越权返回 403，建立按 school_id 的索引，提供接口 C2。",
+        "sources": [
+          "F-02",
+          "N-01",
+          "N-08",
+          "C2"
+        ]
+      },
+      {
+        "code": "W4",
+        "title": "商品发布与图片上传",
+        "module": "M3",
+        "summary": "实现商品字段校验与保存、图片 1–9 张且单张 ≤5MB 仅 jpg/png、上传失败整体回滚、client_request_id 发布幂等，提供接口 C3。",
+        "sources": [
+          "F-03",
+          "F-04",
+          "N-03",
+          "N-04",
+          "N-06",
+          "C3"
+        ]
+      },
+      {
+        "code": "W5",
+        "title": "商品浏览、详情与检索",
+        "module": "M4",
+        "summary": "实现本校在售列表、商品详情（含发布者昵称与所属学校、联系卖家入口）、关键词检索按发布时间倒序、我的发布与编辑下架权限控制，提供接口 C4。",
+        "sources": [
+          "F-05",
+          "F-06",
+          "N-05",
+          "C4"
+        ]
+      },
+      {
+        "code": "W6",
+        "title": "私聊会话与消息",
+        "module": "M5",
+        "summary": "实现按商品+买家复用会话（并发唯一约束）、文本消息收发与会话内自增序号、client_msg_id 去重、未读数清零、会话列表置首，实时通道不可用时降级下拉刷新，提供接口 C5。",
+        "sources": [
+          "F-07",
+          "F-08",
+          "F-09",
+          "N-02",
+          "N-03",
+          "N-04",
+          "C5"
+        ]
+      },
+      {
+        "code": "W7",
+        "title": "线下交易提示",
+        "module": "M6",
+        "summary": "在商品详情页与会话页接入不可关闭的固定文案「平台不提供下单与支付，请线下自行交易」，提供接口 C6，并确保无下单/支付/成交确认入口。",
+        "sources": [
+          "F-10",
+          "C6"
+        ]
+      },
+      {
+        "code": "W8",
+        "title": "端到端集成与验收",
+        "module": "M4",
+        "summary": "串联注册、发布、搜索、详情、私聊全链路，逐条跑通 11 条验收标准，覆盖跨校不可见、幂等、降级与提示文案的端到端验证。",
+        "sources": [
+          "F-01",
+          "F-02",
+          "F-03",
+          "F-04",
+          "F-05",
+          "F-06",
+          "F-07",
+          "F-08",
+          "F-09",
+          "F-10",
+          "N-01",
+          "N-02",
+          "N-03",
+          "N-04",
+          "N-05",
+          "N-06",
+          "N-08",
+          "C1",
+          "C2",
+          "C3",
+          "C4",
+          "C5",
+          "C6"
+        ]
+      }
+    ],
+    "tasks_count": 90,
+    "tasks_by_package": {
+      "W1": 10,
+      "W2": 10,
+      "W3": 10,
+      "W4": 10,
+      "W5": 12,
+      "W6": 18,
+      "W7": 10,
+      "W8": 10
+    }
+  },
+  "plan_errors": [],
+  "artifacts_plan_tasks": 90
+}

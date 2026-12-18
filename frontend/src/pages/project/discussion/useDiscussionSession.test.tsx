@@ -340,6 +340,30 @@ describe("useDiscussionSession", () => {
     expect(apiMock.discussionMessages).toHaveBeenLastCalledWith("s2", 2, "leader-1");
   });
 
+  it("hides stored dimension coverage warnings from the timeline", async () => {
+    apiMock.discussionMessages.mockImplementation(async (sessionId: string, after: number) => {
+      const all =
+        sessionId === "s1"
+          ? s1Messages
+          : [
+              makeMessage("s2", 1, "system", {
+                event: "dimension_coverage_warning",
+                text: "主责维度覆盖不完整：缺少 用户价值。",
+                missing: ["value"],
+              }),
+              makeMessage("s2", 2, "proposal", { proposal_id: "prop-2" }),
+            ];
+      return { items: all.filter((message) => message.seq > after) };
+    });
+    const { result } = renderHook(() => useDiscussionSession("p-1", "leader-1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const events = result.current.timeline
+      .filter((item) => item.type === "message")
+      .map((item) => item.message.payload?.event);
+    expect(events).not.toContain("dimension_coverage_warning");
+    expect(result.current.messages.map((message) => message.seq)).toEqual([1, 2]);
+  });
+
   it("closes the stream, cancels the reconnect timer and ignores messages after unmount", async () => {
     const { unmount } = renderHook(() => useDiscussionSession("p-1", "leader-1"));
     await waitFor(() => expect(apiMock.discussionReviews).toHaveBeenCalled());

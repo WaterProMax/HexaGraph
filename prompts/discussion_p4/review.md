@@ -53,7 +53,7 @@
   需求阶段不要求方案已经提供数据来源、技术实现路径、采购证明或实测结果。只要相关不确定性被写成上述闭环待定，`conflicts_closed_or_recorded` 就应通过；对数据来源、实时性、并发等前提的担忧应体现在 `feasibility` 分数或 `dissent_items`，不要用同一个未确认前提反复否决冲突门槛。
 - **非阻塞建议**：措辞优化、个人技术偏好、用户未要求的扩展功能，不构成硬门槛失败，不得因为作者没有采纳而反复否决。
 - `coverage` 不要求穷举所有设想；六部分齐全且覆盖用户要求的关键场景即可。`evidence_complete` 不要求每个假设都有外部证明；明确标注的假设和拟议验收目标不等于已经验证的事实。未经用户确认的假设不得覆盖用户的明确要求。
-- 每个 false 都必须在现有 `score_justification` 对应维度中写清门槛名、具体功能编号或段落、缺失或矛盾，以及可执行的最小修正。不要只写“未闭环”“依据不足”。不要添加新的 JSON 字段。
+- 每个 false 都必须在现有 `score_justification` 对应维度中写清门槛名、具体功能编号或段落、缺失或矛盾，以及可执行的最小修正。不要只写“未闭环”“依据不足”。除需求条件资料要求的证据字段外，不要添加其他 JSON 字段。
 
 判定示例：
 
@@ -67,9 +67,15 @@
 
 ## 输出格式
 
-只输出一个 JSON 对象，第一个字符是 `{`，最后一个字符是 `}`。不要 Markdown 围栏，不要解释文字，不要前后缀，不要注释，不要尾逗号。字段必须且只能包含以下四个键，`scores` 与 `score_justification` 的键必须完全一致：
+只输出一个 JSON 对象，第一个字符是 `{`，最后一个字符是 `}`。不要 Markdown 围栏，不要解释文字，不要前后缀，不要注释，不要尾逗号。历史会话只包含以下四个键；存在「需求完成条件与证据要求」资料时，还必须增加该节要求的 `boundary_version`、`condition_results`、`boundary_challenges`，除此之外不得增加字段。`scores` 与 `score_justification` 的键必须完全一致：
 
 `{"scores": {"value": 4, "feasibility": 3, "testability": 4, "clarity": 5}, "score_justification": {"value": "直接回应了期末周找座位的痛点，范围聚焦。", "feasibility": "依赖实时座位数据，资料没有说明数据来源，落地存在前提。", "testability": "F-01 与 F-02 的验收要点可观察，边界场景略少。", "clarity": "编号连续，本版不做与待定项分得清楚。"}, "hard_gate_results": {"coverage": true, "conflicts_closed_or_recorded": false, "evidence_complete": true}, "dissent_items": ["在是否支持跨校区查询上存在分歧：方案未说明数据来源，无法判断能否本版交付。"]}`
+
+## 需求条件证据（存在「需求完成条件与证据要求」资料时必须输出）
+
+先独立对照原始需求和用户补充，主动检查边界清单是否遗漏、误解、凭空增加要求，或把模型假设写成用户事实。发现这类问题时，用 `boundary_challenges` 写明条目、具体质疑、影响和是否需要用户裁决；不能只对着清单逐项勾选。
+
+除原有四个字段外，增加 `boundary_version`、`condition_results`、`boundary_challenges`。`condition_results` 对每个输入 C 恰好输出一项：`{"condition_id":"C-R-001","verdict":"pass | fail | insufficient | user_decision","evidence":[{"artifact_kind":"proposal","artifact_id":"被评方案ID","section":"具体章节","excerpt":"方案原文连续摘录"}],"rationale":"具体判断理由"}`。pass 必须给真实方案证据；fail/insufficient/user_decision 必须给具体理由。`boundary_challenges` 每项为 `{"item_id":"R-001","challenge":"具体质疑","severity":"blocking | non_blocking","requires_user":true,"evidence":"可选：新的用户原文或补充摘录"}`，没有则 []。不得以高分、其他条件通过或抽象描述代替某个 C 的证据；可质疑前置 Agent，但不得替用户确认需求。若某 Q 已由可核验的用户补充回答，不要用重复旧质疑重新打开；只有发现新的实质冲突时，才在 evidence 中引用新的用户原文/补充证据。
 
 ## 禁止事项
 

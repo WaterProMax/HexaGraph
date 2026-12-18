@@ -4,12 +4,18 @@ from pathlib import Path
 
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.storage.models import Base
 
 
 def make_engine(url: str) -> AsyncEngine:
-    engine = create_async_engine(url, future=True)
+    # SQLite files are local and short-lived sessions dominate this workbench.
+    # A pooled connection left open by an abandoned event loop/test process can
+    # later be garbage-collected while another connection is closing, which
+    # deadlocks sqlite's WAL close path across threads.  Closing each connection
+    # at session exit keeps ownership explicit and deterministic.
+    engine = create_async_engine(url, future=True, poolclass=NullPool)
 
     @event.listens_for(engine.sync_engine, "connect")
     def _on_connect(dbapi_conn, _connection_record):  # type: ignore[no-untyped-def]

@@ -192,11 +192,19 @@ async def _create_session(
         "requirement_snapshot": "做一个期末周自习座位预约系统",
     }
     body.update(overrides)
-    return await client.post(
+    response = await client.post(
         f"/api/projects/{project_id}/discussion-sessions",
         json=body,
         headers=_headers(leader),
     )
+    if response.status_code == 201:
+        bench = client._transport.app.state.workbench
+        async with bench.db_session() as db:
+            store = DiscussionSessionStore(db)
+            record = await store.get_locked(response.json()["session_id"])
+            await store.save(record.model_copy(update={"protocol_version": 1}))
+            await db.commit()
+    return response
 
 
 async def _setup(
@@ -835,7 +843,7 @@ async def test_two_bot_advisory_marks_mode_and_submits_after_one_round(app) -> N
 
 
 @pytest.mark.asyncio
-async def test_grouping_freezes_execution_snapshot_and_warns_dimension_gaps(app) -> None:
+async def test_grouping_freezes_execution_snapshot_without_dimension_warning(app) -> None:
     bench = app.state.workbench
     provider = app.state.provider
     client, bots, _project_id, session_id = await _setup(app, ["Leader", "Alice"])
@@ -853,7 +861,7 @@ async def test_grouping_freezes_execution_snapshot_and_warns_dimension_gaps(app)
         assert set(snapshot["participants"]) == set(bots)
         assert snapshot["participants"][bots[0]]["role_template"] == "developer"
         assert snapshot["participants"][bots[0]]["primary_dimension"] == "clarity"
-        assert snapshot["prompts"]["leader_synthesis.md"]["version"] == 2
+        assert snapshot["prompts"]["leader_synthesis.md"]["version"] == 5
         assert len(snapshot["prompts"]["leader_synthesis.md"]["sha256"]) == 64
         assert "需求规格综合与自查" in snapshot["prompts"]["leader_synthesis.md"]["text"]
         assert set(record.tokens_by_phase) >= {
@@ -873,14 +881,10 @@ async def test_grouping_freezes_execution_snapshot_and_warns_dimension_gaps(app)
         assert reread.execution_snapshot["participants"][bots[1]] == frozen
 
         messages = await _messages(bench, session_id)
-        warnings = [
-            message
+        assert not any(
+            message["payload"].get("event") == "dimension_coverage_warning"
             for message in messages
-            if message["payload"].get("event") == "dimension_coverage_warning"
-        ]
-        assert len(warnings) == 1
-        assert "value" in warnings[0]["payload"]["missing"]
-        assert warnings[0]["payload"]["fallback"]
+        )
     finally:
         await client.aclose()
 

@@ -105,7 +105,13 @@ async def _setup(app, names: list[str]):
         headers=_headers(bots[0]),
     )
     assert res.status_code == 201, res.text
-    return client, bots, project_id, res.json()["session_id"]
+    session_id = res.json()["session_id"]
+    async with bench.db_session() as db:
+        store = DiscussionSessionStore(db)
+        record = await store.get_locked(session_id)
+        await store.save(record.model_copy(update={"protocol_version": 1}))
+        await db.commit()
+    return client, bots, project_id, session_id
 
 
 async def _get(bench, session_id: str):

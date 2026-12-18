@@ -1,0 +1,4451 @@
+{
+  "session_id": "18f7b159-cdbc-484a-aadb-5a658943b1c2",
+  "project": "75f348b8-0574-46f3-ae19-766e15bcd387",
+  "leader_bot": "291a8958-1787-4658-b9e1-57236f62bd02",
+  "model_run": "real dashscope / deepseek-v4.1-flash-1017",
+  "purpose": "真实进程重启恢复（终审首位评委已落盘后中断）",
+  "initial": {
+    "message_count": 12,
+    "status": "converged_pending_human",
+    "paused": false,
+    "tokens_used": 103086,
+    "tokens_by_phase": {
+      "clarification": 4868,
+      "proposal": 13626,
+      "review": 21346,
+      "synthesis": 41529,
+      "post_review": 21717
+    },
+    "checkpoint": {
+      "synthesis_attempts": 2,
+      "synthesis_stage": "ready_for_human",
+      "synthesis_draft": {
+        "round": 1,
+        "spec": "## 概述\n\n本规格定义一个面向单人、单设备使用的极简个人待办事项网页：用户输入文字点击“添加”新增任务，通过复选框在已完成与未完成之间切换，点击“删除”直接移除任务且无撤销与确认弹窗；任务文本创建后不可编辑，任务仅含任务文本与完成状态两个字段，按创建顺序自上而下显示，空文本（含纯空白）不能添加，数据仅保存在浏览器 localStorage。本版边界为纯前端静态单页，不含登录、后端、云同步、协作与提醒推送。\n\n## 功能列表\n\n- F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-01、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-01。\n- F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-02、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-02。\n- F-03 完成状态切换：每条任务前的复选框点击后在已完成与未完成之间双向切换，列表项视觉随之变化（如勾选态加删除线）。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-03、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-03。\n- F-04 直接删除：每条任务的“删除”按钮点击后该任务立即从列表消失，无确认弹窗、无撤销入口、无删除后提示条。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-04、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-04。\n- F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-05、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-05。\n- F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-06、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-07。\n- F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-07、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-06。\n- F-08 存储异常降级与提示：写入 localStorage 失败（配额超限、隐私模式禁用、setItem 抛异常）时保留内存中的任务列表与完成状态，界面提示一次，不静默丢数据；读取到损坏或非数组 JSON 时按空列表启动并提示一次，不阻塞新增、切换、删除操作。来源：争议（评审对 F-07 失败路径提出的待处理意见，已在本版给出具体处理）。\n\n## 本版不做\n\n- 不做登录、账号体系。\n- 不做后端服务与任何接口。\n- 不做云同步、跨设备同步。\n- 不做协作、共享、多人使用。\n- 不做提醒、通知、推送。\n- 不做任务文本编辑、撤销删除、删除确认弹窗。\n- 不做排序调整、筛选、搜索、拖拽、置顶、分类、标签、截止时间、优先级、备注等额外字段与视图。\n- 不做多标签页实时同步与一致性保证。\n- 不做数据导入导出与备份。\n\n## 验收标准\n\n1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。\n2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。\n3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。\n4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。\n5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。\n6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。\n7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。\n8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。\n9. 给定 localStorage 写入失败（如配额超限或隐私模式禁用），当执行新增、切换或删除，则内存中的列表按操作结果更新，界面出现一次提示，任务不静默丢失；给定存储值为损坏或非数组 JSON，当加载页面，则以空列表启动并提示一次，此后新增、切换、删除仍可用（F-08）。\n10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。\n11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。\n\n需求覆盖追踪：\n\n- R-001 新增任务：对应 F-01，验收第 1 条；来源：用户原始需求。\n- R-002 完成状态切换：对应 F-03，验收第 3 条；来源：用户原始需求。\n- R-003 直接删除且无撤销无确认：对应 F-04，验收第 4 条；来源：用户原始需求。\n- R-004 任务文本创建后不可编辑：对应 F-05，验收第 5、11 条；来源：用户原始需求。\n- R-005 仅任务文本与完成状态两个字段：对应 F-05、F-07，验收第 11 条；来源：用户原始需求。\n- R-006 按创建顺序显示：对应 F-06，验收第 6 条；来源：用户原始需求。\n- R-007 空文本不能添加：对应 F-02，验收第 2 条；来源：用户原始需求。\n- R-008 仅用 localStorage 保存：对应 F-07、F-08，验收第 7、8、9 条；来源：用户原始需求。\n- X-001 不做登录：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-002 不做后端：见“本版不做”，验收第 8 条（无网络请求）；来源：用户原始需求。\n- X-003 不做云同步：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-004 不做协作：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-005 不做提醒推送：见“本版不做”，验收第 10 条；来源：用户原始需求。\n\n## 非功能需求\n\n- 兼容性：支持当前主流桌面与移动浏览器最新两个大版本；localStorage 不可用时页面仍可操作但不持久，并按 F-08 在界面提示。\n- 数据量：按数百条任务量级设计，整表重写成本可接受，渲染与操作无明显卡顿（以人工观察为准）。\n- 隐私与权限：数据仅存于本机浏览器，不发起任何网络请求，不采集、不上传。\n- 可访问性：复选框使用原生 `input[type=checkbox]` 并关联文本标签，“删除”按钮有可读文本，键盘可完成新增、切换、删除。\n- 可维护性：单页静态资源（HTML/CSS/JS）交付，无构建依赖即可打开运行，代码内区分状态变更与持久化两处逻辑。\n\n## 还没定的问题\n\n无。",
+        "verdict": {
+          "ok": true,
+          "reason": "已核对：六个二级标题齐全，功能编号 F-01 至 F-08 连续，Feature Inventory 中两份方案的 F-01 至 F-07 均有落点（F-01/F-02/F-03/F-04/F-05 合并双来源，F-06 合并 Jzy 的 F-06 与 Lsz 的 F-07，F-07 合并 Jzy 的 F-07 与 Lsz 的 F-06），评审对 F-07 失败路径的意见已由 F-08 与验收第 9 条具体处理，故未列入未解决分歧；R/X 全部在正文出现并逐项追踪。",
+          "dissent_items": [],
+          "requirement_trace": [
+            {
+              "item_id": "R-001",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-01 与验收第 1 条对应 R-001。"
+            },
+            {
+              "item_id": "R-002",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-03 与验收第 3 条对应 R-002。"
+            },
+            {
+              "item_id": "R-003",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-04 与验收第 4 条对应 R-003。"
+            },
+            {
+              "item_id": "R-004",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05 与验收第 5、11 条对应 R-004。"
+            },
+            {
+              "item_id": "R-005",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05、F-07 与验收第 11 条限定仅两个字段。"
+            },
+            {
+              "item_id": "R-006",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-06 与验收第 6 条对应 R-006。"
+            },
+            {
+              "item_id": "R-007",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-02 与验收第 2 条对应 R-007。"
+            },
+            {
+              "item_id": "R-008",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-07、F-08 与验收第 7、8、9 条对应 R-008。"
+            },
+            {
+              "item_id": "X-001",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除登录，验收第 10 条检查无登录入口。"
+            },
+            {
+              "item_id": "X-002",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除后端，验收第 8 条确认无网络请求。"
+            },
+            {
+              "item_id": "X-003",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除云同步，验收第 10 条检查无同步入口。"
+            },
+            {
+              "item_id": "X-004",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除协作，验收第 10 条检查无协作入口。"
+            },
+            {
+              "item_id": "X-005",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除提醒推送，验收第 10 条检查无通知设置。"
+            }
+          ],
+          "trace_diagnostics": [],
+          "trace_diagnostics_version": 1
+        },
+        "boundary_version": 1,
+        "synthesis_attempt": 2
+      },
+      "lint_report": {
+        "ok": true,
+        "issues": [],
+        "feature_map": {
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-06": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-02": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-06": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-02": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-05": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-05": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-07": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-07": [
+            "功能列表"
+          ]
+        },
+        "uncovered_features": []
+      },
+      "post_review_verdicts": {
+        "binding": {
+          "body_sha256": "910fc816aad0ffcd6f70f28689850fba8d3a30d16a18abf031fadb804f7f2d12",
+          "boundary_version": 1,
+          "round": 1,
+          "reviewer_ids": [
+            "3de6d99d-eb5b-42a3-bf84-3518e92aeada",
+            "5e77589e-6896-4793-8f19-aa32844318cd"
+          ]
+        },
+        "reviewers": {
+          "5e77589e-6896-4793-8f19-aa32844318cd": {
+            "reviewer_bot_id": "5e77589e-6896-4793-8f19-aa32844318cd",
+            "approved": true,
+            "blocking_issues": [],
+            "non_blocking_notes": [
+              "F-08 是对评审提出的存储失败路径的处理，属于对既有 localStorage 需求（R-008）的健壮性细化，不是提案外核心功能；建议在功能列表来源处标注其派生自 R-008，避免被误读为范围扩张。",
+              "验收第 8 条要求 localStorage 仅存在本应用一个键，若同域下存在其他应用数据可能难以满足；建议限定为“本应用写入的键”，不影响本轮判定。"
+            ],
+            "dimension_verdicts": {
+              "feasibility": "pass",
+              "testability": "pass"
+            },
+            "summary": "终稿完整覆盖 R-001~R-008 与 X-001~X-005，内部一致、验收可判定，可交付审批。",
+            "boundary_version": 1,
+            "condition_results": [
+              {
+                "condition_id": "C-R-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+                  }
+                ],
+                "rationale": "验收第 1 条与 F-01 明确覆盖新增交互。"
+              },
+              {
+                "condition_id": "C-R-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+                  }
+                ],
+                "rationale": "验收第 3 条覆盖双向切换与视觉变化。"
+              },
+              {
+                "condition_id": "C-R-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+                  }
+                ],
+                "rationale": "验收第 4 条明确立即删除且无撤销无确认。"
+              },
+              {
+                "condition_id": "C-R-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。"
+                  }
+                ],
+                "rationale": "F-05 与验收第 5 条同时覆盖界面与数据层不可编辑。"
+              },
+              {
+                "condition_id": "C-R-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+                  }
+                ],
+                "rationale": "验收第 11 条给出仅两字段的数据结构判定。"
+              },
+              {
+                "condition_id": "C-R-006",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+                  }
+                ],
+                "rationale": "验收第 6 条验证创建顺序且刷新后保持。"
+              },
+              {
+                "condition_id": "C-R-007",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+                  }
+                ],
+                "rationale": "验收第 2 条覆盖空串与纯空白输入。"
+              },
+              {
+                "condition_id": "C-R-008",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "F-07 与验收第 7、8 条覆盖仅用 localStorage 及刷新恢复。"
+              },
+              {
+                "condition_id": "C-X-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做登录、账号体系。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做后端服务与任何接口。"
+                  }
+                ],
+                "rationale": "排除项明确，并有验收第 8 条无网络请求佐证。"
+              },
+              {
+                "condition_id": "C-X-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做云同步、跨设备同步。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做协作、共享、多人使用。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做提醒、通知、推送。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-A-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变。"
+                  }
+                ],
+                "rationale": "假设 A-001 已在 F-02 与验收第 2 条落实。"
+              },
+              {
+                "condition_id": "C-A-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "假设 A-002 由验收第 7 条落实。"
+              },
+              {
+                "condition_id": "C-A-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+                  }
+                ],
+                "rationale": "假设 A-003 在 F-06 与验收第 6 条落实。"
+              }
+            ],
+            "boundary_challenges": []
+          },
+          "3de6d99d-eb5b-42a3-bf84-3518e92aeada": {
+            "reviewer_bot_id": "3de6d99d-eb5b-42a3-bf84-3518e92aeada",
+            "approved": true,
+            "blocking_issues": [],
+            "non_blocking_notes": [
+              "验收第11条要求“无 id 字段”，但删除与状态切换通常需要某种定位手段；终稿未说明如何在不引入额外字段的前提下定位任务，建议实现时明确（例如以数组下标定位），不影响验收判定。",
+              "F-08 的存储异常降级与提示来自评审争议而非用户原始需求，属合理补充，未超出用户排除项范围。"
+            ],
+            "dimension_verdicts": {
+              "feasibility": "pass",
+              "testability": "pass"
+            },
+            "summary": "终稿覆盖全部原始需求与排除项，内部一致、验收可判定，可交付审批。",
+            "boundary_version": 1,
+            "condition_results": [
+              {
+                "condition_id": "C-R-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+                  }
+                ],
+                "rationale": "功能 F-01 与验收第1条明确覆盖新增交互。"
+              },
+              {
+                "condition_id": "C-R-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+                  }
+                ],
+                "rationale": "验收第3条覆盖双向切换与视觉变化。"
+              },
+              {
+                "condition_id": "C-R-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+                  }
+                ],
+                "rationale": "验收第4条明确立即删除且无撤销无确认。"
+              },
+              {
+                "condition_id": "C-R-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+                  }
+                ],
+                "rationale": "F-05 与验收第5条同时覆盖界面与数据层不可编辑。"
+              },
+              {
+                "condition_id": "C-R-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+                  }
+                ],
+                "rationale": "验收第11条与第8条给出 {text, done} 数组结构，字段仅两项。"
+              },
+              {
+                "condition_id": "C-R-006",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+                  }
+                ],
+                "rationale": "验收第6条覆盖创建顺序及刷新后保持。"
+              },
+              {
+                "condition_id": "C-R-007",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+                  }
+                ],
+                "rationale": "验收第2条覆盖空串与纯空白输入。"
+              },
+              {
+                "condition_id": "C-R-008",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "F-07 与验收第7、8条给出 localStorage 写入与刷新恢复验证。"
+              },
+              {
+                "condition_id": "C-X-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做登录、账号体系。"
+                  }
+                ],
+                "rationale": "排除项明确列出，验收第10条可核验。"
+              },
+              {
+                "condition_id": "C-X-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做后端服务与任何接口。"
+                  }
+                ],
+                "rationale": "排除项明确，验收第8条以网络面板无请求核验。"
+              },
+              {
+                "condition_id": "C-X-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做云同步、跨设备同步。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做协作、共享、多人使用。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做提醒、通知、推送。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-A-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变。"
+                  }
+                ],
+                "rationale": "假设 A-001 以去空白规则与验收第2条落实。"
+              },
+              {
+                "condition_id": "C-A-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+                  }
+                ],
+                "rationale": "假设 A-002 由 F-07 与验收第7条落实。"
+              },
+              {
+                "condition_id": "C-A-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+                  }
+                ],
+                "rationale": "假设 A-003 由 F-06 与验收第6条落实。"
+              }
+            ],
+            "boundary_challenges": []
+          }
+        }
+      }
+    },
+    "decision_body_sha256": "895b639e26c9a0015489f7bf0ebbd786b5ec98a6b3ea58c93a639e84ba40f265",
+    "final_report_ready": true,
+    "final_report": {
+      "protocol_version": 2,
+      "boundary_version": 1,
+      "round": 1,
+      "stage": "final_spec",
+      "ready": true,
+      "items": [
+        {
+          "condition_id": "C-R-001",
+          "item_id": "R-001",
+          "kind": "R",
+          "requirement": "提供个人待办事项网页，用户输入文字后点击“添加”按钮新增一条任务。",
+          "question": "方案与验收标准是否说明：输入非空文本并点击“添加”后，列表新增一条对应任务？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+            }
+          ],
+          "reasons": [
+            "验收第 1 条与 F-01 明确覆盖新增交互。",
+            "功能 F-01 与验收第1条明确覆盖新增交互。"
+          ]
+        },
+        {
+          "condition_id": "C-R-002",
+          "item_id": "R-002",
+          "kind": "R",
+          "requirement": "每条任务提供复选框，点击可在“已完成”与“未完成”两种状态之间切换。",
+          "question": "验收标准是否覆盖复选框在已完成与未完成之间双向切换，且界面状态随之变化？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+            }
+          ],
+          "reasons": [
+            "验收第 3 条覆盖双向切换与视觉变化。",
+            "验收第3条覆盖双向切换与视觉变化。"
+          ]
+        },
+        {
+          "condition_id": "C-R-003",
+          "item_id": "R-003",
+          "kind": "R",
+          "requirement": "每条任务提供“删除”操作，点击后直接删除该任务，不提供撤销，也不弹出确认弹窗。",
+          "question": "验收标准是否明确点击“删除”后任务立即消失，且全程无撤销入口、无确认弹窗？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+            }
+          ],
+          "reasons": [
+            "验收第 4 条明确立即删除且无撤销无确认。",
+            "验收第4条明确立即删除且无撤销无确认。"
+          ]
+        },
+        {
+          "condition_id": "C-R-004",
+          "item_id": "R-004",
+          "kind": "R",
+          "requirement": "任务文本在创建后不可编辑。",
+          "question": "方案是否说明任务文本创建后无任何编辑入口（界面与数据层均不可修改文本）？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+            }
+          ],
+          "reasons": [
+            "F-05 与验收第 5 条同时覆盖界面与数据层不可编辑。",
+            "F-05 与验收第5条同时覆盖界面与数据层不可编辑。"
+          ]
+        },
+        {
+          "condition_id": "C-R-005",
+          "item_id": "R-005",
+          "kind": "R",
+          "requirement": "任务除任务文本与完成状态外不包含其他字段。",
+          "question": "方案是否给出任务数据结构，且字段仅含任务文本与完成状态？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+            }
+          ],
+          "reasons": [
+            "验收第 11 条给出仅两字段的数据结构判定。",
+            "验收第11条与第8条给出 {text, done} 数组结构，字段仅两项。"
+          ]
+        },
+        {
+          "condition_id": "C-R-006",
+          "item_id": "R-006",
+          "kind": "R",
+          "requirement": "任务按创建顺序显示。",
+          "question": "验收标准是否验证新增任务按创建顺序排列，且顺序在刷新后保持不变？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+            }
+          ],
+          "reasons": [
+            "验收第 6 条验证创建顺序且刷新后保持。",
+            "验收第6条覆盖创建顺序及刷新后保持。"
+          ]
+        },
+        {
+          "condition_id": "C-R-007",
+          "item_id": "R-007",
+          "kind": "R",
+          "requirement": "空文本不能添加为任务。",
+          "question": "验收标准是否包含空文本（含纯空白）点击“添加”时任务不被创建？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+            }
+          ],
+          "reasons": [
+            "验收第 2 条覆盖空串与纯空白输入。",
+            "验收第2条覆盖空串与纯空白输入。"
+          ]
+        },
+        {
+          "condition_id": "C-R-008",
+          "item_id": "R-008",
+          "kind": "R",
+          "requirement": "数据仅使用浏览器 localStorage 保存。",
+          "question": "方案是否说明数据仅写入浏览器 localStorage，并提供刷新后数据恢复的验证方式？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+            }
+          ],
+          "reasons": [
+            "F-07 与验收第 7、8 条覆盖仅用 localStorage 及刷新恢复。",
+            "F-07 与验收第7、8条给出 localStorage 写入与刷新恢复验证。"
+          ]
+        },
+        {
+          "condition_id": "C-X-001",
+          "item_id": "X-001",
+          "kind": "X",
+          "requirement": "不做登录功能。",
+          "question": "方案是否确认不含任何登录或账号体系？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做登录、账号体系。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做登录、账号体系。"
+            }
+          ],
+          "reasons": [
+            "排除项明确列出。",
+            "排除项明确列出，验收第10条可核验。"
+          ]
+        },
+        {
+          "condition_id": "C-X-002",
+          "item_id": "X-002",
+          "kind": "X",
+          "requirement": "不做后端服务。",
+          "question": "方案是否确认交付为纯前端页面，无后端服务与接口？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做后端服务与任何接口。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做后端服务与任何接口。"
+            }
+          ],
+          "reasons": [
+            "排除项明确，并有验收第 8 条无网络请求佐证。",
+            "排除项明确，验收第8条以网络面板无请求核验。"
+          ]
+        },
+        {
+          "condition_id": "C-X-003",
+          "item_id": "X-003",
+          "kind": "X",
+          "requirement": "不做云同步。",
+          "question": "方案是否确认不含云同步或跨设备同步能力？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做云同步、跨设备同步。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做云同步、跨设备同步。"
+            }
+          ],
+          "reasons": [
+            "排除项明确列出。",
+            "排除项明确列出。"
+          ]
+        },
+        {
+          "condition_id": "C-X-004",
+          "item_id": "X-004",
+          "kind": "X",
+          "requirement": "不做协作功能。",
+          "question": "方案是否确认不含协作、共享或多人使用功能？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做协作、共享、多人使用。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做协作、共享、多人使用。"
+            }
+          ],
+          "reasons": [
+            "排除项明确列出。",
+            "排除项明确列出。"
+          ]
+        },
+        {
+          "condition_id": "C-X-005",
+          "item_id": "X-005",
+          "kind": "X",
+          "requirement": "不做提醒推送。",
+          "question": "方案是否确认不含提醒、通知或推送功能？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做提醒、通知、推送。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做提醒、通知、推送。"
+            }
+          ],
+          "reasons": [
+            "排除项明确列出。",
+            "排除项明确列出。"
+          ]
+        },
+        {
+          "condition_id": "C-A-001",
+          "item_id": "A-001",
+          "kind": "A",
+          "requirement": "假设“空文本”指去除首尾空白后为空的输入；纯空白输入同样不允许添加。",
+          "question": "方案是否以可核验证据处理 A-001：假设“空文本”指去除首尾空白后为空的输入；纯空白输入同样不允许添加。",
+          "blocking": false,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变。"
+            }
+          ],
+          "reasons": [
+            "假设 A-001 已在 F-02 与验收第 2 条落实。",
+            "假设 A-001 以去空白规则与验收第2条落实。"
+          ]
+        },
+        {
+          "condition_id": "C-A-002",
+          "item_id": "A-002",
+          "kind": "A",
+          "requirement": "假设页面刷新或重新打开后，从 localStorage 恢复任务列表及完成状态，并保持创建顺序。",
+          "question": "方案是否以可核验证据处理 A-002：假设页面刷新或重新打开后，从 localStorage 恢复任务列表及完成状态，并保持创建顺序。",
+          "blocking": false,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+            }
+          ],
+          "reasons": [
+            "假设 A-002 由验收第 7 条落实。",
+            "假设 A-002 由 F-07 与验收第7条落实。"
+          ]
+        },
+        {
+          "condition_id": "C-A-003",
+          "item_id": "A-003",
+          "kind": "A",
+          "requirement": "假设“创建顺序”以列表自上而下的追加顺序呈现，新任务追加在末尾。",
+          "question": "方案是否以可核验证据处理 A-003：假设“创建顺序”以列表自上而下的追加顺序呈现，新任务追加在末尾。",
+          "blocking": false,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+            }
+          ],
+          "reasons": [
+            "假设 A-003 在 F-06 与验收第 6 条落实。",
+            "假设 A-003 由 F-06 与验收第6条落实。"
+          ]
+        }
+      ],
+      "blocking_item_ids": [],
+      "user_decisions": [],
+      "post_review_blocked": false,
+      "post_review_issues": [],
+      "scope_safety_issues": [],
+      "scope_revalidation_required": false,
+      "generated_at": "2026-12-18T02:58:21.156539+00:00",
+      "decision_body_sha256": "910fc816aad0ffcd6f70f28689850fba8d3a30d16a18abf031fadb804f7f2d12"
+    }
+  },
+  "request_changes": {
+    "status": "converged_pending_human",
+    "decision_package": false,
+    "checkpoint": {
+      "synthesis_attempts": 0,
+      "synthesis_stage": "synthesizing",
+      "synthesis_draft": {
+        "round": 1,
+        "spec": "## 概述\n\n本规格定义一个面向单人、单设备使用的极简个人待办事项网页：用户输入文字点击“添加”新增任务，通过复选框在已完成与未完成之间切换，点击“删除”直接移除任务且无撤销与确认弹窗；任务文本创建后不可编辑，任务仅含任务文本与完成状态两个字段，按创建顺序自上而下显示，空文本（含纯空白）不能添加，数据仅保存在浏览器 localStorage。本版边界为纯前端静态单页，不含登录、后端、云同步、协作与提醒推送。\n\n## 功能列表\n\n- F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-01、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-01。\n- F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-02、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-02。\n- F-03 完成状态切换：每条任务前的复选框点击后在已完成与未完成之间双向切换，列表项视觉随之变化（如勾选态加删除线）。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-03、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-03。\n- F-04 直接删除：每条任务的“删除”按钮点击后该任务立即从列表消失，无确认弹窗、无撤销入口、无删除后提示条。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-04、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-04。\n- F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-05、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-05。\n- F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-06、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-07。\n- F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-07、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-06。\n- F-08 存储异常降级与提示：写入 localStorage 失败（配额超限、隐私模式禁用、setItem 抛异常）时保留内存中的任务列表与完成状态，界面提示一次，不静默丢数据；读取到损坏或非数组 JSON 时按空列表启动并提示一次，不阻塞新增、切换、删除操作。来源：争议（评审对 F-07 失败路径提出的待处理意见，已在本版给出具体处理）。\n\n## 本版不做\n\n- 不做登录、账号体系。\n- 不做后端服务与任何接口。\n- 不做云同步、跨设备同步。\n- 不做协作、共享、多人使用。\n- 不做提醒、通知、推送。\n- 不做任务文本编辑、撤销删除、删除确认弹窗。\n- 不做排序调整、筛选、搜索、拖拽、置顶、分类、标签、截止时间、优先级、备注等额外字段与视图。\n- 不做多标签页实时同步与一致性保证。\n- 不做数据导入导出与备份。\n\n## 验收标准\n\n1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。\n2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。\n3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。\n4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。\n5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。\n6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。\n7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。\n8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。\n9. 给定 localStorage 写入失败（如配额超限或隐私模式禁用），当执行新增、切换或删除，则内存中的列表按操作结果更新，界面出现一次提示，任务不静默丢失；给定存储值为损坏或非数组 JSON，当加载页面，则以空列表启动并提示一次，此后新增、切换、删除仍可用（F-08）。\n10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。\n11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。\n\n需求覆盖追踪：\n\n- R-001 新增任务：对应 F-01，验收第 1 条；来源：用户原始需求。\n- R-002 完成状态切换：对应 F-03，验收第 3 条；来源：用户原始需求。\n- R-003 直接删除且无撤销无确认：对应 F-04，验收第 4 条；来源：用户原始需求。\n- R-004 任务文本创建后不可编辑：对应 F-05，验收第 5、11 条；来源：用户原始需求。\n- R-005 仅任务文本与完成状态两个字段：对应 F-05、F-07，验收第 11 条；来源：用户原始需求。\n- R-006 按创建顺序显示：对应 F-06，验收第 6 条；来源：用户原始需求。\n- R-007 空文本不能添加：对应 F-02，验收第 2 条；来源：用户原始需求。\n- R-008 仅用 localStorage 保存：对应 F-07、F-08，验收第 7、8、9 条；来源：用户原始需求。\n- X-001 不做登录：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-002 不做后端：见“本版不做”，验收第 8 条（无网络请求）；来源：用户原始需求。\n- X-003 不做云同步：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-004 不做协作：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-005 不做提醒推送：见“本版不做”，验收第 10 条；来源：用户原始需求。\n\n## 非功能需求\n\n- 兼容性：支持当前主流桌面与移动浏览器最新两个大版本；localStorage 不可用时页面仍可操作但不持久，并按 F-08 在界面提示。\n- 数据量：按数百条任务量级设计，整表重写成本可接受，渲染与操作无明显卡顿（以人工观察为准）。\n- 隐私与权限：数据仅存于本机浏览器，不发起任何网络请求，不采集、不上传。\n- 可访问性：复选框使用原生 `input[type=checkbox]` 并关联文本标签，“删除”按钮有可读文本，键盘可完成新增、切换、删除。\n- 可维护性：单页静态资源（HTML/CSS/JS）交付，无构建依赖即可打开运行，代码内区分状态变更与持久化两处逻辑。\n\n## 还没定的问题\n\n无。",
+        "verdict": {
+          "ok": true,
+          "reason": "已核对：六个二级标题齐全，功能编号 F-01 至 F-08 连续，Feature Inventory 中两份方案的 F-01 至 F-07 均有落点（F-01/F-02/F-03/F-04/F-05 合并双来源，F-06 合并 Jzy 的 F-06 与 Lsz 的 F-07，F-07 合并 Jzy 的 F-07 与 Lsz 的 F-06），评审对 F-07 失败路径的意见已由 F-08 与验收第 9 条具体处理，故未列入未解决分歧；R/X 全部在正文出现并逐项追踪。",
+          "dissent_items": [],
+          "requirement_trace": [
+            {
+              "item_id": "R-001",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-01 与验收第 1 条对应 R-001。"
+            },
+            {
+              "item_id": "R-002",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-03 与验收第 3 条对应 R-002。"
+            },
+            {
+              "item_id": "R-003",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-04 与验收第 4 条对应 R-003。"
+            },
+            {
+              "item_id": "R-004",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05 与验收第 5、11 条对应 R-004。"
+            },
+            {
+              "item_id": "R-005",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05、F-07 与验收第 11 条限定仅两个字段。"
+            },
+            {
+              "item_id": "R-006",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-06 与验收第 6 条对应 R-006。"
+            },
+            {
+              "item_id": "R-007",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-02 与验收第 2 条对应 R-007。"
+            },
+            {
+              "item_id": "R-008",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-07、F-08 与验收第 7、8、9 条对应 R-008。"
+            },
+            {
+              "item_id": "X-001",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除登录，验收第 10 条检查无登录入口。"
+            },
+            {
+              "item_id": "X-002",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除后端，验收第 8 条确认无网络请求。"
+            },
+            {
+              "item_id": "X-003",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除云同步，验收第 10 条检查无同步入口。"
+            },
+            {
+              "item_id": "X-004",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除协作，验收第 10 条检查无协作入口。"
+            },
+            {
+              "item_id": "X-005",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做排除提醒推送，验收第 10 条检查无通知设置。"
+            }
+          ],
+          "trace_diagnostics": [],
+          "trace_diagnostics_version": 1
+        },
+        "boundary_version": 1,
+        "synthesis_attempt": 2
+      },
+      "post_review_verdicts": {
+        "binding": {
+          "body_sha256": "910fc816aad0ffcd6f70f28689850fba8d3a30d16a18abf031fadb804f7f2d12",
+          "boundary_version": 1,
+          "round": 1,
+          "reviewer_ids": [
+            "3de6d99d-eb5b-42a3-bf84-3518e92aeada",
+            "5e77589e-6896-4793-8f19-aa32844318cd"
+          ]
+        },
+        "reviewers": {
+          "5e77589e-6896-4793-8f19-aa32844318cd": {
+            "reviewer_bot_id": "5e77589e-6896-4793-8f19-aa32844318cd",
+            "approved": true,
+            "blocking_issues": [],
+            "non_blocking_notes": [
+              "F-08 是对评审提出的存储失败路径的处理，属于对既有 localStorage 需求（R-008）的健壮性细化，不是提案外核心功能；建议在功能列表来源处标注其派生自 R-008，避免被误读为范围扩张。",
+              "验收第 8 条要求 localStorage 仅存在本应用一个键，若同域下存在其他应用数据可能难以满足；建议限定为“本应用写入的键”，不影响本轮判定。"
+            ],
+            "dimension_verdicts": {
+              "feasibility": "pass",
+              "testability": "pass"
+            },
+            "summary": "终稿完整覆盖 R-001~R-008 与 X-001~X-005，内部一致、验收可判定，可交付审批。",
+            "boundary_version": 1,
+            "condition_results": [
+              {
+                "condition_id": "C-R-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+                  }
+                ],
+                "rationale": "验收第 1 条与 F-01 明确覆盖新增交互。"
+              },
+              {
+                "condition_id": "C-R-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+                  }
+                ],
+                "rationale": "验收第 3 条覆盖双向切换与视觉变化。"
+              },
+              {
+                "condition_id": "C-R-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+                  }
+                ],
+                "rationale": "验收第 4 条明确立即删除且无撤销无确认。"
+              },
+              {
+                "condition_id": "C-R-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。"
+                  }
+                ],
+                "rationale": "F-05 与验收第 5 条同时覆盖界面与数据层不可编辑。"
+              },
+              {
+                "condition_id": "C-R-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+                  }
+                ],
+                "rationale": "验收第 11 条给出仅两字段的数据结构判定。"
+              },
+              {
+                "condition_id": "C-R-006",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+                  }
+                ],
+                "rationale": "验收第 6 条验证创建顺序且刷新后保持。"
+              },
+              {
+                "condition_id": "C-R-007",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+                  }
+                ],
+                "rationale": "验收第 2 条覆盖空串与纯空白输入。"
+              },
+              {
+                "condition_id": "C-R-008",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "F-07 与验收第 7、8 条覆盖仅用 localStorage 及刷新恢复。"
+              },
+              {
+                "condition_id": "C-X-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做登录、账号体系。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做后端服务与任何接口。"
+                  }
+                ],
+                "rationale": "排除项明确，并有验收第 8 条无网络请求佐证。"
+              },
+              {
+                "condition_id": "C-X-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做云同步、跨设备同步。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做协作、共享、多人使用。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做提醒、通知、推送。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-A-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变。"
+                  }
+                ],
+                "rationale": "假设 A-001 已在 F-02 与验收第 2 条落实。"
+              },
+              {
+                "condition_id": "C-A-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "假设 A-002 由验收第 7 条落实。"
+              },
+              {
+                "condition_id": "C-A-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+                  }
+                ],
+                "rationale": "假设 A-003 在 F-06 与验收第 6 条落实。"
+              }
+            ],
+            "boundary_challenges": []
+          },
+          "3de6d99d-eb5b-42a3-bf84-3518e92aeada": {
+            "reviewer_bot_id": "3de6d99d-eb5b-42a3-bf84-3518e92aeada",
+            "approved": true,
+            "blocking_issues": [],
+            "non_blocking_notes": [
+              "验收第11条要求“无 id 字段”，但删除与状态切换通常需要某种定位手段；终稿未说明如何在不引入额外字段的前提下定位任务，建议实现时明确（例如以数组下标定位），不影响验收判定。",
+              "F-08 的存储异常降级与提示来自评审争议而非用户原始需求，属合理补充，未超出用户排除项范围。"
+            ],
+            "dimension_verdicts": {
+              "feasibility": "pass",
+              "testability": "pass"
+            },
+            "summary": "终稿覆盖全部原始需求与排除项，内部一致、验收可判定，可交付审批。",
+            "boundary_version": 1,
+            "condition_results": [
+              {
+                "condition_id": "C-R-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+                  }
+                ],
+                "rationale": "功能 F-01 与验收第1条明确覆盖新增交互。"
+              },
+              {
+                "condition_id": "C-R-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+                  }
+                ],
+                "rationale": "验收第3条覆盖双向切换与视觉变化。"
+              },
+              {
+                "condition_id": "C-R-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+                  }
+                ],
+                "rationale": "验收第4条明确立即删除且无撤销无确认。"
+              },
+              {
+                "condition_id": "C-R-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+                  }
+                ],
+                "rationale": "F-05 与验收第5条同时覆盖界面与数据层不可编辑。"
+              },
+              {
+                "condition_id": "C-R-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+                  }
+                ],
+                "rationale": "验收第11条与第8条给出 {text, done} 数组结构，字段仅两项。"
+              },
+              {
+                "condition_id": "C-R-006",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+                  }
+                ],
+                "rationale": "验收第6条覆盖创建顺序及刷新后保持。"
+              },
+              {
+                "condition_id": "C-R-007",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+                  }
+                ],
+                "rationale": "验收第2条覆盖空串与纯空白输入。"
+              },
+              {
+                "condition_id": "C-R-008",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "F-07 与验收第7、8条给出 localStorage 写入与刷新恢复验证。"
+              },
+              {
+                "condition_id": "C-X-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做登录、账号体系。"
+                  }
+                ],
+                "rationale": "排除项明确列出，验收第10条可核验。"
+              },
+              {
+                "condition_id": "C-X-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做后端服务与任何接口。"
+                  }
+                ],
+                "rationale": "排除项明确，验收第8条以网络面板无请求核验。"
+              },
+              {
+                "condition_id": "C-X-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做云同步、跨设备同步。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做协作、共享、多人使用。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做提醒、通知、推送。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-A-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变。"
+                  }
+                ],
+                "rationale": "假设 A-001 以去空白规则与验收第2条落实。"
+              },
+              {
+                "condition_id": "C-A-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+                  }
+                ],
+                "rationale": "假设 A-002 由 F-07 与验收第7条落实。"
+              },
+              {
+                "condition_id": "C-A-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+                  }
+                ],
+                "rationale": "假设 A-003 由 F-06 与验收第6条落实。"
+              }
+            ],
+            "boundary_challenges": []
+          }
+        }
+      }
+    },
+    "decision_revisions": 1
+  },
+  "restart_point": "post_review_after_first_reviewer",
+  "before_restart": {
+    "message_count": 12,
+    "status": "converged_pending_human",
+    "paused": false,
+    "tokens_used": 103086,
+    "tokens_by_phase": {
+      "clarification": 4868,
+      "proposal": 13626,
+      "review": 21346,
+      "synthesis": 41529,
+      "post_review": 21717
+    },
+    "checkpoint": {
+      "synthesis_attempts": 2,
+      "synthesis_stage": "post_review",
+      "synthesis_draft": {
+        "round": 1,
+        "spec": "## 概述\n\n本规格定义一个面向单人、单设备使用的极简个人待办事项网页：用户输入文字点击“添加”新增任务，通过复选框在已完成与未完成之间切换，点击“删除”直接移除任务且无撤销与确认弹窗；任务文本创建后不可编辑，任务仅含任务文本与完成状态两个字段，按创建顺序自上而下显示，空文本（含纯空白）不能添加，数据仅保存在浏览器 localStorage。本版边界为纯前端静态单页，不含登录、后端、云同步、协作与提醒推送。\n\n## 功能列表\n\n- F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-01、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-01。\n- F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-02、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-02。\n- F-03 完成状态切换：每条任务前的复选框点击后在已完成与未完成之间双向切换，列表项视觉随之变化（如勾选态加删除线）。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-03、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-03。\n- F-04 直接删除：每条任务的“删除”按钮点击后该任务立即从列表消失，无确认弹窗、无撤销入口、无删除后提示条。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-04、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-04。\n- F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-05、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-05。\n- F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-06、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-07。\n- F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-07、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-06。\n- F-08 存储异常降级与提示：写入 localStorage 失败（配额超限、隐私模式禁用、setItem 抛异常）时保留内存中的任务列表与完成状态，界面提示一次，不静默丢数据；读取到损坏或非数组 JSON 时按空列表启动并提示一次，不阻塞新增、切换、删除操作。来源：争议（F-07 失败路径的待处理意见，本版给出具体处理）。\n\n## 本版不做\n\n- 不做登录、账号体系。\n- 不做后端服务与任何接口。\n- 不做云同步、跨设备同步。\n- 不做协作、共享、多人使用。\n- 不做提醒、通知、推送。\n- 不做任务文本编辑、撤销删除、删除确认弹窗。\n- 不做排序调整、筛选、搜索、拖拽、置顶、分类、标签、截止时间、优先级、备注等额外字段与视图。\n- 不做多标签页实时同步与一致性保证。\n- 不做数据导入导出与备份。\n\n## 验收标准\n\n1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。\n2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。\n3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。\n4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。\n5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。\n6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。\n7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。\n8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。\n9. 给定 localStorage 写入失败（如配额超限或隐私模式禁用），当执行新增、切换或删除，则内存中的列表按操作结果更新，界面出现一次提示，任务不静默丢失；给定存储值为损坏或非数组 JSON，当加载页面，则以空列表启动并提示一次，此后新增、切换、删除仍可用（F-08）。\n10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。\n11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。\n\n需求覆盖追踪：\n\n- R-001 新增任务：对应 F-01，验收第 1 条；来源：用户原始需求。\n- R-002 完成状态切换：对应 F-03，验收第 3 条；来源：用户原始需求。\n- R-003 直接删除且无撤销无确认：对应 F-04，验收第 4 条；来源：用户原始需求。\n- R-004 任务文本创建后不可编辑：对应 F-05，验收第 5、11 条；来源：用户原始需求。\n- R-005 仅任务文本与完成状态两个字段：对应 F-05、F-07，验收第 11 条；来源：用户原始需求。\n- R-006 按创建顺序显示：对应 F-06，验收第 6 条；来源：用户原始需求。\n- R-007 空文本不能添加：对应 F-02，验收第 2 条；来源：用户原始需求。\n- R-008 仅用 localStorage 保存：对应 F-07、F-08，验收第 7、8、9 条；来源：用户原始需求。\n- X-001 不做登录：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-002 不做后端：见“本版不做”，验收第 8 条（无网络请求）；来源：用户原始需求。\n- X-003 不做云同步：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-004 不做协作：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-005 不做提醒推送：见“本版不做”，验收第 10 条；来源：用户原始需求。\n\n## 非功能需求\n\n- 兼容性：支持当前主流桌面与移动浏览器最新两个大版本；localStorage 不可用时页面仍可操作但不持久，并按 F-08 在界面提示。\n- 数据量：按数百条任务量级设计，整表重写成本可接受，渲染与操作无明显卡顿（以人工观察为准）。\n- 隐私与权限：数据仅存于本机浏览器，不发起任何网络请求，不采集、不上传。\n- 可访问性：复选框使用原生 `input[type=checkbox]` 并关联文本标签，“删除”按钮有可读文本，键盘可完成新增、切换、删除。\n- 可维护性：单页静态资源（HTML/CSS/JS）交付，无构建依赖即可打开运行，代码内区分状态变更与持久化两处逻辑。\n\n## 还没定的问题\n\n无。",
+        "verdict": {
+          "ok": true,
+          "reason": "已核对：六个部分齐全，F-01 至 F-08 均有精确来源并覆盖两份提案全部 14 条功能，F-08 对 F-07 失败路径的待处理意见给出可判定处理（触发点、提示、降级行为、验收第 9 条），故未列入未解决分歧；验收标准可判定，需求覆盖追踪含全部 R/X。",
+          "dissent_items": [],
+          "requirement_trace": [
+            {
+              "item_id": "R-001",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-01 与验收第 1 条对应 R-001。"
+            },
+            {
+              "item_id": "R-002",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-03 与验收第 3 条对应 R-002。"
+            },
+            {
+              "item_id": "R-003",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-04 与验收第 4 条对应 R-003。"
+            },
+            {
+              "item_id": "R-004",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05 与验收第 5、11 条对应 R-004。"
+            },
+            {
+              "item_id": "R-005",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05、F-07 与验收第 11 条对应 R-005。"
+            },
+            {
+              "item_id": "R-006",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-06 与验收第 6 条对应 R-006。"
+            },
+            {
+              "item_id": "R-007",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-02 与验收第 2 条对应 R-007。"
+            },
+            {
+              "item_id": "R-008",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准",
+                "非功能需求"
+              ],
+              "reason": "F-07、F-08 与验收第 7、8、9 条对应 R-008。"
+            },
+            {
+              "item_id": "X-001",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除登录，验收第 10 条检查无登录入口。"
+            },
+            {
+              "item_id": "X-002",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除后端，验收第 8 条检查无网络请求。"
+            },
+            {
+              "item_id": "X-003",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除云同步，验收第 10 条检查无同步入口。"
+            },
+            {
+              "item_id": "X-004",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除协作，验收第 10 条检查无协作入口。"
+            },
+            {
+              "item_id": "X-005",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除提醒推送，验收第 10 条检查无通知设置。"
+            }
+          ],
+          "trace_diagnostics": [],
+          "trace_diagnostics_version": 1
+        },
+        "boundary_version": 1,
+        "synthesis_attempt": 2
+      },
+      "lint_report": {
+        "ok": true,
+        "issues": [],
+        "feature_map": {
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-06": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-02": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-06": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-02": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-05": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-05": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-07": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-07": [
+            "功能列表"
+          ]
+        },
+        "uncovered_features": []
+      },
+      "post_review_verdicts": {
+        "binding": {
+          "body_sha256": "2b9e651cdcbdf8c4b491cf3455700a42cd55ea9eac543a75a38d6d713d1acdde",
+          "boundary_version": 1,
+          "round": 1,
+          "reviewer_ids": [
+            "3de6d99d-eb5b-42a3-bf84-3518e92aeada",
+            "5e77589e-6896-4793-8f19-aa32844318cd"
+          ]
+        },
+        "reviewers": {
+          "5e77589e-6896-4793-8f19-aa32844318cd": {
+            "reviewer_bot_id": "5e77589e-6896-4793-8f19-aa32844318cd",
+            "approved": true,
+            "blocking_issues": [],
+            "non_blocking_notes": [
+              "F-08（存储异常降级与提示）在提案功能清单中无对应条目，属终稿基于争议补充的失败路径处理；其行为具体可验收（验收第9条），未扩张核心范围，但建议标注来源为“本版新增失败路径处理”以免追溯混淆。",
+              "验收第11条要求“无 id、时间戳等额外字段”，与纯前端渲染实现可能依赖的临时键无关，仅约束持久化数据结构，口径清晰，无需阻塞。"
+            ],
+            "dimension_verdicts": {
+              "feasibility": "pass",
+              "testability": "pass"
+            },
+            "summary": "终稿覆盖全部 R/X 与三条假设，内部一致、验收可判定，可交付审批。",
+            "boundary_version": 1,
+            "condition_results": [
+              {
+                "condition_id": "C-R-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+                  }
+                ],
+                "rationale": "功能与验收均明确非空文本添加后列表新增对应任务。"
+              },
+              {
+                "condition_id": "C-R-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+                  }
+                ],
+                "rationale": "验收明确双向切换及界面可见变化。"
+              },
+              {
+                "condition_id": "C-R-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+                  }
+                ],
+                "rationale": "验收明确立即消失且无确认、无撤销。"
+              },
+              {
+                "condition_id": "C-R-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。"
+                  }
+                ],
+                "rationale": "界面与数据层均明确无编辑路径，并有对应验收。"
+              },
+              {
+                "condition_id": "C-R-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+                  }
+                ],
+                "rationale": "以 {text, done} 明确数据结构，字段仅两项。"
+              },
+              {
+                "condition_id": "C-R-006",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+                  }
+                ],
+                "rationale": "验收覆盖创建顺序及刷新后顺序保持。"
+              },
+              {
+                "condition_id": "C-R-007",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+                  }
+                ],
+                "rationale": "验收明确空串与纯空白均不创建任务。"
+              },
+              {
+                "condition_id": "C-R-008",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "明确仅用 localStorage 单一键，并给出刷新恢复验证。"
+              },
+              {
+                "condition_id": "C-X-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做登录、账号体系。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。"
+                  }
+                ],
+                "rationale": "排除项与验收检查一致。"
+              },
+              {
+                "condition_id": "C-X-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做后端服务与任何接口。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+                  }
+                ],
+                "rationale": "纯前端且验收要求无网络请求。"
+              },
+              {
+                "condition_id": "C-X-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做云同步、跨设备同步。"
+                  }
+                ],
+                "rationale": "明确排除云同步与跨设备同步。"
+              },
+              {
+                "condition_id": "C-X-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做协作、共享、多人使用。"
+                  }
+                ],
+                "rationale": "明确排除协作与共享。"
+              },
+              {
+                "condition_id": "C-X-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做提醒、通知、推送。"
+                  }
+                ],
+                "rationale": "明确排除提醒推送。"
+              },
+              {
+                "condition_id": "C-A-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。"
+                  }
+                ],
+                "rationale": "以去首尾空白规则落实纯空白拦截假设。"
+              },
+              {
+                "condition_id": "C-A-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "刷新恢复列表、状态与顺序均有验收。"
+              },
+              {
+                "condition_id": "C-A-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+                  }
+                ],
+                "rationale": "明确自上而下追加顺序。"
+              }
+            ],
+            "boundary_challenges": []
+          }
+        }
+      }
+    },
+    "decision_body_sha256": null,
+    "final_report_ready": null,
+    "final_report": null
+  },
+  "llm_calls_before": [
+    "0001-design_author.json",
+    "0002-design_author.json",
+    "0003-design_author.json",
+    "0004-design_author.json",
+    "0005-design_author.json",
+    "0006-design_author.json",
+    "0007-design_author.json",
+    "0008-design_author.json",
+    "0009-design_author.json",
+    "0010-design_author.json",
+    "0011-design_author.json",
+    "0012-design_author.json",
+    "0013-design_author.json",
+    "0014-design_author.json",
+    "0015-design_author.json",
+    "0016-design_author.json",
+    "0017-design_author.json",
+    "0018-design_author.json",
+    "0019-design_author.json"
+  ],
+  "killed_pid": 33331,
+  "restarted_pid": 46639,
+  "after_restart": {
+    "message_count": 13,
+    "status": "converged_pending_human",
+    "paused": true,
+    "tokens_used": 103086,
+    "tokens_by_phase": {
+      "clarification": 4868,
+      "proposal": 13626,
+      "review": 21346,
+      "synthesis": 41529,
+      "post_review": 21717
+    },
+    "checkpoint": {
+      "synthesis_attempts": 2,
+      "synthesis_stage": "post_review",
+      "synthesis_draft": {
+        "round": 1,
+        "spec": "## 概述\n\n本规格定义一个面向单人、单设备使用的极简个人待办事项网页：用户输入文字点击“添加”新增任务，通过复选框在已完成与未完成之间切换，点击“删除”直接移除任务且无撤销与确认弹窗；任务文本创建后不可编辑，任务仅含任务文本与完成状态两个字段，按创建顺序自上而下显示，空文本（含纯空白）不能添加，数据仅保存在浏览器 localStorage。本版边界为纯前端静态单页，不含登录、后端、云同步、协作与提醒推送。\n\n## 功能列表\n\n- F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-01、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-01。\n- F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-02、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-02。\n- F-03 完成状态切换：每条任务前的复选框点击后在已完成与未完成之间双向切换，列表项视觉随之变化（如勾选态加删除线）。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-03、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-03。\n- F-04 直接删除：每条任务的“删除”按钮点击后该任务立即从列表消失，无确认弹窗、无撤销入口、无删除后提示条。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-04、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-04。\n- F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-05、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-05。\n- F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-06、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-07。\n- F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-07、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-06。\n- F-08 存储异常降级与提示：写入 localStorage 失败（配额超限、隐私模式禁用、setItem 抛异常）时保留内存中的任务列表与完成状态，界面提示一次，不静默丢数据；读取到损坏或非数组 JSON 时按空列表启动并提示一次，不阻塞新增、切换、删除操作。来源：争议（F-07 失败路径的待处理意见，本版给出具体处理）。\n\n## 本版不做\n\n- 不做登录、账号体系。\n- 不做后端服务与任何接口。\n- 不做云同步、跨设备同步。\n- 不做协作、共享、多人使用。\n- 不做提醒、通知、推送。\n- 不做任务文本编辑、撤销删除、删除确认弹窗。\n- 不做排序调整、筛选、搜索、拖拽、置顶、分类、标签、截止时间、优先级、备注等额外字段与视图。\n- 不做多标签页实时同步与一致性保证。\n- 不做数据导入导出与备份。\n\n## 验收标准\n\n1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。\n2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。\n3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。\n4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。\n5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。\n6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。\n7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。\n8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。\n9. 给定 localStorage 写入失败（如配额超限或隐私模式禁用），当执行新增、切换或删除，则内存中的列表按操作结果更新，界面出现一次提示，任务不静默丢失；给定存储值为损坏或非数组 JSON，当加载页面，则以空列表启动并提示一次，此后新增、切换、删除仍可用（F-08）。\n10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。\n11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。\n\n需求覆盖追踪：\n\n- R-001 新增任务：对应 F-01，验收第 1 条；来源：用户原始需求。\n- R-002 完成状态切换：对应 F-03，验收第 3 条；来源：用户原始需求。\n- R-003 直接删除且无撤销无确认：对应 F-04，验收第 4 条；来源：用户原始需求。\n- R-004 任务文本创建后不可编辑：对应 F-05，验收第 5、11 条；来源：用户原始需求。\n- R-005 仅任务文本与完成状态两个字段：对应 F-05、F-07，验收第 11 条；来源：用户原始需求。\n- R-006 按创建顺序显示：对应 F-06，验收第 6 条；来源：用户原始需求。\n- R-007 空文本不能添加：对应 F-02，验收第 2 条；来源：用户原始需求。\n- R-008 仅用 localStorage 保存：对应 F-07、F-08，验收第 7、8、9 条；来源：用户原始需求。\n- X-001 不做登录：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-002 不做后端：见“本版不做”，验收第 8 条（无网络请求）；来源：用户原始需求。\n- X-003 不做云同步：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-004 不做协作：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-005 不做提醒推送：见“本版不做”，验收第 10 条；来源：用户原始需求。\n\n## 非功能需求\n\n- 兼容性：支持当前主流桌面与移动浏览器最新两个大版本；localStorage 不可用时页面仍可操作但不持久，并按 F-08 在界面提示。\n- 数据量：按数百条任务量级设计，整表重写成本可接受，渲染与操作无明显卡顿（以人工观察为准）。\n- 隐私与权限：数据仅存于本机浏览器，不发起任何网络请求，不采集、不上传。\n- 可访问性：复选框使用原生 `input[type=checkbox]` 并关联文本标签，“删除”按钮有可读文本，键盘可完成新增、切换、删除。\n- 可维护性：单页静态资源（HTML/CSS/JS）交付，无构建依赖即可打开运行，代码内区分状态变更与持久化两处逻辑。\n\n## 还没定的问题\n\n无。",
+        "verdict": {
+          "ok": true,
+          "reason": "已核对：六个部分齐全，F-01 至 F-08 均有精确来源并覆盖两份提案全部 14 条功能，F-08 对 F-07 失败路径的待处理意见给出可判定处理（触发点、提示、降级行为、验收第 9 条），故未列入未解决分歧；验收标准可判定，需求覆盖追踪含全部 R/X。",
+          "dissent_items": [],
+          "requirement_trace": [
+            {
+              "item_id": "R-001",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-01 与验收第 1 条对应 R-001。"
+            },
+            {
+              "item_id": "R-002",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-03 与验收第 3 条对应 R-002。"
+            },
+            {
+              "item_id": "R-003",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-04 与验收第 4 条对应 R-003。"
+            },
+            {
+              "item_id": "R-004",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05 与验收第 5、11 条对应 R-004。"
+            },
+            {
+              "item_id": "R-005",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05、F-07 与验收第 11 条对应 R-005。"
+            },
+            {
+              "item_id": "R-006",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-06 与验收第 6 条对应 R-006。"
+            },
+            {
+              "item_id": "R-007",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-02 与验收第 2 条对应 R-007。"
+            },
+            {
+              "item_id": "R-008",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准",
+                "非功能需求"
+              ],
+              "reason": "F-07、F-08 与验收第 7、8、9 条对应 R-008。"
+            },
+            {
+              "item_id": "X-001",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除登录，验收第 10 条检查无登录入口。"
+            },
+            {
+              "item_id": "X-002",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除后端，验收第 8 条检查无网络请求。"
+            },
+            {
+              "item_id": "X-003",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除云同步，验收第 10 条检查无同步入口。"
+            },
+            {
+              "item_id": "X-004",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除协作，验收第 10 条检查无协作入口。"
+            },
+            {
+              "item_id": "X-005",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除提醒推送，验收第 10 条检查无通知设置。"
+            }
+          ],
+          "trace_diagnostics": [],
+          "trace_diagnostics_version": 1
+        },
+        "boundary_version": 1,
+        "synthesis_attempt": 2
+      },
+      "lint_report": {
+        "ok": true,
+        "issues": [],
+        "feature_map": {
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-06": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-02": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-06": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-02": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-05": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-05": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-07": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-07": [
+            "功能列表"
+          ]
+        },
+        "uncovered_features": []
+      },
+      "post_review_verdicts": {
+        "binding": {
+          "body_sha256": "2b9e651cdcbdf8c4b491cf3455700a42cd55ea9eac543a75a38d6d713d1acdde",
+          "boundary_version": 1,
+          "round": 1,
+          "reviewer_ids": [
+            "3de6d99d-eb5b-42a3-bf84-3518e92aeada",
+            "5e77589e-6896-4793-8f19-aa32844318cd"
+          ]
+        },
+        "reviewers": {
+          "5e77589e-6896-4793-8f19-aa32844318cd": {
+            "reviewer_bot_id": "5e77589e-6896-4793-8f19-aa32844318cd",
+            "approved": true,
+            "blocking_issues": [],
+            "non_blocking_notes": [
+              "F-08（存储异常降级与提示）在提案功能清单中无对应条目，属终稿基于争议补充的失败路径处理；其行为具体可验收（验收第9条），未扩张核心范围，但建议标注来源为“本版新增失败路径处理”以免追溯混淆。",
+              "验收第11条要求“无 id、时间戳等额外字段”，与纯前端渲染实现可能依赖的临时键无关，仅约束持久化数据结构，口径清晰，无需阻塞。"
+            ],
+            "dimension_verdicts": {
+              "feasibility": "pass",
+              "testability": "pass"
+            },
+            "summary": "终稿覆盖全部 R/X 与三条假设，内部一致、验收可判定，可交付审批。",
+            "boundary_version": 1,
+            "condition_results": [
+              {
+                "condition_id": "C-R-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+                  }
+                ],
+                "rationale": "功能与验收均明确非空文本添加后列表新增对应任务。"
+              },
+              {
+                "condition_id": "C-R-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+                  }
+                ],
+                "rationale": "验收明确双向切换及界面可见变化。"
+              },
+              {
+                "condition_id": "C-R-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+                  }
+                ],
+                "rationale": "验收明确立即消失且无确认、无撤销。"
+              },
+              {
+                "condition_id": "C-R-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。"
+                  }
+                ],
+                "rationale": "界面与数据层均明确无编辑路径，并有对应验收。"
+              },
+              {
+                "condition_id": "C-R-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+                  }
+                ],
+                "rationale": "以 {text, done} 明确数据结构，字段仅两项。"
+              },
+              {
+                "condition_id": "C-R-006",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+                  }
+                ],
+                "rationale": "验收覆盖创建顺序及刷新后顺序保持。"
+              },
+              {
+                "condition_id": "C-R-007",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+                  }
+                ],
+                "rationale": "验收明确空串与纯空白均不创建任务。"
+              },
+              {
+                "condition_id": "C-R-008",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "明确仅用 localStorage 单一键，并给出刷新恢复验证。"
+              },
+              {
+                "condition_id": "C-X-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做登录、账号体系。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。"
+                  }
+                ],
+                "rationale": "排除项与验收检查一致。"
+              },
+              {
+                "condition_id": "C-X-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做后端服务与任何接口。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+                  }
+                ],
+                "rationale": "纯前端且验收要求无网络请求。"
+              },
+              {
+                "condition_id": "C-X-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做云同步、跨设备同步。"
+                  }
+                ],
+                "rationale": "明确排除云同步与跨设备同步。"
+              },
+              {
+                "condition_id": "C-X-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做协作、共享、多人使用。"
+                  }
+                ],
+                "rationale": "明确排除协作与共享。"
+              },
+              {
+                "condition_id": "C-X-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做提醒、通知、推送。"
+                  }
+                ],
+                "rationale": "明确排除提醒推送。"
+              },
+              {
+                "condition_id": "C-A-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。"
+                  }
+                ],
+                "rationale": "以去首尾空白规则落实纯空白拦截假设。"
+              },
+              {
+                "condition_id": "C-A-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "刷新恢复列表、状态与顺序均有验收。"
+              },
+              {
+                "condition_id": "C-A-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+                  }
+                ],
+                "rationale": "明确自上而下追加顺序。"
+              }
+            ],
+            "boundary_challenges": []
+          }
+        }
+      },
+      "round": 1,
+      "phase": "server_restart",
+      "inflight_state": "interrupted_unknown",
+      "updated_at": "2026-12-18T03:02:45.448184+00:00"
+    },
+    "decision_body_sha256": null,
+    "final_report_ready": null,
+    "final_report": null
+  },
+  "after_restart_session": {
+    "status": "converged_pending_human",
+    "paused": true,
+    "pause_requested": false,
+    "checkpoint": {
+      "synthesis_attempts": 2,
+      "synthesis_stage": "post_review",
+      "synthesis_draft": {
+        "round": 1,
+        "spec": "## 概述\n\n本规格定义一个面向单人、单设备使用的极简个人待办事项网页：用户输入文字点击“添加”新增任务，通过复选框在已完成与未完成之间切换，点击“删除”直接移除任务且无撤销与确认弹窗；任务文本创建后不可编辑，任务仅含任务文本与完成状态两个字段，按创建顺序自上而下显示，空文本（含纯空白）不能添加，数据仅保存在浏览器 localStorage。本版边界为纯前端静态单页，不含登录、后端、云同步、协作与提醒推送。\n\n## 功能列表\n\n- F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-01、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-01。\n- F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-02、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-02。\n- F-03 完成状态切换：每条任务前的复选框点击后在已完成与未完成之间双向切换，列表项视觉随之变化（如勾选态加删除线）。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-03、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-03。\n- F-04 直接删除：每条任务的“删除”按钮点击后该任务立即从列表消失，无确认弹窗、无撤销入口、无删除后提示条。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-04、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-04。\n- F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-05、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-05。\n- F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-06、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-07。\n- F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-07、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-06。\n- F-08 存储异常降级与提示：写入 localStorage 失败（配额超限、隐私模式禁用、setItem 抛异常）时保留内存中的任务列表与完成状态，界面提示一次，不静默丢数据；读取到损坏或非数组 JSON 时按空列表启动并提示一次，不阻塞新增、切换、删除操作。来源：争议（F-07 失败路径的待处理意见，本版给出具体处理）。\n\n## 本版不做\n\n- 不做登录、账号体系。\n- 不做后端服务与任何接口。\n- 不做云同步、跨设备同步。\n- 不做协作、共享、多人使用。\n- 不做提醒、通知、推送。\n- 不做任务文本编辑、撤销删除、删除确认弹窗。\n- 不做排序调整、筛选、搜索、拖拽、置顶、分类、标签、截止时间、优先级、备注等额外字段与视图。\n- 不做多标签页实时同步与一致性保证。\n- 不做数据导入导出与备份。\n\n## 验收标准\n\n1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。\n2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。\n3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。\n4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。\n5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。\n6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。\n7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。\n8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。\n9. 给定 localStorage 写入失败（如配额超限或隐私模式禁用），当执行新增、切换或删除，则内存中的列表按操作结果更新，界面出现一次提示，任务不静默丢失；给定存储值为损坏或非数组 JSON，当加载页面，则以空列表启动并提示一次，此后新增、切换、删除仍可用（F-08）。\n10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。\n11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。\n\n需求覆盖追踪：\n\n- R-001 新增任务：对应 F-01，验收第 1 条；来源：用户原始需求。\n- R-002 完成状态切换：对应 F-03，验收第 3 条；来源：用户原始需求。\n- R-003 直接删除且无撤销无确认：对应 F-04，验收第 4 条；来源：用户原始需求。\n- R-004 任务文本创建后不可编辑：对应 F-05，验收第 5、11 条；来源：用户原始需求。\n- R-005 仅任务文本与完成状态两个字段：对应 F-05、F-07，验收第 11 条；来源：用户原始需求。\n- R-006 按创建顺序显示：对应 F-06，验收第 6 条；来源：用户原始需求。\n- R-007 空文本不能添加：对应 F-02，验收第 2 条；来源：用户原始需求。\n- R-008 仅用 localStorage 保存：对应 F-07、F-08，验收第 7、8、9 条；来源：用户原始需求。\n- X-001 不做登录：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-002 不做后端：见“本版不做”，验收第 8 条（无网络请求）；来源：用户原始需求。\n- X-003 不做云同步：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-004 不做协作：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-005 不做提醒推送：见“本版不做”，验收第 10 条；来源：用户原始需求。\n\n## 非功能需求\n\n- 兼容性：支持当前主流桌面与移动浏览器最新两个大版本；localStorage 不可用时页面仍可操作但不持久，并按 F-08 在界面提示。\n- 数据量：按数百条任务量级设计，整表重写成本可接受，渲染与操作无明显卡顿（以人工观察为准）。\n- 隐私与权限：数据仅存于本机浏览器，不发起任何网络请求，不采集、不上传。\n- 可访问性：复选框使用原生 `input[type=checkbox]` 并关联文本标签，“删除”按钮有可读文本，键盘可完成新增、切换、删除。\n- 可维护性：单页静态资源（HTML/CSS/JS）交付，无构建依赖即可打开运行，代码内区分状态变更与持久化两处逻辑。\n\n## 还没定的问题\n\n无。",
+        "verdict": {
+          "ok": true,
+          "reason": "已核对：六个部分齐全，F-01 至 F-08 均有精确来源并覆盖两份提案全部 14 条功能，F-08 对 F-07 失败路径的待处理意见给出可判定处理（触发点、提示、降级行为、验收第 9 条），故未列入未解决分歧；验收标准可判定，需求覆盖追踪含全部 R/X。",
+          "dissent_items": [],
+          "requirement_trace": [
+            {
+              "item_id": "R-001",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-01 与验收第 1 条对应 R-001。"
+            },
+            {
+              "item_id": "R-002",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-03 与验收第 3 条对应 R-002。"
+            },
+            {
+              "item_id": "R-003",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-04 与验收第 4 条对应 R-003。"
+            },
+            {
+              "item_id": "R-004",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05 与验收第 5、11 条对应 R-004。"
+            },
+            {
+              "item_id": "R-005",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05、F-07 与验收第 11 条对应 R-005。"
+            },
+            {
+              "item_id": "R-006",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-06 与验收第 6 条对应 R-006。"
+            },
+            {
+              "item_id": "R-007",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-02 与验收第 2 条对应 R-007。"
+            },
+            {
+              "item_id": "R-008",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准",
+                "非功能需求"
+              ],
+              "reason": "F-07、F-08 与验收第 7、8、9 条对应 R-008。"
+            },
+            {
+              "item_id": "X-001",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除登录，验收第 10 条检查无登录入口。"
+            },
+            {
+              "item_id": "X-002",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除后端，验收第 8 条检查无网络请求。"
+            },
+            {
+              "item_id": "X-003",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除云同步，验收第 10 条检查无同步入口。"
+            },
+            {
+              "item_id": "X-004",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除协作，验收第 10 条检查无协作入口。"
+            },
+            {
+              "item_id": "X-005",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除提醒推送，验收第 10 条检查无通知设置。"
+            }
+          ],
+          "trace_diagnostics": [],
+          "trace_diagnostics_version": 1
+        },
+        "boundary_version": 1,
+        "synthesis_attempt": 2
+      },
+      "lint_report": {
+        "ok": true,
+        "issues": [],
+        "feature_map": {
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-06": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-02": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-06": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-02": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-05": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-05": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-07": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-07": [
+            "功能列表"
+          ]
+        },
+        "uncovered_features": []
+      },
+      "post_review_verdicts": {
+        "binding": {
+          "body_sha256": "2b9e651cdcbdf8c4b491cf3455700a42cd55ea9eac543a75a38d6d713d1acdde",
+          "boundary_version": 1,
+          "round": 1,
+          "reviewer_ids": [
+            "3de6d99d-eb5b-42a3-bf84-3518e92aeada",
+            "5e77589e-6896-4793-8f19-aa32844318cd"
+          ]
+        },
+        "reviewers": {
+          "5e77589e-6896-4793-8f19-aa32844318cd": {
+            "reviewer_bot_id": "5e77589e-6896-4793-8f19-aa32844318cd",
+            "approved": true,
+            "blocking_issues": [],
+            "non_blocking_notes": [
+              "F-08（存储异常降级与提示）在提案功能清单中无对应条目，属终稿基于争议补充的失败路径处理；其行为具体可验收（验收第9条），未扩张核心范围，但建议标注来源为“本版新增失败路径处理”以免追溯混淆。",
+              "验收第11条要求“无 id、时间戳等额外字段”，与纯前端渲染实现可能依赖的临时键无关，仅约束持久化数据结构，口径清晰，无需阻塞。"
+            ],
+            "dimension_verdicts": {
+              "feasibility": "pass",
+              "testability": "pass"
+            },
+            "summary": "终稿覆盖全部 R/X 与三条假设，内部一致、验收可判定，可交付审批。",
+            "boundary_version": 1,
+            "condition_results": [
+              {
+                "condition_id": "C-R-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+                  }
+                ],
+                "rationale": "功能与验收均明确非空文本添加后列表新增对应任务。"
+              },
+              {
+                "condition_id": "C-R-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+                  }
+                ],
+                "rationale": "验收明确双向切换及界面可见变化。"
+              },
+              {
+                "condition_id": "C-R-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+                  }
+                ],
+                "rationale": "验收明确立即消失且无确认、无撤销。"
+              },
+              {
+                "condition_id": "C-R-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。"
+                  }
+                ],
+                "rationale": "界面与数据层均明确无编辑路径，并有对应验收。"
+              },
+              {
+                "condition_id": "C-R-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+                  }
+                ],
+                "rationale": "以 {text, done} 明确数据结构，字段仅两项。"
+              },
+              {
+                "condition_id": "C-R-006",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+                  }
+                ],
+                "rationale": "验收覆盖创建顺序及刷新后顺序保持。"
+              },
+              {
+                "condition_id": "C-R-007",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+                  }
+                ],
+                "rationale": "验收明确空串与纯空白均不创建任务。"
+              },
+              {
+                "condition_id": "C-R-008",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "明确仅用 localStorage 单一键，并给出刷新恢复验证。"
+              },
+              {
+                "condition_id": "C-X-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做登录、账号体系。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。"
+                  }
+                ],
+                "rationale": "排除项与验收检查一致。"
+              },
+              {
+                "condition_id": "C-X-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做后端服务与任何接口。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+                  }
+                ],
+                "rationale": "纯前端且验收要求无网络请求。"
+              },
+              {
+                "condition_id": "C-X-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做云同步、跨设备同步。"
+                  }
+                ],
+                "rationale": "明确排除云同步与跨设备同步。"
+              },
+              {
+                "condition_id": "C-X-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做协作、共享、多人使用。"
+                  }
+                ],
+                "rationale": "明确排除协作与共享。"
+              },
+              {
+                "condition_id": "C-X-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做提醒、通知、推送。"
+                  }
+                ],
+                "rationale": "明确排除提醒推送。"
+              },
+              {
+                "condition_id": "C-A-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。"
+                  }
+                ],
+                "rationale": "以去首尾空白规则落实纯空白拦截假设。"
+              },
+              {
+                "condition_id": "C-A-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "刷新恢复列表、状态与顺序均有验收。"
+              },
+              {
+                "condition_id": "C-A-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+                  }
+                ],
+                "rationale": "明确自上而下追加顺序。"
+              }
+            ],
+            "boundary_challenges": []
+          }
+        }
+      },
+      "round": 1,
+      "phase": "server_restart",
+      "inflight_state": "interrupted_unknown",
+      "updated_at": "2026-12-18T03:02:45.448184+00:00"
+    },
+    "control_revision": 1
+  },
+  "resume_response": {
+    "status": "converged_pending_human",
+    "paused": false,
+    "control_revision": 2
+  },
+  "after_resume": {
+    "message_count": 16,
+    "status": "converged_pending_human",
+    "paused": false,
+    "tokens_used": 114021,
+    "tokens_by_phase": {
+      "clarification": 4868,
+      "proposal": 13626,
+      "review": 21346,
+      "synthesis": 41529,
+      "post_review": 32652
+    },
+    "checkpoint": {
+      "synthesis_attempts": 2,
+      "synthesis_stage": "ready_for_human",
+      "synthesis_draft": {
+        "round": 1,
+        "spec": "## 概述\n\n本规格定义一个面向单人、单设备使用的极简个人待办事项网页：用户输入文字点击“添加”新增任务，通过复选框在已完成与未完成之间切换，点击“删除”直接移除任务且无撤销与确认弹窗；任务文本创建后不可编辑，任务仅含任务文本与完成状态两个字段，按创建顺序自上而下显示，空文本（含纯空白）不能添加，数据仅保存在浏览器 localStorage。本版边界为纯前端静态单页，不含登录、后端、云同步、协作与提醒推送。\n\n## 功能列表\n\n- F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-01、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-01。\n- F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-02、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-02。\n- F-03 完成状态切换：每条任务前的复选框点击后在已完成与未完成之间双向切换，列表项视觉随之变化（如勾选态加删除线）。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-03、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-03。\n- F-04 直接删除：每条任务的“删除”按钮点击后该任务立即从列表消失，无确认弹窗、无撤销入口、无删除后提示条。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-04、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-04。\n- F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-05、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-05。\n- F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-06、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-07。\n- F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。来源：方案 重启恢复真实验收-Jzy#e0a1bc3e 的 F-07、方案 重启恢复真实验收-Lsz#99dc5e2a 的 F-06。\n- F-08 存储异常降级与提示：写入 localStorage 失败（配额超限、隐私模式禁用、setItem 抛异常）时保留内存中的任务列表与完成状态，界面提示一次，不静默丢数据；读取到损坏或非数组 JSON 时按空列表启动并提示一次，不阻塞新增、切换、删除操作。来源：争议（F-07 失败路径的待处理意见，本版给出具体处理）。\n\n## 本版不做\n\n- 不做登录、账号体系。\n- 不做后端服务与任何接口。\n- 不做云同步、跨设备同步。\n- 不做协作、共享、多人使用。\n- 不做提醒、通知、推送。\n- 不做任务文本编辑、撤销删除、删除确认弹窗。\n- 不做排序调整、筛选、搜索、拖拽、置顶、分类、标签、截止时间、优先级、备注等额外字段与视图。\n- 不做多标签页实时同步与一致性保证。\n- 不做数据导入导出与备份。\n\n## 验收标准\n\n1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。\n2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。\n3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。\n4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。\n5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。\n6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。\n7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。\n8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。\n9. 给定 localStorage 写入失败（如配额超限或隐私模式禁用），当执行新增、切换或删除，则内存中的列表按操作结果更新，界面出现一次提示，任务不静默丢失；给定存储值为损坏或非数组 JSON，当加载页面，则以空列表启动并提示一次，此后新增、切换、删除仍可用（F-08）。\n10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。\n11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。\n\n需求覆盖追踪：\n\n- R-001 新增任务：对应 F-01，验收第 1 条；来源：用户原始需求。\n- R-002 完成状态切换：对应 F-03，验收第 3 条；来源：用户原始需求。\n- R-003 直接删除且无撤销无确认：对应 F-04，验收第 4 条；来源：用户原始需求。\n- R-004 任务文本创建后不可编辑：对应 F-05，验收第 5、11 条；来源：用户原始需求。\n- R-005 仅任务文本与完成状态两个字段：对应 F-05、F-07，验收第 11 条；来源：用户原始需求。\n- R-006 按创建顺序显示：对应 F-06，验收第 6 条；来源：用户原始需求。\n- R-007 空文本不能添加：对应 F-02，验收第 2 条；来源：用户原始需求。\n- R-008 仅用 localStorage 保存：对应 F-07、F-08，验收第 7、8、9 条；来源：用户原始需求。\n- X-001 不做登录：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-002 不做后端：见“本版不做”，验收第 8 条（无网络请求）；来源：用户原始需求。\n- X-003 不做云同步：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-004 不做协作：见“本版不做”，验收第 10 条；来源：用户原始需求。\n- X-005 不做提醒推送：见“本版不做”，验收第 10 条；来源：用户原始需求。\n\n## 非功能需求\n\n- 兼容性：支持当前主流桌面与移动浏览器最新两个大版本；localStorage 不可用时页面仍可操作但不持久，并按 F-08 在界面提示。\n- 数据量：按数百条任务量级设计，整表重写成本可接受，渲染与操作无明显卡顿（以人工观察为准）。\n- 隐私与权限：数据仅存于本机浏览器，不发起任何网络请求，不采集、不上传。\n- 可访问性：复选框使用原生 `input[type=checkbox]` 并关联文本标签，“删除”按钮有可读文本，键盘可完成新增、切换、删除。\n- 可维护性：单页静态资源（HTML/CSS/JS）交付，无构建依赖即可打开运行，代码内区分状态变更与持久化两处逻辑。\n\n## 还没定的问题\n\n无。",
+        "verdict": {
+          "ok": true,
+          "reason": "已核对：六个部分齐全，F-01 至 F-08 均有精确来源并覆盖两份提案全部 14 条功能，F-08 对 F-07 失败路径的待处理意见给出可判定处理（触发点、提示、降级行为、验收第 9 条），故未列入未解决分歧；验收标准可判定，需求覆盖追踪含全部 R/X。",
+          "dissent_items": [],
+          "requirement_trace": [
+            {
+              "item_id": "R-001",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-01 与验收第 1 条对应 R-001。"
+            },
+            {
+              "item_id": "R-002",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-03 与验收第 3 条对应 R-002。"
+            },
+            {
+              "item_id": "R-003",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-04 与验收第 4 条对应 R-003。"
+            },
+            {
+              "item_id": "R-004",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05 与验收第 5、11 条对应 R-004。"
+            },
+            {
+              "item_id": "R-005",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-05、F-07 与验收第 11 条对应 R-005。"
+            },
+            {
+              "item_id": "R-006",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-06 与验收第 6 条对应 R-006。"
+            },
+            {
+              "item_id": "R-007",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准"
+              ],
+              "reason": "F-02 与验收第 2 条对应 R-007。"
+            },
+            {
+              "item_id": "R-008",
+              "covered": true,
+              "sections": [
+                "功能列表",
+                "验收标准",
+                "非功能需求"
+              ],
+              "reason": "F-07、F-08 与验收第 7、8、9 条对应 R-008。"
+            },
+            {
+              "item_id": "X-001",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除登录，验收第 10 条检查无登录入口。"
+            },
+            {
+              "item_id": "X-002",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除后端，验收第 8 条检查无网络请求。"
+            },
+            {
+              "item_id": "X-003",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除云同步，验收第 10 条检查无同步入口。"
+            },
+            {
+              "item_id": "X-004",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除协作，验收第 10 条检查无协作入口。"
+            },
+            {
+              "item_id": "X-005",
+              "covered": true,
+              "sections": [
+                "本版不做",
+                "验收标准"
+              ],
+              "reason": "本版不做明确排除提醒推送，验收第 10 条检查无通知设置。"
+            }
+          ],
+          "trace_diagnostics": [],
+          "trace_diagnostics_version": 1
+        },
+        "boundary_version": 1,
+        "synthesis_attempt": 2
+      },
+      "lint_report": {
+        "ok": true,
+        "issues": [],
+        "feature_map": {
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-06": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-02": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-03": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-06": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-02": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-01": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-05": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-05": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-07": [
+            "功能列表"
+          ],
+          "99dc5e2a-3890-453b-8209-a2a9364c35a8:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-04": [
+            "功能列表"
+          ],
+          "e0a1bc3e-8552-424a-8673-8060755cecdc:F-07": [
+            "功能列表"
+          ]
+        },
+        "uncovered_features": []
+      },
+      "post_review_verdicts": {
+        "binding": {
+          "body_sha256": "2b9e651cdcbdf8c4b491cf3455700a42cd55ea9eac543a75a38d6d713d1acdde",
+          "boundary_version": 1,
+          "round": 1,
+          "reviewer_ids": [
+            "3de6d99d-eb5b-42a3-bf84-3518e92aeada",
+            "5e77589e-6896-4793-8f19-aa32844318cd"
+          ]
+        },
+        "reviewers": {
+          "5e77589e-6896-4793-8f19-aa32844318cd": {
+            "reviewer_bot_id": "5e77589e-6896-4793-8f19-aa32844318cd",
+            "approved": true,
+            "blocking_issues": [],
+            "non_blocking_notes": [
+              "F-08（存储异常降级与提示）在提案功能清单中无对应条目，属终稿基于争议补充的失败路径处理；其行为具体可验收（验收第9条），未扩张核心范围，但建议标注来源为“本版新增失败路径处理”以免追溯混淆。",
+              "验收第11条要求“无 id、时间戳等额外字段”，与纯前端渲染实现可能依赖的临时键无关，仅约束持久化数据结构，口径清晰，无需阻塞。"
+            ],
+            "dimension_verdicts": {
+              "feasibility": "pass",
+              "testability": "pass"
+            },
+            "summary": "终稿覆盖全部 R/X 与三条假设，内部一致、验收可判定，可交付审批。",
+            "boundary_version": 1,
+            "condition_results": [
+              {
+                "condition_id": "C-R-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+                  }
+                ],
+                "rationale": "功能与验收均明确非空文本添加后列表新增对应任务。"
+              },
+              {
+                "condition_id": "C-R-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+                  }
+                ],
+                "rationale": "验收明确双向切换及界面可见变化。"
+              },
+              {
+                "condition_id": "C-R-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+                  }
+                ],
+                "rationale": "验收明确立即消失且无确认、无撤销。"
+              },
+              {
+                "condition_id": "C-R-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。"
+                  }
+                ],
+                "rationale": "界面与数据层均明确无编辑路径，并有对应验收。"
+              },
+              {
+                "condition_id": "C-R-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+                  }
+                ],
+                "rationale": "以 {text, done} 明确数据结构，字段仅两项。"
+              },
+              {
+                "condition_id": "C-R-006",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+                  }
+                ],
+                "rationale": "验收覆盖创建顺序及刷新后顺序保持。"
+              },
+              {
+                "condition_id": "C-R-007",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+                  }
+                ],
+                "rationale": "验收明确空串与纯空白均不创建任务。"
+              },
+              {
+                "condition_id": "C-R-008",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "明确仅用 localStorage 单一键，并给出刷新恢复验证。"
+              },
+              {
+                "condition_id": "C-X-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做登录、账号体系。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。"
+                  }
+                ],
+                "rationale": "排除项与验收检查一致。"
+              },
+              {
+                "condition_id": "C-X-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做后端服务与任何接口。"
+                  },
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+                  }
+                ],
+                "rationale": "纯前端且验收要求无网络请求。"
+              },
+              {
+                "condition_id": "C-X-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做云同步、跨设备同步。"
+                  }
+                ],
+                "rationale": "明确排除云同步与跨设备同步。"
+              },
+              {
+                "condition_id": "C-X-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做协作、共享、多人使用。"
+                  }
+                ],
+                "rationale": "明确排除协作与共享。"
+              },
+              {
+                "condition_id": "C-X-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做提醒、通知、推送。"
+                  }
+                ],
+                "rationale": "明确排除提醒推送。"
+              },
+              {
+                "condition_id": "C-A-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。"
+                  }
+                ],
+                "rationale": "以去首尾空白规则落实纯空白拦截假设。"
+              },
+              {
+                "condition_id": "C-A-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "刷新恢复列表、状态与顺序均有验收。"
+              },
+              {
+                "condition_id": "C-A-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+                  }
+                ],
+                "rationale": "明确自上而下追加顺序。"
+              }
+            ],
+            "boundary_challenges": []
+          },
+          "3de6d99d-eb5b-42a3-bf84-3518e92aeada": {
+            "reviewer_bot_id": "3de6d99d-eb5b-42a3-bf84-3518e92aeada",
+            "approved": true,
+            "blocking_issues": [],
+            "non_blocking_notes": [
+              "F-08（存储异常降级与提示）在两份提案中均无对应条目，终稿标注为“争议（F-07 失败路径的待处理意见）”，但当前轮 Feature Inventory 未列出该争议项；它属于失败路径的健壮性补充，不改变核心交付范围，建议后续在提案或裁决中显式确认来源。",
+              "验收第 8 条要求 localStorage 值仅为 {text, done} 数组且“不含其他字段”，与验收第 11 条“无 id”一致；但若实现需要稳定渲染键，需注意不得引入持久化字段，建议实现时以索引渲染。",
+              "非功能需求“支持最新两个大版本”与“localStorage 不可用时仍可操作”属实现约束，验收以人工观察为准，可在交付说明中补充测试浏览器清单。"
+            ],
+            "dimension_verdicts": {
+              "feasibility": "pass",
+              "testability": "pass"
+            },
+            "summary": "终稿覆盖全部原始需求与排除项，内部一致、验收可判定，可交付人类审批。",
+            "boundary_version": 1,
+            "condition_results": [
+              {
+                "condition_id": "C-R-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+                  }
+                ],
+                "rationale": "验收第 1 条明确新增任务与清空输入框。"
+              },
+              {
+                "condition_id": "C-R-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+                  }
+                ],
+                "rationale": "验收第 3 条覆盖双向切换与视觉变化。"
+              },
+              {
+                "condition_id": "C-R-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+                  }
+                ],
+                "rationale": "验收第 4 条明确立即删除且无撤销无确认。"
+              },
+              {
+                "condition_id": "C-R-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+                  }
+                ],
+                "rationale": "F-05 与验收第 5 条同时覆盖界面与数据层无编辑入口。"
+              },
+              {
+                "condition_id": "C-R-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+                  }
+                ],
+                "rationale": "验收第 11 条与验收第 8 条给出 {text, done} 数据结构。"
+              },
+              {
+                "condition_id": "C-R-006",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+                  }
+                ],
+                "rationale": "验收第 6 条验证创建顺序及刷新后保持。"
+              },
+              {
+                "condition_id": "C-R-007",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+                  }
+                ],
+                "rationale": "验收第 2 条覆盖空串与纯空白。"
+              },
+              {
+                "condition_id": "C-R-008",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "F-07 与验收第 7、8 条说明 localStorage 写入与恢复验证。"
+              },
+              {
+                "condition_id": "C-X-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做登录、账号体系。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做后端服务与任何接口。"
+                  }
+                ],
+                "rationale": "明确纯前端，验收第 8 条验证无网络请求。"
+              },
+              {
+                "condition_id": "C-X-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做云同步、跨设备同步。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-004",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做协作、共享、多人使用。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-X-005",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "本版不做",
+                    "excerpt": "不做提醒、通知、推送。"
+                  }
+                ],
+                "rationale": "排除项明确列出。"
+              },
+              {
+                "condition_id": "C-A-001",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。"
+                  }
+                ],
+                "rationale": "假设 A-001 已在 F-02 与验收第 2 条落实。"
+              },
+              {
+                "condition_id": "C-A-002",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "验收标准",
+                    "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+                  }
+                ],
+                "rationale": "假设 A-002 已由 F-07 与验收第 7 条落实。"
+              },
+              {
+                "condition_id": "C-A-003",
+                "verdict": "pass",
+                "evidence": [
+                  {
+                    "artifact_kind": "final_spec",
+                    "artifact_id": "final_spec",
+                    "section": "功能列表",
+                    "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+                  }
+                ],
+                "rationale": "假设 A-003 已由 F-06 与验收第 6 条落实。"
+              }
+            ],
+            "boundary_challenges": []
+          }
+        }
+      },
+      "round": 1,
+      "phase": "server_restart",
+      "inflight_state": "interrupted_unknown",
+      "updated_at": "2026-12-18T03:02:45.448184+00:00"
+    },
+    "decision_body_sha256": "0c1ddbd82d924be81a40371b8ecf2adf6d3ca03c949a4fcc5dab138fcb5234aa",
+    "final_report_ready": true,
+    "final_report": {
+      "protocol_version": 2,
+      "boundary_version": 1,
+      "round": 1,
+      "stage": "final_spec",
+      "ready": true,
+      "items": [
+        {
+          "condition_id": "C-R-001",
+          "item_id": "R-001",
+          "kind": "R",
+          "requirement": "提供个人待办事项网页，用户输入文字后点击“添加”按钮新增一条任务。",
+          "question": "方案与验收标准是否说明：输入非空文本并点击“添加”后，列表新增一条对应任务？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-01 新增任务：输入框输入文字，点击“添加”按钮在列表末尾追加一条未完成任务，并清空输入框。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "1. 给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定输入框有非空文本“买牛奶”，当点击“添加”，则列表末尾新增一条文本为“买牛奶”的未完成任务，输入框清空（F-01）。"
+            }
+          ],
+          "reasons": [
+            "功能与验收均明确非空文本添加后列表新增对应任务。",
+            "验收第 1 条明确新增任务与清空输入框。"
+          ]
+        },
+        {
+          "condition_id": "C-R-002",
+          "item_id": "R-002",
+          "kind": "R",
+          "requirement": "每条任务提供复选框，点击可在“已完成”与“未完成”两种状态之间切换。",
+          "question": "验收标准是否覆盖复选框在已完成与未完成之间双向切换，且界面状态随之变化？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "3. 给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定一条未完成任务，当点击其复选框，则该项显示为已完成且界面有可见区分；再次点击则恢复为未完成，可反复双向切换且即时生效（F-03）。"
+            }
+          ],
+          "reasons": [
+            "验收明确双向切换及界面可见变化。",
+            "验收第 3 条覆盖双向切换与视觉变化。"
+          ]
+        },
+        {
+          "condition_id": "C-R-003",
+          "item_id": "R-003",
+          "kind": "R",
+          "requirement": "每条任务提供“删除”操作，点击后直接删除该任务，不提供撤销，也不弹出确认弹窗。",
+          "question": "验收标准是否明确点击“删除”后任务立即消失，且全程无撤销入口、无确认弹窗？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "4. 给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定列表中有任务，当点击某项“删除”，则该任务立即从列表消失，全过程无确认弹窗、无撤销按钮或撤销提示，删除后无二次确认步骤（F-04）。"
+            }
+          ],
+          "reasons": [
+            "验收明确立即消失且无确认、无撤销。",
+            "验收第 4 条明确立即删除且无撤销无确认。"
+          ]
+        },
+        {
+          "condition_id": "C-R-004",
+          "item_id": "R-004",
+          "kind": "R",
+          "requirement": "任务文本在创建后不可编辑。",
+          "question": "方案是否说明任务文本创建后无任何编辑入口（界面与数据层均不可修改文本）？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "5. 给定任意已创建任务，当点击、双击或长按其文本，则不出现可编辑控件，页面不存在任何“编辑”入口（F-05）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-05 任务文本只读：任务文本以只读形式渲染，不提供输入框、双击编辑、右键菜单编辑等任何入口，数据层写入后不提供修改文本的路径。"
+            }
+          ],
+          "reasons": [
+            "界面与数据层均明确无编辑路径，并有对应验收。",
+            "F-05 与验收第 5 条同时覆盖界面与数据层无编辑入口。"
+          ]
+        },
+        {
+          "condition_id": "C-R-005",
+          "item_id": "R-005",
+          "kind": "R",
+          "requirement": "任务除任务文本与完成状态外不包含其他字段。",
+          "question": "方案是否给出任务数据结构，且字段仅含任务文本与完成状态？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "11. 给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定任务数据结构，当检查存储内容与渲染逻辑，则每条任务仅含任务文本与完成状态两个字段，无 id、时间戳、分类等额外字段（F-05、F-07）。"
+            }
+          ],
+          "reasons": [
+            "以 {text, done} 明确数据结构，字段仅两项。",
+            "验收第 11 条与验收第 8 条给出 {text, done} 数据结构。"
+          ]
+        },
+        {
+          "condition_id": "C-R-006",
+          "item_id": "R-006",
+          "kind": "R",
+          "requirement": "任务按创建顺序显示。",
+          "question": "验收标准是否验证新增任务按创建顺序排列，且顺序在刷新后保持不变？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "6. 给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定依次添加 A、B、C，当观察列表，则自上而下为 A、B、C；刷新后顺序不变（F-06）。"
+            }
+          ],
+          "reasons": [
+            "验收覆盖创建顺序及刷新后顺序保持。",
+            "验收第 6 条验证创建顺序及刷新后保持。"
+          ]
+        },
+        {
+          "condition_id": "C-R-007",
+          "item_id": "R-007",
+          "kind": "R",
+          "requirement": "空文本不能添加为任务。",
+          "question": "验收标准是否包含空文本（含纯空白）点击“添加”时任务不被创建？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "2. 给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定输入框为空串或仅含空格、制表符、换行，当点击“添加”，则任务总数不变，不产生空白任务项（F-02）。"
+            }
+          ],
+          "reasons": [
+            "验收明确空串与纯空白均不创建任务。",
+            "验收第 2 条覆盖空串与纯空白。"
+          ]
+        },
+        {
+          "condition_id": "C-R-008",
+          "item_id": "R-008",
+          "kind": "R",
+          "requirement": "数据仅使用浏览器 localStorage 保存。",
+          "question": "方案是否说明数据仅写入浏览器 localStorage，并提供刷新后数据恢复的验证方式？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-07 localStorage 持久化与恢复：任务列表整体序列化写入 localStorage 单一键，页面加载时读取并还原列表与完成状态，顺序不变。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+            }
+          ],
+          "reasons": [
+            "明确仅用 localStorage 单一键，并给出刷新恢复验证。",
+            "F-07 与验收第 7、8 条说明 localStorage 写入与恢复验证。"
+          ]
+        },
+        {
+          "condition_id": "C-X-001",
+          "item_id": "X-001",
+          "kind": "X",
+          "requirement": "不做登录功能。",
+          "question": "方案是否确认不含任何登录或账号体系？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做登录、账号体系。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "10. 给定页面加载完成，当检查页面元素，则不存在登录/账号入口、同步或协作入口、提醒或通知设置入口（本版不做）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做登录、账号体系。"
+            }
+          ],
+          "reasons": [
+            "排除项与验收检查一致。",
+            "排除项明确列出。"
+          ]
+        },
+        {
+          "condition_id": "C-X-002",
+          "item_id": "X-002",
+          "kind": "X",
+          "requirement": "不做后端服务。",
+          "question": "方案是否确认交付为纯前端页面，无后端服务与接口？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做后端服务与任何接口。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "8. 给定打开浏览器开发者工具，当查看存储，则 localStorage 中仅存在本应用的一个键，其值为 `{text, done}` 数组的 JSON，不含其他字段；网络面板无任何请求发出（F-07）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做后端服务与任何接口。"
+            }
+          ],
+          "reasons": [
+            "纯前端且验收要求无网络请求。",
+            "明确纯前端，验收第 8 条验证无网络请求。"
+          ]
+        },
+        {
+          "condition_id": "C-X-003",
+          "item_id": "X-003",
+          "kind": "X",
+          "requirement": "不做云同步。",
+          "question": "方案是否确认不含云同步或跨设备同步能力？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做云同步、跨设备同步。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做云同步、跨设备同步。"
+            }
+          ],
+          "reasons": [
+            "明确排除云同步与跨设备同步。",
+            "排除项明确列出。"
+          ]
+        },
+        {
+          "condition_id": "C-X-004",
+          "item_id": "X-004",
+          "kind": "X",
+          "requirement": "不做协作功能。",
+          "question": "方案是否确认不含协作、共享或多人使用功能？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做协作、共享、多人使用。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做协作、共享、多人使用。"
+            }
+          ],
+          "reasons": [
+            "明确排除协作与共享。",
+            "排除项明确列出。"
+          ]
+        },
+        {
+          "condition_id": "C-X-005",
+          "item_id": "X-005",
+          "kind": "X",
+          "requirement": "不做提醒推送。",
+          "question": "方案是否确认不含提醒、通知或推送功能？",
+          "blocking": true,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做提醒、通知、推送。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "本版不做",
+              "excerpt": "不做提醒、通知、推送。"
+            }
+          ],
+          "reasons": [
+            "明确排除提醒推送。",
+            "排除项明确列出。"
+          ]
+        },
+        {
+          "condition_id": "C-A-001",
+          "item_id": "A-001",
+          "kind": "A",
+          "requirement": "假设“空文本”指去除首尾空白后为空的输入；纯空白输入同样不允许添加。",
+          "question": "方案是否以可核验证据处理 A-001：假设“空文本”指去除首尾空白后为空的输入；纯空白输入同样不允许添加。",
+          "blocking": false,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-02 空文本拦截：点击“添加”时对输入去除首尾空白，结果为空（空串或仅空白字符）则不创建任务、列表不变，输入框内容保留以便继续输入。"
+            }
+          ],
+          "reasons": [
+            "以去首尾空白规则落实纯空白拦截假设。",
+            "假设 A-001 已在 F-02 与验收第 2 条落实。"
+          ]
+        },
+        {
+          "condition_id": "C-A-002",
+          "item_id": "A-002",
+          "kind": "A",
+          "requirement": "假设页面刷新或重新打开后，从 localStorage 恢复任务列表及完成状态，并保持创建顺序。",
+          "question": "方案是否以可核验证据处理 A-002：假设页面刷新或重新打开后，从 localStorage 恢复任务列表及完成状态，并保持创建顺序。",
+          "blocking": false,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "7. 给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "验收标准",
+              "excerpt": "给定已添加 3 条任务并勾选其中 1 条，当刷新页面或关闭后重新打开，则 3 条任务文本、勾选状态、顺序与刷新前完全一致（F-07）。"
+            }
+          ],
+          "reasons": [
+            "刷新恢复列表、状态与顺序均有验收。",
+            "假设 A-002 已由 F-07 与验收第 7 条落实。"
+          ]
+        },
+        {
+          "condition_id": "C-A-003",
+          "item_id": "A-003",
+          "kind": "A",
+          "requirement": "假设“创建顺序”以列表自上而下的追加顺序呈现，新任务追加在末尾。",
+          "question": "方案是否以可核验证据处理 A-003：假设“创建顺序”以列表自上而下的追加顺序呈现，新任务追加在末尾。",
+          "blocking": false,
+          "status": "pass",
+          "evidence": [
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+            },
+            {
+              "artifact_kind": "final_spec",
+              "artifact_id": "final_spec",
+              "section": "功能列表",
+              "excerpt": "F-06 创建顺序展示：列表按创建先后自上而下排列，新任务追加在末尾，不提供排序、拖拽或置顶。"
+            }
+          ],
+          "reasons": [
+            "明确自上而下追加顺序。",
+            "假设 A-003 已由 F-06 与验收第 6 条落实。"
+          ]
+        }
+      ],
+      "blocking_item_ids": [],
+      "user_decisions": [],
+      "post_review_blocked": false,
+      "post_review_issues": [],
+      "scope_safety_issues": [],
+      "scope_revalidation_required": false,
+      "generated_at": "2026-12-18T03:02:53.414975+00:00",
+      "decision_body_sha256": "2b9e651cdcbdf8c4b491cf3455700a42cd55ea9eac543a75a38d6d713d1acdde"
+    }
+  },
+  "llm_calls_after": [
+    "0001-design_author.json",
+    "0002-design_author.json",
+    "0003-design_author.json",
+    "0004-design_author.json",
+    "0005-design_author.json",
+    "0006-design_author.json",
+    "0007-design_author.json",
+    "0008-design_author.json",
+    "0009-design_author.json",
+    "0010-design_author.json",
+    "0011-design_author.json",
+    "0012-design_author.json",
+    "0013-design_author.json",
+    "0014-design_author.json",
+    "0015-design_author.json",
+    "0016-design_author.json",
+    "0017-design_author.json",
+    "0018-design_author.json",
+    "0019-design_author.json"
+  ],
+  "new_llm_calls": [],
+  "final": {
+    "status": "converged_pending_human",
+    "tokens_used": 114021,
+    "tokens_by_phase": {
+      "clarification": 4868,
+      "proposal": 13626,
+      "review": 21346,
+      "synthesis": 41529,
+      "post_review": 32652
+    },
+    "decision_sha256": "0c1ddbd82d924be81a40371b8ecf2adf6d3ca03c949a4fcc5dab138fcb5234aa",
+    "final_report_ready": true,
+    "post_review_summary_count": 2,
+    "checkpoint_stage": "ready_for_human",
+    "decision_revisions": 2
+  }
+}

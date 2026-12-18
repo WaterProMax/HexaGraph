@@ -3,17 +3,18 @@ import type { DiscussionStage, SynthesisStage } from "./deriveStage";
 
 export type { DiscussionStage };
 
-const STEPS = ["想法", "独立方案", "互评", "Leader 审核", "你的审批", "设计规格", "任务拆解"] as const;
+const STEPS = ["想法", "范围", "独立方案", "互评", "Leader 审核", "你的审批", "设计规格", "任务拆解"] as const;
 
 const STAGE_STEP: Record<Exclude<DiscussionStage, "terminated">, number> = {
   idea: 0,
-  independent: 1,
-  revise: 1,
-  review: 2,
-  leader: 3,
-  approval: 4,
-  design: 5,
-  approved: 6,
+  scope: 1,
+  independent: 2,
+  revise: 2,
+  review: 3,
+  leader: 4,
+  approval: 5,
+  design: 6,
+  approved: 7,
 };
 
 export type StageBarProps = {
@@ -43,6 +44,8 @@ function stageSubtitle(stage: DiscussionStage, round: number): string | null {
       return `第 ${round} 轮 · 修改方案`;
     case "review":
       return `第 ${round} 轮 · 互评`;
+    case "scope":
+      return "检查来源、边界与完成条件";
     default:
       return null;
   }
@@ -50,7 +53,7 @@ function stageSubtitle(stage: DiscussionStage, round: number): string | null {
 
 /**
  * Discussion progress bar. `deriveStage` decides the stage; this component only
- * maps it to the seven fixed steps and marks done / current / terminated.
+ * maps it to the eight fixed steps and marks done / current / terminated.
  */
 export function StageBar({ stage, round, synthesisStage = null, planReady = false, planFailed = false, designStatus }: StageBarProps) {
   const terminated = stage === "terminated";
@@ -68,8 +71,8 @@ export function StageBar({ stage, round, synthesisStage = null, planReady = fals
       <ol className="disc-stage-list" aria-label="讨论流程">
         {STEPS.map((label, index) => {
           const lastStep = stage === "approved" && index === lastIndex;
-          const designFailed = stage === "design" && index === 5 && designStatus === "failed";
-          const designBlocked = stage === "design" && index === 5 && designStatus === "blocked";
+          const designFailed = stage === "design" && index === 6 && designStatus === "failed";
+          const designBlocked = stage === "design" && index === 6 && designStatus === "blocked";
           const done = index < currentIndex || (lastStep && planReady);
           const current = index === currentIndex && !done && !designFailed && !designBlocked;
           const waiting = lastStep && !planReady;
@@ -102,10 +105,10 @@ export function StageBar({ stage, round, synthesisStage = null, planReady = fals
                   {subtitle}
                 </span>
               )}
-              {stage === "design" && index === 5 && (current || designFailed || designBlocked) && (
+              {stage === "design" && index === 6 && (current || designFailed || designBlocked) && (
                 <span className="disc-stage-note">{designNote}</span>
               )}
-              {stage === "leader" && index === 3 && synthesisStage && (
+              {stage === "leader" && index === 4 && synthesisStage && (
                 <span
                   className={`disc-stage-note ${
                     synthesisStage === "lint_blocked" ||

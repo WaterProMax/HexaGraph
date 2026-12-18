@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 import logging
+import re
 import shutil
 import time
 import traceback
@@ -23,6 +24,11 @@ from app.discussion import planning as discussion_planning
 from app.discussion.driver import BotFailed
 from app.discussion.engine import run_discussion
 from app.discussion.models import DiscussionSession
+from app.discussion.requirement_scope import (
+    adopted_scope,
+    scope_digest,
+    scope_prompt_payload,
+)
 from app.discussion.session_store import DiscussionSessionStore
 from app.docs.acceptance import acceptance_pass
 from app.docs.checks import (
@@ -30,6 +36,7 @@ from app.docs.checks import (
     check_proposal,
     check_spec,
     check_task_graph,
+    design_diagnostics,
     review_pass,
     route_design_review,
     route_review,
@@ -1806,10 +1813,25 @@ class Workbench:
         )
         run.engine.current = "5"
         run.engine.history.append({"from": "4", "event": "spec_confirmed", "to": "5"})
+        scope = adopted_scope(record)
         run.artifacts.update(
             idea_raw=record.requirement_text,
             discussion_session_id=record.session_id,
             decision_package=package.model_dump(),
+            approved_specification=package.body_md,
+            approved_specification_sha256=hashlib.sha256(
+                package.body_md.encode("utf-8")
+            ).hexdigest(),
+            approved_decision_sha256=package.sha256,
+            approved_scope_version=(
+                scope.version if scope is not None else record.adopted_scope_version
+            ),
+            approved_scope=(
+                scope_prompt_payload(record) if scope is not None else {}
+            ),
+            approved_scope_digest=(
+                scope_digest(scope) if scope is not None else ""
+            ),
             issues=[],
             provenance=self._provenance(),
         )
@@ -1841,11 +1863,26 @@ class Workbench:
         if record is not None:
             package = record.decision_package
             assert package is not None
+            scope = adopted_scope(record)
             run.project_id = record.project_id
             run.idea = record.requirement_text
             run.artifacts["idea_raw"] = record.requirement_text
             run.artifacts["discussion_session_id"] = record.session_id
             run.artifacts["decision_package"] = package.model_dump()
+            run.artifacts["approved_specification"] = package.body_md
+            run.artifacts["approved_specification_sha256"] = hashlib.sha256(
+                package.body_md.encode("utf-8")
+            ).hexdigest()
+            run.artifacts["approved_decision_sha256"] = package.sha256
+            run.artifacts["approved_scope_version"] = (
+                scope.version if scope is not None else record.adopted_scope_version
+            )
+            run.artifacts["approved_scope"] = (
+                scope_prompt_payload(record) if scope is not None else {}
+            )
+            run.artifacts["approved_scope_digest"] = (
+                scope_digest(scope) if scope is not None else ""
+            )
             run.artifacts.setdefault("issues", [])
             run.artifacts.setdefault("provenance", self._provenance())
             store_approved_baseline_hash(run, "DecisionPackage", package.sha256)
@@ -1869,7 +1906,13 @@ class Workbench:
         run.pending_human = False
         attempt = int(run.artifacts.get("design_attempt") or 0) + 1
         run.artifacts["design_attempt"] = attempt
-        for key in ("design", "design_errors", "design_reviews", "design_review_pass"):
+        for key in (
+            "design",
+            "design_errors",
+            "design_diagnostics",
+            "design_reviews",
+            "design_review_pass",
+        ):
             run.artifacts.pop(key, None)
         now = datetime.now(timezone.utc).isoformat()
         step = "architect" if run.artifacts.get("spec") else "spec"
@@ -1882,7 +1925,12 @@ class Workbench:
             "message": "正在整理结构化需求规格" if step == "spec" else "架构师正在生成设计规格",
             "error_category": None,
             "errors": [],
+            "diagnostics": [],
             "reviews": [],
+            "rework_used": 0,
+            "max_rewrites": int(
+                (run.limits.get("design") or {}).get("max_rewrites") or 2
+            ),
         }
         self.emit(
             run,
@@ -1917,6 +1965,9 @@ class Workbench:
         reviews: list[dict[str, Any]] | None = None,
         errors: list[str] | None = None,
         error_category: str | None = None,
+        diagnostics: list[dict[str, Any]] | None = None,
+        rework_used: int | None = None,
+        max_rewrites: int | None = None,
     ) -> bool:
         if not self._design_attempt_current(run, attempt):
             return False
@@ -1931,8 +1982,17 @@ class Workbench:
             "message": message or previous.get("message") or "",
             "error_category": error_category,
             "errors": list(errors or []),
+            "diagnostics": copy.deepcopy(
+                diagnostics
+                if diagnostics is not None
+                else previous.get("diagnostics") or []
+            ),
             "reviews": copy.deepcopy(reviews if reviews is not None else previous.get("reviews") or []),
         }
+        if rework_used is not None:
+            progress["rework_used"] = rework_used
+        if max_rewrites is not None:
+            progress["max_rewrites"] = max_rewrites
         run.artifacts["design_progress"] = progress
         self.emit(
             run,
@@ -1956,9 +2016,7 @@ class Workbench:
         progress = run.artifacts.get("design_progress") or {}
         reviews = [dict(item) for item in (progress.get("reviews") or [])]
         reviews.append({**sheet.model_dump(), "role": role})
-        run.artifacts["design_reviews"] = [
-            {key: value for key, value in item.items() if key != "role"} for item in reviews
-        ]
+        run.artifacts["design_reviews"] = copy.deepcopy(reviews)
         self._set_design_progress(
             run,
             attempt=attempt,
@@ -1984,9 +2042,19 @@ class Workbench:
                 status="awaiting_confirmation",
                 message="设计规格与双评审已完成，等待你确认",
                 reviews=progress.get("reviews") or [],
+                diagnostics=[],
+                rework_used=payload.get("rework_used", progress.get("rework_used")),
+                max_rewrites=payload.get("max_rewrites", progress.get("max_rewrites")),
             )
             return
         errors = [str(item) for item in (payload.get("errors") or [])]
+        diagnostics = payload.get("diagnostics")
+        if isinstance(diagnostics, list):
+            run.artifacts["design_diagnostics"] = copy.deepcopy(diagnostics)
+        elif kind == "文档检查失败":
+            diagnostics = run.artifacts.get("design_diagnostics") or []
+        else:
+            diagnostics = progress.get("diagnostics") or []
         self._set_design_progress(
             run,
             attempt=attempt,
@@ -1996,6 +2064,9 @@ class Workbench:
             errors=errors,
             error_category="design_validation_failed" if kind == "文档检查失败" else "design_review_blocked",
             reviews=progress.get("reviews") or [],
+            diagnostics=diagnostics,
+            rework_used=payload.get("rework_used", progress.get("rework_used")),
+            max_rewrites=payload.get("max_rewrites", progress.get("max_rewrites")),
         )
 
     def _fail_discussion_design(
@@ -3765,6 +3836,105 @@ class Workbench:
         self._flush_audit(run, staged)
         return {"status": "adopted", "candidate_id": candidate_id, "stage": run.engine.current}
 
+    async def _validate_design_gate_approval(
+        self, run: RunState, gate: dict[str, Any]
+    ) -> None:
+        gate_payload = gate.get("payload") or {}
+        design = run.artifacts.get("design")
+        if not isinstance(design, dict) or not design:
+            raise ValidationFailed("设计规格尚未生成，不能确认")
+        try:
+            design_doc = DesignDoc.model_validate(design)
+            spec_doc = SpecDoc.model_validate(run.artifacts.get("spec") or {})
+            issues = [
+                Issue.model_validate(item)
+                for item in (run.artifacts.get("issues") or [])
+            ]
+        except Exception as exc:  # noqa: BLE001
+            raise ValidationFailed(f"设计规格结构无效，不能确认: {exc}") from exc
+        errors, diagnostics = self._design_validate(
+            run, spec_doc, issues, design_doc
+        )
+        if errors:
+            run.artifacts["design_diagnostics"] = copy.deepcopy(diagnostics)
+            run.artifacts["design_errors"] = errors
+            raise ValidationFailed(
+                "设计规格未通过程序检查，不能确认: " + "；".join(errors[:3])
+            )
+        if (
+            isinstance(gate_payload.get("design"), dict)
+            and gate_payload.get("design") != design
+        ):
+            raise ValidationFailed("设计关卡对象与当前设计版本不一致")
+        if gate_payload.get("design_sha256") and gate_payload[
+            "design_sha256"
+        ] != hash_artifact(design):
+            raise ValidationFailed("设计版本摘要不一致")
+        if gate_payload.get("attempt") is not None and int(
+            gate_payload.get("attempt") or 0
+        ) != int(run.artifacts.get("design_attempt") or 0):
+            raise ValidationFailed("设计尝试代次已变化，请使用最新设计版本")
+        discussion_id = run.artifacts.get("discussion_session_id")
+        approved_decision = run.artifacts.get("approved_decision_sha256")
+        approved_scope = run.artifacts.get("approved_scope_version")
+        if discussion_id and (approved_decision or approved_scope is not None):
+            async with self.db_session() as session:
+                try:
+                    record = await DiscussionSessionStore(session).get(
+                        discussion_id
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    raise ValidationFailed(
+                        "运行绑定的讨论会话不存在，不能确认设计"
+                    ) from exc
+            if record.status != "approved" or record.decision_package is None:
+                raise ValidationFailed("需求规格尚未批准，不能确认设计")
+            if approved_decision and record.decision_package.sha256 != approved_decision:
+                raise ValidationFailed("已批准需求已变化，请重新生成设计")
+            if (
+                approved_scope is not None
+                and record.adopted_scope_version != approved_scope
+            ):
+                raise ValidationFailed("需求边界版本已变化，请重新生成设计")
+        imported = bool(
+            run.artifacts.get("design_input") or gate_payload.get("imported")
+        )
+        if not imported:
+            reviews = run.artifacts.get("design_reviews") or []
+            gate_reviews = gate_payload.get("reviews")
+            if not isinstance(gate_reviews, list) or gate_reviews != reviews:
+                raise ValidationFailed("设计评审对象与当前设计版本不一致")
+            if len(reviews) < 2:
+                raise ValidationFailed("设计双评审缺少有效评审票，不能确认")
+            try:
+                sheets = [ReviewSheet.model_validate(item) for item in reviews]
+            except Exception as exc:  # noqa: BLE001
+                raise ValidationFailed(f"设计评审结果格式无效: {exc}") from exc
+            roles = {
+                str(item.get("role") or "")
+                for item in reviews
+                if isinstance(item, dict) and item.get("role")
+            }
+            if roles and roles != {"review_arch", "review_quality"}:
+                raise ValidationFailed(
+                    "必须包含架构评审与质量评审两张独立评审票"
+                )
+            if len({sheet.reviewer for sheet in sheets}) < 2 and not roles:
+                raise ValidationFailed("两位独立评委必须分别记录")
+            if not review_pass(sheets) or run.artifacts.get(
+                "design_review_pass"
+            ) is not True:
+                raise ValidationFailed("设计双评审未通过，不能确认")
+        if (
+            run.artifacts.get("approved_specification_sha256")
+            and run.artifacts.get("approved_specification")
+            and hashlib.sha256(
+                str(run.artifacts["approved_specification"]).encode("utf-8")
+            ).hexdigest()
+            != run.artifacts["approved_specification_sha256"]
+        ):
+            raise ValidationFailed("批准需求正文摘要不一致，请重新生成设计")
+
     async def _resolve_gate_locked(
         self,
         run: RunState,
@@ -3781,6 +3951,8 @@ class Workbench:
             raise ValidationFailed("关卡已裁决，不能重复推进")
         if expected_revision is not None and expected_revision != run.revision:
             raise RevisionConflict("revision mismatch")
+        if gate.get("kind") == "DESIGN基线确认" and decision == "approve":
+            await self._validate_design_gate_approval(run, gate)
         if (gate.get("kind") == "重排提案" and decision == "approve"
                 and (gate.get("payload") or {}).get("local_revision_required")):
             raise ValidationFailed("请在“执行→退回与返工”审查局部修订候选，再批准新计划；不能直接全量重排")
@@ -3850,7 +4022,15 @@ class Workbench:
                         "stage": run.engine.current,
                         "hint": "请修改设计规格原文后重新创建运行；导入运行不做原地改写。",
                     }
-                run.artifacts["design_rewrite"] = {"reason": payload.get("reason") or "驳回", "errors": ["人工驳回"]}
+                rewrite_payload = {
+                    "reason": payload.get("reason") or "驳回",
+                    "errors": ["人工驳回"],
+                }
+                if isinstance(run.artifacts.get("design"), dict):
+                    rewrite_payload["previous_design"] = copy.deepcopy(
+                        run.artifacts["design"]
+                    )
+                run.artifacts["design_rewrite"] = rewrite_payload
                 discussion_id = run.artifacts.get("discussion_session_id")
                 if discussion_id:
                     async with self.db_session() as session:
@@ -4103,53 +4283,732 @@ class Workbench:
                     run.trace.link(src, item.code, "issue → spec_item")
             return self._gate(run, "SPEC基线确认", {"spec": spec.model_dump()})
 
+    def _design_baseline_inputs(self, run: RunState) -> dict[str, Any]:
+        inputs: dict[str, Any] = {}
+        if run.artifacts.get("approved_specification"):
+            inputs["approved_specification"] = run.artifacts["approved_specification"]
+        if run.artifacts.get("approved_scope"):
+            inputs["approved_scope"] = run.artifacts["approved_scope"]
+        baseline = {
+            "decision_package_sha256": run.artifacts.get("approved_decision_sha256"),
+            "approved_specification_sha256": run.artifacts.get(
+                "approved_specification_sha256"
+            ),
+            "approved_scope_version": run.artifacts.get("approved_scope_version"),
+            "approved_scope_digest": run.artifacts.get("approved_scope_digest"),
+            "design_attempt": int(run.artifacts.get("design_attempt") or 0),
+        }
+        if any(value not in (None, "") for value in baseline.values()):
+            inputs["baseline"] = baseline
+        return inputs
+
+    def _design_scope_source_ids(self, run: RunState) -> set[str]:
+        payload = run.artifacts.get("approved_scope") or {}
+        ids: set[str] = set()
+        if isinstance(payload, dict):
+            for item in payload.get("items") or []:
+                if isinstance(item, dict):
+                    item_id = str(item.get("item_id") or "").strip()
+                    if item_id:
+                        ids.add(item_id)
+        return ids
+
+    def _design_validate(
+        self,
+        run: RunState,
+        spec: SpecDoc,
+        issues: list[Issue],
+        doc: DesignDoc,
+    ) -> tuple[list[str], list[dict[str, Any]]]:
+        max_modules = int((run.limits.get("design") or {})["max_modules"])
+        diagnostics = design_diagnostics(
+            doc,
+            spec,
+            issues,
+            max_modules=max_modules,
+            extra_sources=self._design_scope_source_ids(run),
+        )
+        return [str(item["message"]) for item in diagnostics], diagnostics
+
+    def _design_related_scope(
+        self, diagnostics: list[dict[str, Any]]
+    ) -> tuple[set[str], set[str]]:
+        modules: set[str] = set()
+        interfaces: set[str] = set()
+        for item in diagnostics:
+            modules.update(str(code) for code in item.get("related_modules") or [])
+            interfaces.update(
+                str(code) for code in item.get("related_interfaces") or []
+            )
+        return modules, interfaces
+
+    def _design_review_rework_scope(
+        self, design: DesignDoc, opinions: list[Any]
+    ) -> tuple[set[str], set[str]]:
+        modules: set[str] = set()
+        interfaces: set[str] = set()
+        text = "\n".join(str(getattr(item, "text", "") or "") for item in opinions)
+        code_tokens = set(
+            re.findall(r"(?<![A-Za-z0-9-])([MC]\d+)(?![A-Za-z0-9-])", text)
+        )
+        for module in design.modules:
+            code = str(module.code or "").strip()
+            if not code:
+                continue
+            if code in code_tokens or (
+                module.name and str(module.name).strip() in text
+            ):
+                modules.add(code)
+        for iface in design.interfaces:
+            code = str(iface.code or "").strip()
+            if code and code in code_tokens:
+                interfaces.add(code)
+                if iface.provider:
+                    modules.add(str(iface.provider))
+                modules.update(str(item) for item in iface.consumers)
+        if not modules and not interfaces:
+            # A global review opinion without module/interface ids must still be
+            # actionable; target all modules but keep the full re-validation.
+            modules = {
+                str(module.code or "").strip()
+                for module in design.modules
+                if str(module.code or "").strip()
+            }
+            interfaces = {
+                str(iface.code or "").strip()
+                for iface in design.interfaces
+                if str(iface.code or "").strip()
+            }
+        return modules, interfaces
+
+    def _design_rework_diff_diagnostics(
+        self,
+        baseline: DesignDoc,
+        candidate: DesignDoc,
+        allowed_modules: set[str],
+        allowed_interfaces: set[str],
+        *,
+        allow_new_modules: bool = False,
+    ) -> list[dict[str, Any]]:
+        diagnostics: list[dict[str, Any]] = []
+        base_modules = {
+            str(module.code or "").strip(): module
+            for module in baseline.modules
+            if str(module.code or "").strip()
+        }
+        cand_modules = {
+            str(module.code or "").strip(): module
+            for module in candidate.modules
+            if str(module.code or "").strip()
+        }
+        for code in sorted(set(base_modules) - allowed_modules):
+            previous = base_modules[code]
+            current = cand_modules.get(code)
+            if current is None:
+                diagnostics.append(
+                    {
+                        "code": "rework_removed_unrelated_module",
+                        "category": "rework",
+                        "message": f"返修删除了无关模块: {code}",
+                        "object": code,
+                        "field_path": "modules",
+                        "evidence": [
+                            f"基线模块 {code} 必须保留",
+                            json.dumps(previous.model_dump(), ensure_ascii=False),
+                        ],
+                        "constraint": "定向返修必须保留无关模块及职责",
+                        "related_modules": [],
+                        "related_interfaces": [],
+                        "suggested_scope": sorted(allowed_modules),
+                    }
+                )
+            elif previous.model_dump() != current.model_dump():
+                diagnostics.append(
+                    {
+                        "code": "rework_changed_unrelated_module",
+                        "category": "rework",
+                        "message": f"返修改动了无关模块: {code}",
+                        "object": code,
+                        "field_path": "modules",
+                        "evidence": [
+                            f"基线模块 {code}: "
+                            + json.dumps(previous.model_dump(), ensure_ascii=False),
+                            f"候选模块 {code}: "
+                            + json.dumps(current.model_dump(), ensure_ascii=False),
+                        ],
+                        "constraint": "只允许修改相关模块，其余模块必须保持基线内容",
+                        "related_modules": [],
+                        "related_interfaces": [],
+                        "suggested_scope": sorted(allowed_modules),
+                    }
+                )
+        if not allow_new_modules:
+            for code in sorted(set(cand_modules) - set(base_modules)):
+                diagnostics.append(
+                    {
+                        "code": "rework_added_unrelated_module",
+                        "category": "rework",
+                        "message": f"返修新增了范围外模块: {code}",
+                        "object": code,
+                        "field_path": "modules",
+                        "evidence": [f"当前错误不需要新增模块 {code}"],
+                        "constraint": "新增模块必须由缺失覆盖等明确诊断触发",
+                        "related_modules": [],
+                        "related_interfaces": [],
+                        "suggested_scope": sorted(allowed_modules),
+                    }
+                )
+
+        def touches_allowed(iface: Any) -> bool:
+            code = str(iface.code or "").strip()
+            provider = str(iface.provider or "").strip()
+            consumers = {str(item or "").strip() for item in iface.consumers}
+            return (
+                code in allowed_interfaces
+                or provider in allowed_modules
+                or bool(consumers & allowed_modules)
+            )
+
+        base_interfaces = {
+            str(iface.code or "").strip(): iface
+            for iface in baseline.interfaces
+            if str(iface.code or "").strip()
+        }
+        cand_interfaces = {
+            str(iface.code or "").strip(): iface
+            for iface in candidate.interfaces
+            if str(iface.code or "").strip()
+        }
+        for code, previous in base_interfaces.items():
+            if touches_allowed(previous):
+                continue
+            current = cand_interfaces.get(code)
+            if current is None or previous.model_dump() != current.model_dump():
+                diagnostics.append(
+                    {
+                        "code": "rework_changed_unrelated_interface",
+                        "category": "rework",
+                        "message": f"返修改动了无关接口: {code}",
+                        "object": code,
+                        "field_path": "interfaces",
+                        "evidence": [
+                            f"基线接口 {code}: "
+                            + json.dumps(previous.model_dump(), ensure_ascii=False),
+                            *(
+                                [
+                                    f"候选接口 {code}: "
+                                    + json.dumps(current.model_dump(), ensure_ascii=False)
+                                ]
+                                if current is not None
+                                else [f"候选缺少接口 {code}"]
+                            ),
+                        ],
+                        "constraint": "只允许修改相关接口，其余接口必须保持基线内容",
+                        "related_modules": [],
+                        "related_interfaces": [],
+                        "suggested_scope": sorted(allowed_modules),
+                    }
+                )
+        if not allow_new_modules:
+            for code in sorted(set(cand_interfaces) - set(base_interfaces)):
+                if touches_allowed(cand_interfaces[code]):
+                    continue
+                diagnostics.append(
+                    {
+                        "code": "rework_added_unrelated_interface",
+                        "category": "rework",
+                        "message": f"返修新增了范围外接口: {code}",
+                        "object": code,
+                        "field_path": "interfaces",
+                        "evidence": [f"当前错误不需要新增接口 {code}"],
+                        "constraint": "新增接口必须与可修改模块相关",
+                        "related_modules": [],
+                        "related_interfaces": [],
+                        "suggested_scope": sorted(allowed_modules),
+                    }
+                )
+        return diagnostics
+
+    def _design_rewrite_payload(
+        self,
+        *,
+        reason: str,
+        attempt_index: int,
+        previous: DesignDoc,
+        baseline: DesignDoc,
+        errors: list[str],
+        diagnostics: list[dict[str, Any]],
+        allowed_modules: set[str],
+        allowed_interfaces: set[str],
+        allow_new_modules: bool = False,
+        review_opinions: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        protected_modules = [
+            module.model_dump()
+            for module in baseline.modules
+            if str(module.code or "").strip() not in allowed_modules
+        ]
+        protected_interfaces = [
+            iface.model_dump()
+            for iface in baseline.interfaces
+            if not (
+                str(iface.code or "").strip() in allowed_interfaces
+                or str(iface.provider or "").strip() in allowed_modules
+                or bool(
+                    {str(item or "").strip() for item in iface.consumers}
+                    & allowed_modules
+                )
+            )
+        ]
+        cycle_fixes = [
+            {
+                "modules": item.get("related_modules") or [],
+                "edges": item.get("edges") or [],
+                "message": item.get("message") or "",
+                "required_change": item.get("required_change") or "",
+            }
+            for item in diagnostics
+            if item.get("code") == "module_cycle"
+        ]
+        instruction = (
+            "只修改 related_modules / related_interfaces 指出的范围；"
+            "must_preserve 中的模块与接口必须保持基线内容；"
+            "保留全部业务能力并同步接口。"
+        )
+        if cycle_fixes:
+            instruction += (
+                " 本次存在模块依赖环：必须实际编辑 cycle_fixes 所列模块的 depends_on 数组，"
+                "对照 edges 移除/改向至少一条成环依赖；仅修改 responsibility 文字不会通过检查；"
+                "不要清空不构成环的依赖，也不要删除模块或业务功能。系统不会自动删边。"
+            )
+        return {
+            "reason": reason,
+            "attempt": attempt_index,
+            "old": previous.model_dump(),
+            "previous_design": previous.model_dump(),
+            "errors": list(errors),
+            "diagnostics": diagnostics,
+            "cycle_fixes": cycle_fixes,
+            "related_modules": sorted(allowed_modules),
+            "related_interfaces": sorted(allowed_interfaces),
+            "allowed_changes": {
+                "modules": sorted(allowed_modules),
+                "interfaces": sorted(allowed_interfaces),
+                "new_modules": bool(allow_new_modules),
+            },
+            "must_preserve": {
+                "modules": protected_modules,
+                "interfaces": protected_interfaces,
+            },
+            "review_opinions": review_opinions or [],
+            "instruction": instruction,
+        }
+
+    async def _design_generate_candidate(
+        self,
+        run: RunState,
+        spec: SpecDoc,
+        base_inputs: dict[str, Any],
+        attempt: int,
+        rewrite: dict[str, Any] | None,
+        *,
+        message: str,
+        reviews: list[dict[str, Any]] | None = None,
+        diagnostics: list[dict[str, Any]] | None = None,
+        rework_used: int | None = None,
+        max_rewrites: int | None = None,
+    ) -> DesignDoc:
+        if not self._design_attempt_current(run, attempt):
+            raise asyncio.CancelledError()
+        self._set_design_progress(
+            run,
+            attempt=attempt,
+            step="architect",
+            message=message,
+            reviews=reviews or [],
+            diagnostics=diagnostics,
+            rework_used=rework_used,
+            max_rewrites=max_rewrites,
+        )
+        payload = {**base_inputs, "spec": spec.model_dump()}
+        if rewrite is not None:
+            payload["rewrite"] = rewrite
+        doc = await call_agent(
+            "architect",
+            payload,
+            registry=self.registry,
+            gateway=self._gateway_for(run),
+        )
+        if not self._design_attempt_current(run, attempt):
+            raise asyncio.CancelledError()
+        self._require_model(doc, DesignDoc, "architect")
+        return doc
+
     async def run_design(self, run: RunState) -> dict[str, Any]:
         progress = run.artifacts.get("design_progress") or {}
         if run.artifacts.get("discussion_session_id") and progress.get("status") != "running":
             attempt = self.begin_discussion_design(run)
         else:
             attempt = int(run.artifacts.get("design_attempt") or 0)
+        max_rewrites = self._max_rewrites(run, "design")
+        rework_used = 0
         self._set_design_progress(
-            run, attempt=attempt, step="architect", message="架构师正在生成设计规格", reviews=[]
+            run,
+            attempt=attempt,
+            step="architect",
+            message="架构师正在生成设计规格",
+            reviews=[],
+            diagnostics=[],
+            rework_used=0,
+            max_rewrites=max_rewrites,
         )
         try:
             with self._usage_scope(run):
                 spec = SpecDoc.model_validate(run.artifacts["spec"])
                 issues = [Issue.model_validate(i) for i in run.artifacts["issues"]]
-                inputs: dict[str, Any] = {"spec": spec.model_dump()}
-                if run.artifacts.get("design_rewrite"):
-                    inputs["rewrite"] = run.artifacts.pop("design_rewrite")
-                design, errors = await self._write_checked(
-                    run,
-                    "architect",
-                    inputs,
-                    lambda item: check_design(item, spec, issues, max_modules=int((run.limits.get("design") or {})["max_modules"])),
-                    DesignDoc,
-                    max_rewrites=self._max_rewrites(run, "design"),
-                    design_attempt=attempt,
+                base_inputs = self._design_baseline_inputs(run)
+                pending_rewrite = run.artifacts.pop("design_rewrite", None)
+                initial_rewrite = (
+                    pending_rewrite if isinstance(pending_rewrite, dict) else None
                 )
-                if not self._design_attempt_current(run, attempt):
-                    raise asyncio.CancelledError()
+                design = await self._design_generate_candidate(
+                    run,
+                    spec,
+                    base_inputs,
+                    attempt,
+                    initial_rewrite,
+                    message="架构师正在生成设计规格",
+                    rework_used=rework_used,
+                    max_rewrites=max_rewrites,
+                )
+                errors, diagnostics = self._design_validate(
+                    run, spec, issues, design
+                )
                 run.artifacts["design"] = design.model_dump()
                 run.artifacts["design_errors"] = errors
+                run.artifacts["design_diagnostics"] = diagnostics
+                program_baseline = design
+                allowed_modules: set[str] = set()
+                allowed_interfaces: set[str] = set()
+                allow_new_modules = False
+
+                def absorb_scope(diags: list[dict[str, Any]]) -> None:
+                    nonlocal allow_new_modules
+                    modules, interfaces = self._design_related_scope(diags)
+                    allowed_modules.update(modules)
+                    allowed_interfaces.update(interfaces)
+                    if any(
+                        item.get("code")
+                        in {"missing_feature_coverage", "missing_contingency"}
+                        for item in diags
+                    ):
+                        allow_new_modules = True
+
+                while errors and rework_used < max_rewrites:
+                    absorb_scope(diagnostics)
+                    rework_used += 1
+                    rewrite = self._design_rewrite_payload(
+                        reason="程序检查未通过，进行定向返修并重新完整校验",
+                        attempt_index=rework_used,
+                        previous=design,
+                        baseline=program_baseline,
+                        errors=errors,
+                        diagnostics=diagnostics,
+                        allowed_modules=allowed_modules,
+                        allowed_interfaces=allowed_interfaces,
+                        allow_new_modules=allow_new_modules,
+                    )
+                    candidate = await self._design_generate_candidate(
+                        run,
+                        spec,
+                        base_inputs,
+                        attempt,
+                        rewrite,
+                        message=f"架构师正在定向修复程序检查问题（第 {rework_used} 次）",
+                        diagnostics=diagnostics,
+                        rework_used=rework_used,
+                        max_rewrites=max_rewrites,
+                    )
+                    errors, diagnostics = self._design_validate(
+                        run, spec, issues, candidate
+                    )
+                    diff_diagnostics = self._design_rework_diff_diagnostics(
+                        program_baseline,
+                        candidate,
+                        allowed_modules,
+                        allowed_interfaces,
+                        allow_new_modules=allow_new_modules,
+                    )
+                    if diff_diagnostics:
+                        diagnostics = [*diagnostics, *diff_diagnostics]
+                        errors = [str(item["message"]) for item in diagnostics]
+                    design = candidate
+                    run.artifacts["design"] = design.model_dump()
+                    run.artifacts["design_errors"] = errors
+                    run.artifacts["design_diagnostics"] = diagnostics
                 if errors:
-                    result = self._doc_check_failed(run, retry="design", errors=errors)
+                    result = self._doc_check_failed(
+                        run,
+                        retry="design",
+                        errors=errors,
+                        extra={
+                            "diagnostics": diagnostics,
+                            "rework_used": rework_used,
+                            "max_rewrites": max_rewrites,
+                        },
+                    )
                     self._finish_design_result(run, attempt, result)
                     return result
+                run.artifacts["design_diagnostics"] = []
                 self._set_design_progress(
-                    run, attempt=attempt, step="check", message="设计已生成，程序检查通过"
+                    run,
+                    attempt=attempt,
+                    step="check",
+                    message="设计已生成，程序检查通过",
+                    diagnostics=[],
+                    rework_used=rework_used,
+                    max_rewrites=max_rewrites,
                 )
-                max_rewrites = self._max_rewrites(run, "design")
-                sheets, design, review_status = await self._design_reviews(
-                    run, spec, design, max_rewrites, attempt
+                review_baseline = design
+                review_modules: set[str] = set()
+                review_interfaces: set[str] = set()
+                sheets = await self._call_design_reviewers(
+                    run, spec, design, attempt
                 )
+                while not review_pass(sheets):
+                    if not self._design_attempt_current(run, attempt):
+                        raise asyncio.CancelledError()
+                    opinions = [
+                        opinion for sheet in sheets for opinion in sheet.opinions
+                    ]
+                    route = route_design_review(
+                        opinions,
+                        rewrites=rework_used,
+                        max_rewrites=max_rewrites,
+                    )
+                    if route == "重写" and rework_used < max_rewrites:
+                        modules, interfaces = self._design_review_rework_scope(
+                            design, opinions
+                        )
+                        review_modules.update(modules)
+                        review_interfaces.update(interfaces)
+                        rework_used += 1
+                        run.artifacts["design_reviews"] = []
+                        rewrite = self._design_rewrite_payload(
+                            reason="设计双评审要求修改，进行定向返修",
+                            attempt_index=rework_used,
+                            previous=design,
+                            baseline=review_baseline,
+                            errors=[str(op.text) for op in opinions],
+                            diagnostics=[],
+                            allowed_modules=review_modules,
+                            allowed_interfaces=review_interfaces,
+                            allow_new_modules=False,
+                            review_opinions=[
+                                {
+                                    "code": op.code,
+                                    "kind": op.kind,
+                                    "text": op.text,
+                                    "blocking": op.blocking,
+                                }
+                                for op in opinions
+                            ],
+                        )
+                        candidate = await self._design_generate_candidate(
+                            run,
+                            spec,
+                            base_inputs,
+                            attempt,
+                            rewrite,
+                            message=(
+                                "架构师正在根据评审意见定向返修"
+                                f"（第 {rework_used} 次）"
+                            ),
+                            reviews=[],
+                            diagnostics=[],
+                            rework_used=rework_used,
+                            max_rewrites=max_rewrites,
+                        )
+                        prog_errors, prog_diagnostics = self._design_validate(
+                            run, spec, issues, candidate
+                        )
+                        diff_diagnostics = self._design_rework_diff_diagnostics(
+                            review_baseline,
+                            candidate,
+                            review_modules,
+                            review_interfaces,
+                            allow_new_modules=False,
+                        )
+                        if diff_diagnostics:
+                            prog_diagnostics = [
+                                *prog_diagnostics,
+                                *diff_diagnostics,
+                            ]
+                            prog_errors = [
+                                str(item["message"])
+                                for item in prog_diagnostics
+                            ]
+                        design = candidate
+                        run.artifacts["design"] = design.model_dump()
+                        run.artifacts["design_errors"] = prog_errors
+                        run.artifacts["design_diagnostics"] = prog_diagnostics
+                        while prog_errors and rework_used < max_rewrites:
+                            modules2, interfaces2 = self._design_related_scope(
+                                prog_diagnostics
+                            )
+                            review_modules.update(modules2)
+                            review_interfaces.update(interfaces2)
+                            continue_allow_new = any(
+                                item.get("code")
+                                in {
+                                    "missing_feature_coverage",
+                                    "missing_contingency",
+                                }
+                                for item in prog_diagnostics
+                            )
+                            rework_used += 1
+                            rewrite2 = self._design_rewrite_payload(
+                                reason="评审返修后完整校验未通过，继续定向修复",
+                                attempt_index=rework_used,
+                                previous=design,
+                                baseline=review_baseline,
+                                errors=prog_errors,
+                                diagnostics=prog_diagnostics,
+                                allowed_modules=review_modules,
+                                allowed_interfaces=review_interfaces,
+                                allow_new_modules=continue_allow_new,
+                            )
+                            candidate2 = await self._design_generate_candidate(
+                                run,
+                                spec,
+                                base_inputs,
+                                attempt,
+                                rewrite2,
+                                message=(
+                                    "架构师正在定向修复返修引入的问题"
+                                    f"（第 {rework_used} 次）"
+                                ),
+                                diagnostics=prog_diagnostics,
+                                rework_used=rework_used,
+                                max_rewrites=max_rewrites,
+                            )
+                            prog_errors, prog_diagnostics = self._design_validate(
+                                run, spec, issues, candidate2
+                            )
+                            diff2 = self._design_rework_diff_diagnostics(
+                                review_baseline,
+                                candidate2,
+                                review_modules,
+                                review_interfaces,
+                                allow_new_modules=continue_allow_new,
+                            )
+                            if diff2:
+                                prog_diagnostics = [*prog_diagnostics, *diff2]
+                                prog_errors = [
+                                    str(item["message"])
+                                    for item in prog_diagnostics
+                                ]
+                            design = candidate2
+                            run.artifacts["design"] = design.model_dump()
+                            run.artifacts["design_errors"] = prog_errors
+                            run.artifacts["design_diagnostics"] = prog_diagnostics
+                        if prog_errors:
+                            result = self._doc_check_failed(
+                                run,
+                                retry="design",
+                                errors=prog_errors,
+                                extra={
+                                    "route": route,
+                                    "diagnostics": prog_diagnostics,
+                                    "rework_used": rework_used,
+                                    "max_rewrites": max_rewrites,
+                                },
+                            )
+                            self._finish_design_result(run, attempt, result)
+                            return result
+                        run.artifacts["design_diagnostics"] = []
+                        self._set_design_progress(
+                            run,
+                            attempt=attempt,
+                            step="check",
+                            message="返修设计已通过完整程序检查",
+                            reviews=[],
+                            diagnostics=[],
+                            rework_used=rework_used,
+                            max_rewrites=max_rewrites,
+                        )
+                        sheets = await self._call_design_reviewers(
+                            run, spec, design, attempt
+                        )
+                        continue
+                    if route == "停止":
+                        result = self._doc_check_failed(
+                            run,
+                            retry="design",
+                            errors=["设计评审未通过"],
+                            extra={
+                                "route": route,
+                                "reason": "设计评审未通过",
+                                "rework_used": rework_used,
+                                "max_rewrites": max_rewrites,
+                            },
+                        )
+                        self._finish_design_result(run, attempt, result)
+                        return result
+                    if route == "变更单":
+                        run.artifacts["design"] = design.model_dump()
+                        run.artifacts["design_reviews"] = self._design_review_payload(
+                            sheets
+                        )
+                        result = await self.submit_cr(
+                            run,
+                            "设计评审：需求类意见",
+                            [item.code for item in spec.features[:1]],
+                            kind="小变更",
+                            design_attempt=attempt,
+                        )
+                        self._finish_design_result(run, attempt, result)
+                        return result
+                    if route == "探索任务":
+                        result = self._doc_check_failed(
+                            run,
+                            retry="design",
+                            errors=["设计评审要求探索任务"],
+                            extra={"route": route, "reason": "设计评审要求探索任务"},
+                        )
+                        self._finish_design_result(run, attempt, result)
+                        return result
+                    # No rewrite route and still not passing (for example score
+                    # below the review threshold with no blocking opinion).
+                    if not review_pass(sheets):
+                        result = self._doc_check_failed(
+                            run,
+                            retry="design",
+                            errors=["设计双评审未通过（评分或有效评审不足）"],
+                            extra={
+                                "route": route,
+                                "reviews": [sheet.model_dump() for sheet in sheets],
+                                "rework_used": rework_used,
+                                "max_rewrites": max_rewrites,
+                            },
+                        )
+                        self._finish_design_result(run, attempt, result)
+                        return result
+                    break
                 if not self._design_attempt_current(run, attempt):
                     raise asyncio.CancelledError()
-                if review_status:
-                    self._finish_design_result(run, attempt, review_status)
-                    return review_status
+                if not review_pass(sheets):
+                    result = self._doc_check_failed(
+                        run,
+                        retry="design",
+                        errors=["设计双评审未通过"],
+                    )
+                    self._finish_design_result(run, attempt, result)
+                    return result
                 run.artifacts["design"] = design.model_dump()
-                run.artifacts["design_reviews"] = [sheet.model_dump() for sheet in sheets]
+                run.artifacts["design_reviews"] = self._design_review_payload(
+                    sheets
+                )
                 run.artifacts["design_review_pass"] = review_pass(sheets)
                 for module in design.modules:
                     for src in module.sources:
@@ -4157,7 +5016,23 @@ class Workbench:
                 result = self._gate(
                     run,
                     "DESIGN基线确认",
-                    {"design": design.model_dump(), "reviews": run.artifacts["design_reviews"]},
+                    {
+                        "design": design.model_dump(),
+                        "reviews": run.artifacts["design_reviews"],
+                        "design_sha256": hash_artifact(design.model_dump()),
+                        "attempt": attempt,
+                        "rework_used": rework_used,
+                        "max_rewrites": max_rewrites,
+                        "approved_decision_sha256": run.artifacts.get(
+                            "approved_decision_sha256"
+                        ),
+                        "approved_specification_sha256": run.artifacts.get(
+                            "approved_specification_sha256"
+                        ),
+                        "approved_scope_version": run.artifacts.get(
+                            "approved_scope_version"
+                        ),
+                    },
                 )
                 self._finish_design_result(run, attempt, result)
                 return result
@@ -4172,73 +5047,15 @@ class Workbench:
             self._fail_discussion_design(run, exc, attempt=attempt)
             raise
 
-    async def _design_reviews(
-        self,
-        run: RunState,
-        spec: SpecDoc,
-        design: DesignDoc,
-        max_rewrites: int,
-        design_attempt: int,
-    ) -> tuple[list[ReviewSheet], DesignDoc, dict[str, Any] | None]:
-        issues = [Issue.model_validate(i) for i in run.artifacts["issues"]]
-        rewrites = 0
-        sheets = await self._call_design_reviewers(run, spec, design, design_attempt)
-        while not review_pass(sheets):
-            if not self._design_attempt_current(run, design_attempt):
-                raise asyncio.CancelledError()
-            opinions = [op for sheet in sheets for op in sheet.opinions]
-            route = route_design_review(opinions, rewrites=rewrites, max_rewrites=max_rewrites)
-            if route == "重写" and rewrites < max_rewrites:
-                rewrites += 1
-                run.artifacts["design_reviews"] = []
-                self._set_design_progress(
-                    run,
-                    attempt=design_attempt,
-                    step="architect",
-                    message=f"架构师正在根据评审意见重写（第 {rewrites} 次）",
-                    reviews=[],
-                )
-                design, errors = await self._write_checked(
-                    run,
-                    "architect",
-                    {"spec": spec.model_dump(), "rewrite": {"errors": [op.text for op in opinions], "attempt": rewrites}},
-                    lambda item: check_design(item, spec, issues, max_modules=int((run.limits.get("design") or {})["max_modules"])),
-                    DesignDoc,
-                    max_rewrites=0,
-                    design_attempt=design_attempt,
-                )
-                if errors:
-                    return sheets, design, self._doc_check_failed(run, retry="design", errors=errors, extra={"route": route})
-                run.artifacts["design"] = design.model_dump()
-                self._set_design_progress(
-                    run, attempt=design_attempt, step="check", message="重写设计已通过程序检查", reviews=[]
-                )
-                sheets = await self._call_design_reviewers(run, spec, design, design_attempt)
-                continue
-            if route == "停止":
-                return sheets, design, self._doc_check_failed(
-                    run,
-                    retry="design",
-                    errors=["设计评审未通过"],
-                    extra={"route": route, "reason": "设计评审未通过"},
-                )
-            if route == "变更单":
-                return sheets, design, await self.submit_cr(
-                    run,
-                    "设计评审：需求类意见",
-                    [item.code for item in spec.features[:1]],
-                    kind="小变更",
-                    design_attempt=design_attempt,
-                )
-            if route == "探索任务":
-                return sheets, design, self._doc_check_failed(
-                    run,
-                    retry="design",
-                    errors=["设计评审要求探索任务"],
-                    extra={"route": route, "reason": "设计评审要求探索任务"},
-                )
-            break
-        return sheets, design, None
+    def _design_review_payload(self, sheets: list[ReviewSheet]) -> list[dict[str, Any]]:
+        roles = ("review_arch", "review_quality")
+        return [
+            {
+                **sheet.model_dump(),
+                **({"role": roles[index]} if index < len(roles) else {}),
+            }
+            for index, sheet in enumerate(sheets)
+        ]
 
     async def _call_design_reviewers(
         self, run: RunState, spec: SpecDoc, design: DesignDoc, design_attempt: int
@@ -4255,7 +5072,11 @@ class Workbench:
             )
             sheet = await call_agent(
                 role,
-                {"spec": spec.model_dump(), "design": design.model_dump()},
+                {
+                    **self._design_baseline_inputs(run),
+                    "spec": spec.model_dump(),
+                    "design": design.model_dump(),
+                },
                 registry=self.registry,
                 gateway=self._gateway_for(run),
             )
@@ -6508,12 +7329,24 @@ class Workbench:
     def _check_design_doc(self, run: RunState, doc: DesignDoc, *, documents: dict[str, Any] | None = None) -> list[str]:
         spec = SpecDoc.model_validate((documents or run.artifacts)["spec"])
         issues = [Issue.model_validate(i) for i in (run.artifacts.get("issues") or [])]
-        return check_design(doc, spec, issues, max_modules=int((run.limits.get("design") or {})["max_modules"]))
+        return check_design(
+            doc,
+            spec,
+            issues,
+            max_modules=int((run.limits.get("design") or {})["max_modules"]),
+            extra_sources=self._design_scope_source_ids(run),
+        )
 
     def _check_plan_doc(self, run: RunState, doc: TaskGraph, *, documents: dict[str, Any] | None = None) -> list[str]:
         spec = SpecDoc.model_validate((documents or run.artifacts)["spec"])
         design = DesignDoc.model_validate((documents or run.artifacts)["design"])
-        return check_task_graph(doc, spec, design, int((run.limits.get("plan") or {})["capacity_points"]))
+        return check_task_graph(
+            doc,
+            spec,
+            design,
+            int((run.limits.get("plan") or {})["capacity_points"]),
+            extra_sources=self._design_scope_source_ids(run),
+        )
 
     def _incremental_check(self, checker: Callable[[Any], list[str]], old_dump: dict[str, Any], new_doc: Any) -> list[str]:
         try:

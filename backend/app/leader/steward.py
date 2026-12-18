@@ -16,6 +16,7 @@ from app.discussion.session_store import (
     SessionNotFound,
     retry_locked,
 )
+from app.discussion.requirement_scope import assert_scope_adopted, initial_scope
 from app.execution.baseline import hash_artifact
 from app.storage.models import ProjectMembershipRow
 
@@ -59,6 +60,7 @@ class DiscussionSteward:
         budget: DiscussionBudget | dict | None = None,
         requirement_text: str = "",
         previous_session_id: str | None = None,
+        bounded: bool = False,
     ) -> DiscussionSession:
         if self.project_exists is not None and not self.project_exists(project_id):
             raise ProjectNotFound(project_id)
@@ -85,7 +87,12 @@ class DiscussionSteward:
             requirement_text=requirement_text,
             previous_session_id=previous_session_id,
             created_at=datetime.now(timezone.utc).isoformat(),
+            protocol_version=2 if bounded else 1,
         )
+        if bounded:
+            if not requirement_text.strip():
+                raise InvalidStatus("requirement_scope_empty")
+            record.requirement_scope = initial_scope(record)
         await self.store.create(record)
         return record
 
@@ -112,6 +119,10 @@ class DiscussionSteward:
             raise Forbidden("only the session leader can group participants")
         if record.status not in {"draft", "grouping"}:
             raise InvalidStatus(record.status)
+        try:
+            assert_scope_adopted(record)
+        except ValueError as exc:
+            raise InvalidStatus(str(exc)) from exc
         if participant_bot_ids is not None:
             participants = await self._validated_participants(
                 record.project_id, participant_bot_ids

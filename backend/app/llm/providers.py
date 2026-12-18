@@ -253,13 +253,16 @@ class DashScopeProvider:
             client = (
                 self._bot_client(endpoint["base_url"], endpoint["api_key"]) if own_endpoint else self._client_obj()
             )
+            request_max_tokens = kwargs.get("max_tokens")
+            if request_max_tokens is None:
+                request_max_tokens = cfg.max_tokens
             if own_endpoint:
                 # Bot 自带的第三方端点能力未知，保守走非流式请求。
                 completion = await client.chat.completions.create(
                     model=kwargs.get("model") or cfg.model,
                     messages=messages,
                     temperature=kwargs.get("temperature", cfg.temperature),
-                    max_tokens=cfg.max_tokens,
+                    max_tokens=request_max_tokens,
                     **extra,
                 )
             else:
@@ -269,7 +272,7 @@ class DashScopeProvider:
                     model=kwargs.get("model") or cfg.model,
                     messages=messages,
                     temperature=kwargs.get("temperature", cfg.temperature),
-                    max_tokens=cfg.max_tokens,
+                    max_tokens=request_max_tokens,
                     stream_options={"include_usage": True},
                     **extra,
                 ) as stream:
@@ -286,12 +289,16 @@ class DashScopeProvider:
         except json.JSONDecodeError:
             parsed = None
         usage = completion.usage
+        prompt_tokens = getattr(usage, "prompt_tokens", None)
+        completion_tokens = getattr(usage, "completion_tokens", None)
+        usage_known = usage is not None and isinstance(prompt_tokens, int) and isinstance(completion_tokens, int)
         return LLMResult(
             text=text,
             parsed=parsed,
             tool_calls=_dashscope_tool_calls(choice.message),
-            tokens_in=getattr(usage, "prompt_tokens", 0) or 0,
-            tokens_out=getattr(usage, "completion_tokens", 0) or 0,
+            tokens_in=prompt_tokens if usage_known else 0,
+            tokens_out=completion_tokens if usage_known else 0,
+            usage_known=usage_known,
             latency_ms=int((time.perf_counter() - started) * 1000),
             model=completion.model,
             finish_reason=getattr(choice, "finish_reason", "") or "",

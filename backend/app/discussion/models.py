@@ -3,13 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 DiscussionSessionStatus = Literal[
     "draft",
     "grouping",
     "round1_independent",
     "cross_review",
+    "awaiting_scope_decision",
     "round_n_revise",
     "converged_pending_human",
     "approved",
@@ -21,6 +22,164 @@ DiscussionSessionStatus = Literal[
 DiscussionMode = Literal["standard", "two_bot_advisory"]
 
 
+class ScopeSource(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_type: str
+    source_id: str
+    excerpt: str = ""
+    document_id: str | None = None
+
+
+class ScopeHistoryEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int
+    change: str
+    text: str
+    disposition: str = "open"
+    blocking: bool = True
+    actor: str = "requirement_clarifier"
+
+
+class ScopeResolution(BaseModel):
+    """Verifiable user answer for a pending scope question.
+
+    ``source`` must quote a persisted user input verbatim.  The program checks
+    that the quote exists and that it addresses every part of the question;
+    the model's own "已确认" wording is not evidence.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    question_item_id: str
+    source: ScopeSource
+    resolved_content: str
+    answer_status: Literal["complete", "partial"] = "complete"
+    remaining_question: str = ""
+    resolved_in_version: int | None = None
+
+
+class RequirementScopeItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: str
+    kind: str
+    text: str
+    source: ScopeSource
+    blocking: bool = True
+    blocking_reason: str = ""
+    disposition: str = "open"
+    resolution: ScopeResolution | None = None
+    resolves_question_ids: list[str] = []
+    replaces_item_id: str | None = None
+    history: list[ScopeHistoryEntry] = []
+
+    @field_validator("kind")
+    @classmethod
+    def _kind(cls, value: str) -> str:
+        value = value.strip().upper()
+        if value not in {"R", "X", "A", "Q"}:
+            raise ValueError("requirement scope kind must be R, X, A or Q")
+        return value
+
+    @field_validator("item_id", "text")
+    @classmethod
+    def _present(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("scope item id and text are required")
+        return value.strip()
+
+
+class CompletionCondition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    condition_id: str
+    item_id: str
+    question: str
+    evidence_types: list[str] = []
+    minimum_required: bool = False
+    blocking: bool = True
+    stage: str = "round"
+
+
+class ScopeSupplement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    supplement_id: str
+    text: str
+    created_at: str
+    actor: str
+    used_in_version: int | None = None
+
+
+class ScopeChangeSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    added: list[str] = []
+    removed: list[str] = []
+    changed: list[str] = []
+    unresolved: list[str] = []
+
+
+class RequirementScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = 0
+    status: str = "pending"
+    original_requirement: str
+    original_message_id: str = "original"
+    items: list[RequirementScopeItem] = []
+    conditions: list[CompletionCondition] = []
+    supplements: list[ScopeSupplement] = []
+    parent_version: int | None = None
+    change_summary: ScopeChangeSummary = ScopeChangeSummary()
+    prompt_version: int = 1
+    created_by: str = "requirement_clarifier"
+    created_at: str = ""
+    adopted_at: str | None = None
+    adopted_by: str | None = None
+    error: str | None = None
+    generation: int = 0
+
+
+class ConditionEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    artifact_kind: str = "proposal"
+    artifact_id: str
+    section: str = ""
+    excerpt: str = ""
+
+
+class ConditionResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    condition_id: str
+    verdict: str
+    evidence: list[ConditionEvidence] = []
+    rationale: str = ""
+
+    @field_validator("verdict")
+    @classmethod
+    def _verdict(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in {"pass", "fail", "insufficient", "user_decision"}:
+            raise ValueError("unknown completion condition verdict")
+        return value
+
+
+class BoundaryChallenge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: str
+    challenge: str
+    severity: str = "blocking"
+    requires_user: bool = False
+    # A reviewer may reopen an already-answered question only with concrete
+    # new evidence (for example a newer user supplement that conflicts).
+    evidence: str = ""
+
+    @field_validator("severity")
+    @classmethod
+    def _severity(cls, value: str) -> str:
+        value = value.strip().lower().replace("-", "_")
+        if value in {"none", "nonblocking", "non_blocking", "low", "minor", "info", "medium", "moderate"}:
+            return "non_blocking"
+        if value in {"blocking", "blocker", "block", "high", "critical", "major"}:
+            return "blocking"
+        raise ValueError("boundary challenge severity must be blocking or non_blocking")
+
+
 class ReviewBallot(BaseModel):
     reviewer_bot_id: str
     proposal_id: str
@@ -28,6 +187,9 @@ class ReviewBallot(BaseModel):
     score_justification: dict[str, str]
     hard_gate_results: dict[str, bool]
     dissent_items: list[str]
+    boundary_version: int | None = None
+    condition_results: list[ConditionResult] = Field(default_factory=list)
+    boundary_challenges: list[BoundaryChallenge] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_ballot(self) -> "ReviewBallot":
@@ -77,15 +239,24 @@ class DiscussionBudget(BaseModel):
 def default_budget_for(
     participant_count: int, *, max_rounds: int = 3
 ) -> DiscussionBudget:
-    """Scale the default budget with the number of blind proposers/reviewers."""
+    """Scale the default budget with the number of blind proposers/reviewers.
+
+    Protocol 2 adds a clarification phase and one evidence-backed review result
+    per completion condition.  A real three-bot session with a 31-condition
+    boundary spent about 50k tokens clarifying and about 55k per proposal +
+    review round.  The old defaults only covered the score-only protocol and
+    stopped such a session in the middle of round two.  This is deliberately a
+    larger safety cap, not an unlimited budget: a session that reaches it is
+    handed to the human with an explicitly unfinished report.
+    """
     n = (
         max(2, participant_count - 1)
         if participant_count >= 3
         else max(2, participant_count)
     )
-    max_tokens = (8_000 * n + 3_500 * n * (n - 1)) * max_rounds + 60_000
+    max_tokens = (24_000 * n + 10_000 * n * (n - 1)) * max_rounds + 90_000
     wallclock = max(
-        300, (60 + 25 * n + 15 * n * (n - 1)) * max_rounds + 120
+        600, (90 + 35 * n + 20 * n * (n - 1)) * max_rounds + 180
     )
     return DiscussionBudget(
         max_rounds=max_rounds,
@@ -143,6 +314,18 @@ class DiscussionSession(BaseModel):
     # in-flight model calls captured before it can be marked stale.
     conductor_revision: int = 0
     steers: list[dict] = Field(default_factory=list)
+    # Protocol 1 keeps historical score-only sessions readable. Protocol 2
+    # persists scope drafts and adopted versions in the existing session JSON.
+    protocol_version: int = 1
+    requirement_scope: RequirementScope | None = None
+    scope_versions: list[RequirementScope] = Field(default_factory=list)
+    adopted_scope_version: int | None = None
+    scope_adoptions: list[dict] = Field(default_factory=list)
+    requirement_report: dict | None = None
+    final_requirement_report: dict | None = None
+    # Calls whose provider response omitted usage are never counted as known
+    # zero-cost calls.  Each entry records the operation and phase only.
+    usage_unknown: list[dict] = Field(default_factory=list)
 
     def resolved_dissent_items(self) -> list[str]:
         """Dissent items the user explicitly answered through the wizard."""
@@ -191,6 +374,7 @@ class DiscussionRoundState:
     dimension_scores: dict[str, float] = field(default_factory=dict)
     fallback_dimensions: list[str] = field(default_factory=list)
     min_single_dimension_score: float | None = None
+    requirement_report: dict | None = None
 
 
 @dataclass(frozen=True)

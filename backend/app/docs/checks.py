@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict, deque
-from typing import Iterable
+from typing import Any, Iterable
 
 from app.schemas.common import FIBONACCI
 from app.schemas.docs import (
@@ -173,52 +174,741 @@ def check_spec(doc: SpecDoc, issues: list[Issue], sheets: list[ReviewSheet] | No
     return errors
 
 
-def check_design(doc: DesignDoc, spec: SpecDoc, issues: list[Issue], *, max_modules: int = 10) -> list[str]:
-    errors: list[str] = []
+def _diagnostic(
+    *,
+    code: str,
+    message: str,
+    category: str,
+    object_id: str = "",
+    field_path: str = "",
+    evidence: list[str] | None = None,
+    constraint: str = "",
+    related_modules: Iterable[str] = (),
+    related_interfaces: Iterable[str] = (),
+    suggested_scope: Iterable[str] = (),
+) -> dict[str, Any]:
+    return {
+        "code": code,
+        "category": category,
+        "message": message,
+        "object": object_id,
+        "field_path": field_path,
+        "evidence": list(evidence or []),
+        "constraint": constraint,
+        "related_modules": sorted(set(related_modules)),
+        "related_interfaces": sorted(set(related_interfaces)),
+        "suggested_scope": sorted(set(suggested_scope)),
+    }
+
+
+def _valid_design_source_ids(
+    spec: SpecDoc, issues: list[Issue], extra_sources: Iterable[str] = ()
+) -> set[str]:
+    valid: set[str] = {"初步做法", "已批准的需求规格", "需求规格", "SPEC"}
+    valid.update(str(item).strip() for item in extra_sources if str(item).strip())
+    for item in [*spec.features, *spec.nonfunc]:
+        if item.code:
+            valid.add(str(item.code))
+    for collection in (
+        spec.out_of_scope,
+        spec.open_questions,
+        spec.review_followup,
+        spec.scenarios,
+        spec.users,
+    ):
+        for raw in collection:
+            if not isinstance(raw, dict):
+                continue
+            for key in ("code", "id", "item_id"):
+                value = raw.get(key)
+                if value is not None and str(value).strip():
+                    valid.add(str(value).strip())
+    for issue in issues:
+        if issue.code:
+            valid.add(str(issue.code))
+    return valid
+
+
+def _module_cycles(doc: DesignDoc) -> list[list[str]]:
+    """Enumerate simple dependency cycles deterministically (real paths only)."""
+    graph: dict[str, list[str]] = {}
+    for module in doc.modules:
+        code = str(module.code or "").strip()
+        if not code:
+            continue
+        deps: list[str] = []
+        for dep in module.depends_on:
+            dep = str(dep or "").strip()
+            if dep and dep != code and dep not in deps:
+                deps.append(dep)
+        graph[code] = sorted(deps)
+    nodes = sorted(graph)
+    cycles: dict[tuple[str, ...], list[str]] = {}
+
+    def walk(start: str, node: str, path: list[str], seen: set[str]) -> None:
+        for nxt in graph.get(node, []):
+            if nxt == start:
+                cycle = [*path, start]
+                body = cycle[:-1]
+                if body:
+                    pivot = min(range(len(body)), key=lambda index: body[index])
+                    rotated = body[pivot:] + body[:pivot]
+                    key = tuple(rotated)
+                    if key not in cycles:
+                        cycles[key] = [*rotated, rotated[0]]
+                continue
+            if nxt < start or nxt in seen or nxt not in graph:
+                continue
+            seen.add(nxt)
+            walk(start, nxt, [*path, nxt], seen)
+            seen.remove(nxt)
+
+    for start in nodes:
+        walk(start, start, [start], {start})
+    return [cycles[key] for key in sorted(cycles)]
+
+
+def _split_boundary_clauses(text: str) -> list[str]:
+    parts: list[str] = []
+    for chunk in re.split(r"[。；;！!？?\n]+", str(text or "")):
+        for piece in re.split(r"[，,]+|(?=但是|然而|不过|但|却)", chunk):
+            if piece and piece.strip():
+                parts.append(piece.strip())
+    return parts
+
+
+def _normalize_exclusion_phrase(segment: str) -> str:
+    cleaned = segment.strip(" \t。.!！?？:：")
+    cleaned = re.sub(
+        r"^(?:本版|本期|首版)?(?:暂不|不做|不包含|不包括|不支持|不提供|不实现|禁止|排除|不含)\s*",
+        "",
+        cleaned,
+    )
+    cleaned = cleaned.strip(" ：:，,")
+    return cleaned
+
+
+def _exclusion_phrases(entry: Any) -> tuple[str, list[str]]:
+    if isinstance(entry, dict):
+        code = str(entry.get("code") or "").strip()
+        raw = str(entry.get("text") or entry.get("title") or "")
+        short_title = str(entry.get("title") or "").strip()
+        if not short_title and isinstance(entry.get("text"), str):
+            # Full-width/ASCII colon usually separates a concise excluded topic
+            # from an explanatory boundary sentence.  Match the concise topic
+            # deterministically and leave nuanced tail semantics to reviewers.
+            head = re.split(r"[：:]", str(entry.get("text") or ""), maxsplit=1)[0].strip()
+            if head:
+                short_title = head
+    else:
+        code = ""
+        raw = str(entry or "")
+        short_title = raw.strip()
+    display_raw = re.sub(r"[（(][^）)]*[）)]", "", raw).strip()
+    working = re.sub(r"[（(][^）)]*[）)]", "", short_title or raw).strip()
+    phrases: list[str] = []
+
+    def add_chunk(chunk: str) -> None:
+        chunk = chunk.strip()
+        if not chunk:
+            return
+        if re.match(r"^(?:仅|只|但|而|不过)", chunk) or re.search(
+            r"(?:仅|只)(?:作|记录|用于|支持|展示|提供)", chunk
+        ):
+            # An exception such as "仅记录退款状态" or "学校邮箱仅作可选联系方式"
+            # describes allowed scope, not excluded scope.
+            return
+        normalized = _normalize_exclusion_phrase(chunk)
+        normalized = re.sub(r"(?:能力|功能|服务|等)$", "", normalized).strip()
+        if not normalized or len(normalized) < 2:
+            return
+        pieces = [normalized]
+        for part in re.split(r"以及|或者|并且", normalized):
+            for sub in re.split(
+                r"(?<!参)(?<!给)(?<!授)(?<!属)(?<!对)(?<!关)(?<!由)[与和或及]", part
+            ):
+                candidate = sub.strip()
+                if len(candidate) >= 2:
+                    pieces.append(candidate)
+        expanded: list[str] = []
+        for piece in pieces:
+            if piece and piece not in expanded:
+                expanded.append(piece)
+            for core, aliases in (
+                ("在线支付", ("线上支付", "网络支付", "移动支付", "微信支付", "支付宝", "支付功能", "支付渠道", "接入支付")),
+                ("学号核验", ("学号验证", "学号校验", "核验学号", "校验学号")),
+                ("实名认证", ("实名验证",)),
+                ("扫码签到", ("扫码",)),
+            ):
+                if core in piece:
+                    for alias in aliases:
+                        if alias not in expanded:
+                            expanded.append(alias)
+        for piece in expanded:
+            if piece and piece not in phrases:
+                phrases.append(piece)
+
+    for chunk in re.split(r"[、；;\n]+", working):
+        # Commas separate explanatory clauses; keep qualifier-bearing topics
+        # together where possible, but still split obvious multi-topic lists.
+        if re.search(r"(?:仅|只)(?:作|记录|用于|支持|展示|提供)", chunk):
+            add_chunk(re.split(r"[，,]", chunk)[0])
+            continue
+        for inner in re.split(r"[，,]+", chunk):
+            add_chunk(inner)
+    label = f"{code} {display_raw}".strip() if code else display_raw
+    return label, phrases
+
+
+_NEGATION_BEFORE = re.compile(
+    r"(?:本版|本期|首版)?(?:暂不|不做|不包含|不包括|不支持|不提供|不实现|不涉及|"
+    r"不接入|不纳入|不采用|禁止|不得|不允许|无需|不需要|不强制|不要求|不含|"
+    r"排除|没有|无|非|未)"
+)
+_NEGATION_AFTER = re.compile(
+    r"^\s*(?:暂不|不做|不包含|不包括|不支持|不提供|不实现|不涉及|不接入|"
+    r"不纳入|禁止|不得|不允许|排除|不在本期)"
+)
+
+
+def _clause_negates_term(clause: str, start: int, end: int) -> bool:
+    prefix = clause[max(0, start - 14) : start]
+    # Directly adjacent "不/无/非/未 + term" (for example "不绑定账号" or
+    # "无学号核验") is a negation without treating "不仅支持..." as negated.
+    if prefix.endswith(("不", "无", "非", "未")):
+        return True
+    for match in _NEGATION_BEFORE.finditer(prefix):
+        cue = match.group(0)
+        before_cue = prefix[: match.start()]
+        core = cue
+        for prefix_word in ("本版", "本期", "首版"):
+            if core.startswith(prefix_word):
+                core = core[len(prefix_word) :]
+        if core in {"禁止", "不得", "允许", "要求"} and before_cue.endswith(
+            ("不", "并非", "不是", "未")
+        ):
+            continue
+        return True
+    suffix = clause[end : end + 16]
+    if _NEGATION_AFTER.match(suffix):
+        return True
+    return False
+
+
+def _positive_boundary_matches(text: str, phrases: list[str]) -> list[tuple[str, str]]:
+    matches: list[tuple[str, str]] = []
+    for clause in _split_boundary_clauses(text):
+        lowered = clause.lower()
+        for phrase in phrases:
+            needle = phrase.lower()
+            start = lowered.find(needle)
+            while start != -1:
+                end = start + len(needle)
+                if not _clause_negates_term(clause, start, end):
+                    matches.append((phrase, clause))
+                    break
+                start = lowered.find(needle, start + 1)
+    return matches
+
+
+def _boundary_text_diagnostics(
+    *,
+    doc: DesignDoc,
+    spec: SpecDoc,
+    field_path: str,
+    text: str,
+    object_id: str,
+    phrases: list[tuple[str, str, list[str]]],
+    related_modules: Iterable[str] = (),
+    related_interfaces: Iterable[str] = (),
+    global_scope: bool = False,
+) -> list[dict[str, Any]]:
+    diagnostics: list[dict[str, Any]] = []
+    if not str(text or "").strip():
+        return diagnostics
+    all_modules = [str(module.code or "").strip() for module in doc.modules if str(module.code or "").strip()]
+    for title, phrase, raw_phrases in phrases:
+        for matched_phrase, clause in _positive_boundary_matches(text, raw_phrases):
+            diagnostics.append(
+                _diagnostic(
+                    code="out_of_scope_implementation",
+                    message=f"本版不做内容出现在设计内容: {title}（命中“{matched_phrase}”）",
+                    category="boundary",
+                    object_id=object_id,
+                    field_path=field_path,
+                    evidence=[f"本版不做：{title}", f"命中片段：{matched_phrase}", f"设计原文：{clause}"],
+                    constraint=f"不得实现本版不做内容：{title}",
+                    related_modules=all_modules if global_scope else related_modules,
+                    related_interfaces=related_interfaces,
+                    suggested_scope=all_modules if global_scope else related_modules,
+                )
+            )
+    return diagnostics
+
+
+def design_diagnostics(
+    doc: DesignDoc,
+    spec: SpecDoc,
+    issues: list[Issue],
+    *,
+    max_modules: int = 10,
+    extra_sources: Iterable[str] = (),
+) -> list[dict[str, Any]]:
+    diagnostics: list[dict[str, Any]] = []
     chapters = doc.chapters or list(DESIGN_CHAPTERS)
     for name in DESIGN_CHAPTERS:
         if name not in chapters:
-            errors.append(f"缺章节: {name}")
-    modules = {m.code: m for m in doc.modules}
+            diagnostics.append(
+                _diagnostic(
+                    code="missing_chapter",
+                    message=f"缺章节: {name}",
+                    category="structure",
+                    object_id="chapters",
+                    field_path="chapters",
+                    evidence=[f"缺少章节 {name}"],
+                    constraint="设计必须包含全部固定章节",
+                )
+            )
     if len(doc.modules) > max_modules:
-        errors.append(f"模块数 {len(doc.modules)} 超过 {max_modules}")
-    for module in doc.modules:
+        diagnostics.append(
+            _diagnostic(
+                code="too_many_modules",
+                message=f"模块数 {len(doc.modules)} 超过 {max_modules}",
+                category="structure",
+                object_id="modules",
+                field_path="modules",
+                evidence=[f"当前模块数 {len(doc.modules)}，上限 {max_modules}"],
+                constraint=f"模块数不得超过 {max_modules}",
+            )
+        )
+    modules: dict[str, Any] = {}
+    module_index_by_code: dict[str, int] = {}
+    for index, module in enumerate(doc.modules):
+        code = str(module.code or "").strip()
+        if not code:
+            diagnostics.append(
+                _diagnostic(
+                    code="empty_module_id",
+                    message=f"模块编号为空: modules[{index}]",
+                    category="structure",
+                    object_id=f"modules[{index}]",
+                    field_path=f"modules[{index}].code",
+                    evidence=["code 为空"],
+                    constraint="模块必须有唯一非空编号",
+                )
+            )
+            continue
+        if code in modules:
+            diagnostics.append(
+                _diagnostic(
+                    code="duplicate_module_id",
+                    message=f"模块编号重复: {code}",
+                    category="structure",
+                    object_id=code,
+                    field_path=f"modules[{index}].code",
+                    evidence=[f"第 {module_index_by_code[code] + 1} 项与第 {index + 1} 项同为 {code}"],
+                    constraint="模块编号必须唯一",
+                )
+            )
+            continue
+        modules[code] = module
+        module_index_by_code[code] = index
+    valid_sources = _valid_design_source_ids(spec, issues, extra_sources)
+    for index, module in enumerate(doc.modules):
+        code = str(module.code or "").strip()
+        object_id = code or f"modules[{index}]"
         if not module.sources:
-            errors.append(f"模块无来源: {module.code}")
-        for dep in module.depends_on:
-            if dep not in modules:
-                errors.append(f"{module.code} 依赖不存在: {dep}")
-    for iface in doc.interfaces:
-        if iface.provider not in modules:
-            errors.append(f"接口提供方不存在: {iface.code}")
-        if not iface.consumers:
-            errors.append(f"接口缺少调用方: {iface.code}")
-        for consumer in iface.consumers:
+            diagnostics.append(
+                _diagnostic(
+                    code="module_missing_source",
+                    message=f"模块无来源: {object_id}",
+                    category="coverage",
+                    object_id=object_id,
+                    field_path=f"modules[{index}].sources",
+                    evidence=[f"{object_id} sources 为空"],
+                    constraint="每个模块必须声明可追溯来源",
+                    related_modules=[object_id],
+                )
+            )
+        for source_index, source in enumerate(module.sources):
+            if str(source) not in valid_sources:
+                diagnostics.append(
+                    _diagnostic(
+                        code="unknown_source",
+                        message=f"{object_id} 来源不存在: {source}",
+                        category="coverage",
+                        object_id=object_id,
+                        field_path=f"modules[{index}].sources[{source_index}]",
+                        evidence=[f"来源 {source} 不在当前 SPEC/争议清单中"],
+                        constraint="模块来源必须引用真实存在的 SPEC 条目或合法来源类型",
+                        related_modules=[object_id],
+                    )
+                )
+        for dep_index, dep in enumerate(module.depends_on):
+            dep_code = str(dep or "").strip()
+            if dep_code == code:
+                diagnostics.append(
+                    _diagnostic(
+                        code="self_dependency",
+                        message=f"{object_id} 存在自依赖: {dep_code}",
+                        category="dependency",
+                        object_id=object_id,
+                        field_path=f"modules[{index}].depends_on[{dep_index}]",
+                        evidence=[f"{object_id} -> {dep_code}"],
+                        constraint="模块不得依赖自身",
+                        related_modules=[object_id],
+                    )
+                )
+            elif dep_code not in modules:
+                diagnostics.append(
+                    _diagnostic(
+                        code="unknown_dependency",
+                        message=f"{object_id} 依赖不存在: {dep_code}",
+                        category="dependency",
+                        object_id=object_id,
+                        field_path=f"modules[{index}].depends_on[{dep_index}]",
+                        evidence=[f"{object_id} 依赖 {dep_code}，但模块未定义"],
+                        constraint="depends_on 只能引用已定义模块",
+                        related_modules=[object_id],
+                    )
+                )
+    for cycle in _module_cycles(doc):
+        cycle_modules = list(dict.fromkeys(cycle))
+        cycle_set = set(cycle_modules)
+        edges = [
+            f"{cycle[index]} -> {cycle[index + 1]}"
+            for index in range(len(cycle) - 1)
+        ]
+        related_interfaces = sorted(
+            {
+                str(iface.code)
+                for iface in doc.interfaces
+                if str(iface.provider) in cycle_set
+                or any(str(consumer) in cycle_set for consumer in iface.consumers)
+            }
+        )
+        cycle_diagnostic = _diagnostic(
+            code="module_cycle",
+            message="模块依赖成环: " + " -> ".join(cycle),
+            category="dependency",
+            object_id=",".join(cycle_modules),
+            field_path="modules[].depends_on",
+            evidence=[
+                "环路: " + " -> ".join(cycle),
+                "相关边: " + ", ".join(edges),
+                "相关模块: " + ", ".join(cycle_modules),
+            ]
+            + ([f"相关接口: {', '.join(related_interfaces)}"] if related_interfaces else []),
+            constraint="模块构建依赖必须是有向无环图；修复依赖方向，保留真实业务能力",
+            related_modules=cycle_modules,
+            related_interfaces=related_interfaces,
+            suggested_scope=cycle_modules,
+        )
+        cycle_diagnostic["edges"] = [
+            {"from": cycle[index], "to": cycle[index + 1]}
+            for index in range(len(cycle) - 1)
+        ]
+        cycle_diagnostic["required_change"] = (
+            "实际修改以下模块的 depends_on 数组以断开环路："
+            + "、".join(cycle_modules)
+            + "；保留不构成环的依赖、模块职责与业务能力，系统不会自动删边。"
+        )
+        diagnostics.append(cycle_diagnostic)
+    seen_interfaces: dict[str, int] = {}
+    for index, iface in enumerate(doc.interfaces):
+        code = str(iface.code or "").strip()
+        object_id = code or f"interfaces[{index}]"
+        if not code:
+            diagnostics.append(
+                _diagnostic(
+                    code="empty_interface_id",
+                    message=f"接口编号为空: interfaces[{index}]",
+                    category="structure",
+                    object_id=object_id,
+                    field_path=f"interfaces[{index}].code",
+                    evidence=["code 为空"],
+                    constraint="接口必须有唯一非空编号",
+                )
+            )
+        elif code in seen_interfaces:
+            diagnostics.append(
+                _diagnostic(
+                    code="duplicate_interface_id",
+                    message=f"接口编号重复: {code}",
+                    category="structure",
+                    object_id=code,
+                    field_path=f"interfaces[{index}].code",
+                    evidence=[f"第 {seen_interfaces[code] + 1} 项与第 {index + 1} 项同为 {code}"],
+                    constraint="接口编号必须唯一",
+                )
+            )
+        else:
+            seen_interfaces[code] = index
+        provider = str(iface.provider or "").strip()
+        consumers = [str(item or "").strip() for item in iface.consumers]
+        if provider not in modules:
+            diagnostics.append(
+                _diagnostic(
+                    code="unknown_interface_provider",
+                    message=f"接口提供方不存在: {object_id}",
+                    category="interface",
+                    object_id=object_id,
+                    field_path=f"interfaces[{index}].provider",
+                    evidence=[f"provider={provider!r}"],
+                    constraint="接口提供方必须是已定义模块",
+                    related_interfaces=[object_id],
+                )
+            )
+        elif code and code not in modules[provider].provides:
+            diagnostics.append(
+                _diagnostic(
+                    code="interface_not_declared",
+                    message=f"接口 {object_id} 未在提供方 {provider} 的 provides 中声明",
+                    category="interface",
+                    object_id=object_id,
+                    field_path=f"interfaces[{index}].code",
+                    evidence=[f"provider {provider}.provides 缺少 {code}"],
+                    constraint="接口必须在提供方 provides 中声明",
+                    related_modules=[provider],
+                    related_interfaces=[object_id],
+                )
+            )
+        if not consumers:
+            diagnostics.append(
+                _diagnostic(
+                    code="interface_no_consumers",
+                    message=f"接口缺少调用方: {object_id}",
+                    category="interface",
+                    object_id=object_id,
+                    field_path=f"interfaces[{index}].consumers",
+                    evidence=["consumers 为空"],
+                    constraint="接口必须有至少一个调用方模块",
+                    related_modules=[provider] if provider in modules else [],
+                    related_interfaces=[object_id],
+                )
+            )
+        for consumer_index, consumer in enumerate(consumers):
             if consumer not in modules:
-                errors.append(f"接口调用方不存在: {iface.code}/{consumer}")
-    cycle = _module_cycle(doc)
-    if cycle:
-        errors.append("模块依赖成环: " + " -> ".join(cycle))
-    for item in spec.out_of_scope:
-        title = str(item.get("title") or item.get("text") or "")
-        if title and any(title in m.responsibility for m in doc.modules):
-            errors.append(f"本版不做内容出现在模块职责: {title}")
-    p_items = [f for f in spec.features if f.priority in {"P0", "P1"}]
+                diagnostics.append(
+                    _diagnostic(
+                        code="unknown_interface_consumer",
+                        message=f"接口调用方不存在: {object_id}/{consumer}",
+                        category="interface",
+                        object_id=object_id,
+                        field_path=f"interfaces[{index}].consumers[{consumer_index}]",
+                        evidence=[f"consumer={consumer!r}"],
+                        constraint="接口调用方必须是已定义模块",
+                        related_modules=[provider] if provider in modules else [],
+                        related_interfaces=[object_id],
+                    )
+                )
+
+    # Out-of-scope checks: classify clauses before matching so a negated
+    # boundary statement (for example "无学号核验") is not mistaken for an
+    # implementation, while mixed sentences still fail on their positive part.
+    phrase_entries: list[tuple[str, str, list[str]]] = []
+    for entry in spec.out_of_scope:
+        title, phrases = _exclusion_phrases(entry)
+        if title and phrases:
+            phrase_entries.append((title, title, phrases))
+    if phrase_entries:
+        for index, module in enumerate(doc.modules):
+            code = str(module.code or "").strip() or f"modules[{index}]"
+            related_interfaces = sorted(
+                {
+                    str(iface.code)
+                    for iface in doc.interfaces
+                    if str(iface.provider) == code
+                    or any(str(consumer) == code for consumer in iface.consumers)
+                }
+            )
+            for field_name, value in (("name", module.name), ("responsibility", module.responsibility)):
+                diagnostics.extend(
+                    _boundary_text_diagnostics(
+                        doc=doc,
+                        spec=spec,
+                        field_path=f"modules[{index}].{field_name}",
+                        text=str(value or ""),
+                        object_id=code,
+                        phrases=phrase_entries,
+                        related_modules=[code],
+                        related_interfaces=related_interfaces,
+                    )
+                )
+            for data_index, data_item in enumerate(module.data):
+                diagnostics.extend(
+                    _boundary_text_diagnostics(
+                        doc=doc,
+                        spec=spec,
+                        field_path=f"modules[{index}].data[{data_index}]",
+                        text=str(data_item or ""),
+                        object_id=code,
+                        phrases=phrase_entries,
+                        related_modules=[code],
+                        related_interfaces=related_interfaces,
+                    )
+                )
+        for index, iface in enumerate(doc.interfaces):
+            code = str(iface.code or "").strip() or f"interfaces[{index}]"
+            related_modules = {
+                str(item)
+                for item in [iface.provider, *iface.consumers]
+                if str(item or "").strip()
+            }
+            for group_name in ("inputs", "outputs"):
+                for field_index, field in enumerate(getattr(iface, group_name)):
+                    for part_name in ("name", "description"):
+                        value = getattr(field, part_name, "")
+                        diagnostics.extend(
+                            _boundary_text_diagnostics(
+                                doc=doc,
+                                spec=spec,
+                                field_path=f"interfaces[{index}].{group_name}[{field_index}].{part_name}",
+                                text=str(value or ""),
+                                object_id=code,
+                                phrases=phrase_entries,
+                                related_modules=related_modules,
+                                related_interfaces=[code],
+                            )
+                        )
+            for error_index, error in enumerate(iface.errors):
+                diagnostics.extend(
+                    _boundary_text_diagnostics(
+                        doc=doc,
+                        spec=spec,
+                        field_path=f"interfaces[{index}].errors[{error_index}]",
+                        text=str(error or ""),
+                        object_id=code,
+                        phrases=phrase_entries,
+                        related_modules=related_modules,
+                        related_interfaces=[code],
+                    )
+                )
+        for collection_name, collection in (
+            ("data", doc.data),
+            ("decisions", doc.decisions),
+            ("contingencies", doc.contingencies),
+        ):
+            for item_index, item in enumerate(collection):
+                if isinstance(item, dict):
+                    for key, value in item.items():
+                        if not isinstance(value, str) or key in {"code", "type"}:
+                            continue
+                        diagnostics.extend(
+                            _boundary_text_diagnostics(
+                                doc=doc,
+                                spec=spec,
+                                field_path=f"{collection_name}[{item_index}].{key}",
+                                text=value,
+                                object_id=str(item.get("code") or f"{collection_name}[{item_index}]"),
+                                phrases=phrase_entries,
+                                global_scope=True,
+                            )
+                        )
+                elif isinstance(item, str):
+                    diagnostics.extend(
+                        _boundary_text_diagnostics(
+                            doc=doc,
+                            spec=spec,
+                            field_path=f"{collection_name}[{item_index}]",
+                            text=item,
+                            object_id=f"{collection_name}[{item_index}]",
+                            phrases=phrase_entries,
+                            global_scope=True,
+                        )
+                    )
+        diagnostics.extend(
+            _boundary_text_diagnostics(
+                doc=doc,
+                spec=spec,
+                field_path="appendix",
+                text=str(doc.appendix or ""),
+                object_id="appendix",
+                phrases=phrase_entries,
+                global_scope=True,
+            )
+        )
+
+    p_items = [feature for feature in spec.features if feature.priority in {"P0", "P1"}]
     covered: set[str] = set()
     for module in doc.modules:
-        covered.update(module.sources)
+        covered.update(str(source) for source in module.sources)
     for item in p_items:
         if item.code not in covered:
-            errors.append(f"{item.code} 没有对应模块")
-    pending = [i for i in issues if i.status in {"待定", "未讨论"}]
-    contig = {str(c.get("code")) for c in doc.contingencies}
+            diagnostics.append(
+                _diagnostic(
+                    code="missing_feature_coverage",
+                    message=f"{item.code} 没有对应模块",
+                    category="coverage",
+                    object_id=item.code,
+                    field_path="modules[].sources",
+                    evidence=[f"P0/P1 功能 {item.code}（{item.title}）未被任何模块 sources 引用"],
+                    constraint=f"{item.priority} 功能 {item.code} 必须至少由一个模块承担",
+                )
+            )
+    pending = [issue for issue in issues if issue.status in {"待定", "未讨论"}]
+    contig = {str(item.get("code")) for item in doc.contingencies}
     for issue in pending:
         if issue.code not in contig:
-            errors.append(f"{issue.code} 影响设计但第 6 章无预案")
-    return errors
+            diagnostics.append(
+                _diagnostic(
+                    code="missing_contingency",
+                    message=f"{issue.code} 影响设计但第 6 章无预案",
+                    category="structure",
+                    object_id=issue.code,
+                    field_path="contingencies",
+                    evidence=[f"待定/未讨论条目 {issue.code} 未出现在 contingencies"],
+                    constraint="影响设计的待定事项必须提供预案",
+                )
+            )
+    return diagnostics
 
 
-def check_work_packages(graph: TaskGraph, spec: SpecDoc, design: DesignDoc) -> list[str]:
+def check_design(
+    doc: DesignDoc,
+    spec: SpecDoc,
+    issues: list[Issue],
+    *,
+    max_modules: int = 10,
+    extra_sources: Iterable[str] = (),
+) -> list[str]:
+    return [
+        str(item["message"])
+        for item in design_diagnostics(
+            doc,
+            spec,
+            issues,
+            max_modules=max_modules,
+            extra_sources=extra_sources,
+        )
+    ]
+
+
+def _known_plan_sources(
+    spec: SpecDoc, design: DesignDoc, extra_sources: Iterable[str] = ()
+) -> set[str]:
+    known = (
+        {item.code for item in spec.features + spec.nonfunc}
+        | {module.code for module in design.modules}
+        | {item.code for item in design.interfaces}
+        | {
+            str(item.get("code"))
+            for item in design.decisions
+            if item.get("code")
+        }
+        | {str(item.get("code")) for item in design.data if item.get("code")}
+        | {str(item).strip() for item in extra_sources if str(item).strip()}
+    )
+    return {item for item in known if item}
+
+
+def check_work_packages(
+    graph: TaskGraph,
+    spec: SpecDoc,
+    design: DesignDoc,
+    *,
+    extra_sources: Iterable[str] = (),
+) -> list[str]:
     packages = graph.work_packages
     if not packages:
         return []
@@ -227,9 +917,7 @@ def check_work_packages(graph: TaskGraph, spec: SpecDoc, design: DesignDoc) -> l
         errors.append(f"工作包数量 {len(packages)} 需在 3-10 之间")
     seen: set[str] = set()
     modules = {module.code for module in design.modules}
-    known = {item.code for item in spec.features + spec.nonfunc} | modules | {
-        item.code for item in design.interfaces
-    } | {str(item.get("code")) for item in design.decisions if item.get("code")}
+    known = _known_plan_sources(spec, design, extra_sources)
     for package in packages:
         if package.code in seen:
             errors.append(f"工作包编号重复: {package.code}")
@@ -290,7 +978,14 @@ def check_task_acceptance(task: TaskCard) -> list[str]:
     return errors
 
 
-def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacity: int) -> list[str]:
+def check_task_graph(
+    graph: TaskGraph,
+    spec: SpecDoc,
+    design: DesignDoc,
+    capacity: int,
+    *,
+    extra_sources: Iterable[str] = (),
+) -> list[str]:
     errors: list[str] = []
     if not graph.tasks:
         return ["任务图为空"]
@@ -300,6 +995,7 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
             errors.append(f"任务编号重复: {task.code}")
         else:
             tasks[task.code] = task
+    known = _known_plan_sources(spec, design, extra_sources)
     for task in graph.tasks:
         errors.extend(check_task_acceptance(task))
         if task.code in task.depends_on:
@@ -311,9 +1007,6 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
         for dep in task.depends_on:
             if dep not in tasks:
                 errors.append(f"{task.code} 悬空依赖 {dep}")
-        known = {i.code for i in spec.features + spec.nonfunc} | {m.code for m in design.modules} | {
-            c.code for c in design.interfaces
-        } | {str(d.get("code")) for d in design.decisions if d.get("code")}
         for src in task.sources:
             if src not in known:
                 errors.append(f"{task.code} 来源不存在: {src}")
@@ -324,7 +1017,7 @@ def check_task_graph(graph: TaskGraph, spec: SpecDoc, design: DesignDoc, capacit
                 produced = any(ref in other.outputs for other in graph.tasks if other.code in task.depends_on)
                 if not produced and ref not in {c.code for c in design.interfaces}:
                     errors.append(f"{task.code} 输入引用不存在: {ref}")
-    errors.extend(check_work_packages(graph, spec, design))
+    errors.extend(check_work_packages(graph, spec, design, extra_sources=extra_sources))
     if graph.work_packages:
         package_codes = {package.code for package in graph.work_packages}
         for task in graph.tasks:

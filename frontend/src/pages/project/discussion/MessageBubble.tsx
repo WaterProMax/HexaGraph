@@ -46,7 +46,8 @@ const SYSTEM_EVENT_LABELS: Record<string, string> = {
   budget_exhausted: "已用尽预算",
   supplement_user: "你补充",
   supplement_conductor: "协调结果",
-  dimension_coverage_warning: "主责维度告警",
+  scope_clarified: "需求范围已更新",
+  scope_decision_required: "需要你裁决",
   two_bot_advisory_mode: "2 人参考模式",
   bot_degraded_quorum: "Quorum 降级",
   leader_lint_retry: "Linter 复检",
@@ -112,11 +113,6 @@ function SystemBubble({ message }: { message: DiscussionMessage }) {
     event === "supplement_conductor"
       ? `${conductorLabel || "已收到补充"}${instruction ? `：${instruction}` : ""}`
       : readString(message.payload, "text") || label || "系统提示";
-  const rawMissing = message.payload?.missing;
-  const labels = (message.payload?.labels ?? {}) as Record<string, string>;
-  const missing = Array.isArray(rawMissing)
-    ? rawMissing.map((item) => labels[String(item)] || String(item))
-    : [];
   const lintIssues =
     event === "leader_lint_failed" && Array.isArray(message.payload?.lint_report?.issues)
       ? (message.payload.lint_report.issues as Array<Record<string, unknown>>)
@@ -131,15 +127,6 @@ function SystemBubble({ message }: { message: DiscussionMessage }) {
         </span>
       )}
       <span className="disc-system-text">{text}</span>
-      {missing.length > 0 && (
-        <span className="disc-dimension-missing" data-testid="disc-dimension-missing">
-          {missing.map((item) => (
-            <span className="disc-tag is-warn" key={item}>
-              缺 {item}
-            </span>
-          ))}
-        </span>
-      )}
       {lintIssues.length > 0 && (
         <ul className="disc-lint-issues" data-testid="disc-lint-issues">
           {lintIssues.map((issue, index) => (

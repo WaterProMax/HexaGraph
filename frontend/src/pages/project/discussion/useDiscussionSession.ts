@@ -30,6 +30,9 @@ const META_REFRESH_EVENTS = new Set([
   "forced_submit",
   "revision_required",
   "budget_exhausted",
+  "budget_handoff",
+  "round_limit_handoff",
+  "scope_adopted",
   "terminated",
 ]);
 
@@ -365,7 +368,15 @@ export function useDiscussionSession(projectId: string, actorBotId: string) {
           },
         });
       }
-      segment.messages.forEach((message) => items.push({ type: "message", message }));
+      segment.messages.forEach((message) => {
+        if (
+          message.kind === "system" &&
+          message.payload?.event === "dimension_coverage_warning"
+        ) {
+          return;
+        }
+        items.push({ type: "message", message });
+      });
     });
     return items;
   }, [segments, sessions]);

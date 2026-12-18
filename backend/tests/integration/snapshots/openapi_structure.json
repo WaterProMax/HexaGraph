@@ -713,6 +713,26 @@
         "422"
       ]
     },
+    "POST /api/discussion-sessions/{session_id}/scope/adopt": {
+      "body": null,
+      "params": [
+        "path:session_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "POST /api/discussion-sessions/{session_id}/scope/clarify": {
+      "body": null,
+      "params": [
+        "path:session_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/discussion-sessions/{session_id}/submit-decision": {
       "body": null,
       "params": [

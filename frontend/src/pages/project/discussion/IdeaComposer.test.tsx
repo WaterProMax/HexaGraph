@@ -6,6 +6,7 @@ import { IdeaComposer, type IdeaComposerProps } from "./IdeaComposer";
 
 const apiMock = vi.hoisted(() => ({
   createDiscussionSession: vi.fn(),
+  clarifyDiscussionScope: vi.fn(),
   runDiscussion: vi.fn(),
 }));
 
@@ -16,6 +17,12 @@ vi.mock("../../../api/client", async () => {
 
 function session(overrides: Partial<DiscussionSession> = {}): DiscussionSession {
   return { session_id: "sess-1", ...overrides } as DiscussionSession;
+}
+
+function scopeSession(status: "pending" | "ready"): DiscussionSession {
+  return session({
+    requirement_scope: { version: status === "pending" ? 0 : 1, status } as DiscussionSession["requirement_scope"],
+  });
 }
 
 function makeProps(overrides: Partial<IdeaComposerProps> = {}): IdeaComposerProps {
@@ -32,7 +39,7 @@ function makeProps(overrides: Partial<IdeaComposerProps> = {}): IdeaComposerProp
 }
 
 function startButton(): HTMLButtonElement {
-  return screen.getByRole("button", { name: /开始讨论/ }) as HTMLButtonElement;
+  return screen.getByRole("button", { name: /生成需求范围|正在澄清需求/ }) as HTMLButtonElement;
 }
 
 function typeIdea(value: string) {
@@ -40,7 +47,8 @@ function typeIdea(value: string) {
 }
 
 beforeEach(() => {
-  apiMock.createDiscussionSession.mockReset().mockResolvedValue(session());
+  apiMock.createDiscussionSession.mockReset().mockResolvedValue(scopeSession("pending"));
+  apiMock.clarifyDiscussionScope.mockReset().mockResolvedValue(scopeSession("ready"));
   apiMock.runDiscussion.mockReset().mockResolvedValue({ status: "running" });
 });
 
@@ -73,14 +81,14 @@ describe("IdeaComposer", () => {
     expect(startButton().disabled).toBe(false);
   });
 
-  it("creates the session, then runs it, then reports the start", async () => {
+  it("creates the session, clarifies its scope, and never auto-runs discussion", async () => {
     const props = makeProps();
     render(<IdeaComposer {...props} />);
 
     typeIdea("  做一个学习室预约页面  ");
     fireEvent.click(startButton());
 
-    await waitFor(() => expect(props.onStarted).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(props.onStarted).toHaveBeenCalledTimes(2));
 
     expect(apiMock.createDiscussionSession).toHaveBeenCalledWith(
       "p1",
@@ -91,11 +99,17 @@ describe("IdeaComposer", () => {
       },
       "bot-a",
     );
-    expect(apiMock.runDiscussion).toHaveBeenCalledWith("sess-1", "bot-a");
-    expect(apiMock.createDiscussionSession.mock.invocationCallOrder[0]).toBeLessThan(
-      apiMock.runDiscussion.mock.invocationCallOrder[0],
+    expect(apiMock.clarifyDiscussionScope).toHaveBeenCalledWith(
+      "sess-1", { expected_version: 0 }, "bot-a",
     );
-    expect(props.onStarted).toHaveBeenCalledWith(expect.objectContaining({ session_id: "sess-1" }));
+    expect(apiMock.createDiscussionSession.mock.invocationCallOrder[0]).toBeLessThan(
+      apiMock.clarifyDiscussionScope.mock.invocationCallOrder[0],
+    );
+    expect(apiMock.runDiscussion).not.toHaveBeenCalled();
+    expect(props.onStarted).toHaveBeenLastCalledWith(expect.objectContaining({
+      session_id: "sess-1",
+      requirement_scope: expect.objectContaining({ status: "ready", version: 1 }),
+    }));
   });
 
   it("points out secrets, keeps the idea, and re-enables starting", async () => {
@@ -118,8 +132,8 @@ describe("IdeaComposer", () => {
     expect(props.onStarted).not.toHaveBeenCalled();
   });
 
-  it("shows the API message when running the discussion fails", async () => {
-    apiMock.runDiscussion.mockRejectedValueOnce(new ApiError("模型服务繁忙", { status: 503 }));
+  it("shows the API message and keeps the created draft when clarification fails", async () => {
+    apiMock.clarifyDiscussionScope.mockRejectedValueOnce(new ApiError("模型服务繁忙", { status: 503 }));
     const props = makeProps();
     render(<IdeaComposer {...props} />);
 
@@ -128,7 +142,9 @@ describe("IdeaComposer", () => {
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("模型服务繁忙"));
     expect(startButton().disabled).toBe(false);
-    expect(props.onStarted).not.toHaveBeenCalled();
+    expect(apiMock.runDiscussion).not.toHaveBeenCalled();
+    expect(props.onStarted).toHaveBeenCalledTimes(1);
+    expect(props.onStarted).toHaveBeenCalledWith(expect.objectContaining({ session_id: "sess-1" }));
   });
 
   it("falls back to a generic message for unknown failures", async () => {
@@ -161,9 +177,10 @@ describe("IdeaComposer", () => {
     expect(apiMock.createDiscussionSession).toHaveBeenCalledTimes(1);
     expect(startButton().disabled).toBe(true);
 
-    resolveCreate(session());
-    await waitFor(() => expect(props.onStarted).toHaveBeenCalledTimes(1));
-    expect(apiMock.runDiscussion).toHaveBeenCalledTimes(1);
+    resolveCreate(scopeSession("pending"));
+    await waitFor(() => expect(props.onStarted).toHaveBeenCalledTimes(2));
+    expect(apiMock.clarifyDiscussionScope).toHaveBeenCalledTimes(1);
+    expect(apiMock.runDiscussion).not.toHaveBeenCalled();
   });
 
   it("clears the previous error when the membership changes", async () => {

@@ -116,6 +116,38 @@ describe("DiscussionDesign request ordering", () => {
     },
   );
 
+  it("shows structured design diagnostics, attempt and rework counts on failure", async () => {
+    const failed = snapshot("failed", 2);
+    Object.assign(failed.workflow.design_progress, {
+      message: "模块依赖成环: M1 -> M3 -> M1",
+      errors: ["模块依赖成环: M1 -> M3 -> M1"],
+      rework_used: 2,
+      max_rewrites: 2,
+      diagnostics: [
+        {
+          code: "module_cycle",
+          category: "dependency",
+          message: "模块依赖成环: M1 -> M3 -> M1",
+          object: "M1,M3",
+          field_path: "modules[].depends_on",
+          evidence: ["环路: M1 -> M3 -> M1", "相关接口: C1, C2"],
+          constraint: "模块构建依赖必须是有向无环图",
+        },
+      ],
+    });
+    apiMock.designDiscussion.mockResolvedValue({ run_id: "run-1", attempt: 2, started: false });
+    apiMock.run.mockResolvedValue(failed);
+    renderDesign();
+    await flush();
+    expect(screen.getByTestId("disc-design-workspace").textContent).toContain("第 2 次尝试");
+    expect(screen.getByTestId("disc-design-workspace").textContent).toContain("定向返修 2/2");
+    const diagnostics = screen.getByTestId("disc-design-diagnostics");
+    expect(diagnostics.textContent).toContain("M1,M3");
+    expect(diagnostics.textContent).toContain("M1 -> M3 -> M1");
+    expect(diagnostics.textContent).toContain("C1, C2");
+    expect(screen.getByRole("button", { name: "重新生成设计规格" })).toBeTruthy();
+  });
+
   it("ignores an old failed poll that arrives after the new attempt", async () => {
     vi.useFakeTimers();
     const oldPoll = deferred<ReturnType<typeof snapshot>>();

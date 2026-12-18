@@ -78,11 +78,22 @@ async def _create_session(
     participants: list[str],
     **overrides,
 ):
-    return await client.post(
+    response = await client.post(
         f"/api/projects/{project_id}/discussion-sessions",
         json=_session_body(leader, participants, **overrides),
         headers=_headers(leader),
     )
+    # This pre-existing suite specifies legacy protocol 1 behavior (including
+    # no_improvement). Protocol 2 is covered end to end in
+    # test_discussion_scope_api.py; there is no production bypass parameter.
+    if response.status_code == 201:
+        bench = client._transport.app.state.workbench
+        async with bench.db_session() as db:
+            store = DiscussionSessionStore(db)
+            record = await store.get_locked(response.json()["session_id"])
+            await store.save(record.model_copy(update={"protocol_version": 1}))
+            await db.commit()
+    return response
 
 
 async def _start_round(client: AsyncClient, session_id: str, actor: str):
@@ -591,8 +602,8 @@ async def test_create_session_default_budget_uses_score_threshold(app) -> None:
     budget = created.json()["budget"]
     assert budget["max_rounds"] == 3
     assert budget["score_gap_threshold"] == 2.0
-    assert budget["max_tokens"] == 129_000
-    assert budget["max_wallclock_seconds"] == 540
+    assert budget["max_tokens"] == 294_000
+    assert budget["max_wallclock_seconds"] == 780
 
 
 @pytest.mark.asyncio

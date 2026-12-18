@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../../api/client";
 import type {
+  DesignDiagnostic,
   DesignReviewProgress,
   DiscussionDesignProgress,
   DiscussionWorkflow,
@@ -268,6 +269,12 @@ export function DiscussionDesign({
   const failureErrors: string[] = progress?.errors?.length
     ? progress.errors
     : Array.isArray(gateErrors) ? gateErrors.filter((item): item is string => typeof item === "string") : [];
+  const gateDiagnostics: unknown = failedGate?.payload?.diagnostics;
+  const diagnostics: DesignDiagnostic[] = progress?.diagnostics?.length
+    ? progress.diagnostics
+    : Array.isArray(gateDiagnostics)
+      ? gateDiagnostics.filter((item): item is DesignDiagnostic => Boolean(item) && typeof item === "object")
+      : [];
   const design = pendingGate?.payload?.design ?? {};
   const modules: any[] = Array.isArray(design.modules) ? design.modules : [];
   const interfaces: any[] = Array.isArray(design.interfaces) ? design.interfaces : [];
@@ -280,7 +287,13 @@ export function DiscussionDesign({
         <div className="disc-design-process-head">
           <div>
             <p className="disc-design-heading" id="disc-design-process-title">设计规格生成过程</p>
-            <p className="disc-design-meta">第 {progress?.attempt || 1} 次尝试 · 阶段状态来自运行快照</p>
+            <p className="disc-design-meta">
+              第 {progress?.attempt || 1} 次尝试
+              {typeof progress?.rework_used === "number" && (
+                <> · 定向返修 {progress.rework_used}/{progress.max_rewrites ?? 2}</>
+              )}
+              {" "}· 阶段状态来自运行快照
+            </p>
           </div>
           <span className={`disc-tag ${status === "failed" || status === "blocked" ? "is-over" : status === "unknown" ? "is-muted" : "is-accent"}`}>
             {status === "running" ? "生成中" : status === "awaiting_confirmation" ? "待你确认" : status === "blocked" ? "需要处理" : status === "unknown" ? "状态未知" : "生成失败"}
@@ -334,6 +347,20 @@ export function DiscussionDesign({
             <p>{failureMessage}</p>
             {failureErrors.length > 0 && failureErrors[0] !== failureMessage && (
               <ul>{failureErrors.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul>
+            )}
+            {diagnostics.length > 0 && (
+              <ul className="disc-design-diagnostics" data-testid="disc-design-diagnostics">
+                {diagnostics.map((item, index) => (
+                  <li key={`${index}-${item.code || item.message || "diag"}`}>
+                    <strong>{item.object || item.code || "设计检查"}</strong>
+                    {item.field_path ? <span className="mono"> · {item.field_path}</span> : null}
+                    <p>{item.message || item.constraint || "设计检查未通过"}</p>
+                    {item.evidence && item.evidence.length > 0 && (
+                      <ul>{item.evidence.map((evidence, evidenceIndex) => <li key={`${evidenceIndex}-${evidence}`}>{evidence}</li>)}</ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
             {status === "failed" && (
               <button type="button" className="disc-button-secondary" onClick={retry} disabled={Boolean(busy)}>

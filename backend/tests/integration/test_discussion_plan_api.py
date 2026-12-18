@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import json
 
 import pytest
@@ -12,6 +13,7 @@ from httpx import ASGITransport, AsyncClient
 from app.agents.runtime import RoleRegistry
 from app.discussion import planning
 from app.discussion.models import DecisionPackage, DiscussionBudget, DiscussionSession
+from app.discussion.requirement_scope import initial_scope, normalize_scope
 from app.discussion.session_store import DiscussionSessionStore
 from app.llm.gateway import Gateway
 from app.llm.providers import ScriptedProvider
@@ -1089,6 +1091,411 @@ async def test_rejected_design_review_cr_is_retryable(app) -> None:
     assert run.artifacts["design_progress"]["status"] == "awaiting_confirmation"
     assert run.gates[-1]["kind"] == "DESIGN基线确认"
     assert run.gates[-1]["status"] == "pending"
+
+
+def _cyclic_design() -> dict:
+    design = copy.deepcopy(DESIGN)
+    design["modules"] = [
+        {
+            "code": "M1",
+            "name": "查询服务",
+            "responsibility": "返回空闲座位",
+            "sources": ["F1"],
+            "provides": ["C1"],
+            "depends_on": ["M2"],
+            "data": [],
+        },
+        {
+            "code": "M2",
+            "name": "展示服务",
+            "responsibility": "展示座位",
+            "sources": ["F1"],
+            "provides": ["C2"],
+            "depends_on": ["M1"],
+            "data": [],
+        },
+        {
+            "code": "M3",
+            "name": "无关模块",
+            "responsibility": "提供日志",
+            "sources": ["F1"],
+            "provides": [],
+            "depends_on": [],
+            "data": [],
+        },
+    ]
+    design["interfaces"] = [
+        {
+            "code": "C1",
+            "provider": "M1",
+            "consumers": ["M2"],
+            "inputs": [],
+            "outputs": [],
+            "errors": [],
+        },
+        {
+            "code": "C2",
+            "provider": "M2",
+            "consumers": ["M1"],
+            "inputs": [],
+            "outputs": [],
+            "errors": [],
+        },
+    ]
+    return design
+
+
+def _fixed_design() -> dict:
+    design = _cyclic_design()
+    design["modules"][0]["depends_on"] = []
+    return design
+
+
+def _blocking_design_review(text: str) -> dict:
+    review = copy.deepcopy(REVIEW_ARCH)
+    review["score"] = 3
+    review["opinions"] = [{"text": text, "kind": "设计类", "blocking": True}]
+    return review
+
+
+@pytest.mark.asyncio
+async def test_program_cycle_rework_is_targeted_preserves_unrelated_and_rechecks(
+    app,
+) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend(
+        [
+            {"spec": copy.deepcopy(SPEC)},
+            _cyclic_design(),
+            _fixed_design(),
+            copy.deepcopy(REVIEW_ARCH),
+            copy.deepcopy(REVIEW_QUALITY),
+        ]
+    )
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session_id = await _seed_session(bench, project_id, leader, approved=True)
+        response = await client.post(
+            f"/api/discussion-sessions/{session_id}/design",
+            headers={"X-Bot-Id": leader},
+        )
+        assert response.status_code == 202, response.text
+        run_id = response.json()["run_id"]
+        await planning.wait_discussion_design(bench, run_id)
+        run = bench.runs[run_id]
+        assert run.artifacts["design_progress"]["status"] == "awaiting_confirmation"
+        assert run.artifacts["design_progress"]["rework_used"] == 1
+        assert run.artifacts["design_progress"]["max_rewrites"] == 2
+        assert run.gates[-1]["kind"] == "DESIGN基线确认"
+        assert run.artifacts["design"]["modules"][2]["responsibility"] == "提供日志"
+        assert run.artifacts["design_errors"] == []
+        rework_text = provider.calls[2]["messages"][-1]["content"]
+        assert "previous_design" in rework_text
+        assert "related_modules" in rework_text
+        assert "M1" in rework_text and "M2" in rework_text
+        assert "must_preserve" in rework_text
+        assert "M3" in rework_text
+        assert "模块依赖成环" in rework_text
+        rework_section = rework_text.split('<资料 name="rewrite">')[1].split("</资料>")[0]
+        rewrite_payload = json.loads(rework_section)
+        assert rewrite_payload["related_modules"] == ["M1", "M2"]
+        assert {m["code"] for m in rewrite_payload["must_preserve"]["modules"]} == {"M3"}
+        assert set(rewrite_payload["previous_design"]["modules"][0]) >= {
+            "code",
+            "responsibility",
+            "sources",
+            "depends_on",
+        }
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_damaging_unrelated_module_is_rejected_and_next_rework_restores_it(
+    app,
+) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    damaged = _fixed_design()
+    damaged["modules"][2]["responsibility"] = "提供日志并删除审计"
+    provider.queue.extend(
+        [
+            {"spec": copy.deepcopy(SPEC)},
+            _cyclic_design(),
+            damaged,
+            _fixed_design(),
+            copy.deepcopy(REVIEW_ARCH),
+            copy.deepcopy(REVIEW_QUALITY),
+        ]
+    )
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session_id = await _seed_session(bench, project_id, leader, approved=True)
+        response = await client.post(
+            f"/api/discussion-sessions/{session_id}/design",
+            headers={"X-Bot-Id": leader},
+        )
+        run_id = response.json()["run_id"]
+        await planning.wait_discussion_design(bench, run_id)
+        run = bench.runs[run_id]
+        assert run.artifacts["design_progress"]["status"] == "awaiting_confirmation"
+        assert run.artifacts["design_progress"]["rework_used"] == 2
+        assert run.artifacts["design"]["modules"][2]["responsibility"] == "提供日志"
+        second_rework = json.loads(
+            provider.calls[3]["messages"][-1]["content"]
+            .split('<资料 name="rewrite">')[1]
+            .split("</资料>")[0]
+        )
+        assert any(
+            "返修改动了无关模块: M3" in error
+            for error in second_rework["errors"]
+        )
+        assert {m["code"] for m in second_rework["must_preserve"]["modules"]} == {"M3"}
+        assert any(
+            diagnostic["code"] == "rework_changed_unrelated_module"
+            for diagnostic in second_rework["diagnostics"]
+        )
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_rework_budget_is_shared_across_program_and_review_rewrites(app) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend(
+        [
+            {"spec": copy.deepcopy(SPEC)},
+            _cyclic_design(),
+            _fixed_design(),
+            _blocking_design_review("M1 的接口职责需要重写"),
+            copy.deepcopy(REVIEW_QUALITY),
+            _fixed_design(),
+            _blocking_design_review("M1 的接口仍然不清晰"),
+            copy.deepcopy(REVIEW_QUALITY),
+        ]
+    )
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session_id = await _seed_session(bench, project_id, leader, approved=True)
+        response = await client.post(
+            f"/api/discussion-sessions/{session_id}/design",
+            headers={"X-Bot-Id": leader},
+        )
+        run_id = response.json()["run_id"]
+        await planning.wait_discussion_design(bench, run_id)
+        run = bench.runs[run_id]
+        progress = run.artifacts["design_progress"]
+        assert progress["status"] == "failed"
+        assert progress["rework_used"] == 2
+        assert progress["max_rewrites"] == 2
+        assert "设计评审未通过" in progress["message"]
+        assert provider.queue == []
+        architect_calls = [
+            call
+            for call in provider.calls
+            if "architect" in str(call.get("schema") or "")
+            or "DesignDoc" in str(call.get("messages") or "")
+        ]
+        # The scripted provider stores the role only in messages for this fixture;
+        # total call count proves the shared budget did not nest a third rewrite.
+        assert len(provider.calls) == 8
+        assert run.gates[-1]["kind"] == "文档检查失败"
+        assert run.gates[-1]["payload"]["retry"] == "design"
+        assert run.gates[-1]["payload"]["rework_used"] == 2
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_design_confirmation_requires_current_reviews_and_blocks_bypass(app) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend(_design_queue())
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session_id = await _seed_session(bench, project_id, leader, approved=True)
+        response = await client.post(
+            f"/api/discussion-sessions/{session_id}/design",
+            headers={"X-Bot-Id": leader},
+        )
+        run_id = response.json()["run_id"]
+        await planning.wait_discussion_design(bench, run_id)
+        run = bench.runs[run_id]
+        gate = run.gates[-1]
+        assert gate["kind"] == "DESIGN基线确认"
+
+        # Direct plan admission is rejected while design is pending.
+        premature_plan = await client.post(
+            f"/api/discussion-sessions/{session_id}/plan",
+            headers={"X-Bot-Id": leader},
+        )
+        assert premature_plan.status_code == 409
+        assert premature_plan.json()["error_category"] == "design_not_approved"
+
+        original_design = copy.deepcopy(run.artifacts["design"])
+        run.artifacts["design"]["modules"][0]["responsibility"] = "被篡改的职责"
+        tampered = await client.post(
+            f"/api/gates/{gate['id']}/resolve",
+            json={"decision": "approve", "payload": {}},
+        )
+        assert tampered.status_code == 400, tampered.text
+        assert gate["status"] == "pending"
+        assert "DESIGN" not in run.approved_baseline_hashes
+        assert not any(item["kind"] == "PLAN基线确认" for item in run.gates)
+
+        run.artifacts["design"] = original_design
+        run.artifacts["design_review_pass"] = False
+        failed_review = await client.post(
+            f"/api/gates/{gate['id']}/resolve",
+            json={"decision": "approve", "payload": {}},
+        )
+        assert failed_review.status_code == 400, failed_review.text
+        assert gate["status"] == "pending"
+        assert "DESIGN" not in run.approved_baseline_hashes
+
+        run.artifacts["design_review_pass"] = True
+        provider.queue.extend(_plan_queue())
+        approved = await client.post(
+            f"/api/gates/{gate['id']}/resolve",
+            json={"decision": "approve", "payload": {}},
+        )
+        assert approved.status_code == 200, approved.text
+        assert approved.json()["gate"]["kind"] == "PLAN基线确认"
+        assert len([g for g in run.gates if g["kind"] == "DESIGN基线确认"]) == 1
+        assert len([g for g in run.gates if g["kind"] == "PLAN基线确认"]) == 1
+        repeated = await client.post(
+            f"/api/gates/{gate['id']}/resolve",
+            json={"decision": "approve", "payload": {}},
+        )
+        assert repeated.status_code == 400
+        assert len([g for g in run.gates if g["kind"] == "PLAN基线确认"]) == 1
+        assert run.tasks == {}
+    finally:
+        await client.aclose()
+
+
+BOUNDED_SPEC = copy.deepcopy(SPEC)
+BOUNDED_SPEC["features"][0]["sources"] = ["已批准的需求规格", "R-001"]
+BOUNDED_SPEC["out_of_scope"] = [{"code": "X-001", "text": "首版不做社交"}]
+
+
+@pytest.mark.asyncio
+async def test_approved_requirement_boundary_is_passed_to_architect_and_both_reviewers(
+    app,
+) -> None:
+    bench = app.state.workbench
+    provider = bench.gateway.provider
+    provider.queue.extend(
+        [
+            {"spec": copy.deepcopy(BOUNDED_SPEC)},
+            copy.deepcopy(DESIGN),
+            copy.deepcopy(REVIEW_ARCH),
+            copy.deepcopy(REVIEW_QUALITY),
+        ]
+    )
+    client, project_id, leader = await _project_with_leader(app)
+    try:
+        session = DiscussionSession(
+            session_id="S-bounded",
+            project_id=project_id,
+            leader_bot_id=leader,
+            participant_bot_ids=[leader],
+            status="approved",
+            current_round=1,
+            budget=DiscussionBudget(),
+            requirement_snapshot_hash="h" * 64,
+            requirement_text="做一个自习座位系统，必须支持离线查看，首版不做社交。",
+            decision_package=DecisionPackage(
+                decision_id="D-bounded",
+                session_id="S-bounded",
+                requirement_snapshot_hash="h" * 64,
+                proposal_ids=["p1"],
+                dissent_items=[],
+                hard_gate_summary={"coverage": True},
+                body_md="# 已批准需求\n\n必须支持离线查看，首版不做社交。",
+                sha256="e" * 64,
+            ),
+            protocol_version=2,
+        )
+        scope_payload = {
+            "items": [
+                {
+                    "item_id": "R-001",
+                    "kind": "R",
+                    "text": "支持离线查看",
+                    "source": {
+                        "source_type": "user_original",
+                        "source_id": "original",
+                        "excerpt": "必须支持离线查看",
+                    },
+                },
+                {
+                    "item_id": "X-001",
+                    "kind": "X",
+                    "text": "首版不做社交",
+                    "source": {
+                        "source_type": "user_original",
+                        "source_id": "original",
+                        "excerpt": "首版不做社交",
+                    },
+                },
+            ],
+            "conditions": [],
+        }
+        scope = normalize_scope(
+            scope_payload,
+            previous=initial_scope(session),
+            supplements=[],
+            actor=leader,
+        ).model_copy(update={"status": "adopted"})
+        session.requirement_scope = scope
+        session.scope_versions = [scope]
+        session.adopted_scope_version = scope.version
+        body_md = session.decision_package.body_md
+        session.final_requirement_report = {
+            "protocol_version": 2,
+            "boundary_version": scope.version,
+            "ready": True,
+            "post_review_blocked": False,
+            "decision_body_sha256": hashlib.sha256(
+                body_md.encode("utf-8")
+            ).hexdigest(),
+            "items": [],
+            "user_decisions": [],
+            "blocking_item_ids": [],
+            "scope_safety_issues": [],
+        }
+        async with bench.db_session() as db:
+            await DiscussionSessionStore(db).create(session)
+            await db.commit()
+
+        response = await client.post(
+            f"/api/discussion-sessions/{session.session_id}/design",
+            headers={"X-Bot-Id": leader},
+        )
+        assert response.status_code == 202, response.text
+        run_id = response.json()["run_id"]
+        await planning.wait_discussion_design(bench, run_id)
+        run = bench.runs[run_id]
+        assert run.artifacts["design_progress"]["status"] == "awaiting_confirmation"
+        spec_input = json.loads(
+            provider.calls[0]["messages"][-1]["content"]
+        )
+        assert spec_input["approved_scope"]["boundary_version"] == scope.version
+        assert spec_input["approved_scope"]["items"][0]["item_id"] == "R-001"
+        for index in (1, 2, 3):
+            content = provider.calls[index]["messages"][-1]["content"]
+            assert '<资料 name="approved_specification">' in content
+            assert "# 已批准需求" in content
+            assert '<资料 name="approved_scope">' in content
+            assert "R-001" in content and "X-001" in content
+        gate = run.gates[-1]
+        assert gate["payload"]["approved_decision_sha256"] == "e" * 64
+        assert gate["payload"]["approved_scope_version"] == scope.version
+    finally:
+        await client.aclose()
 
 
 def test_projection_designing_for_discussion_run_without_gates() -> None:
