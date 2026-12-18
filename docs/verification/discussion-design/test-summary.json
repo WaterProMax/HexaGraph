@@ -1,0 +1,77 @@
+{
+  "backend": {
+    "full_final_a": {
+      "command": "cd backend && uv run pytest",
+      "exit_code": 0,
+      "result": "1850 passed, 7 skipped, 4 deselected, 1 warning in 242.58s"
+    },
+    "full_final_b": {
+      "command": "cd backend && uv run pytest",
+      "exit_code": 0,
+      "result": "1850 passed, 7 skipped, 4 deselected, 1 warning in 291.96s"
+    },
+    "targeted": {
+      "command": "cd backend && uv run pytest tests/unit/test_requirement_scope.py tests/unit/test_design_checks_reliability.py tests/unit/test_docs_and_orch.py tests/integration/test_discussion_scope_api.py tests/integration/test_discussion_budget_handoff.py tests/integration/test_discussion_final_review_recovery.py tests/integration/test_discussion_plan_api.py",
+      "exit_code": 0,
+      "result": "107 passed in 12.19s"
+    },
+    "ruff_modified_files": {
+      "command": "backend/.venv/bin/ruff check <changed backend files>",
+      "exit_code": 0,
+      "result": "All checks passed"
+    },
+    "ruff_full_repo": {
+      "exit_code": 1,
+      "result": "16 pre-existing errors in untouched/unrelated files (leader/steward.py, projects/membership.py, workflow/admission.py, tests/e2e/design_spec_http_server.py, test_discussion_steers.py, test_task_assignment_api.py, test_bot_pin_snapshot.py)"
+    },
+    "git_diff_check": {
+      "exit_code": 0
+    }
+  },
+  "frontend": {
+    "discussion_vitest": {
+      "command": "npx vitest run src/pages/project/discussion",
+      "exit_code": 0,
+      "result": "15 files, 208 passed"
+    },
+    "full_vitest_parallel": {
+      "command": "npx vitest run",
+      "exit_code": 1,
+      "result": "895 passed / 1 failed (src/pages/Workstation.test.tsx existing timing flake, twice)"
+    },
+    "workstation_single": {
+      "command": "npx vitest run src/pages/Workstation.test.tsx",
+      "exit_code": 0,
+      "result": "71 passed"
+    },
+    "full_vitest_serial": {
+      "command": "npx vitest run --no-file-parallelism",
+      "exit_code": 0,
+      "result": "85 files, 896 passed"
+    },
+    "tsc_no_emit": {
+      "exit_code": 0
+    },
+    "e2e_types": {
+      "command": "npm run test:e2e:types",
+      "exit_code": 0
+    },
+    "build": {
+      "command": "npm run build",
+      "exit_code": 0,
+      "note": "existing chunk size warning only"
+    },
+    "discussion_e2e_isolated": {
+      "command": "npx playwright test --config <isolated copy of playwright.discussion.config.ts on ports 8771/5177>",
+      "exit_code": 0,
+      "result": "5 passed (19.6s)",
+      "note": "original 8766/5174 protected; equivalent isolated copy used"
+    },
+    "integration_e2e_isolated": {
+      "command": "TEST3_E2E_API_PORT=8772 TEST3_E2E_WEB_PORT=5178 npx playwright test --config playwright.integration.config.ts <non-discussion specs>",
+      "exit_code": 1,
+      "result": "2 passed / 3 failed (pre-existing unrelated UI/spec drift in demo-path-visibility, scripted, workstation-observability; discussion specs excluded to avoid original 8766/5174)"
+    }
+  },
+  "real_cases": "docs/verification/discussion-design/evidence/cases-evidence.json"
+}

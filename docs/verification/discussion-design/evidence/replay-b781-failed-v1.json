@@ -1,0 +1,259 @@
+{
+  "session_id": "01232547-b252-4492-ac13-c7364f10970e",
+  "source_run_id": "01232547-b252-4492-ac13-c7364f10970e",
+  "target_data_dir": "<isolated-test-dir>/replay-b781",
+  "decision_sha256": "a68a7365e8e70a9446e6264009729268b1cf6bd47f9e01d673ece55a473210ed",
+  "boundary_version": 3,
+  "original_diagnostics": [
+    {
+      "code": "module_cycle",
+      "category": "dependency",
+      "message": "模块依赖成环: M1 -> M3 -> M1",
+      "object": "M1,M3",
+      "field_path": "modules[].depends_on",
+      "evidence": [
+        "环路: M1 -> M3 -> M1",
+        "相关边: M1 -> M3, M3 -> M1",
+        "相关模块: M1, M3",
+        "相关接口: C1, C2, C3, C4, C5"
+      ],
+      "constraint": "模块构建依赖必须是有向无环图；修复依赖方向，保留真实业务能力",
+      "related_modules": [
+        "M1",
+        "M3"
+      ],
+      "related_interfaces": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5"
+      ],
+      "suggested_scope": [
+        "M1",
+        "M3"
+      ]
+    },
+    {
+      "code": "module_cycle",
+      "category": "dependency",
+      "message": "模块依赖成环: M1 -> M4 -> M1",
+      "object": "M1,M4",
+      "field_path": "modules[].depends_on",
+      "evidence": [
+        "环路: M1 -> M4 -> M1",
+        "相关边: M1 -> M4, M4 -> M1",
+        "相关模块: M1, M4",
+        "相关接口: C1, C2, C3, C4, C5, C6"
+      ],
+      "constraint": "模块构建依赖必须是有向无环图；修复依赖方向，保留真实业务能力",
+      "related_modules": [
+        "M1",
+        "M4"
+      ],
+      "related_interfaces": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "suggested_scope": [
+        "M1",
+        "M4"
+      ]
+    }
+  ],
+  "original_cycle_messages": [
+    "模块依赖成环: M1 -> M3 -> M1",
+    "模块依赖成环: M1 -> M4 -> M1"
+  ],
+  "out_of_scope_false_positive_removed": true,
+  "allowed_modules": [
+    "M1",
+    "M3",
+    "M4"
+  ],
+  "allowed_interfaces": [
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5",
+    "C6"
+  ],
+  "protected_modules": [
+    "M2",
+    "M5"
+  ],
+  "gateway_before": {
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "calls": 0,
+    "fallbacks": 0,
+    "unknown_usage_calls": 0
+  },
+  "run_tokens_before": 0,
+  "status": "failed",
+  "error_category": "design_validation_failed",
+  "message": "模块依赖成环: M1 -> M3 -> M1；模块依赖成环: M1 -> M4 -> M1",
+  "attempt": 1,
+  "rework_used": 2,
+  "max_rewrites": 2,
+  "errors": [
+    "模块依赖成环: M1 -> M3 -> M1",
+    "模块依赖成环: M1 -> M4 -> M1"
+  ],
+  "diagnostics": [
+    {
+      "code": "module_cycle",
+      "category": "dependency",
+      "message": "模块依赖成环: M1 -> M3 -> M1",
+      "object": "M1,M3",
+      "field_path": "modules[].depends_on",
+      "evidence": [
+        "环路: M1 -> M3 -> M1",
+        "相关边: M1 -> M3, M3 -> M1",
+        "相关模块: M1, M3",
+        "相关接口: C1, C2, C3, C4, C5"
+      ],
+      "constraint": "模块构建依赖必须是有向无环图；修复依赖方向，保留真实业务能力",
+      "related_modules": [
+        "M1",
+        "M3"
+      ],
+      "related_interfaces": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5"
+      ],
+      "suggested_scope": [
+        "M1",
+        "M3"
+      ]
+    },
+    {
+      "code": "module_cycle",
+      "category": "dependency",
+      "message": "模块依赖成环: M1 -> M4 -> M1",
+      "object": "M1,M4",
+      "field_path": "modules[].depends_on",
+      "evidence": [
+        "环路: M1 -> M4 -> M1",
+        "相关边: M1 -> M4, M4 -> M1",
+        "相关模块: M1, M4",
+        "相关接口: C1, C2, C3, C4, C5, C6"
+      ],
+      "constraint": "模块构建依赖必须是有向无环图；修复依赖方向，保留真实业务能力",
+      "related_modules": [
+        "M1",
+        "M4"
+      ],
+      "related_interfaces": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "suggested_scope": [
+        "M1",
+        "M4"
+      ]
+    }
+  ],
+  "gate_kind": "文档检查失败",
+  "gate_status": "pending",
+  "design_modules": [
+    {
+      "code": "M1",
+      "responsibility": "处理座位查询与预约提交，生成唯一预约 ID，以座位+时段唯一约束保证并发不超卖；维护预约状态（已预约/已取消）；控制取消入口可用范围（开始前可用，开始后不可用并提示待规则确认）；在提交预约前调用身份与未成年人授权服务校验自我声明与授权；在取消时调用退款服务生成退款记录；在列表展示与签到流程中调用签到与违约服务获取签到与违约状态。",
+      "depends_on": [
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-14",
+        "N-01",
+        "N-05"
+      ]
+    },
+    {
+      "code": "M2",
+      "responsibility": "处理本校学生/校友自我声明校验（无学号核验）；依据出生日期识别未成年人，缺失或无法解析时拦截；接收唯一监护人手机号并在提交后拒绝修改；发起并校验短信验证码，校验通过到预约提交为同一事务边界；维护授权记录留痕、失效与重授权（仅当次有效、不绑定账号）。",
+      "depends_on": [
+        "M5"
+      ],
+      "sources": [
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-10",
+        "F-12",
+        "F-13",
+        "N-01",
+        "N-03",
+        "N-06"
+      ]
+    },
+    {
+      "code": "M3",
+      "responsibility": "处理网页点击签到，以服务端时间判定 T 至 T+15 分 0 秒窗口，按预约 ID 幂等；在学生进入我的预约时补写违约记录，以预约 ID 为唯一键去重；通过 C1 读取预约时段与状态，不反向依赖预约服务。",
+      "depends_on": [
+        "M1"
+      ],
+      "sources": [
+        "F-06",
+        "F-11",
+        "N-02",
+        "N-05"
+      ]
+    },
+    {
+      "code": "M4",
+      "responsibility": "取消后生成待退款记录（含预约 ID、金额、取消时间）并仅由系统推进状态（待退款→退款中→已退款/退款失败），带版本号防重复回调；费用为 0 时为空操作，不生成退款记录、不调用支付通道；通过 C1 读取预约费用，不反向依赖预约服务。",
+      "depends_on": [
+        "M1",
+        "M5"
+      ],
+      "sources": [
+        "F-04",
+        "F-05",
+        "N-02",
+        "N-03"
+      ]
+    },
+    {
+      "code": "M5",
+      "responsibility": "封装短信验证码发送与支付通道调用；通道不可用时返回失败并保留原状态，不静默成功；验证码有效期 5 分钟、同号码 60 秒内不可重复发送。",
+      "depends_on": [],
+      "sources": [
+        "F-10",
+        "N-03"
+      ]
+    }
+  ],
+  "protected_preserved": {
+    "M2": true,
+    "M5": true
+  },
+  "design_reviews": [],
+  "design_review_pass": null,
+  "gateway_after": {
+    "tokens_in": 75860,
+    "tokens_out": 10363,
+    "calls": 3,
+    "fallbacks": 0,
+    "unknown_usage_calls": 0
+  },
+  "run_tokens_after": 86223,
+  "final_session_status": "approved"
+}

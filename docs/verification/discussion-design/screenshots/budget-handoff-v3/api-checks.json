@@ -1,0 +1,14 @@
+{
+  "approval": {
+    "status": 409,
+    "body": "{\"error_category\":\"final_requirement_post_review_blocked\",\"detail\":\"final_requirement_post_review_blocked\"}"
+  },
+  "plan": {
+    "status": 409,
+    "body": "{\"error_category\":\"invalid_status\",\"detail\":\"需先确认需求规格\",\"workflow\":{\"stage\":\"spec_pending\",\"status\":\"converged_pending_human\",\"project_id\":\"dc779866-61c8-448c-95ae-49c214ea2cb0\",\"session_id\":\"d1868981-1e33-4547-8704-1ae19d13cbe3\",\"run_id\":null,\"spec_approved\":false,\"design_approved\":false,\"plan_approved\":false,\"blocked\":[],\"baseline_hashes\":{},\"model_mode\":\"not_run\",\"execution_mode\":\"not_run\",\"design_progress\":{},\"evidence\":{}}}"
+  },
+  "design": {
+    "status": 409,
+    "body": "{\"error_category\":\"invalid_status\",\"detail\":\"需先确认需求规格\",\"workflow\":{\"stage\":\"spec_pending\",\"status\":\"converged_pending_human\",\"project_id\":\"dc779866-61c8-448c-95ae-49c214ea2cb0\",\"session_id\":\"d1868981-1e33-4547-8704-1ae19d13cbe3\",\"run_id\":null,\"spec_approved\":false,\"design_approved\":false,\"plan_approved\":false,\"blocked\":[],\"baseline_hashes\":{},\"model_mode\":\"not_run\",\"execution_mode\":\"not_run\",\"design_progress\":{},\"evidence\":{}}}"
+  }
+}

@@ -1,0 +1,329 @@
+{
+  "campus_market_v2": {
+    "kind": "new real model + real browser run",
+    "project_id": "bb81b690-d5e6-407d-a353-d5050a0e75d1",
+    "bot_count": 3,
+    "session": {
+      "session_id": "545c36ce-b316-44b2-9fef-f35f6f11a908",
+      "project_id": "bb81b690-d5e6-407d-a353-d5050a0e75d1",
+      "status": "approved",
+      "scope_version": 5,
+      "scope_status": "adopted",
+      "round": 4,
+      "budget": {
+        "max_rounds": 3,
+        "max_tokens": null,
+        "max_wallclock_seconds": null,
+        "score_gap_threshold": 2.0
+      },
+      "tokens_used": 279208,
+      "tokens_by_phase": {
+        "clarification": 42037,
+        "proposal": 64833,
+        "review": 118619,
+        "synthesis": 24418,
+        "post_review": 29301
+      },
+      "decision_sha256": "720994984176d0c307a92f7796c070a88a4b098f2918eff4615d2adcb533afc5",
+      "final_report_ready": true,
+      "budget_handoff": null,
+      "post_review_blocked": false,
+      "post_review_summary_count": 2,
+      "previous_session_id": null,
+      "resolution_comment": null
+    },
+    "design_run": {
+      "run_id": "043e1c6e-4482-5363-a991-60fcb7c336b8",
+      "status": "waiting",
+      "stage": "6",
+      "top_tokens_used": 85994,
+      "materialized_tasks_count": 0,
+      "design_approved": true,
+      "plan_gate_status": "pending",
+      "plan_approved_baseline": false,
+      "baseline_hashes": {
+        "DecisionPackage": "720994984176d0c307a92f7796c070a88a4b098f2918eff4615d2adcb533afc5",
+        "SPEC": "0d794b00194062f17b37442999f6a87bba6bc98fda8263538ef2b96e627eaaf9",
+        "DESIGN": "b9deeab78ab3568f803a0eb5c1b17fe0bf08e6d263cd27fd0a2c91a54a47d770"
+      },
+      "design_rework_used": 1,
+      "design_max_rewrites": 2,
+      "design_review_roles": [
+        [
+          "review_arch",
+          5,
+          true
+        ],
+        [
+          "review_quality",
+          5,
+          true
+        ]
+      ],
+      "design_modules": [
+        [
+          "M1",
+          []
+        ],
+        [
+          "M2",
+          [
+            "M1"
+          ]
+        ],
+        [
+          "M3",
+          [
+            "M1",
+            "M2"
+          ]
+        ],
+        [
+          "M4",
+          [
+            "M1",
+            "M2",
+            "M3"
+          ]
+        ],
+        [
+          "M5",
+          [
+            "M1",
+            "M2",
+            "M4"
+          ]
+        ],
+        [
+          "M6",
+          []
+        ]
+      ],
+      "plan_packages": 8,
+      "plan_tasks_count": 90,
+      "approved_specification_sha256": "e2915b75143416d755e1a390973f895f407333337999fe6b34bac521d083d641",
+      "approved_decision_sha256": "720994984176d0c307a92f7796c070a88a4b098f2918eff4615d2adcb533afc5",
+      "approved_scope_version": 5
+    },
+    "screenshots_dir": "docs/verification/discussion-design/screenshots/campus-market",
+    "notes": [
+      "手机号注册+自我声明、不强制邮箱、不做学号核验；仅限本校/不跨校；仅信息发布搜索私聊，线下交易、不接支付。",
+      "真实浏览器点击确认设计后进入 planning；首次 plan 因数据来源 D1/D2 校验失败保留重试门，修复后重试到 PLAN基线确认 pending，计划 8 个包 90 个任务，未物化下游任务。"
+    ]
+  },
+  "study_room_4bot_unlimited": {
+    "kind": "new real model + real browser run",
+    "project_id": "41217f99-3af4-49c6-a959-350be2188a13",
+    "bot_count": 4,
+    "session": {
+      "session_id": "a27e05ee-a64f-4855-ac2d-f637298bcb71",
+      "project_id": "41217f99-3af4-49c6-a959-350be2188a13",
+      "status": "awaiting_scope_decision",
+      "scope_version": 3,
+      "scope_status": "adopted",
+      "round": 2,
+      "budget": {
+        "max_rounds": 3,
+        "max_tokens": null,
+        "max_wallclock_seconds": null,
+        "score_gap_threshold": 2.0
+      },
+      "tokens_used": 322138,
+      "tokens_by_phase": {
+        "clarification": 28687,
+        "proposal": 63038,
+        "review": 230413
+      },
+      "decision_sha256": null,
+      "final_report_ready": null,
+      "budget_handoff": null,
+      "post_review_blocked": null,
+      "post_review_summary_count": 0,
+      "previous_session_id": null,
+      "resolution_comment": null
+    },
+    "screenshots_dir": "docs/verification/discussion-design/screenshots/study-room-4bot",
+    "notes": [
+      "历史原文+两条历史用户补充原样使用；未编造新的退款/支付/违约裁决。",
+      "因模型/评委将未决 Q 标为阻塞并触发用户裁决，停在 awaiting_scope_decision；未进入设计。"
+    ]
+  },
+  "study_room_3bot_default_budget": {
+    "kind": "new real model + real browser run",
+    "project_id": "d0ac8f58-b37e-4807-a3c0-1624bc5318c9",
+    "bot_count": 3,
+    "session": {
+      "session_id": "7289a26e-d616-4543-9e4d-16fd55003a93",
+      "project_id": "d0ac8f58-b37e-4807-a3c0-1624bc5318c9",
+      "status": "awaiting_scope_decision",
+      "scope_version": 3,
+      "scope_status": "adopted",
+      "round": 2,
+      "budget": {
+        "max_rounds": 3,
+        "max_tokens": 294000,
+        "max_wallclock_seconds": 780,
+        "score_gap_threshold": 2.0
+      },
+      "tokens_used": 147608,
+      "tokens_by_phase": {
+        "clarification": 26482,
+        "proposal": 38334,
+        "review": 82792
+      },
+      "decision_sha256": null,
+      "final_report_ready": null,
+      "budget_handoff": null,
+      "post_review_blocked": null,
+      "post_review_summary_count": 0,
+      "previous_session_id": null,
+      "resolution_comment": null
+    },
+    "screenshots_dir": "docs/verification/discussion-design/screenshots/study-room-3bot-finite",
+    "notes": [
+      "默认预算 294000 / wallclock 780s 保留；因 Q-001 退款细则阻塞停在 awaiting_scope_decision，未进入设计；不是预算交接或正常闭环。"
+    ]
+  },
+  "budget_handoff_v3": {
+    "kind": "new real model + real browser run (controlled budget)",
+    "project_id": "dc779866-61c8-448c-95ae-49c214ea2cb0",
+    "bot_count": 3,
+    "session": {
+      "session_id": "d1868981-1e33-4547-8704-1ae19d13cbe3",
+      "project_id": "dc779866-61c8-448c-95ae-49c214ea2cb0",
+      "status": "rejected",
+      "scope_version": 1,
+      "scope_status": "adopted",
+      "round": 1,
+      "budget": {
+        "max_rounds": 3,
+        "max_tokens": 50000,
+        "max_wallclock_seconds": null,
+        "score_gap_threshold": 2.0
+      },
+      "tokens_used": 40688,
+      "tokens_by_phase": {
+        "clarification": 4983,
+        "proposal": 14266,
+        "review": 21439
+      },
+      "decision_sha256": "56501df3ba657029c11aff03513fe011dacb8b2a274b3b99ee799af04aade619",
+      "final_report_ready": false,
+      "budget_handoff": true,
+      "post_review_blocked": true,
+      "post_review_summary_count": 0,
+      "previous_session_id": null,
+      "resolution_comment": "预算不足，按打回流程创建新会话继续讨论。"
+    },
+    "reopened_session": {
+      "session_id": "ef2cc3d0-d1ab-413e-9a3d-21ebcf18f437",
+      "project_id": "dc779866-61c8-448c-95ae-49c214ea2cb0",
+      "status": "draft",
+      "scope_version": 1,
+      "scope_status": "ready",
+      "round": 0,
+      "budget": {
+        "max_rounds": 3,
+        "max_tokens": 294000,
+        "max_wallclock_seconds": 780,
+        "score_gap_threshold": 2.0
+      },
+      "tokens_used": 5509,
+      "tokens_by_phase": {
+        "clarification": 5509
+      },
+      "decision_sha256": null,
+      "final_report_ready": null,
+      "budget_handoff": null,
+      "post_review_blocked": null,
+      "post_review_summary_count": 0,
+      "previous_session_id": "d1868981-1e33-4547-8704-1ae19d13cbe3",
+      "resolution_comment": null
+    },
+    "screenshots_dir": "docs/verification/discussion-design/screenshots/budget-handoff-v3",
+    "reopen_evidence": "docs/verification/discussion-design/screenshots/budget-handoff-v3/reopen-evidence.json",
+    "notes": [
+      "隔离会话设置 max_tokens=50000；互评阶段可用 9312 少于下一条互评所需 13608，交接为 budget_handoff，UI 禁止批准，直接 API 返回 409 final_requirement_post_review_blocked。",
+      "打回重开创建新会话并保留 previous_session_id；新会话停在 scope ready/draft。"
+    ],
+    "api_checks_file": "docs/verification/discussion-design/screenshots/budget-handoff-v3/api-checks.json"
+  },
+  "restart_case_real_process_restart": {
+    "kind": "new real model + real isolated process restart (fault injection: SIGTERM during post_review)",
+    "project_id": "75f348b8-0574-46f3-ae19-766e15bcd387",
+    "bot_count": 3,
+    "session": {
+      "session_id": "18f7b159-cdbc-484a-aadb-5a658943b1c2",
+      "project_id": "75f348b8-0574-46f3-ae19-766e15bcd387",
+      "status": "converged_pending_human",
+      "scope_version": 1,
+      "scope_status": "adopted",
+      "round": 1,
+      "budget": {
+        "max_rounds": 3,
+        "max_tokens": null,
+        "max_wallclock_seconds": null,
+        "score_gap_threshold": 2.0
+      },
+      "tokens_used": 114021,
+      "tokens_by_phase": {
+        "clarification": 4868,
+        "proposal": 13626,
+        "review": 21346,
+        "synthesis": 41529,
+        "post_review": 32652
+      },
+      "decision_sha256": "0c1ddbd82d924be81a40371b8ecf2adf6d3ca03c949a4fcc5dab138fcb5234aa",
+      "final_report_ready": true,
+      "budget_handoff": null,
+      "post_review_blocked": false,
+      "post_review_summary_count": 2,
+      "previous_session_id": null,
+      "resolution_comment": "重启恢复验证：重新综合并复验终稿"
+    },
+    "restart_evidence": "docs/verification/discussion-design/screenshots/restart-case/restart-evidence-pre-logfix.json",
+    "notes": [
+      "在 post_review 首位评委结果已落盘后杀掉隔离后端 PID 33331；重启后会话 paused=true，消息数 12→13，tokens 103086 不变；恢复后仅补第二位评委调用，tokens 103086→114021（post_review 21717→32652），消息 16，post_review_summary=2，终态 decision_package sha 0c1ddbd82d924be81a40371b8ecf2adf6d3ca03c949a4fcc5dab138fcb5234aa，ready=true。",
+      "该样本生成于网关日志编号修复前，原始日志重启后覆盖了 0001；token 增量与 DB 持久化证明首位评委被复用、第二位评委只调用一次。修复后已用单测与全量回归验证日志编号不覆盖；第二次重启试验因评审命中缓存快速完成未中断，保留在别的文件名。",
+      "之后另一次 request_changes 复跑因同正文命中已持久化评委结果而未再调用模型，仅新增 synthesis 45,625 tokens，会话累计变为 159,646；不作为本次重启证据。"
+    ],
+    "restart_timeline": {
+      "before_restart": {
+        "status": "converged_pending_human",
+        "tokens_used": 103086,
+        "message_count": 12,
+        "checkpoint_stage": "post_review",
+        "saved_reviewers": [
+          "5e77589e-6896-4793-8f19-aa32844318cd"
+        ],
+        "synthesis_attempts": 2
+      },
+      "after_restart": {
+        "status": "converged_pending_human",
+        "paused": true,
+        "tokens_used": 103086,
+        "message_count": 13
+      },
+      "after_resume": {
+        "status": "converged_pending_human",
+        "tokens_used": 114021,
+        "message_count": 16,
+        "post_review_summary_count": 2,
+        "decision_sha256": "0c1ddbd82d924be81a40371b8ecf2adf6d3ca03c949a4fcc5dab138fcb5234aa",
+        "final_report_ready": true
+      },
+      "killed_pid": 33331,
+      "restarted_pid": 46639
+    }
+  },
+  "replay_b781": {
+    "kind": "real model replay in isolated copy",
+    "source_session": "01232547-b252-4492-ac13-c7364f10970e",
+    "source_run": "b781aa55-27d7-5d91-86ab-23aa14910d91",
+    "failed_attempt_evidence": "docs/verification/discussion-design/evidence/replay-b781-failed-v1.json",
+    "success_evidence": "docs/verification/discussion-design/evidence/replay-b781-success-v2.json",
+    "notes": [
+      "v1 真实架构师未实际修改 depends_on 仍触发环路而失败；v2 定向返修明确 cycle_fixes 后修复 M1→M3/M1→M4 环，保留 M2/M5，无“学号核验”误报，架构师调用 2 次（初始+定向返修 1 次），双评审 5 分通过，tokens_in 64049/tokens_out 4186（3 calls）。"
+    ]
+  }
+}

@@ -1,0 +1,318 @@
+/* Budget approval dialog is portaled outside .ws, so it carries its own ice shell. */
+.run-budget-modal .ant-modal-mask {
+  background: rgba(18, 45, 66, 0.32);
+  backdrop-filter: blur(6px);
+}
+
+.run-budget-modal .ant-modal-content {
+  padding: 22px 24px 18px;
+  border-radius: 24px;
+  background: #f7fbfe;
+  color: #122d42;
+  box-shadow: 0 24px 60px -28px rgba(18, 45, 66, 0.55), inset 0 1px 0 #fff;
+}
+
+.run-budget-modal .ant-modal-header {
+  margin-bottom: 14px;
+  background: transparent;
+}
+
+.run-budget-modal .ant-modal-title {
+  color: #122d42;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+}
+
+.run-budget-modal .ant-modal-close {
+  top: 18px;
+  color: #304b60;
+  border-radius: 50%;
+}
+
+.run-budget-modal .ant-modal-close:hover {
+  background: #e7f1f9;
+  color: #122d42;
+}
+
+.run-budget-modal .ant-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: #122d42;
+}
+
+.run-budget-modal .ant-modal-footer {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.run-budget-modal .ant-alert {
+  align-items: flex-start;
+  border: 0;
+  border-radius: 14px;
+}
+
+.run-budget-modal .ant-alert-info {
+  background: #eef6ff;
+}
+
+.run-budget-modal .ant-alert-warning {
+  background: #fff6ea;
+}
+
+.run-budget-modal .ant-alert-error {
+  background: #fdecee;
+}
+
+.run-budget-modal .ant-alert-success {
+  background: #f3fbf6;
+}
+
+.run-budget-modal .ant-alert-message {
+  color: #122d42;
+  font-weight: 650;
+}
+
+.run-budget-modal .ant-alert-description {
+  color: #304b60;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.run-budget-modal .automation-budget-card {
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #e1ecf5;
+}
+
+.run-budget-modal .automation-budget-card > strong:first-child {
+  color: #122d42;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.run-budget-modal .automation-budget-card > strong:not(:first-child) {
+  color: #304b60;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.run-budget-modal .automation-budget-metrics {
+  gap: 8px;
+}
+
+.run-budget-modal .automation-budget-metrics > span {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e7f3fb;
+  color: #405c71;
+  font-size: 12px;
+}
+
+.run-budget-modal .automation-budget-metrics b {
+  color: #122d42;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-budget-modal .automation-budget-meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #d5e4ef;
+}
+
+.run-budget-modal .automation-budget-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #0088ff;
+}
+
+.run-budget-modal textarea#budget-approval-reason.ant-input {
+  min-height: 76px;
+  padding: 12px 14px;
+  color: #122d42;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.run-budget-modal textarea#budget-approval-reason.ant-input::placeholder {
+  color: #405c71;
+  font-size: 14px;
+}
+
+.run-budget-modal .hint,
+.run-budget-modal .automation-budget-card > label,
+.run-budget-modal .ant-modal-body > label {
+  margin: 0;
+  color: #405c71;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.run-budget-modal .ant-input,
+.run-budget-modal .ant-input-number,
+.run-budget-modal .ant-select-selector {
+  border-color: transparent;
+  border-radius: 14px;
+  background: #eef6fb;
+  box-shadow: none;
+}
+
+.run-budget-modal .ant-input-number {
+  width: min(100%, 280px);
+}
+
+.run-budget-modal .ant-select {
+  width: 100%;
+}
+
+.run-budget-modal .ant-input:focus,
+.run-budget-modal .ant-input-focused,
+.run-budget-modal .ant-input-number-focused,
+.run-budget-modal .ant-select-focused .ant-select-selector {
+  border-color: transparent;
+  box-shadow: 0 0 0 3px rgba(0, 136, 255, 0.22);
+}
+
+.run-budget-modal .automation-task-credit {
+  gap: 6px;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #f4f9fc;
+}
+
+.run-budget-modal .automation-confirmation-check {
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #d5e7f8;
+  border-radius: 16px;
+  background: #eef6ff;
+}
+
+.run-budget-modal .automation-confirmation-check.is-checked {
+  border-color: #b7e4c9;
+  background: #f3fbf6;
+}
+
+.run-budget-modal .automation-confirmation-check strong {
+  margin-bottom: 4px;
+  color: #122d42;
+  font-size: 14px;
+}
+
+.run-budget-modal .automation-confirmation-detail {
+  color: #304b60;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.run-budget-modal .ant-checkbox-checked .ant-checkbox-inner {
+  background: #0088ff;
+  border-color: #0088ff;
+}
+
+.run-budget-modal .automation-budget-footer {
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.run-budget-modal .automation-budget-footer > .ant-btn {
+  height: auto;
+  min-height: 36px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.run-budget-modal .automation-budget-footer > .ant-btn-default {
+  background: #fff;
+  color: #304b60;
+  box-shadow: inset 0 0 0 1px #c9dceb;
+}
+
+.run-budget-modal .automation-budget-footer > .ant-btn-default:not(:disabled):hover {
+  color: #0054c9;
+  box-shadow: inset 0 0 0 1px #9ec4e4;
+}
+
+.run-budget-modal .automation-budget-footer > .ant-btn-primary:not(:disabled) {
+  background: #0088ff;
+  color: #fff;
+}
+
+.run-budget-modal .automation-budget-footer > .ant-btn-primary:not(:disabled):hover {
+  background: #0055d6;
+}
+
+.run-budget-modal .automation-budget-footer > .ant-btn:disabled {
+  background: #e4eaf0;
+  color: #667788;
+  box-shadow: none;
+}
+
+.run-budget-modal .automation-budget-blockers {
+  max-height: 140px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #fdecee;
+  color: #8f1b2e;
+}
+
+.run-budget-modal .automation-budget-blocker-row .ant-btn {
+  height: auto;
+  border: 0;
+  border-radius: 999px;
+  background: #fff7f8;
+  color: #b4233a;
+  box-shadow: inset 0 0 0 1px #eccdd2;
+}
+
+.run-budget-modal .automation-budget-details {
+  margin: 0;
+}
+
+.run-budget-modal .automation-budget-details summary {
+  padding: 8px 2px;
+  color: #304b60;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.run-budget-modal .automation-budget-table th,
+.run-budget-modal .automation-budget-table td {
+  border-bottom-color: #e6eef5;
+}
+
+.run-budget-modal .automation-budget-table th {
+  background: #eef6fb;
+  color: #405c71;
+}
+
+.run-budget-select.ant-select-dropdown {
+  padding: 6px;
+  border-radius: 16px;
+  background: #f4fbff;
+  box-shadow: 0 12px 32px -18px rgba(18, 45, 66, 0.45);
+}
+
+.run-budget-select .ant-select-item {
+  border-radius: 10px;
+}
+
+.run-budget-select .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: #dceeff;
+  color: #004dbb;
+}

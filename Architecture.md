@@ -651,16 +651,14 @@ slots:
 ## 18. 目录结构
 
 ```text
-Test3/
-├── Design.md
-├── Architecture.md
-├── ImplementationPlan.md
-├── README.md
-├── Makefile
+HexaGraph/
+├── Design.md  Architecture.md  ImplementationPlan.md
+├── README.md  AGENTS.md  Makefile  dev.bat
 ├── .env.example
+├── figures/                   # Design.md 的流程图源文件与图片
 ├── config/                    # 第 17 节
 ├── prompts/                   # 各角色提示词，按阶段分目录
-│   ├── discussion/ docs/ design/ tasks/ execute/ change/ listening/
+│   ├── discussion/ discussion_p4/ execute/ execution/ docs/ design/ tasks/ change/ listening/
 ├── backend/
 │   ├── pyproject.toml
 │   ├── alembic/
@@ -688,13 +686,20 @@ Test3/
 │       └── e2e/               # 自习室示例整体流程（replay）
 ├── frontend/
 │   ├── package.json
-│   └── src/
-│       ├── pages/ components/ api/ store/ hooks/
+│   ├── src/                   # pages/ components/ api/ store/ hooks/
+│   ├── e2e/                   # Playwright 浏览器回归
+│   ├── scripts/               # 截图与验证脚本
+│   └── tools/                 # 独立 Playwright 辅助包
 ├── examples/
 │   └── study-room/            # 自习室示例：想法、预期产物、录制响应、反馈样本
+├── eval/                      # 冻结的 ablation 实验
+├── scripts/                   # 模型、成本、录制、种子、静态快照脚本
+├── tools/                     # docx 生成等辅助工具
 ├── data/                      # 运行时数据（不入库）：数据库、文档版本、调用记录、工作区
 └── docs/
-    ├── API.md  Acceptance.md  Handoff.md
+    ├── API.md  Acceptance.md  Demo.md  Handoff.md  Progress.md
+    ├── adr/  contracts/  design/  rework/  evidence/  deliverables/
+    └── archive/               # 历史报告、审计、评审与过程记录
 ```
 
 ## 19. 安全与隐私

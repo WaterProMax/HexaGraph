@@ -1,0 +1,236 @@
+.rework-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid #e1ecf5;
+  border-radius: 16px;
+  background: #f8fcff;
+  color: #122d42;
+  box-shadow: none;
+}
+
+.rework-decision-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rework-decision-head h3 {
+  margin: 0;
+  color: #122d42;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+
+.rework-decision-route,
+.rework-decision-hint,
+.rework-decision-note-label {
+  margin: 4px 0 0;
+  color: #304b60;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.rework-decision-rev {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e7f3fb;
+  color: #405c71;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rework-decision-reason,
+.rework-decision-status {
+  padding: 14px 16px;
+  border: 1px solid #d5e7f8;
+  border-radius: 14px;
+  background: #eef6ff;
+}
+
+.rework-decision-reason strong,
+.rework-decision-status strong {
+  display: block;
+  margin-bottom: 6px;
+  color: #122d42;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.rework-decision-reason p,
+.rework-decision-status p {
+  margin: 0;
+  color: #16354d;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rework-decision-status.is-ok {
+  border-color: #c9ead8;
+  background: #f3fbf6;
+}
+
+.rework-decision-status.is-ok strong,
+.rework-decision-status.is-ok p {
+  color: #146c43;
+}
+
+.rework-decision-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fdecee;
+  color: #8f1b2e;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.rework-decision-note-label {
+  display: block;
+  margin: 0;
+}
+
+.rework-decision-note {
+  width: 100%;
+  min-height: 72px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #d5e4f0;
+  border-radius: 14px;
+  background: #fff;
+  color: #122d42;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.rework-decision-note::placeholder {
+  color: #6d8496;
+}
+
+.rework-decision-note:focus-visible {
+  outline: none;
+  border-color: #0088ff;
+  box-shadow: 0 0 0 3px rgba(0, 136, 255, 0.22);
+}
+
+.rework-decision-note:disabled {
+  background: #f2f5f8;
+  color: #607486;
+  cursor: not-allowed;
+}
+
+.rework-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rework-decision-primary,
+.rework-decision-secondary,
+.rework-decision-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rework-decision-primary {
+  margin-left: auto;
+  background: #0088ff;
+  color: #fff;
+}
+
+.rework-decision-primary:not(:disabled):hover {
+  background: #0055d6;
+}
+
+.rework-decision-primary:not(:disabled):active {
+  background: #0048bd;
+}
+
+.rework-decision-primary:focus-visible,
+.rework-decision-secondary:focus-visible,
+.rework-decision-danger:focus-visible {
+  outline: 2px solid #0088ff;
+  outline-offset: 3px;
+}
+
+.rework-decision-primary:disabled {
+  background: #b9cde0;
+  color: #f4f8fb;
+  cursor: not-allowed;
+}
+
+.rework-decision-secondary {
+  border-color: #c9dceb;
+  background: #fff;
+  color: #304b60;
+  font-weight: 550;
+}
+
+.rework-decision-secondary:not(:disabled):hover {
+  border-color: #a2c3da;
+  background: #eef6fd;
+  color: #004dbb;
+}
+
+.rework-decision-secondary:disabled {
+  border-color: #dbe6ee;
+  background: #eef3f7;
+  color: #667788;
+  cursor: not-allowed;
+}
+
+.rework-decision-danger {
+  border-color: #eccdd2;
+  background: #fff7f8;
+  color: #b4233a;
+}
+
+.rework-decision-danger:not(:disabled):hover {
+  border-color: #dfa9b2;
+  background: #fde8eb;
+  color: #8f1b2e;
+}
+
+.rework-decision-danger:disabled {
+  border-color: #eadde0;
+  background: #f7f3f4;
+  color: #a08a90;
+  cursor: not-allowed;
+}
+
+.rework-decision-hint {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .rework-decision-primary {
+    margin-left: 0;
+  }
+
+  .rework-decision-actions > button {
+    flex: 1 1 140px;
+  }
+}

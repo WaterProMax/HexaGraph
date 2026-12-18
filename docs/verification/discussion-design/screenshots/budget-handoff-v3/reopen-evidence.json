@@ -1,0 +1,31 @@
+{
+  "project": "dc779866-61c8-448c-95ae-49c214ea2cb0",
+  "old_session": "d1868981-1e33-4547-8704-1ae19d13cbe3",
+  "screenshots": [
+    "07-reopen-comment.png",
+    "08-reopened-session.png"
+  ],
+  "responses": [
+    {
+      "kind": "resolve_rejected",
+      "status": 200,
+      "body": "{\"session_id\":\"d1868981-1e33-4547-8704-1ae19d13cbe3\",\"project_id\":\"dc779866-61c8-448c-95ae-49c214ea2cb0\",\"leader_bot_id\":\"49d734e4-30f6-4446-a93a-87df7ced5e40\",\"participant_bot_ids\":[\"49d734e4-30f6-4446-a93a-87df7ced5e40\",\"f1b12a0d-b0e3-4105-aedb-1ca943bf5ba7\",\"89fe2e71-33e2-41c3-87d3-767b17d0abbc\"],\"status\":\"rejected\",\"current_round\":1,\"budget\":{\"max_rounds\":3,\"max_tokens\":50000,\"max_wallclock_seconds\":null,\"score_gap_threshold\":2.0},\"requirement_snapshot_hash\":\"0c0bbe2cfe913286eb4c30a7e0fcc9f75c962e68e98fe94a7d35751c9ef0036d\",\"decision_package\":{\"decision_id\":\"17c2b39f-a4a7-428c-a93e-4234ee8dedd1\",\"session_id\":\"d1868981-1e33-4547-8704-1ae19d13cbe3\",\"requirement_snapshot_hash\":\"0c0bbe2cfe913286eb4c30a7e0fcc9f75c962e68e98fe94a7d35751c9ef0036d\",\"proposal_ids\":[\"8529c0ff-67f4-4c09-8da6-2e8a1"
+    },
+    {
+      "kind": "create_session",
+      "status": 201,
+      "body": "{\"session_id\":\"ef2cc3d0-d1ab-413e-9a3d-21ebcf18f437\",\"project_id\":\"dc779866-61c8-448c-95ae-49c214ea2cb0\",\"leader_bot_id\":\"49d734e4-30f6-4446-a93a-87df7ced5e40\",\"participant_bot_ids\":[\"49d734e4-30f6-4446-a93a-87df7ced5e40\",\"f1b12a0d-b0e3-4105-aedb-1ca943bf5ba7\",\"89fe2e71-33e2-41c3-87d3-767b17d0abbc\"],\"status\":\"draft\",\"current_round\":0,\"budget\":{\"max_rounds\":3,\"max_tokens\":294000,\"max_wallclock_seconds\":780,\"score_gap_threshold\":2.0},\"requirement_snapshot_hash\":\"0c0bbe2cfe913286eb4c30a7e0fcc9f75c962e68e98fe94a7d35751c9ef0036d\",\"decision_package\":null,\"decision_revisions\":[],\"human_round_extensions\":[],\"tokens_by_phase\":{},\"discussion_mode\":\"standard\",\"proposer_bot_ids\":[],\"requirement_text\":\"做一个个人待办事项网页：输入文字点击“添加”新增任务；每项可点击复选框在已完成和未完成之间切换；点击“删除”直接删除任务且不提供撤销或确认弹窗；任务文本创建后不可编辑；除任务文本与完成状态外无其他字段；任务按创建顺序显示，空文本不能添加；数据只用浏览器 localStorage 保存；不做登录、后端、云同步、协作或提醒推送。\",\"previous_session_id\":\"d1868981-1e33-4547-8704-1ae19d13cbe3\",\"resolution_comment\":null,\"paused\":false,\"tokens_used\":0,\"elapsed_seconds\":0,\"created_at\":\"2026-12-18T02:59:40.687076+00:00\",\"control_revision\":0,\"pause_requested\":false,\"control_epoch\":0,\"checkpoint\":{},\"interventions\":[],\"round_end_reason\":null,\"post_review_summary\":[],\"execution_snapshot\":{},\"conductor_revision\":0,\"steers\":[],\"protocol_version\":2,\"requirement_scope\":{\"version\":0,\"status\":\"pending\",\"original_requirement\":\"做一个个人待办事项网页：输入文字点击“添加”新增任务；每项可点击复选框在已完成和未完成之间切换；点击“删除”直接删除任务且不提供撤销或确认弹窗；任务文本创建后不可编辑；除任务文本与完成状态外无其他字段；任务按创建顺序显示，空文本不能添加；数据只用浏览器 localStorage 保存；不做登录、后端、云同步、协作或提醒推送。\",\"original_message_id\":\"original\",\"items\":[],\"conditions\":[],\"supplements\":[],\"parent_version\":null,\"change_summary\":{\"added\":[],\"removed\":[],\"changed\":[],\"unresolved\":[]},\"prompt_version\":1,\"created_by\":\"requirement_clarifier\",\"created_at\":\"2026-12-18T02:59:40.687096+00:00\",\"adopted_at\":null,\"adopted_by\":null,\"error\":null,\"generation\":0},\"scope_versions\":[],\"adopted_scope_version\":null,\"scope_adoptions\":[],\"requirement_report\":null,\"final_requirement_report\":null,\"usage_unknown"
+    }
+  ],
+  "created_session": {
+    "session_id": "ef2cc3d0-d1ab-413e-9a3d-21ebcf18f437",
+    "previous_session_id": "d1868981-1e33-4547-8704-1ae19d13cbe3",
+    "status": "draft",
+    "scope_version": 0,
+    "scope_status": "clarifying"
+  },
+  "old_session_after": {
+    "status": "rejected",
+    "resolution_comment": "预算不足，按打回流程创建新会话继续讨论。"
+  }
+}

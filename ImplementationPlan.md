@@ -1,6 +1,8 @@
 # Test3 详细开发实施计划
 
-本计划交给接手开发的同学（或执行 Agent）使用。目标：在 `Test3/` 里从零搭建一个可运行、可演示、可恢复的**多体工作流工作台**，覆盖从想法到交付的完整流程——需求阶段（第 0–4 步）、实现阶段（第 5–8 步）、执行可视化与控制台、需求变更流程、环境监听。大模型通过**阿里云百炼（DashScope）API** 调用，多智能体角色使用较强的模型，由接手的同学按本计划第 3 章配置。
+本计划交给接手开发的同学（或执行 Agent）使用。目标：在仓库根目录从零搭建一个可运行、可演示、可恢复的**多体工作流工作台**，覆盖从想法到交付的完整流程——需求阶段（第 0–4 步）、实现阶段（第 5–8 步）、执行可视化与控制台、需求变更流程、环境监听。大模型通过**阿里云百炼（DashScope）API** 调用，多智能体角色使用较强的模型，由接手的同学按本计划第 3 章配置。
+
+> 2026-12-11 目录调整：原 `Test3/` 已平铺到仓库根目录。本文正文中的 `Test3/...` 路径按当前根目录对应路径理解；当前目录树见 [Architecture.md](Architecture.md) 第 18 节。
 
 依据文档：
 
@@ -28,7 +30,7 @@
 
 | 约束 | 实现要求 |
 |---|---|
-| 全新项目 | 在 `Test3/` 内编写，不复制、不导入 Test1、Test2 的代码 |
+| 全新项目 | 在仓库根目录内编写，不复制、不导入 Test1、Test2 的代码 |
 | 规则由程序实现 | 阶段转换、发言人选择、结束判定、争议状态判定、通过判定、调度、失败分类、变更分级、反馈分流都是**纯函数或确定性代码**，不能交给模型临场决定 |
 | Agent 只产生内容 | 每个 Agent 有固定角色提示词、固定输出结构（Pydantic）、固定可见信息；输出不合格式按协议修正一次，仍不合格按环境故障处理 |
 | 追溯由程序维护 | 编号由程序分配和校验；Agent 填写的来源编号必须真实存在，否则检查失败 |
@@ -180,21 +182,21 @@ slots:
 
 - 先用 `flagship` 跑通全流程，再对**调用量大且判断要求不高**的角色降级（观察 `llm_call` 记录里的令牌数）。降级前后各跑一次自习室示例，对比争议清单和验收结果，确认没有明显变差再采用。
 - 成本估算：`make cost-report` 读取 `llm_call` 表，按 run、阶段、角色、模型汇总令牌和估算费用（单价来自 `models.yaml`）。
-- 每次真实联调后，把令牌用量和费用写入 `docs/RealModelTest-<日期>.md`，作为调整预算上限的依据。
+- 每次真实联调后，把令牌用量和费用写入 `docs/evidence/real-model/RealModelTest-<日期>.md`，作为调整预算上限的依据。
 
 ## 4. 项目目录与文件交付清单
 
 目录按 Architecture.md 第 18 节。以下文件逐阶段创建，不要求第一步就填满。
 
 ```text
-Test3/
+HexaGraph/
 ├── Design.md  Architecture.md  ImplementationPlan.md          # 已有
 ├── README.md                          # P17：安装、配置、运行、演示
 ├── Makefile                           # P00：install、dev、test、lint、check-models、cost-report、e2e
 ├── .env.example  .gitignore
 ├── config/{models,roles,limits}.yaml  config/profiles/python-pytest.yaml
-├── prompts/{discussion,docs,design,tasks,execute,change,listening}/*.md
-├── scripts/{check_models.py,cost_report.py,record_replay.py,seed_example.py}
+├── prompts/{discussion,discussion_p4,execute,execution,docs,design,tasks,change,listening}/*.md
+├── scripts/{check_models.py,cost_report.py,record_replay.py,seed_example.py,capture_static_snapshot.py}
 ├── backend/…                          # 见 Architecture.md 第 18 节
 ├── frontend/…
 ├── examples/study-room/               # P17 之前逐阶段补齐
@@ -202,7 +204,7 @@ Test3/
 │   ├── expected/                      # 预期关键产物：争议清单要点、SPEC 关键功能、任务图要点
 │   ├── replay/                        # 录制的模型响应（按调用序列保存）
 │   └── feedback/                      # 两批反馈样本（见 P16）
-└── docs/{API.md,Acceptance.md,Handoff.md,Progress.md,RealModelTest-*.md}
+└── docs/{API.md,Acceptance.md,Handoff.md,Progress.md,evidence/real-model/RealModelTest-*.md}
 ```
 
 ## 5. P00：工程初始化与模型连通
@@ -593,7 +595,7 @@ Test3/
 ### 22.2 真实联调
 
 1. 使用 `dashscope` 提供者，以自习室示例完整跑一遍：想法 → 验收；再做一次变更、一次反馈导入。
-2. 保存：每一阶段的产物、争议清单、任务图、验收报告、成本报告到 `docs/RealModelTest-<日期>.md`。
+2. 保存：每一阶段的产物、争议清单、任务图、验收报告、成本报告到 `docs/evidence/real-model/RealModelTest-<日期>.md`。
 3. 记录并分析：规则触发情况（强制结束次数、无效发言、被函数覆盖的状态次数、任务修复轮数、局部重排次数）；格式不合规次数；各角色令牌与费用；耗时。
 4. 对比降级配置（第 3.5 节）和默认配置的差异。
 5. 不允许为了通过联调而放宽规则或上限；确需调整的数值，记入 `docs/Handoff.md` 提给负责人。
@@ -896,7 +898,7 @@ class FBScore(BaseModel):
 1. 先读完 Design.md、Architecture.md 和本计划，再动手；按 P00 → P17 的顺序执行，每个阶段先写测试或同步写测试，阶段验收通过后在 `docs/Progress.md` 记录，再进入下一阶段。P03、P04、P09 可以并行。
 2. 不要为了让测试通过而放宽规则、上限或检查；规则有疑问时写进 `docs/Handoff.md`，交给负责人。
 3. 每个阶段结束前自己运行该阶段的验收项和 `make lint test`，把命令和结果摘要写入 `docs/Progress.md`。
-4. 模型配置按第 3 章完成并记录实测结果（哪些槽位用了备选、哪些降级了 JSON 或工具调用）；真实联调的费用和用量写进 `docs/RealModelTest-<日期>.md`。
+4. 模型配置按第 3 章完成并记录实测结果（哪些槽位用了备选、哪些降级了 JSON 或工具调用）；真实联调的费用和用量写进 `docs/evidence/real-model/RealModelTest-<日期>.md`。
 5. 所有对外行为（接口、数据结构、规则）以文档为准；实现中确需补充时同步更新文档并说明。
 6. 完成时按第 23 章逐条自查，整理 `docs/Handoff.md`：已知限制、与设计的偏差、遗留问题、建议的下一步。
 7. 不要提交 `.env`、`data/` 和任何真实的密钥或个人信息。
