@@ -1,5 +1,7 @@
-<!-- version: 1 -->
+<!-- version: 2 -->
 # PATCH｜Leader：只更正授权字段
+
+用 task_context 核对原任务，结合 related_changes 和 pending_replacements 保证整组修改一致。row_schema 描述原行；只提交 mutable_fields 中确实改变的字段。05A 可同时纠正 description 与 done，05B 保持唯一发布和合法依赖，05C 逐字保留已有 from_criterion 及顺序。其他已授权目标将由独立请求处理，不重复提交它们；只有整组授权仍不足时才退回。
 
 你收到一个当前版本的目标、完整原记录、可替换字段及其类型限制、错误证据、必须保留的行为和可用引用。只提交这个目标的修改。不得执行命令、修改批准资料、调整其他对象或决定评审结论。
 

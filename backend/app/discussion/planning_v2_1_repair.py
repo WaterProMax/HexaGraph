@@ -120,13 +120,10 @@ def _validate_replacement_value(field: str, value: Any) -> str:
             return "acceptance 元素不符合验收检查 schema"
         return ""
     if field in {"manual_steps", "depends_on", "write_set", "outputs", "local_inputs", "provides", "consumes", "must_keep", "sources", "acceptance_indexes"}:
-        if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value if field != "manual_steps"):
-            if not isinstance(value, list):
-                return f"{field} 必须是数组"
         if not isinstance(value, list):
             return f"{field} 必须是数组"
-        if any(not isinstance(item, str) for item in value):
-            return f"{field} 的元素必须是字符串"
+        if any(not isinstance(item, str) or not item.strip() for item in value):
+            return f"{field} 的元素必须是非空字符串"
         return ""
     if field in {"title", "description", "done", "purpose", "evidence", "ref"}:
         if not isinstance(value, str) or not value.strip():
@@ -200,6 +197,9 @@ def apply_patch(snapshot: dict[str, Any], grant: dict[str, Any], reply: Any, *, 
         errors.append("补丁目标与授权不一致")
     if int(patch.base_version) != int(grant.get("plan_version") or snapshot.get("plan_version") or 0):
         errors.append("补丁版本与授权版本不一致")
+    current_version = snapshot.get("current_plan_version") or snapshot.get("plan_version")
+    if current_version and int(current_version) != patch.base_version:
+        errors.append("补丁基线版本已过期")
     if check_token and str(grant.get("snapshot_token") or "") != str(snapshot.get("snapshot_token") or ""):
         errors.append("并发冲突：快照令牌已变化，拒绝整次候选修改")
     current = _lookup_row(snapshot, grant)
@@ -221,6 +221,12 @@ def apply_patch(snapshot: dict[str, Any], grant: dict[str, Any], reply: Any, *, 
     assert current is not None
     updated = copy.deepcopy(current)
     for field, value in patch.replacements.items():
+        if current.get(field) == value:
+            errors.append(f"{field} 与原值相同，不能作为修改提交")
+            continue
+        if field == "manual_steps" and current.get(field) and not value:
+            errors.append("不能清空已有人工验收步骤")
+            continue
         message = _validate_replacement_value(field, value)
         if message:
             errors.append(message)
@@ -324,8 +330,14 @@ def impact(before: dict[str, Any], candidate: dict[str, Any], registry: dict[str
                 continue
             actual.append({"package": code, "substage": substage})
             if substage == "05A":
-                regenerate.add(code)
-                reasons.append(f"{code} 的任务意图发生变化，需要重做后续绑定")
+                def structural(output):
+                    return [
+                        {k: v for k, v in row.items() if k not in {"description", "done"}}
+                        for row in (output or {}).get("tasks", [])
+                    ]
+                if structural(left_output) != structural(right_output):
+                    regenerate.add(code)
+                reasons.append(f"{code} 的任务意图发生变化，需要复查绑定和验收")
             elif substage == "05B":
                 regenerate.add(code)
                 reasons.append(f"{code} 的文件或依赖发生变化")

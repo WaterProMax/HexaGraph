@@ -48,6 +48,9 @@ from app.schemas.planning_v2_1 import (
     ArtifactsOutputV21,
     PackagesOutputV21,
     RepairOutputV21,
+    TaskBinding,
+    TaskChecks,
+    TaskIntent,
 )
 from app.settings import PROMPTS_DIR
 
@@ -124,7 +127,7 @@ class PlanningV21PromptBundle(PromptBundle):
 
 
 def load_prompt_bundle_v21() -> PlanningV21PromptBundle:
-    """Load the five reused v2 prompts and the seven v2.1 prompts by exact name."""
+    """Freeze shared prompts, stage replacements and review supplements separately."""
     reused_dir = Path(PROMPTS_DIR) / "discussion_p4" / "planning_v2"
     new_dir = Path(PROMPTS_DIR) / "discussion_p4" / "planning_v2_1"
     texts: dict[str, str] = {}
@@ -145,6 +148,14 @@ def load_prompt_bundle_v21() -> PlanningV21PromptBundle:
             "sha256": hashlib.sha256(raw).hexdigest(),
             "version": v2._prompt_version(text),
         }
+        if code in {"06", "07"}:
+            supplement = new_dir / filename
+            if not supplement.is_file():
+                raise v2.PlanningSetupError(f"缺少规划评审补充提示词: {supplement}")
+            extra = supplement.read_bytes()
+            texts[code] += "\n\n" + extra.decode("utf-8")
+            versions[code]["supplement_sha256"] = hashlib.sha256(extra).hexdigest()
+            versions[code]["supplement_file"] = str(supplement.relative_to(reused_dir.parent.parent))
     return PlanningV21PromptBundle(texts=texts, versions=versions)
 
 
@@ -208,7 +219,10 @@ def commit_substage(
         "object_id": object_id,
         "planning_protocol": state.get("planning_protocol"),
     }
-    if package:
+    if substage == "PATCH":
+        # Candidate replies are diagnostics, never part of the published package.
+        state.setdefault("patch_attempts", {})[key] = stored
+    elif package:
         package_state = state.setdefault("packages", {}).setdefault(package, {})
         package_state.setdefault("substages", {})[substage] = stored
     else:
@@ -515,6 +529,7 @@ def files_available_at_completion(
     available = {str(path) for path in (baseline_files or set())}
     own = by_code.get(task_code) or {}
     available.update(str(path) for path in own.get("outputs") or [])
+    available.update(str(path) for path in own.get("write_set") or [])
     seen: set[str] = set()
 
     def walk(code: str) -> None:
@@ -571,6 +586,90 @@ def _ancestors(graph: dict[str, set[str]], code: str) -> set[str]:
     return seen
 
 
+def _merge_package_retry(previous, output, modules, sources, indexes):
+    """Freeze valid rows and individual AC owners across localized 04A retries."""
+    proposals = {row.code: row for row in output.work_packages}
+    assignments = {row.package_code: row for row in output.assignments}
+    if (len(proposals) != len(output.work_packages)
+            or len(assignments) != len(output.assignments)
+            or set(proposals) != {row.code for row in previous.work_packages}
+            or set(assignments) != set(proposals)):
+        return ["04A 局部重试不得增删或重编号工作包，请沿用原有包和责任记录"]
+    frozen = copy.deepcopy(previous)
+    for row in frozen.work_packages:
+        proposal = proposals[row.code]
+        if row.module not in modules:
+            row.module = proposal.module
+        if not row.sources or not set(row.sources) <= sources:
+            row.sources = proposal.sources
+    owners = {ref: set() for ref in indexes}
+    for row in frozen.assignments:
+        for ref in row.acceptance_indexes:
+            if ref in owners:
+                owners[ref].add(row.package_code)
+    fixed = {ref for ref, codes in owners.items() if len(codes) == 1}
+    for row in frozen.assignments:
+        kept = list(dict.fromkeys(ref for ref in row.acceptance_indexes if ref in fixed))
+        proposed = assignments[row.package_code].acceptance_indexes
+        row.acceptance_indexes = kept + [ref for ref in proposed if ref not in fixed]
+    output.work_packages = frozen.work_packages
+    output.assignments = frozen.assignments
+    return []
+
+
+def _normalize_serial_writes(bindings: list[TaskBinding]) -> None:
+    """Only collapse intermediate publications when every writer is ordered."""
+    graph = _binding_graph([row.model_dump() for row in bindings])
+    if len(graph) != len(bindings) or any(not deps <= graph.keys() for deps in graph.values()):
+        return
+    ancestors = {code: _ancestors(graph, code) for code in graph}
+    if any(code in parents for code, parents in ancestors.items()):
+        return
+    writers: dict[str, dict[str, TaskBinding]] = {}
+    for row in bindings:
+        for path in row.write_set:
+            writers.setdefault(path, {})[row.task_code] = row
+    for path, rows in writers.items():
+        if len(rows) < 2:
+            continue
+        ordered = sorted(rows, key=lambda code: len(ancestors[code]))
+        if any(a not in ancestors[b] for a, b in zip(ordered, ordered[1:])):
+            continue
+        final = rows[ordered[-1]]
+        if path not in final.outputs:
+            final.outputs.append(path)
+        for index, code in enumerate(ordered):
+            row = rows[code]
+            if row is not final:
+                row.outputs = [item for item in row.outputs if item != path]
+            if index:
+                # The explicit dependency already makes the previous revision available.
+                row.local_inputs = [item for item in row.local_inputs if item != path]
+
+
+def _write_scope_errors(code, bindings, packages_output, limits) -> list[str]:
+    ownership = {
+        item.package_code: [str(Path(path.strip())) for path in item.write_ownership if path.strip()]
+        for item in packages_output.assignments
+    }
+    maximum = int(limits.get("max_write_files") or 8)
+    errors = []
+    for row in bindings:
+        task = f"{code}/{row['task_code']}"
+        if len(row["write_set"]) > maximum:
+            errors.append(f"{task} 写集文件超过 {maximum}")
+        for path in row["write_set"]:
+            if path != str(Path(path.strip())) or "\\" in path or path == ".":
+                errors.append(f"{task} 请使用规范工作区相对路径: {path}")
+                continue
+            if any(v2._overlap_path(path, own) for own in ownership.get(code, [])):
+                continue
+            for owner, paths in ownership.items():
+                if owner != code and any(v2._overlap_path(path, other) for other in paths):
+                    errors.append(f"{task} 写入了其他工作包 {owner} 负责的路径 {path}，请通过交付清单消费")
+    return errors
+
+
 def binding_errors(
     *,
     package_code: str,
@@ -620,17 +719,13 @@ def binding_errors(
             if not v2._is_clean_artifact_path(path):
                 errors.append(f"非法路径: {path}")
             writers.setdefault(path, []).append(code)
-        for path in outputs:
-            if path in produced and produced[path] != code:
-                errors.append(f"重复主责: {path} 由多个任务发布")
-            produced[path] = code
         ancestors = _ancestors(graph, code)
         for path in binding.get("local_inputs") or []:
             text = str(path)
             if text in {"L1", "W1.outputs"} or text.endswith(".outputs") or _LOCAL_CODE.match(text) or re.match(r"^W\d+", text):
                 errors.append(f"虚构输入: {package_code}/{code} 的 local_inputs 不能填写 {text}")
                 continue
-            owner = produced.get(text) or next((task for task, binding_ in by_code.items() if text in [str(item) for item in binding_.get("outputs") or []]), "")
+            owner = produced.get(text)
             if not owner or owner not in ancestors:
                 errors.append(f"虚构输入: {text} 不是 {code} 的本包上游输出")
         for artifact_id in list(binding.get("provides") or []) + list(binding.get("consumes") or []):
@@ -647,9 +742,17 @@ def binding_errors(
             if package_code not in (row.get("consumer_packages") or []):
                 errors.append(f"越权消费者: {package_code}/{code} 无权消费 {artifact_id}")
     provider_tasks: dict[str, set[str]] = {}
+    consumed = set()
     for code, binding in by_code.items():
+        consumed.update(binding.get("consumes") or [])
         for artifact_id in binding.get("provides") or []:
             provider_tasks.setdefault(str(artifact_id), set()).add(code)
+    for artifact_id in sorted(authorized):
+        artifact = artifacts[artifact_id]
+        if artifact.get("provider_package") == package_code and not provider_tasks.get(artifact_id):
+            errors.append(f"{package_code} 缺少 {artifact_id} 的提供任务，请在最终交付任务的 provides 中登记")
+        if package_code in (artifact.get("consumer_packages") or []) and artifact_id not in consumed:
+            errors.append(f"{package_code} 缺少 {artifact_id} 的消费任务，请在实际接入任务的 consumes 中登记")
     for artifact_id, tasks in provider_tasks.items():
         if len(tasks) > 1:
             errors.append(f"重复主责: {artifact_id} 有多个最终提供任务")
@@ -675,7 +778,7 @@ def binding_errors(
         for code in unique:
             outputs = [str(item) for item in (by_code.get(code) or {}).get("outputs") or []]
             if code != final and path in outputs:
-                errors.append(f"只有最终交付者可以发布 {path}: {code}")
+                errors.append(f"{package_code}/{code}.outputs 应移除 {path}；唯一最终发布者为 {final}，中间修改用 depends_on 排序")
             if code == final and path not in outputs:
                 errors.append(f"最终交付者 {final} 必须发布 {path}")
     return list(dict.fromkeys(errors))
@@ -897,7 +1000,7 @@ def _target_id(salt: str, **parts: str) -> str:
 
 def build_catalog(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     salt = str(snapshot.get("catalog_salt") or snapshot.get("snapshot_token") or "v21")
-    version = int(snapshot.get("plan_version") or 1)
+    version = int(snapshot.get("current_plan_version") or snapshot.get("plan_version") or 1)
     rows: list[dict[str, Any]] = []
     for package_code, package in (snapshot.get("packages") or {}).items():
         substages = package.get("substages") or {}
@@ -950,12 +1053,34 @@ def build_catalog(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                     "authorized": global_code not in set(snapshot.get("executed_task_codes") or []),
                 }
             )
+        history = package.get("identity_history") or []
+        intents = ((substages.get("05A") or {}).get("output") or {}).get("tasks") or []
+        for index, intent in enumerate(intents):
+            ident = history[index] if index < len(history) else {}
+            local = intent.get("local_code") or ident.get("local_code")
+            global_code = identity.get(local)
+            if not global_code or ident.get("global_code", global_code) != global_code:
+                continue
+            rows.append({
+                "target_id": _target_id(salt, package=package_code, substage="05A", object_id=global_code, field="intent"),
+                "plan_version": version,
+                "snapshot_token": snapshot.get("snapshot_token"),
+                "substage": "05A",
+                "package": package_code,
+                "object_id": global_code,
+                "local_code": local,
+                "intent_index": index,
+                "mutable_fields": ["description", "done"],
+                "base_digest": hash_artifact(intent),
+                "base_row": copy.deepcopy(intent),
+                "authorized": global_code not in set(snapshot.get("executed_task_codes") or []),
+            })
     return rows
 
 
 def public_catalog(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     hidden = {"base_row", "snapshot_token", "authorized"}
-    return [{key: value for key, value in row.items() if key not in hidden} for row in rows]
+    return [{key: value for key, value in row.items() if key not in hidden} for row in rows if row["authorized"]]
 
 
 def snapshot_from_controlled(
@@ -1242,6 +1367,9 @@ async def _invoke_substage(
     shared_budget: bool = False,
 ) -> dict[str, Any]:
     schema = STAGE_OUTPUT_MODELS[substage]
+    issue = state.get("upstream_feedback", {}).get(f"{package}:{substage}")
+    if issue:
+        material = {**material, "upstream_feedback": issue}
     captured = capture_freeze(state, repository_evidence)
     session_id = str(getattr(record, "session_id", "") or state.get("session_id") or "")
     digest = v2._stage_digest(f"{substage}:{package}:{object_id}", state["manifest_digest"], material | {"validation_feedback": list(feedback or [])})
@@ -1292,6 +1420,7 @@ async def _invoke_substage(
     output = result.get("output") if isinstance(result.get("output"), dict) else {}
     if output.get("upstream_issue") and not output.get("status"):
         result["status"] = "upstream"
+        result["source_stage"] = substage
         result["upstream_issue"] = output.get("upstream_issue")
     if shared_budget:
         _charge_budget(state, result, substage=substage)
@@ -1448,6 +1577,7 @@ async def run_planning_v2_1(
             # 02 and 03 stay on the v2 contracts and prompts.
             if (state.get("stages") or {}).get("02", {}).get("status") != "completed":
                 material_02 = {
+                    "upstream_feedback": state.get("upstream_feedback", {}).get(":02"),
                     **v2._spec_design_material(spec, design, record),
                     "acceptance_index": acceptance_index,
                     "repository_evidence": repository_evidence,
@@ -1481,6 +1611,7 @@ async def run_planning_v2_1(
             if (state.get("stages") or {}).get("03", {}).get("status") != "completed":
                 understanding = UnderstandingOutput.model_validate(state["stages"]["02"]["output"])
                 material_03 = {
+                    "upstream_feedback": state.get("upstream_feedback", {}).get(":03"),
                     **v2._spec_design_material(spec, design, record),
                     "acceptance_index": acceptance_index,
                     "understanding": understanding.model_dump(),
@@ -1524,6 +1655,8 @@ async def run_planning_v2_1(
             if (state.get("stages") or {}).get("04A", {}).get("status") != "completed":
                 material_04a = {
                     **v2._spec_design_material(spec, design, record),
+                    "allowed_modules": sorted(modules),
+                    "allowed_sources": sorted(known_sources),
                     "acceptance_index": acceptance_index,
                     "understanding": understanding.model_dump(),
                     "strategy": strategy.model_dump(),
@@ -1534,16 +1667,26 @@ async def run_planning_v2_1(
                     },
                 }
 
+                frozen_04a = None
+
                 def validate_04a(output: PackagesOutputV21) -> list[str]:
+                    nonlocal frozen_04a
                     if output.upstream_issue is not None:
                         return []
                     if blockers_disguise_format(output.blockers):
                         return ["格式或结构错误不能写成业务阻塞；请修正本步输出，或在无权修改上游时只返回 upstream_issue"]
+                    if frozen_04a and output.status == "ready":
+                        issues = _merge_package_retry(
+                            frozen_04a, output, modules, known_sources,
+                            [row["index"] for row in acceptance_index],
+                        )
+                        if issues:
+                            return issues
                     try:
                         packages = PackagesOutput.model_validate(output.model_dump(exclude={"upstream_issue"}, exclude_none=True))
                     except ValidationError as exc:
                         return [f"04A 无法转换为工作包协议: {exc.errors()[0].get('msg', '')}"]
-                    return v2.validate_packages(
+                    errors = v2.validate_packages(
                         packages,
                         acceptance_index=acceptance_index,
                         spec=spec,
@@ -1552,6 +1695,15 @@ async def run_planning_v2_1(
                         min_packages=int(limits.get("min_work_packages") or 3),
                         max_packages=int(limits.get("max_work_packages") or 10),
                     )
+                    if output.status == "ready" and errors and all(
+                        any(marker in error for marker in (
+                            "所属模块无效", "来源不存在", "缺少来源", "不存在的验收索引",
+                            "acceptance_indexes 重复列出", "验收索引被多个", "验收标准遗漏最终",
+                        )) for error in errors
+                    ):
+                        frozen_04a = copy.deepcopy(output)
+                        errors.insert(0, "已冻结有效字段和唯一归属。只修错误 module、sources 或尚未唯一分配的 AC。")
+                    return errors
 
                 result_04a = await _invoke_substage(
                     bench=bench,
@@ -1569,7 +1721,7 @@ async def run_planning_v2_1(
                 if result_04a.get("stale"):
                     return v2._stale_stage_result(state, "04")
                 if result_04a.get("status") == "upstream":
-                    routed = _route_upstream(state, result_04a.get("upstream_issue") or {})
+                    routed = _route_upstream(state, result_04a, limits)
                     if routed.get("stop"):
                         return v2._block_result(state=state, bench=bench, run=run, status="failed", stage="04", blockers=v2.blockers_from_errors("04", routed["errors"]), errors=routed["errors"], message=routed["errors"][0])
                     continue
@@ -1589,6 +1741,8 @@ async def run_planning_v2_1(
             packages_output = PackagesOutput.model_validate(package_payload)
             if (state.get("stages") or {}).get("04B", {}).get("status") != "completed" or state.get("regenerate_04b"):
                 derived = derive_artifacts(packages_output, strategy)
+                if state.get("upstream_feedback", {}).get(":04B"):
+                    derived = None
                 if derived is not None:
                     registry, registry_errors = build_registry(
                         packages_output, strategy, derived, state.get("registry"), design, source="program"
@@ -1641,7 +1795,13 @@ async def run_planning_v2_1(
                     if result_04b.get("stale"):
                         return v2._stale_stage_result(state, "04")
                     if result_04b.get("status") == "upstream":
-                        _invalidate_from(state, (result_04b.get("upstream_issue") or {}).get("stage") or "04A")
+                        routed = _route_upstream(state, result_04b, limits)
+                        if routed["stop"]:
+                            return v2._block_result(
+                                state=state, bench=bench, run=run, status="failed", stage="04",
+                                blockers=v2.blockers_from_errors("04", routed["errors"]),
+                                errors=routed["errors"], message=routed["errors"][0],
+                            )
                         continue
                     if result_04b.get("status") != "completed":
                         return v2._block_result(
@@ -1708,6 +1868,7 @@ async def run_planning_v2_1(
                 ]
                 package_index = [row for row in acceptance_index if row["index"] in assignment.acceptance_indexes]
                 base_material = {
+                    "allowed_sources": sorted(known_sources),
                     "package": package.model_dump(),
                     "package_code": code,
                     "assignment": assignment.model_dump(),
@@ -1757,7 +1918,10 @@ async def run_planning_v2_1(
                     substage="05B",
                     package=code,
                     material={**base_material, "tasks": numbered, "authorized_artifact_ids": [row["artifact_id"] for row in related]},
-                    validate=lambda output, assigned=assigned: _validate_bindings(output, package_code=code, assigned=assigned, registry=registry),
+                    validate=lambda output: _validate_bindings(
+                        output, package_code=code, assigned=assigned, registry=registry,
+                        packages_output=packages_output, limits=limits,
+                    ),
                     limits=limits,
                     repository_evidence=repository_evidence,
                     shared_budget=code in regenerate,
@@ -1846,14 +2010,38 @@ async def run_planning_v2_1(
             pending = {}
             for package in packages_output.work_packages:
                 pending[package.code] = run_package(package)
-            outcome = await v2._run_concurrent(pending, concurrency=int(limits.get("parallel_packages") or 4), is_blocked=lambda item: item.get("status") != "completed")
+            outcome = await v2._run_concurrent(
+                pending, concurrency=int(limits.get("parallel_packages") or 4),
+                is_blocked=lambda item: item.get("status") not in {"completed", "upstream"},
+            )
             for code, result in (outcome.results or {}).items():
-                package_records[code] = result
+                if result.get("status") == "upstream":
+                    partial = state.get("packages", {}).get(code, {})
+                    package_records[code] = {**partial, **result}
+                else:
+                    package_records[code] = result
             state["packages"] = package_records
             state["regenerate_packages"] = []
             state["repair_feedback"] = {}
-            if outcome.failure is not None or outcome.error is not None:
-                failed = package_records.get(str(outcome.failure)) or {}
+            failure = outcome.failure
+            if failure is None and outcome.error is None:
+                returns = sorted(
+                    (code for code, item in outcome.results.items() if item.get("status") == "upstream"),
+                    key=lambda code: (package_records[code]["upstream_issue"]["stage"], code),
+                )
+                for code in returns:
+                    routed = _route_upstream(state, package_records[code], limits)
+                    if routed["stop"]:
+                        failure = code
+                        package_records[code]["errors"] = routed["errors"]
+                        break
+                    if not package_records[code]["upstream_issue"]["stage"].startswith("05"):
+                        # The new global contract supersedes all package-local feedback.
+                        break
+                if returns and failure is None:
+                    continue
+            if failure is not None or outcome.error is not None:
+                failed = package_records.get(str(failure)) or {}
                 errors = list(failed.get("errors") or [str(outcome.error or "任务拆解未通过")])
                 return v2._block_result(
                     state=state,
@@ -1863,7 +2051,7 @@ async def run_planning_v2_1(
                     stage="05",
                     blockers=v2._blocked_from_stage("05", failed) if failed else v2.blockers_from_errors("05", errors),
                     errors=errors,
-                    message=f"工作包 {outcome.failure or ''} 任务组装未通过",
+                    message=f"工作包 {failure or ''} 任务组装未通过",
                 )
             package_outputs = {code: PackageTasksOutput.model_validate(item.get("output") or {}) for code, item in package_records.items()}
             identity_map = {code: dict(item.get("identity") or {}) for code, item in package_records.items()}
@@ -2021,11 +2209,28 @@ def _execution_leaks(graph) -> list[str]:
     return errors
 
 
-def _route_upstream(state: dict[str, Any], issue: dict[str, Any]) -> dict[str, Any]:
-    if not note_upstream(state, issue):
-        return {"stop": True, "errors": ["相同的 upstream_issue 已退回过，停止以避免绕过预算"]}
+def _route_upstream(state, result, limits) -> dict[str, Any]:
+    issue = result.get("upstream_issue") or {}
+    source = result.get("source_stage")
+    package = result.get("package", "")
     stage = str(issue.get("stage") or "")
-    _invalidate_from(state, stage)
+    order = ["02", "03", "04A", "04B", "05A", "05B", "05C"]
+    if source not in order or stage not in order[:order.index(source)]:
+        return {"stop": True, "errors": [f"非法上游退回: {source} → {stage}"]}
+    limit = int(limits.get("validation_retries", 2))
+    if len(state.get("upstream_fingerprints", [])) >= limit:
+        return {"stop": True, "errors": ["上游退回预算已用尽"]}
+    if not note_upstream(state, {**issue, "package": package}):
+        return {"stop": True, "errors": ["相同的 upstream_issue 已退回过，停止以避免绕过预算"]}
+    local = stage.startswith("05")
+    key = f"{package if local else ''}:{stage}"
+    state.setdefault("upstream_feedback", {})[key] = {**issue, "from": source, "package": package}
+    if local:
+        record = state["packages"][package]
+        for step in order[order.index(stage):]:
+            record.get("substages", {}).pop(step, None)
+    else:
+        _invalidate_from(state, stage)
     return {"stop": False, "errors": []}
 
 
@@ -2040,6 +2245,10 @@ def _invalidate_from(state: dict[str, Any], stage: str) -> None:
     if start <= order.index("04B"):
         state["packages"] = {}
         state["registry"] = {}
+        state["upstream_feedback"] = {
+            key: value for key, value in state.get("upstream_feedback", {}).items()
+            if key.startswith(":") and key[1:] in order[:start + 1]
+        }
 
 
 def _validate_intents(output, *, package_module: str, known_sources: set[str], modules: set[str], acceptance_index: list[dict[str, Any]], max_tasks: int) -> list[str]:
@@ -2065,14 +2274,19 @@ def _validate_intents(output, *, package_module: str, known_sources: set[str], m
     return errors
 
 
-def _validate_bindings(output, *, package_code: str, assigned: list[dict[str, Any]], registry: dict[str, Any]) -> list[str]:
+def _validate_bindings(output, *, package_code: str, assigned: list[dict[str, Any]],
+                       registry: dict[str, Any], packages_output, limits) -> list[str]:
     if getattr(output, "upstream_issue", None) is not None:
         return []
     if blockers_disguise_format(getattr(output, "blockers", []) or []):
         return ["本包内的写入顺序、交付物引用或字段错误必须在本步修正，不能写成 status=blocked。请保留唯一最终发布者，并用 depends_on 串行其余写入后重新输出完整 ready 结果。"]
     if output.status == "blocked":
         return [] if output.blockers else ["status=blocked 时必须列出 blockers"]
-    return binding_errors(package_code=package_code, assigned=assigned, bindings=[item.model_dump() for item in output.bindings], registry=registry)
+    _normalize_serial_writes(output.bindings)
+    bindings = [item.model_dump() for item in output.bindings]
+    return binding_errors(
+        package_code=package_code, assigned=assigned, bindings=bindings, registry=registry,
+    ) + _write_scope_errors(package_code, bindings, packages_output, limits)
 
 
 def _validate_checks(output, *, package_code: str, assigned, bindings, registry, acceptance_index, baseline_files) -> list[str]:
@@ -2217,6 +2431,12 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
         },
     )
     material["target_catalog"] = public_catalog(catalog)
+    material["task_annotations"] = state.get("task_annotations", {})
+    material["artifact_registry"] = state.get("registry", {}).get("artifacts", [])
+    linked = {}
+    for row in catalog:
+        linked.setdefault(row["object_id"], {})[row["substage"]] = row["base_row"]
+    material["task_context"] = linked
     package_codes = [item.code for item in packages_output.work_packages]
     task_codes = [task.code for task in graph.tasks]
 
@@ -2227,18 +2447,28 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
             return ["格式错误不能写成业务阻塞"]
         by_id = {row["target_id"]: row for row in catalog}
         errors: list[str] = []
-        if output.status == "evidence_only":
-            return errors
+        if output.status == "evidence_only" and program_errors:
+            errors.append("程序错误必须修复，不得用反证跳过")
+        if any(item.disposition == "已有证据" and not item.evidence.strip() for item in output.resolutions):
+            errors.append("已有证据必须给出具体依据")
+        if output.status != "blocked":
+            resolved = {item.opinion_id for item in output.resolutions}
+            if {item.opinion_id for item in output.rechecks} != resolved:
+                errors.append("rechecks 必须逐一覆盖 resolutions 的意见编号，不能引用其他意见")
+        seen_targets = set()
         for change in output.changes:
             row = by_id.get(change.target_id)
-            if row is None:
+            if change.target_id in seen_targets:
+                errors.append("同一 target_id 的修改必须合为一条指令")
+            seen_targets.add(change.target_id)
+            if row is None or not row["authorized"]:
                 errors.append(f"changes 使用了目录外目标 {change.target_id}")
             elif change.object_id != row["object_id"]:
                 errors.append(f"object_id 与目录不一致: {change.object_id}")
         # Cover finding ids without using the v2 free-text package expander.
         dummy = RepairOutput.model_construct(
             base_version=output.base_version,
-            status="ready" if output.status == "ready" else "blocked",
+            status="blocked" if output.status == "blocked" else "ready",
             resolutions=output.resolutions,
             restart_stage="05",
             affected_packages=[],
@@ -2257,9 +2487,7 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
         ):
             if "restart_stage" in message or "affected_packages" in message:
                 continue
-            if output.status == "evidence_only":
-                continue
-            if output.status == "ready" and "changes 不能为空" in message:
+            if output.status != "blocked" and "changes 不能为空" in message:
                 continue
             errors.append(message)
         if output.status == "ready" and not output.changes:
@@ -2280,6 +2508,8 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
         repository_evidence=repository_evidence,
         shared_budget=True,
     )
+    if result.get("stale"):
+        return {"return": v2._stale_stage_result(state, "08")}
     if result.get("status") != "completed":
         return {"return": v2._block_result(state=state, bench=bench, run=run, status="failed" if result.get("status") != "blocked" else "needs_human", stage="08", blockers=v2._blocked_from_stage("08", result), errors=list(result.get("errors") or ["返修失败"]), message="计划返修未完成")}
     repair = RepairOutputV21.model_validate(result.get("output") or {})
@@ -2296,15 +2526,11 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
         v2._current_version_state(state)
         return {}
     by_id = {row["target_id"]: row for row in catalog}
-    patch_grants = []
-    regenerate: set[str] = set()
-    for change in repair.changes:
-        grant = by_id[change.target_id]
-        if grant["substage"] == "05C" and set(grant["mutable_fields"]) <= {"acceptance", "manual_steps"}:
-            patch_grants.append((grant, change))
-        else:
-            regenerate.add(grant["package"])
-            _clear_package_from(state, grant["package"], grant["substage"])
+    patch_grants = sorted(
+        [(by_id[change.target_id], change) for change in repair.changes],
+        key=lambda pair: pair[0]["substage"],
+    )
+    row_types = {"05A": TaskIntent, "05B": TaskBinding, "05C": TaskChecks}
     replies = []
     grants = []
     for grant, change in patch_grants:
@@ -2318,7 +2544,19 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
             "change_requirement": change.change_requirement,
             "must_keep": change.must_keep,
             "original_issue": change.original_issue,
-            "field_schema": AcceptanceCheck.model_json_schema(),
+            "substage": grant["substage"],
+            "object_id": grant["object_id"],
+            "task_context": linked[grant["object_id"]],
+            "related_changes": [item.model_dump() for item in repair.changes if item.object_id == grant["object_id"]],
+            "pending_replacements": [
+                {"substage": prior["substage"], "fields": reply["replacements"]}
+                for prior, reply in zip(grants, replies) if prior["object_id"] == grant["object_id"]
+            ],
+            "acceptance_index": acceptance_index,
+            "artifact_registry": material["artifact_registry"],
+            "execution_constraints": v2._command_context(),
+            "package_bindings": state["packages"][grant["package"]]["substages"]["05B"]["output"]["bindings"],
+            "row_schema": row_types[grant["substage"]].model_json_schema(),
         }
 
         def validate_patch(output, grant=grant) -> list[str]:
@@ -2336,21 +2574,25 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
             leader=leader,
             substage="PATCH",
             package=grant["package"],
-            object_id=grant["object_id"],
+            object_id=grant["target_id"],
             material=patch_material,
             validate=validate_patch,
             limits=limits,
             repository_evidence=repository_evidence,
             shared_budget=True,
         )
+        if patch_result.get("stale"):
+            return {"return": v2._stale_stage_result(state, "08")}
+        if patch_result.get("upstream_issue"):
+            issue = patch_result["upstream_issue"]
+            errors = [f"{issue['stage']}/{issue['object_id']}: {issue['missing']}（{issue['impact']}）"]
+            return {"return": v2._block_result(
+                state=state, bench=bench, run=run, status="failed", stage="08",
+                blockers=v2.blockers_from_errors("08", errors), errors=errors,
+                message="补丁所需修改超出本轮授权，已保留原计划",
+            )}
         if patch_result.get("status") != "completed":
             return {"return": v2._block_result(state=state, bench=bench, run=run, status="failed", stage="08", blockers=v2.blockers_from_errors("08", patch_result.get("errors") or ["补丁失败"]), errors=list(patch_result.get("errors") or ["补丁失败"]), message="授权字段替换失败，已保留原计划")}
-        if (patch_result.get("output") or {}).get("upstream_issue"):
-            issue = patch_result["output"]["upstream_issue"]
-            if not note_upstream(state, issue):
-                return {"return": v2._block_result(state=state, bench=bench, run=run, status="failed", stage="08", blockers=v2.blockers_from_errors("08", ["重复的上游退回"]), errors=["重复的上游退回"], message="上游退回重复，已停止")}
-            _invalidate_from(state, str(issue.get("stage") or "05B"))
-            return {}
         grants.append(grant)
         replies.append(patch_result.get("output") or {})
     if grants:
@@ -2364,29 +2606,40 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
         scope = impact(before_snapshot, applied["snapshot"], state.get("registry"))
         if not scope.get("safe"):
             return {"return": v2._block_result(state=state, bench=bench, run=run, status="needs_human", stage="08", blockers=v2.blockers_from_errors("08", [scope.get("reason") or "影响范围无法判断"]), errors=[scope.get("reason") or "影响范围无法判断"], message="修改范围无法安全判断，未自动全量重做")}
-        _install_candidate(state, applied["snapshot"])
-        for code in {str(item.get("package") or "") for item in grants}:
-            if code in state.get("packages", {}):
-                state["packages"][code]["needs_recompose"] = True
-                state["packages"][code]["status"] = "completed"
-        patched_packages = {str(item.get("package") or "") for item in grants}
-        regenerate.difference_update(patched_packages)
-        for code in scope.get("regenerate_packages") or []:
-            if code not in patched_packages:
-                regenerate.add(code)
-                _clear_package_from(state, code, "05B")
-    for code in regenerate:
-        _clear_package_from(state, code, "05A")
-    state["regenerate_packages"] = sorted(regenerate)
+        candidate = applied["snapshot"]
+        patched_packages = {grant["package"] for grant in grants}
+        try:
+            errors = _preflight_candidate(
+                candidate, patched_packages, packages_output, spec, design, strategy,
+                acceptance_index, v2._extra_sources(record), limits, repository_evidence,
+            )
+        except (ValidationError, ValueError) as exc:
+            errors = [f"候选任务协议错误: {exc}"]
+        if errors:
+            return {"return": v2._block_result(
+                state=state, bench=bench, run=run, status="failed", stage="08",
+                blockers=v2.blockers_from_errors("08", errors), errors=errors,
+                message="候选计划校验未通过，所有修改均未发布",
+            )}
+        state["packages"] = candidate["packages"]
+        state["snapshot_token"] = candidate["snapshot_token"]
+        state["task_graph"] = candidate["task_graph"]
+        state["task_annotations"] = candidate["task_annotations"]
+    state.pop("evidence_note", None)
+    state["regenerate_packages"] = []
     state["reviews"] = {}
     state["current_plan_version"] = int(state["current_plan_version"]) + 1
     state["snapshot_token"] = hashlib.sha256(f"{state['snapshot_token']}:{state['current_plan_version']}".encode("utf-8")).hexdigest()[:16]
     state["repair"] = {
         "targeted_packages": targeted,
         "restart_stage": "05",
-        "earliest_step": "05C" if not regenerate else "05A",
+        "earliest_step": scope["earliest_step"],
+        "revalidate": scope["revalidate"],
+        "actual_changes": scope["actual_changes"],
+        "targets": [{"task": g["object_id"], "substage": g["substage"],
+                     "fields": sorted(r["replacements"])} for g, r in zip(grants, replies)],
         "round": state["repair_round"],
-        "generation_packages": sorted(regenerate),
+        "generation_packages": [],
         "patch_packages": sorted({str(item.get("package") or "") for item in grants}),
     }
     state.setdefault("repair_history", []).append(copy.deepcopy(state["repair"]))
@@ -2396,7 +2649,7 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
     v2._current_version_state(state)
     version_state = v2._current_version_state(state)
     version_state["repair"] = copy.deepcopy(state["repair"])
-    version_state["reused_packages"] = sorted(set(state.get("packages") or []) - regenerate)
+    version_state["reused_packages"] = sorted(set(state.get("packages") or []) - patched_packages)
     v2._save_progress(bench, run, state)
     return {}
 
@@ -2459,28 +2712,41 @@ def _recompose_stored_package(
     return updated
 
 
-def _clear_package_from(state: dict[str, Any], package: str, substage: str) -> None:
-    record = (state.get("packages") or {}).get(package)
-    if not isinstance(record, dict):
-        return
-    order = ["05A", "05B", "05C"]
-    if substage not in order:
-        record["status"] = "stale"
-        return
-    substages = record.get("substages") or {}
-    for code in order[order.index(substage) :]:
-        substages.pop(code, None)
-    record["status"] = "stale"
-    record["reused"] = False
-
-
-def _install_candidate(state: dict[str, Any], candidate: dict[str, Any]) -> None:
-    """Copy patched package rows back. Reviews and version are updated by the caller."""
-    for code, package in (candidate.get("packages") or {}).items():
-        current = state.setdefault("packages", {}).setdefault(code, {})
-        current["substages"] = copy.deepcopy(package.get("substages") or current.get("substages") or {})
-        current["identity"] = copy.deepcopy(package.get("identity") or current.get("identity") or {})
-    if candidate.get("registry"):
-        state["registry"] = copy.deepcopy(candidate["registry"])
-    if candidate.get("snapshot_token"):
-        state["snapshot_token"] = candidate["snapshot_token"]
+def _preflight_candidate(candidate, touched, packages_output, spec, design, strategy,
+                         acceptance_index, extra_sources, limits, repository_evidence) -> list[str]:
+    """Rebuild patched packages on the private copy before publishing any field."""
+    records = candidate["packages"]
+    registry = candidate["registry"]
+    modules = {item.code for item in design.modules}
+    known = set(v2._known_plan_sources(spec, design, extra_sources))
+    baseline = set(repository_evidence.get("files") or []) if repository_evidence.get("authorized") else set()
+    for package in packages_output.work_packages:
+        code = package.code
+        if code not in touched:
+            continue
+        updated = _recompose_stored_package(
+            code, records[code], registry=registry, acceptance_index=acceptance_index,
+            known_sources=known, modules=modules, baseline_files=baseline, package_module=package.module,
+        )
+        if updated["status"] != "completed":
+            return updated["errors"] or [f"{code} 无法重组"]
+        bindings = updated["substages"]["05B"]["output"]["bindings"]
+        scope_errors = _write_scope_errors(code, bindings, packages_output, limits)
+        if scope_errors:
+            return scope_errors
+        records[code] = updated
+    outputs = {code: PackageTasksOutput.model_validate(item["output"]) for code, item in records.items()}
+    graph, _, errors = v2.assemble_plan(
+        packages_output=packages_output, package_outputs=outputs, spec=spec, design=design,
+        acceptance_index=acceptance_index, extra_sources=extra_sources,
+        capacity_points=int(limits.get("capacity_points") or 600),
+        max_points_per_task=int(limits.get("max_points_per_task") or 8),
+        repository_evidence=repository_evidence,
+        identity_map={code: item["identity"] for code, item in records.items()},
+        deferrable_artifacts=deferrable_artifact_refs(strategy, registry),
+    )
+    candidate["task_graph"] = graph.model_dump()
+    candidate["task_annotations"] = {
+        key: value for item in records.values() for key, value in item.get("annotations", {}).items()
+    }
+    return list(dict.fromkeys([*errors, *_execution_leaks(graph)]))

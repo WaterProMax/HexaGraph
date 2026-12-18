@@ -5745,6 +5745,10 @@ def validate_plan_gate_for_approval(run: Any, gate: dict[str, Any]) -> None:
             raise ValidationFailed(f"策略限制 {key} 已变化，请重新生成计划后再确认")
     frozen_prompts = manifest.get("prompt_versions") or {}
     for code, meta in prompts.versions.items():
+        if frozen_protocol == "2.1" and (
+            frozen_prompts.get(code, {}).get("supplement_sha256") != meta.get("supplement_sha256")
+        ):
+            raise ValidationFailed(f"评审补充提示词 {code} 已变化，请重新生成计划后再确认")
         if frozen_prompts.get(code, {}).get("sha256") not in {None, meta.get("sha256")}:
             raise ValidationFailed(f"提示词版本 {code} 已变化，不能确认旧计划")
 
