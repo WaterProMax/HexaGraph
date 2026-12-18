@@ -1,0 +1,373 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "待办状态与业务规则模块",
+      "responsibility": "维护内存中的待办列表与当前筛选视图，执行添加、修改、删除、完成状态切换与三视图筛选的业务规则（含标题去首尾空格、空标题拒绝、编辑保存空标题视为取消），并在每次变更后通过单一写入路径请求持久化并触发重渲染。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-08",
+        "A-003",
+        "N-06"
+      ],
+      "provides": [
+        "C1",
+        "C2"
+      ],
+      "depends_on": [
+        "M2"
+      ],
+      "data": [
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "本地存储模块",
+      "responsibility": "以 localStorage 单一键读写完整待办列表：页面加载时读取并返回列表，每次变更时整体写回；捕获不可用、写入失败与超配额异常并返回失败结果，供上层降级提示。",
+      "sources": [
+        "F-06",
+        "F-09",
+        "A-001",
+        "N-02",
+        "N-06"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "界面渲染与交互模块",
+      "responsibility": "渲染输入区、筛选切换、待办卡片列表、行内编辑控件与提示区域；采集用户操作（回车/点击添加、复选框、编辑保存/取消、删除、筛选切换）并调用业务模块；呈现空状态文案、非法输入提示与存储失败提示。",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-08",
+        "F-09"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D2"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "样式与响应式布局模块",
+      "responsibility": "提供单列卡片式布局与统一视觉变量（颜色、字号、圆角、间距），实现宽屏限宽居中、窄屏（≤600px）纵向排列与不小于 44×44px 触控目标，以及已完成/未完成可辨差异、hover/active 反馈与可见焦点样式。",
+      "sources": [
+        "F-07",
+        "N-05",
+        "N-04"
+      ],
+      "provides": [],
+      "depends_on": [],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "操作类型：add / update_title / toggle_done / delete / set_filter"
+        },
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": false,
+          "description": "目标事项 id，add 时不需要"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "add 或 update_title 时的原始标题文本，由业务模块去首尾空格后校验"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "set_filter 时的视图：all / active / done"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": true,
+          "description": "操作是否被接受"
+        },
+        {
+          "name": "error_code",
+          "type": "string",
+          "required": false,
+          "description": "失败原因：empty_title / item_not_found"
+        },
+        {
+          "name": "persist_ok",
+          "type": "boolean",
+          "required": true,
+          "description": "本次变更是否成功写回本地存储，供界面决定是否显示存储失败提示"
+        }
+      ],
+      "errors": [
+        "empty_title",
+        "item_not_found"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "可选，指定视图；缺省返回当前视图"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "type": "array",
+          "required": true,
+          "description": "当前筛选视图下按原顺序排列的事项列表，每项含 id、title、done"
+        },
+        {
+          "name": "current_filter",
+          "type": "string",
+          "required": true,
+          "description": "当前视图：all / active / done"
+        },
+        {
+          "name": "total_count",
+          "type": "integer",
+          "required": true,
+          "description": "底层全部事项数量，用于空状态判断"
+        },
+        {
+          "name": "visible_count",
+          "type": "integer",
+          "required": true,
+          "description": "当前视图可见事项数量，用于筛选无结果提示"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "items",
+          "type": "array",
+          "required": false,
+          "description": "load 时不需要；save 时为完整待办列表，整体写回单一键"
+        },
+        {
+          "name": "operation",
+          "type": "string",
+          "required": true,
+          "description": "load 或 save"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "type": "array",
+          "required": false,
+          "description": "load 返回的已存列表；无数据或解析失败时返回空列表"
+        },
+        {
+          "name": "ok",
+          "type": "boolean",
+          "required": true,
+          "description": "读写是否成功"
+        },
+        {
+          "name": "error_code",
+          "type": "string",
+          "required": false,
+          "description": "失败原因：storage_unavailable / write_failed / quota_exceeded / parse_failed"
+        }
+      ],
+      "errors": [
+        "storage_unavailable",
+        "write_failed",
+        "quota_exceeded",
+        "parse_failed"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M3",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "items",
+          "type": "array",
+          "required": true,
+          "description": "待渲染的可见事项列表"
+        },
+        {
+          "name": "current_filter",
+          "type": "string",
+          "required": true,
+          "description": "当前视图，用于高亮筛选切换项"
+        },
+        {
+          "name": "notice",
+          "type": "string",
+          "required": false,
+          "description": "需展示的提示文案类型：empty_list / empty_filter / invalid_title / storage_failed"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rendered",
+          "type": "boolean",
+          "required": true,
+          "description": "是否完成渲染"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "name": "D1",
+      "description": "localStorage 单一键下保存的完整待办列表，序列化为 JSON 数组；每项仅含 id、title、done 三个字段，不含截止日期、优先级、标签等扩展字段（A-002、X-004）。",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "事项唯一标识"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "事项标题，已去除首尾空格且非空"
+        },
+        {
+          "name": "done",
+          "type": "boolean",
+          "required": true,
+          "description": "完成状态"
+        }
+      ]
+    },
+    {
+      "name": "D2",
+      "description": "界面运行时状态，仅存在于内存，不写入存储。",
+      "fields": [
+        {
+          "name": "current_filter",
+          "type": "string",
+          "required": true,
+          "description": "当前视图：all / active / done，默认 all"
+        },
+        {
+          "name": "editing_id",
+          "type": "string",
+          "required": false,
+          "description": "正在行内编辑的事项 id，无编辑时为 null"
+        },
+        {
+          "name": "notice",
+          "type": "string",
+          "required": false,
+          "description": "当前展示的提示类型"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "数据持久化采用浏览器 localStorage 单一键，不引入任何服务端或云端存储（A-001、X-002、X-003、N-04）。"
+    },
+    {
+      "id": "DEC-02",
+      "text": "待办事项数据模型仅含 id、title、done 三个字段，不实现截止日期、优先级、分类标签等扩展字段（A-002、X-004、Q-01 按当前基线保守设计）。"
+    },
+    {
+      "id": "DEC-03",
+      "text": "筛选为纯前端视图切换，只改变可见集合，不修改底层数据与完成状态（A-003、F-03）。"
+    },
+    {
+      "id": "DEC-04",
+      "text": "写操作统一走「先改内存状态 → 整体写回存储 → 重渲染」单一写入路径，存储读写集中在 M2（N-06）。"
+    },
+    {
+      "id": "DEC-05",
+      "text": "多标签页同时编辑按后写覆盖处理，不做冲突提示与实时同步（X-006、Q-02）。"
+    },
+    {
+      "id": "DEC-06",
+      "text": "不实现注册登录、账号体系与权限入口，页面无任何登录/注册/账号元素（X-001）。"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "plan": "若用户确认需要截止日期或分类标签等扩展字段，属范围变更：在 D1 增加对应字段并在 M3 增加输入与展示控件、M1 增加校验规则；确认前保持仅 id/title/done 三字段，不预留扩展字段。"
+    },
+    {
+      "code": "Q-02",
+      "plan": "维持后写覆盖：不做 storage 事件监听、不做冲突提示与合并；若用户要求冲突处理，需新增同步策略模块，属范围变更。"
+    },
+    {
+      "code": "Q-03",
+      "plan": "localStorage 不可用或数据被清理时，M2 返回 storage_unavailable/parse_failed，M1 在内存中继续运行，M3 显示「本地保存失败，刷新后可能丢失」类提示且页面不白屏；不承诺任何情况下不丢数据。"
+    },
+    {
+      "code": "Q-04",
+      "plan": "以验收第 10 条视觉一致性检查项作为「简洁美观」的可核验替代；若用户不认可，仅调整 M4 的视觉变量与样式，不影响功能验收。"
+    }
+  ],
+  "appendix": "模块来源映射：F-01→M1/M3；F-02→M1/M3；F-03→M1/M3；F-04→M1/M3；F-05→M1/M3；F-06→M2；F-07→M4；F-08→M1/M3；F-09→M2/M3。非功能：N-01/N-03 由整体单页静态实现与 M1 内存操作满足；N-02/N-06 由 M2 与 DEC-04 满足；N-04 由 M2 本地存储与 M4 界面提示满足；N-05 由 M4 与 M3 的可访问控件满足。排除项 X-001 至 X-007 均未在模块职责、接口字段或数据字段中实现。构建依赖方向：M3→M1→M2，M4 独立，无环。"
+}
