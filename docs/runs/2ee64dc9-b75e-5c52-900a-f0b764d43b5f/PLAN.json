@@ -1,0 +1,2990 @@
+{
+  "tasks": [
+    {
+      "code": "W1-01",
+      "title": "创建单页静态骨架 index.html",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C4",
+        "F-08"
+      ],
+      "description": "创建 index.html：包含输入区（label 关联的输入框 + 「添加」按钮）、筛选切换容器（全部/未完成/已完成三个按钮）、待办列表容器、提示区域容器，并引用 src/app.js 与 src/style.css。不写业务逻辑，仅提供后续模块的 DOM 落点。完成定义：文件存在且含上述四个容器 id。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "todo-list",
+            "index.html"
+          ],
+          "pass_criteria": "index.html 中存在待办列表容器 id 为 todo-list",
+          "from_criterion": "F-08 空状态需列表区域容器"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "todo-input",
+            "index.html"
+          ],
+          "pass_criteria": "index.html 中存在输入框 id 为 todo-input",
+          "from_criterion": "F-01 添加待办输入区"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "filter-bar",
+            "index.html"
+          ],
+          "pass_criteria": "index.html 中存在筛选切换容器 id 为 filter-bar",
+          "from_criterion": "F-03 三视图筛选"
+        }
+      ],
+      "depends_on": [
+        "W3-01",
+        "W3-09",
+        "W6-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-02",
+      "title": "创建 JS 入口与 CSS 入口占位文件",
+      "parent": "W1",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "N-06"
+      ],
+      "description": "创建 src/app.js（仅含 DOMContentLoaded 初始化占位与模块挂载点注释）与 src/style.css（空文件或仅注释），保证 index.html 引用不 404，无构建步骤。完成定义：两文件存在且 app.js 语法可通过 node --check。",
+      "inputs": [
+        "index.html"
+      ],
+      "write_set": [
+        "src/app.js",
+        "src/style.css"
+      ],
+      "outputs": [
+        "src/app.js",
+        "src/style.css"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/app.js"
+          ],
+          "pass_criteria": "node --check 退出码为 0，无语法错误",
+          "from_criterion": "N-06 无构建步骤的静态资源"
+        },
+        {
+          "cmd": [
+            "test",
+            "-f",
+            "src/style.css"
+          ],
+          "pass_criteria": "src/style.css 文件存在",
+          "from_criterion": "F-07 样式入口"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-03",
+      "title": "编写页面骨架结构与提示容器的 DOM 测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C4",
+        "F-08"
+      ],
+      "description": "新建 tests/skeleton.test.js，用 node --test 读取 index.html 文本并断言：todo-input、add-btn、filter-bar、todo-list、notice-area 五个容器 id 均存在，且输入框有对应 label 关联（for 属性）。测试只做静态结构断言，不重写业务。完成定义：测试通过。",
+      "inputs": [
+        "index.html"
+      ],
+      "write_set": [
+        "tests/skeleton.test.js"
+      ],
+      "outputs": [
+        "tests/skeleton.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/skeleton.test.js"
+          ],
+          "pass_criteria": "所有断言通过，退出码 0",
+          "from_criterion": "F-08 提示区域与列表区域存在"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "notice-area",
+            "tests/skeleton.test.js"
+          ],
+          "pass_criteria": "测试文件中包含 notice-area 断言",
+          "from_criterion": "C4 notice 提示渲染"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-04",
+      "title": "编写浏览器手测清单与本地静态服务说明",
+      "parent": "W1",
+      "kind": "doc",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-07",
+        "N-03"
+      ],
+      "description": "新建 docs/manual-test.md：列出启动本地静态服务的方式（如 npx serve 或 python -m http.server）、按验收标准 1-16 条的手测步骤清单，以及 375px/1280px 两个视口的检查项。完成定义：文档存在且覆盖全部验收条目编号。",
+      "inputs": [
+        "index.html"
+      ],
+      "write_set": [
+        "docs/manual-test.md"
+      ],
+      "outputs": [
+        "docs/manual-test.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "375",
+            "docs/manual-test.md"
+          ],
+          "pass_criteria": "文档包含 375px 视口检查项",
+          "from_criterion": "F-07 窄屏布局"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "1280",
+            "docs/manual-test.md"
+          ],
+          "pass_criteria": "文档包含 1280px 视口检查项",
+          "from_criterion": "F-07 宽屏布局"
+        }
+      ],
+      "depends_on": [
+        "W1-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-05",
+      "title": "编写输入区与筛选切换的静态渲染函数",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C4",
+        "F-01",
+        "F-03"
+      ],
+      "description": "在 src/app.js 中实现 renderFilters(currentFilter) 与 renderNotice(noticeType) 两个纯渲染函数：renderFilters 高亮当前筛选按钮，renderNotice 根据 empty_list/empty_filter/invalid_title/storage_failed 显示对应文案，无提示时清空。不接业务逻辑。完成定义：函数导出且可被测试调用。",
+      "inputs": [
+        "src/app.js"
+      ],
+      "write_set": [
+        "src/app.js"
+      ],
+      "outputs": [
+        "src/app.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/app.js"
+          ],
+          "pass_criteria": "语法检查通过，退出码 0",
+          "from_criterion": "F-03 筛选切换渲染"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "renderNotice",
+            "src/app.js"
+          ],
+          "pass_criteria": "src/app.js 中存在 renderNotice 函数定义",
+          "from_criterion": "C4 notice 提示渲染"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-06",
+      "title": "编写提示区域与筛选高亮的渲染测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C4",
+        "F-08",
+        "F-09"
+      ],
+      "description": "新建 tests/render.test.js，用 node --test 构造最小 DOM 桩，调用 renderNotice 与 renderFilters，断言：invalid_title 时提示区出现非空文案、无提示时清空、storage_failed 时出现「本地保存失败」类文案、active 筛选按钮带高亮类。完成定义：测试通过。",
+      "inputs": [
+        "src/app.js"
+      ],
+      "write_set": [
+        "tests/render.test.js"
+      ],
+      "outputs": [
+        "tests/render.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/render.test.js"
+          ],
+          "pass_criteria": "全部断言通过，退出码 0",
+          "from_criterion": "F-08 非法输入可见提示"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "storage_failed",
+            "tests/render.test.js"
+          ],
+          "pass_criteria": "测试覆盖 storage_failed 提示分支",
+          "from_criterion": "F-09 存储失败提示"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-07",
+      "title": "编写统一视觉变量与基础排版样式",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05"
+      ],
+      "description": "在 src/style.css 中定义 :root 视觉变量（主色不超过 2 种、字号、圆角、间距），设置 body 字体与背景、单列卡片容器限宽居中、按钮 hover/active 反馈与可见 focus 样式。完成定义：变量定义齐全且被后续样式引用。",
+      "inputs": [
+        "src/style.css"
+      ],
+      "write_set": [
+        "src/style.css"
+      ],
+      "outputs": [
+        "src/style.css"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "--radius",
+            "src/style.css"
+          ],
+          "pass_criteria": "存在圆角变量定义",
+          "from_criterion": "F-07 统一圆角"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            ":focus",
+            "src/style.css"
+          ],
+          "pass_criteria": "存在可见焦点样式规则",
+          "from_criterion": "N-05 可见焦点样式"
+        }
+      ],
+      "depends_on": [
+        "W1-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-08",
+      "title": "编写窄屏响应式与触控目标样式",
+      "parent": "W1",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05"
+      ],
+      "description": "在 src/style.css 中追加 @media (max-width: 600px) 规则：输入区与操作按钮纵向排列，按钮最小尺寸 44x44px，卡片内文字不截断（允许换行），已完成项标题加删除线。完成定义：媒体查询与 44px 触控目标规则存在。",
+      "inputs": [
+        "src/style.css"
+      ],
+      "write_set": [
+        "src/style.css"
+      ],
+      "outputs": [
+        "src/style.css"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "max-width: 600px",
+            "src/style.css"
+          ],
+          "pass_criteria": "存在 600px 媒体查询",
+          "from_criterion": "F-07 窄屏纵向排列"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "44px",
+            "src/style.css"
+          ],
+          "pass_criteria": "存在 44px 触控目标尺寸规则",
+          "from_criterion": "F-07 触控目标不小于 44x44px"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "line-through",
+            "src/style.css"
+          ],
+          "pass_criteria": "已完成项标题有删除线样式",
+          "from_criterion": "F-02 已完成可辨视觉差异"
+        }
+      ],
+      "depends_on": [
+        "W1-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-09",
+      "title": "编写样式变量与响应式规则的静态检查测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05"
+      ],
+      "description": "新建 tests/style.test.js，用 node --test 读取 src/style.css 文本并断言：:root 存在、主色变量数量不超过 2、存在 600px 媒体查询、存在 44px 触控尺寸、存在 :focus 与 line-through 规则。完成定义：测试通过。",
+      "inputs": [
+        "src/style.css"
+      ],
+      "write_set": [
+        "tests/style.test.js"
+      ],
+      "outputs": [
+        "tests/style.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/style.test.js"
+          ],
+          "pass_criteria": "全部断言通过，退出码 0",
+          "from_criterion": "F-07 视觉一致性可核验"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            ":root",
+            "tests/style.test.js"
+          ],
+          "pass_criteria": "测试包含 :root 变量断言",
+          "from_criterion": "F-07 统一视觉变量"
+        }
+      ],
+      "depends_on": [
+        "W1-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W1-10",
+      "title": "编写页面无登录入口与无出站请求的边界检查测试",
+      "parent": "W1",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "X-001",
+        "X-002",
+        "N-04"
+      ],
+      "description": "新建 tests/boundary.test.js，用 node --test 读取 index.html 与 src/app.js 文本并断言：不含 login/register/signin 等账号入口关键字，不含 fetch/XMLHttpRequest/axios 等出站请求调用，不含 cookie 写入。完成定义：测试通过。",
+      "inputs": [
+        "src/app.js"
+      ],
+      "write_set": [
+        "tests/boundary.test.js"
+      ],
+      "outputs": [
+        "tests/boundary.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/boundary.test.js"
+          ],
+          "pass_criteria": "全部断言通过，退出码 0",
+          "from_criterion": "X-001 无登录注册入口"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-q",
+            "fetch",
+            "tests/boundary.test.js"
+          ],
+          "pass_criteria": "测试包含对 fetch 调用的检查",
+          "from_criterion": "X-002 无出站请求"
+        }
+      ],
+      "depends_on": [
+        "W1-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-01",
+      "title": "创建存储模块文件骨架与导出占位",
+      "parent": "W2",
+      "kind": "scaffold",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "N-06"
+      ],
+      "description": "新建 src/storage.js，定义 STORAGE_KEY 常量（单一键）与 load/save 两个导出函数的空实现占位（返回 {ok:false,error_code:'storage_unavailable'}），并导出模块对象。仅建立文件与导出结构，不实现读写逻辑。",
+      "inputs": [],
+      "write_set": [
+        "src/storage.js"
+      ],
+      "outputs": [
+        "src/storage.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/storage.js"
+          ],
+          "pass_criteria": "node --check 退出码为 0，文件语法合法",
+          "from_criterion": "N-06 单一存储模块"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "STORAGE_KEY",
+            "src/storage.js"
+          ],
+          "pass_criteria": "输出包含 STORAGE_KEY 定义行",
+          "from_criterion": "C3 单一键存储"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-02",
+      "title": "实现 load：读取并解析 localStorage 列表",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "F-06"
+      ],
+      "description": "在 src/storage.js 实现 load()：从 localStorage 单一键读取字符串，无数据返回 {ok:true,items:[]}；JSON 解析成功且为数组时返回 {ok:true,items}；解析失败返回 {ok:false,error_code:'parse_failed',items:[]}。不修改 save。",
+      "inputs": [],
+      "write_set": [
+        "src/storage.js"
+      ],
+      "outputs": [
+        "src/storage.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage_load.test.js"
+          ],
+          "pass_criteria": "测试覆盖：无数据返回空列表且 ok 为 true；合法 JSON 数组原样返回；非法 JSON 返回 parse_failed 且 items 为空数组",
+          "from_criterion": "C3 load 返回 items/ok/error_code"
+        }
+      ],
+      "depends_on": [
+        "W2-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-03",
+      "title": "实现 save：整体写回单一键",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "F-06",
+        "N-06"
+      ],
+      "description": "在 src/storage.js 实现 save(items)：将完整列表 JSON 序列化后整体写入 localStorage 单一键，成功返回 {ok:true}；不修改 load。",
+      "inputs": [],
+      "write_set": [
+        "src/storage.js"
+      ],
+      "outputs": [
+        "src/storage.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage_save.test.js"
+          ],
+          "pass_criteria": "测试断言：save 后 localStorage 该键内容为 JSON 数组且与传入列表逐项一致；返回 ok 为 true",
+          "from_criterion": "C3 save 整体写回单一键"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-04",
+      "title": "存储异常捕获：不可用/写入失败/超配额",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "F-09",
+        "N-02"
+      ],
+      "description": "在 src/storage.js 为 load/save 增加异常捕获：localStorage 访问抛错返回 storage_unavailable；写入抛错按异常名/错误码区分 quota_exceeded 与 write_failed，均返回 ok:false 且不抛出到调用方。",
+      "inputs": [],
+      "write_set": [
+        "src/storage.js"
+      ],
+      "outputs": [
+        "src/storage.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage_errors.test.js"
+          ],
+          "pass_criteria": "测试断言：localStorage 访问抛错时 load/save 返回 storage_unavailable；写入抛 QuotaExceededError 返回 quota_exceeded；其它写入异常返回 write_failed；调用方不收到异常",
+          "from_criterion": "F-09 存储异常降级；C3 错误码"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-05",
+      "title": "load 单测：无数据/正常/解析失败",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "F-06"
+      ],
+      "description": "新建 tests/storage_load.test.js，用 node --test 与内存假 localStorage 覆盖 load 的三类路径：键不存在、合法数组、非法 JSON。测试直接调用 src/storage.js 的 load，不重写被测逻辑。",
+      "inputs": [],
+      "write_set": [
+        "tests/storage_load.test.js"
+      ],
+      "outputs": [
+        "tests/storage_load.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage_load.test.js"
+          ],
+          "pass_criteria": "全部用例通过，至少包含 3 个用例且分别对应无数据、合法数组、解析失败",
+          "from_criterion": "C3 load 行为"
+        }
+      ],
+      "depends_on": [
+        "W2-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-06",
+      "title": "save 单测：写回内容与返回值",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "F-06"
+      ],
+      "description": "新建 tests/storage_save.test.js，用假 localStorage 验证 save 写回内容为完整列表 JSON、返回 ok:true，并验证空列表写回为空数组。",
+      "inputs": [],
+      "write_set": [
+        "tests/storage_save.test.js"
+      ],
+      "outputs": [
+        "tests/storage_save.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage_save.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖非空列表与空列表两种写回场景",
+          "from_criterion": "C3 save 行为"
+        }
+      ],
+      "depends_on": [
+        "W2-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-07",
+      "title": "存储异常单测：不可用与配额超限",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "F-09",
+        "N-02"
+      ],
+      "description": "新建 tests/storage_errors.test.js，用抛错的假 localStorage 验证 storage_unavailable、quota_exceeded、write_failed 三种返回，并断言不向调用方抛异常。",
+      "inputs": [],
+      "write_set": [
+        "tests/storage_errors.test.js"
+      ],
+      "outputs": [
+        "tests/storage_errors.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage_errors.test.js"
+          ],
+          "pass_criteria": "全部用例通过，覆盖三种错误码且断言调用未抛异常",
+          "from_criterion": "F-09 降级返回 error_code"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-08",
+      "title": "字段裁剪：仅保留 id/title/done",
+      "parent": "W2",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "F-06"
+      ],
+      "description": "在 src/storage.js 的 save 与 load 中统一做字段裁剪：写入前与读取后每项只保留 id、title、done 三个字段，丢弃任何扩展字段，保证 D1 数据契约。",
+      "inputs": [],
+      "write_set": [
+        "src/storage.js"
+      ],
+      "outputs": [
+        "src/storage.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage_fields.test.js"
+          ],
+          "pass_criteria": "测试断言：传入含额外字段的列表，写回存储的每项仅含 id/title/done；读取含额外字段的存量数据时返回项同样被裁剪",
+          "from_criterion": "D1 字段契约；A-002"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-09",
+      "title": "字段裁剪单测",
+      "parent": "W2",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "M2"
+      ],
+      "description": "新建 tests/storage_fields.test.js，验证 save 写入与 load 读取两个方向都只保留 id/title/done 三字段。",
+      "inputs": [],
+      "write_set": [
+        "tests/storage_fields.test.js"
+      ],
+      "outputs": [
+        "tests/storage_fields.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/storage_fields.test.js"
+          ],
+          "pass_criteria": "全部用例通过，写入方向与读取方向各至少 1 个断言",
+          "from_criterion": "D1 字段契约"
+        }
+      ],
+      "depends_on": [
+        "W2-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W2-10",
+      "title": "存储模块说明文档",
+      "parent": "W2",
+      "kind": "doc",
+      "module": "M2",
+      "sources": [
+        "M2",
+        "C3",
+        "N-06"
+      ],
+      "description": "新建 docs/storage.md，说明单一键名、load/save 入参与返回结构、错误码含义（storage_unavailable/write_failed/quota_exceeded/parse_failed）以及上层如何据 ok 与 error_code 做降级提示。",
+      "inputs": [],
+      "write_set": [
+        "docs/storage.md"
+      ],
+      "outputs": [
+        "docs/storage.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "quota_exceeded",
+            "docs/storage.md"
+          ],
+          "pass_criteria": "文档中可检索到全部四个错误码，并说明 save 返回 ok 为 false 时上层需提示",
+          "from_criterion": "C3 错误码契约"
+        }
+      ],
+      "depends_on": [
+        "W2-04"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-01",
+      "title": "创建业务模块骨架与导出占位",
+      "parent": "W3",
+      "kind": "scaffold",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "C2"
+      ],
+      "description": "新建 src/store-model.js，导出 createTodoModel(deps) 工厂函数占位（返回空对象），声明后续将实现 C1 操作与 C2 查询；不实现任何业务逻辑。完成定义：文件存在且可被 node 正常 require/import，导出名正确。",
+      "inputs": [],
+      "write_set": [
+        "src/store-model.js"
+      ],
+      "outputs": [
+        "src/store-model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/store-model.js"
+          ],
+          "pass_criteria": "语法检查通过，退出码 0",
+          "from_criterion": "M1 模块骨架存在"
+        }
+      ],
+      "depends_on": [
+        "W2-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-02",
+      "title": "编写业务模块单元测试基座与用例清单",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "C2",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-08"
+      ],
+      "description": "新建 tests/store-model.test.js，使用 node:test 与 node:assert，注入假存储依赖（记录 save 调用与返回 ok），先写覆盖 F-01~F-05、F-08 的用例骨架（可先失败）。完成定义：测试文件可被 node --test 执行并输出用例结果。",
+      "inputs": [],
+      "write_set": [
+        "tests/store-model.test.js"
+      ],
+      "outputs": [
+        "tests/store-model.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/store-model.test.js"
+          ],
+          "pass_criteria": "命令可执行并输出测试结果（允许因实现缺失而失败），无语法错误",
+          "from_criterion": "F-01~F-05、F-08 需有自动化用例覆盖"
+        }
+      ],
+      "depends_on": [
+        "W3-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-03",
+      "title": "实现内存列表初始化与加载入口",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C2",
+        "F-06"
+      ],
+      "description": "在 src/store-model.js 中实现 createTodoModel：初始化时调用注入的存储 load 取回列表存入内存，current_filter 默认 all，editing_id 为 null，notice 为 null；暴露内部状态读取。完成定义：初始化后 getView() 返回 items 数组、current_filter=all、total_count 与内存长度一致。",
+      "inputs": [],
+      "write_set": [
+        "src/store-model.js"
+      ],
+      "outputs": [
+        "src/store-model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/store-model.test.js"
+          ],
+          "pass_criteria": "初始化相关用例通过：getView 返回 all 视图与正确 total_count",
+          "from_criterion": "C2 查询返回 items/current_filter/total_count"
+        }
+      ],
+      "depends_on": [
+        "W3-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-04",
+      "title": "实现添加待办与空标题拒绝",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-01",
+        "F-08"
+      ],
+      "description": "实现 C1 的 add 动作：标题去首尾空格，非空则生成 id 追加为 done=false 的新项并走单一写入路径；空或纯空白返回 success=false、error_code=empty_title 且不写存储。完成定义：对应单测通过。",
+      "inputs": [],
+      "write_set": [
+        "src/store-model.js"
+      ],
+      "outputs": [
+        "src/store-model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/store-model.test.js"
+          ],
+          "pass_criteria": "添加用例通过：非空标题新增一条未完成项；纯空白标题条目数不变且返回 empty_title",
+          "from_criterion": "F-01 验收第 1、2 条"
+        }
+      ],
+      "depends_on": [
+        "W3-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-05",
+      "title": "实现完成状态切换 toggle_done",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-02"
+      ],
+      "description": "实现 C1 的 toggle_done：按 item_id 找到事项并翻转 done，走单一写入路径；不存在返回 item_not_found。完成定义：单测覆盖两次切换回到原状态且不改变标题。",
+      "inputs": [],
+      "write_set": [
+        "src/store-model.js"
+      ],
+      "outputs": [
+        "src/store-model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/store-model.test.js"
+          ],
+          "pass_criteria": "切换用例通过：一次切换 done=true，再次切换 done=false，标题不变",
+          "from_criterion": "F-02 验收第 3 条"
+        }
+      ],
+      "depends_on": [
+        "W3-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-06",
+      "title": "实现修改标题 update_title（含空标题视为取消）",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-04",
+        "F-08"
+      ],
+      "description": "实现 C1 的 update_title：去首尾空格后为空则视为取消（success=false、error_code=empty_title、不写存储、标题保持原值）；否则更新标题并保持 done 不变，走单一写入路径。完成定义：单测覆盖保存新标题、空标题取消、状态不变三种情形。",
+      "inputs": [],
+      "write_set": [
+        "src/store-model.js"
+      ],
+      "outputs": [
+        "src/store-model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/store-model.test.js"
+          ],
+          "pass_criteria": "编辑用例通过：新标题生效且 done 不变；空白标题保存后标题保持原值",
+          "from_criterion": "F-04 验收第 5、6 条"
+        }
+      ],
+      "depends_on": [
+        "W3-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-07",
+      "title": "实现删除待办 delete",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "F-05"
+      ],
+      "description": "实现 C1 的 delete：按 item_id 从内存列表移除并走单一写入路径；不存在返回 item_not_found。完成定义：单测覆盖删除后 getView 在三个视图下均查不到该 id。",
+      "inputs": [],
+      "write_set": [
+        "src/store-model.js"
+      ],
+      "outputs": [
+        "src/store-model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/store-model.test.js"
+          ],
+          "pass_criteria": "删除用例通过：删除后 all/active/done 视图均不含该 id",
+          "from_criterion": "F-05 验收第 7 条"
+        }
+      ],
+      "depends_on": [
+        "W3-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-08",
+      "title": "实现三视图筛选 set_filter 与 getView 过滤",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "C2",
+        "F-03"
+      ],
+      "description": "实现 C1 的 set_filter（all/active/done，仅改 current_filter 不写存储、不改底层数据）与 C2 的 getView 按当前视图过滤并保持原顺序，返回 visible_count。完成定义：单测用 2 未完成 + 1 已完成验证三视图数量分别为 3/2/1 且状态不变。",
+      "inputs": [],
+      "write_set": [
+        "src/store-model.js"
+      ],
+      "outputs": [
+        "src/store-model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/store-model.test.js"
+          ],
+          "pass_criteria": "筛选用例通过：all=3、active=2 且不含已完成、done=1，切换前后各条 done 不变",
+          "from_criterion": "F-03 验收第 4 条"
+        }
+      ],
+      "depends_on": [
+        "W3-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-09",
+      "title": "接入单一写入路径与存储失败结果透传",
+      "parent": "W3",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C1",
+        "C3",
+        "F-09",
+        "N-06"
+      ],
+      "description": "统一所有变更走「改内存 → 调用存储 save 整体写回 → 触发重渲染回调」；save 返回 ok=false 时操作仍成功但 persist_ok=false，并置 notice=storage_failed。完成定义：单测注入抛错/返回失败的假存储，验证条目仍在内存、persist_ok=false、notice 为 storage_failed。",
+      "inputs": [],
+      "write_set": [
+        "src/store-model.js"
+      ],
+      "outputs": [
+        "src/store-model.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/store-model.test.js"
+          ],
+          "pass_criteria": "降级用例通过：存储失败时新增项仍存在于 getView，persist_ok=false 且 notice=storage_failed",
+          "from_criterion": "F-09 验收第 12 条、N-06 单一写入路径"
+        }
+      ],
+      "depends_on": [
+        "W3-08"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W3-10",
+      "title": "补齐空状态与非法输入提示判定并全量回归",
+      "parent": "W3",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "M1",
+        "C2",
+        "F-08"
+      ],
+      "description": "在 getView 中提供空状态判定：total_count=0 时 notice 为 empty_list，visible_count=0 且 total_count>0 时为 empty_filter；补充对应单测并跑通 tests/store-model.test.js 全部用例。完成定义：全量测试通过。",
+      "inputs": [],
+      "write_set": [
+        "src/store-model.js",
+        "tests/store-model.test.js"
+      ],
+      "outputs": [
+        "src/store-model.js",
+        "tests/store-model.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/store-model.test.js"
+          ],
+          "pass_criteria": "全部用例通过（退出码 0），含 empty_list 与 empty_filter 判定用例",
+          "from_criterion": "F-08 验收第 11 条"
+        }
+      ],
+      "depends_on": [
+        "W3-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-01",
+      "title": "创建界面渲染模块骨架与导出声明",
+      "parent": "W4",
+      "kind": "scaffold",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C4"
+      ],
+      "description": "新建 src/ui.js，声明界面渲染模块的导出骨架：init(root)、render(state)、bindEvents()，内部为空的占位实现，不包含业务逻辑。仅建立文件与导出结构，供后续任务填充。",
+      "inputs": [],
+      "write_set": [
+        "src/ui.js"
+      ],
+      "outputs": [
+        "src/ui.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "src/ui.js"
+          ],
+          "pass_criteria": "node --check 退出码为 0，文件语法合法且导出 init/render/bindEvents 三个函数名。",
+          "from_criterion": "M3 界面模块骨架可加载"
+        }
+      ],
+      "depends_on": [
+        "W3-01",
+        "W3-09",
+        "W6-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-02",
+      "title": "实现输入区与添加交互",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C4",
+        "F-01",
+        "F-08"
+      ],
+      "description": "在 src/ui.js 中实现输入区渲染与添加交互：渲染带关联 label 的输入框和「添加」按钮，绑定回车与点击事件调用 M1 的 add 操作；提交后清空输入框；当 M1 返回 empty_title 时在提示区显示非法输入提示。不实现筛选、编辑、删除。",
+      "inputs": [],
+      "write_set": [
+        "src/ui.js"
+      ],
+      "outputs": [
+        "src/ui.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_add.test.js"
+          ],
+          "pass_criteria": "测试断言：输入「买牛奶」后回车触发 add 且输入框被清空；输入纯空白触发 add 返回 empty_title 时提示区出现非法输入文案。",
+          "from_criterion": "F-01 验收第 1、2 条 / F-08"
+        }
+      ],
+      "depends_on": [
+        "W4-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-03",
+      "title": "编写输入区与添加交互测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C4",
+        "F-01",
+        "F-08"
+      ],
+      "description": "新建 tests/ui_add.test.js，用 node --test 与最小 DOM 桩驱动 src/ui.js 的输入区逻辑，覆盖正常添加、回车提交、纯空白拒绝并提示三种情况。测试消费真实 src/ui.js 导出，不重写业务逻辑。",
+      "inputs": [],
+      "write_set": [
+        "tests/ui_add.test.js"
+      ],
+      "outputs": [
+        "tests/ui_add.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_add.test.js"
+          ],
+          "pass_criteria": "测试全部通过，至少 3 个用例覆盖正常添加、回车提交、空白拒绝提示。",
+          "from_criterion": "F-01 验收第 1、2 条"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-04",
+      "title": "实现待办卡片渲染与完成状态切换交互",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C1",
+        "C2",
+        "F-02"
+      ],
+      "description": "在 src/ui.js 中实现待办卡片列表渲染：每条含复选框（带 aria-label）、标题文本、编辑按钮、删除按钮；已完成项标题加 done 样式类形成可辨差异；复选框点击调用 M1 的 toggle_done 并重渲染。不实现编辑与删除行为。",
+      "inputs": [],
+      "write_set": [
+        "src/ui.js"
+      ],
+      "outputs": [
+        "src/ui.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_toggle.test.js"
+          ],
+          "pass_criteria": "测试断言：渲染一条未完成事项，点击复选框后该条 done 为 true 且标题元素带 done 类；再次点击恢复未完成。",
+          "from_criterion": "F-02 验收第 1 条"
+        }
+      ],
+      "depends_on": [
+        "W4-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-05",
+      "title": "编写完成状态切换测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-02"
+      ],
+      "description": "新建 tests/ui_toggle.test.js，驱动 src/ui.js 渲染与复选框点击，断言切换后 DOM 的 done 视觉类与 M1 状态一致，再次点击恢复。",
+      "inputs": [],
+      "write_set": [
+        "tests/ui_toggle.test.js"
+      ],
+      "outputs": [
+        "tests/ui_toggle.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_toggle.test.js"
+          ],
+          "pass_criteria": "测试全部通过，覆盖切换为完成与再次切换回未完成两个方向。",
+          "from_criterion": "F-02 验收第 1 条"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-06",
+      "title": "实现三视图筛选切换交互",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C2",
+        "F-03"
+      ],
+      "description": "在 src/ui.js 中实现「全部/未完成/已完成」三个筛选切换项的渲染与点击处理：点击调用 M1 的 set_filter，按 C2 返回的 items 重渲染列表并高亮当前筛选项；筛选不修改底层数据。",
+      "inputs": [],
+      "write_set": [
+        "src/ui.js"
+      ],
+      "outputs": [
+        "src/ui.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_filter.test.js"
+          ],
+          "pass_criteria": "测试断言：2 条未完成 1 条已完成时，全部显示 3 条、未完成显示 2 条、已完成显示 1 条，且切换后各条 done 状态不变，当前筛选项高亮正确。",
+          "from_criterion": "F-03 验收第 4 条"
+        }
+      ],
+      "depends_on": [
+        "W4-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-07",
+      "title": "编写三视图筛选测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-03"
+      ],
+      "description": "新建 tests/ui_filter.test.js，构造 2 未完成 1 已完成数据，驱动筛选切换，断言各视图可见条数与高亮状态，并核对切换前后底层 done 不变。",
+      "inputs": [],
+      "write_set": [
+        "tests/ui_filter.test.js"
+      ],
+      "outputs": [
+        "tests/ui_filter.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_filter.test.js"
+          ],
+          "pass_criteria": "测试全部通过，三个视图条数分别为 3/2/1，切换前后 done 状态一致。",
+          "from_criterion": "F-03 验收第 4 条"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-08",
+      "title": "实现行内编辑保存与取消交互",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C1",
+        "F-04"
+      ],
+      "description": "在 src/ui.js 中实现编辑按钮触发行内编辑：渲染输入框并聚焦，回车或失焦调用 M1 的 update_title 保存，Esc 取消恢复原标题；保存空标题视为取消。保存后完成状态不变。",
+      "inputs": [],
+      "write_set": [
+        "src/ui.js"
+      ],
+      "outputs": [
+        "src/ui.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_edit.test.js"
+          ],
+          "pass_criteria": "测试断言：编辑后回车保存显示新标题且 done 不变；Esc 取消保持原标题；保存空白标题保持原标题。",
+          "from_criterion": "F-04 验收第 5、6 条"
+        }
+      ],
+      "depends_on": [
+        "W4-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-09",
+      "title": "编写行内编辑测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-04"
+      ],
+      "description": "新建 tests/ui_edit.test.js，驱动编辑按钮、输入、回车/失焦保存、Esc 取消、空白保存四类场景，断言 DOM 标题与 M1 状态。",
+      "inputs": [],
+      "write_set": [
+        "tests/ui_edit.test.js"
+      ],
+      "outputs": [
+        "tests/ui_edit.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_edit.test.js"
+          ],
+          "pass_criteria": "测试全部通过，覆盖保存、失焦保存、Esc 取消、空白保存四种场景。",
+          "from_criterion": "F-04 验收第 5、6 条"
+        }
+      ],
+      "depends_on": [
+        "W4-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-10",
+      "title": "实现删除交互与空状态、存储失败提示",
+      "parent": "W4",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "C1",
+        "C4",
+        "F-05",
+        "F-08",
+        "F-09"
+      ],
+      "description": "在 src/ui.js 中实现删除按钮点击调用 M1 的 delete 并重渲染；实现提示区渲染：列表为空显示空列表文案、筛选无结果显示无结果文案、M1 返回 persist_ok=false 时显示「本地保存失败，刷新后可能丢失」提示且页面不白屏。",
+      "inputs": [],
+      "write_set": [
+        "src/ui.js"
+      ],
+      "outputs": [
+        "src/ui.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_delete_notice.test.js"
+          ],
+          "pass_criteria": "测试断言：删除后该条在三个视图均不出现；空列表与空筛选显示对应文案；persist_ok=false 时出现存储失败提示且列表仍渲染该条。",
+          "from_criterion": "F-05 验收第 7 条 / F-08 / F-09 验收第 12 条"
+        }
+      ],
+      "depends_on": [
+        "W4-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W4-11",
+      "title": "编写删除与提示区测试",
+      "parent": "W4",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "M3",
+        "F-05",
+        "F-08",
+        "F-09"
+      ],
+      "description": "新建 tests/ui_delete_notice.test.js，驱动删除按钮、空列表、空筛选、模拟 persist_ok=false 四种场景，断言 DOM 结果。",
+      "inputs": [],
+      "write_set": [
+        "tests/ui_delete_notice.test.js"
+      ],
+      "outputs": [
+        "tests/ui_delete_notice.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/ui_delete_notice.test.js"
+          ],
+          "pass_criteria": "测试全部通过，覆盖删除后三视图不出现、空列表文案、空筛选文案、存储失败提示四类断言。",
+          "from_criterion": "F-05 验收第 7 条 / F-08 / F-09 验收第 12 条"
+        }
+      ],
+      "depends_on": [
+        "W4-10"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-01",
+      "title": "创建样式变量与基础重置文件",
+      "parent": "W5",
+      "kind": "scaffold",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05"
+      ],
+      "description": "新建 styles/base.css，只放 :root 视觉变量（主色不超过 2 种、字号、圆角、间距）与最小化 reset（box-sizing、margin 归零、body 字体与背景）。不写布局与组件样式。完成定义：文件存在且包含 --color-primary、--color-accent、--radius、--space-*、--font-size-* 变量定义。",
+      "inputs": [],
+      "write_set": [
+        "styles/base.css"
+      ],
+      "outputs": [
+        "styles/base.css"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--check",
+            "styles/base.css"
+          ],
+          "pass_criteria": "命令退出码为 0（node --check 对 CSS 会报错时改用下一步文件存在性检查）",
+          "from_criterion": "F-07 视觉核验：全站使用同一套颜色与字号变量"
+        },
+        {
+          "cmd": [
+            "test",
+            "-f",
+            "styles/base.css"
+          ],
+          "pass_criteria": "styles/base.css 存在",
+          "from_criterion": "F-07 视觉核验：全站使用同一套颜色与字号变量"
+        }
+      ],
+      "depends_on": [],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-02",
+      "title": "编写视觉变量自检测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07"
+      ],
+      "description": "新建 tests/styles.test.js，用 node:test 读取 styles/base.css 与 styles/layout.css，断言存在统一变量定义、主色变量数量不超过 2 个、圆角与间距变量存在。测试只做文本级断言，不重写业务实现。",
+      "inputs": [],
+      "write_set": [
+        "tests/styles.test.js"
+      ],
+      "outputs": [
+        "tests/styles.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/styles.test.js"
+          ],
+          "pass_criteria": "测试运行且断言样式变量定义的用例通过",
+          "from_criterion": "F-07 视觉核验：全站使用同一套颜色与字号变量，主色不超过 2 种"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-03",
+      "title": "实现布局与响应式样式",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07"
+      ],
+      "description": "新建 styles/layout.css：单列卡片式容器，宽屏内容区限宽居中（max-width + margin auto），窄屏 ≤600px 媒体查询下输入区与操作按钮纵向排列（flex-direction: column），页面不产生横向滚动（overflow-x 控制）。不写卡片内部组件样式。",
+      "inputs": [],
+      "write_set": [
+        "styles/layout.css"
+      ],
+      "outputs": [
+        "styles/layout.css"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test",
+            "-f",
+            "styles/layout.css"
+          ],
+          "pass_criteria": "styles/layout.css 存在",
+          "from_criterion": "F-07 验收第 9 条：375px 与 1280px 下无横向滚动"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/styles.test.js"
+          ],
+          "pass_criteria": "样式自检测试通过，确认布局文件含 max-width 与 600px 媒体查询",
+          "from_criterion": "F-07 验收第 9 条：窄屏纵向排列"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-04",
+      "title": "实现待办卡片组件样式",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05"
+      ],
+      "description": "新建 styles/components.css：待办卡片圆角与间距统一、已完成项标题删除线与弱化颜色（可辨差异）、未完成项正常样式；复选框、编辑、删除按钮样式。不写 hover/active 与焦点样式。",
+      "inputs": [],
+      "write_set": [
+        "styles/components.css"
+      ],
+      "outputs": [
+        "styles/components.css"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test",
+            "-f",
+            "styles/components.css"
+          ],
+          "pass_criteria": "styles/components.css 存在",
+          "from_criterion": "F-07 视觉核验：已完成项与未完成项视觉可辨"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/styles.test.js"
+          ],
+          "pass_criteria": "样式自检测试通过，确认组件样式含已完成态删除线规则",
+          "from_criterion": "F-07 验收第 10 条：已完成项与未完成项视觉可辨"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-05",
+      "title": "实现交互反馈与可访问性样式",
+      "parent": "W5",
+      "kind": "impl",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05"
+      ],
+      "description": "新建 styles/interaction.css：按钮 hover/active 反馈、:focus-visible 可见焦点样式、触控目标不小于 44×44px（min-width/min-height）、提示区域与空状态文案样式。",
+      "inputs": [],
+      "write_set": [
+        "styles/interaction.css"
+      ],
+      "outputs": [
+        "styles/interaction.css"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test",
+            "-f",
+            "styles/interaction.css"
+          ],
+          "pass_criteria": "styles/interaction.css 存在",
+          "from_criterion": "F-07 验收第 10 条：按钮有 hover/active 反馈"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/styles.test.js"
+          ],
+          "pass_criteria": "样式自检测试通过，确认含 :focus-visible 与 44px 触控目标规则",
+          "from_criterion": "N-05 可访问性：可见焦点样式"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-06",
+      "title": "编写触控目标与焦点样式断言测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05"
+      ],
+      "description": "在 tests/styles.test.js 中追加用例（或新建 tests/a11y.test.js），读取 styles/interaction.css，断言存在 44px 最小尺寸规则与 :focus-visible 规则；读取 styles/components.css 断言已完成态有 text-decoration 删除线。用 node --test 执行。",
+      "inputs": [],
+      "write_set": [
+        "tests/a11y.test.js"
+      ],
+      "outputs": [
+        "tests/a11y.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/a11y.test.js"
+          ],
+          "pass_criteria": "测试运行，44px 触控目标、:focus-visible、删除线三项断言全部通过",
+          "from_criterion": "F-07 验收第 9、10 条与 N-05 可访问性"
+        }
+      ],
+      "depends_on": [
+        "W5-04",
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-07",
+      "title": "编写响应式断点断言测试",
+      "parent": "W5",
+      "kind": "test",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07"
+      ],
+      "description": "新建 tests/responsive.test.js，读取 styles/layout.css，断言存在 max-width 限宽居中规则、存在 max-width: 600px 媒体查询、媒体查询内包含 flex-direction: column 纵向排列规则。用 node --test 执行。",
+      "inputs": [],
+      "write_set": [
+        "tests/responsive.test.js"
+      ],
+      "outputs": [
+        "tests/responsive.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/responsive.test.js"
+          ],
+          "pass_criteria": "测试运行，限宽居中、600px 断点、纵向排列三项断言全部通过",
+          "from_criterion": "F-07 验收第 9 条：窄屏（≤600px）纵向排列、宽屏限宽居中"
+        }
+      ],
+      "depends_on": [
+        "W5-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-08",
+      "title": "接入样式入口到页面骨架",
+      "parent": "W5",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07"
+      ],
+      "description": "在 index.html 的 head 中按顺序引入 styles/base.css、styles/layout.css、styles/components.css、styles/interaction.css，不修改页面结构。完成定义：index.html 含四个 link 标签且顺序正确。",
+      "inputs": [],
+      "write_set": [
+        "index.html"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test",
+            "-f",
+            "index.html"
+          ],
+          "pass_criteria": "index.html 存在",
+          "from_criterion": "F-07 视觉核验：全站使用同一套样式变量"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/styles.test.js"
+          ],
+          "pass_criteria": "样式自检测试通过，确认四个样式文件均可被引用",
+          "from_criterion": "F-07 视觉核验：全站统一颜色与字号变量"
+        }
+      ],
+      "depends_on": [
+        "W1-01",
+        "W5-02",
+        "W5-03",
+        "W5-04",
+        "W5-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-09",
+      "title": "编写隐私提示文案与样式说明文档",
+      "parent": "W5",
+      "kind": "doc",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "N-04",
+        "F-07"
+      ],
+      "description": "新建 docs/styling.md，记录视觉变量清单、断点策略（≤600px）、触控目标尺寸、已完成/未完成视觉差异，并写明界面需提示「数据仅存本机浏览器，清除站点数据即会丢失」的文案位置约定。",
+      "inputs": [],
+      "write_set": [
+        "docs/styling.md"
+      ],
+      "outputs": [
+        "docs/styling.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "test",
+            "-f",
+            "docs/styling.md"
+          ],
+          "pass_criteria": "docs/styling.md 存在",
+          "from_criterion": "N-04 隐私与权限：界面需提示清除浏览器站点数据即会丢失数据"
+        }
+      ],
+      "depends_on": [
+        "W5-01"
+      ],
+      "points": 1,
+      "priority": "P2",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W5-10",
+      "title": "样式包整体回归验证",
+      "parent": "W5",
+      "kind": "integration",
+      "module": "M4",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05"
+      ],
+      "description": "运行本包全部样式测试（styles、a11y、responsive），确认四项样式文件与 index.html 引用一致、变量统一、断点与触控目标规则齐备。不新增业务实现。",
+      "inputs": [],
+      "write_set": [
+        "tests/styles.test.js"
+      ],
+      "outputs": [
+        "tests/styles.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/styles.test.js"
+          ],
+          "pass_criteria": "styles 测试全部通过",
+          "from_criterion": "F-07 验收第 10 条：视觉一致性检查项"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/a11y.test.js"
+          ],
+          "pass_criteria": "a11y 测试全部通过",
+          "from_criterion": "N-05 可访问性：焦点可见与触控目标"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/responsive.test.js"
+          ],
+          "pass_criteria": "responsive 测试全部通过",
+          "from_criterion": "F-07 验收第 9 条：375px 与 1280px 布局"
+        }
+      ],
+      "depends_on": [
+        "W5-06",
+        "W5-07",
+        "W5-08",
+        "W5-09"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-01",
+      "title": "编写端到端验收走查清单文档",
+      "parent": "W6",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "F-06",
+        "F-07",
+        "F-09",
+        "N-01",
+        "N-03",
+        "N-04"
+      ],
+      "description": "在 docs/e2e-checklist.md 中按已批准规格验收标准第 1-16 条逐条列出可执行走查步骤（操作、预期结果、对应 F/N 编号），覆盖增删改查筛选、刷新一致、375px/1280px 布局、空状态与非法输入、localStorage 失败降级、无出站请求、无登录入口。只写文档，不改代码。完成定义：16 条验收标准均有对应条目且标注来源编号。",
+      "inputs": [],
+      "write_set": [
+        "docs/e2e-checklist.md"
+      ],
+      "outputs": [
+        "docs/e2e-checklist.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "F-0",
+            "docs/e2e-checklist.md"
+          ],
+          "pass_criteria": "命令输出计数 ≥ 9，说明 F-01 至 F-09 均在清单中被引用",
+          "from_criterion": "验收标准第 1-16 条"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "375",
+            "docs/e2e-checklist.md"
+          ],
+          "pass_criteria": "输出包含 375 与 1280 视口检查条目",
+          "from_criterion": "F-07 验收第 9 条"
+        }
+      ],
+      "depends_on": [
+        "W2-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-02",
+      "title": "编写存储降级与无出站请求的端到端测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M2",
+      "sources": [
+        "F-09",
+        "N-04",
+        "N-02"
+      ],
+      "description": "新增 tests/e2e-storage-fail.test.js，用 node --test 与内存假 localStorage 模拟：写入抛错、localStorage 不可用、超配额三种情况，断言存储模块返回 ok=false 且 error_code 正确，并断言模块内不发起任何网络请求（无 fetch/XMLHttpRequest 调用）。测试消费真实存储模块实现，不重写业务逻辑。完成定义：测试文件存在且断言覆盖三种失败路径。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e-storage-fail.test.js"
+      ],
+      "outputs": [
+        "tests/e2e-storage-fail.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-storage-fail.test.js"
+          ],
+          "pass_criteria": "测试全部通过，三种存储失败场景均断言 ok=false 与对应 error_code",
+          "from_criterion": "验收标准第 12 条（F-09）"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "fetch",
+            "tests/e2e-storage-fail.test.js"
+          ],
+          "pass_criteria": "测试文件包含对无出站请求的断言或说明",
+          "from_criterion": "验收标准第 14 条（X-002）"
+        }
+      ],
+      "depends_on": [
+        "W6-01"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-03",
+      "title": "编写刷新后数据一致的端到端测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "F-06",
+        "N-06"
+      ],
+      "description": "新增 tests/e2e-persistence.test.js，用 node --test 配合内存假 localStorage：依次执行新增、编辑标题、切换完成状态、删除各一次，然后重新创建业务与存储实例模拟刷新，断言条目数量、标题、顺序与完成状态逐项一致。测试消费真实 M1/M2 实现。完成定义：测试通过且断言逐项比对四项数据。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e-persistence.test.js"
+      ],
+      "outputs": [
+        "tests/e2e-persistence.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-persistence.test.js"
+          ],
+          "pass_criteria": "测试通过，刷新前后条目数量、标题、顺序、完成状态逐项一致",
+          "from_criterion": "验收标准第 8 条（F-06）"
+        }
+      ],
+      "depends_on": [
+        "W6-02"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-04",
+      "title": "编写三视图筛选与增删改查联调测试",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-08"
+      ],
+      "description": "新增 tests/e2e-crud-filter.test.js，串联真实 M1 业务与 M2 存储：2 条未完成 + 1 条已完成时依次切换 all/active/done 断言可见数量 3/2/1 且状态不变；验证添加、编辑保存与 Esc 取消、删除后三视图均查不到；验证空标题拒绝与空状态提示。完成定义：测试通过并覆盖 F-01 至 F-05 与 F-08 主路径。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e-crud-filter.test.js"
+      ],
+      "outputs": [
+        "tests/e2e-crud-filter.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-crud-filter.test.js"
+          ],
+          "pass_criteria": "测试通过，三视图数量断言为 3/2/1 且切换前后完成状态不变",
+          "from_criterion": "验收标准第 4 条（F-03）"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-crud-filter.test.js"
+          ],
+          "pass_criteria": "测试通过，删除后三视图均查不到该条，空标题提交被拒绝",
+          "from_criterion": "验收标准第 7 条（F-05）、第 2 条（F-01/F-08）"
+        }
+      ],
+      "depends_on": [
+        "W6-03"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-05",
+      "title": "编写 500 条数据性能冒烟测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M1",
+      "sources": [
+        "N-01",
+        "N-03"
+      ],
+      "description": "新增 tests/e2e-performance.test.js，用 node --test 构造 500 条事项，测量单次添加/切换/删除到状态更新的耗时，断言单次操作 < 100ms，并断言批量渲染不抛异常。不做大数据量压测。完成定义：测试通过并输出耗时断言。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e-performance.test.js"
+      ],
+      "outputs": [
+        "tests/e2e-performance.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-performance.test.js"
+          ],
+          "pass_criteria": "测试通过，500 条下单次操作耗时断言 < 100ms",
+          "from_criterion": "N-01 性能非功能需求"
+        }
+      ],
+      "depends_on": [
+        "W6-04"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-06",
+      "title": "编写无登录入口与数据字段边界测试",
+      "parent": "W6",
+      "kind": "test",
+      "module": "M3",
+      "sources": [
+        "F-06",
+        "N-04",
+        "X-001"
+      ],
+      "description": "新增 tests/e2e-boundary.test.js，用 node --test 读取 index.html 与渲染产物，断言页面不含登录/注册/账号入口元素与文案，断言每条事项序列化后仅含 id、title、done 三个字段，断言无 Cookie 与第三方脚本引用。完成定义：测试通过且三项边界断言齐全。",
+      "inputs": [],
+      "write_set": [
+        "tests/e2e-boundary.test.js"
+      ],
+      "outputs": [
+        "tests/e2e-boundary.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-boundary.test.js"
+          ],
+          "pass_criteria": "测试通过，页面无登录/注册/账号入口，事项字段仅 id/title/done",
+          "from_criterion": "验收标准第 13 条（X-001）、第 16 条（A-002）"
+        }
+      ],
+      "depends_on": [
+        "W6-05"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-07",
+      "title": "修复集成走查发现的缺陷",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M1",
+      "sources": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-09"
+      ],
+      "description": "根据 L2-L6 测试失败项与 L1 清单走查结果，修复业务与存储集成缺陷（如筛选后状态不同步、编辑空标题未取消、存储失败未回传 persist_ok 等）。只改必要的实现文件，逐项记录修复点。完成定义：修复后 L2-L6 全部测试通过。",
+      "inputs": [],
+      "write_set": [
+        "src/todo-state.js",
+        "src/storage.js"
+      ],
+      "outputs": [
+        "src/todo-state.js",
+        "src/storage.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-crud-filter.test.js"
+          ],
+          "pass_criteria": "修复后该测试全部通过，无失败用例",
+          "from_criterion": "验收标准第 1-7 条"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-storage-fail.test.js"
+          ],
+          "pass_criteria": "修复后存储降级测试全部通过",
+          "from_criterion": "验收标准第 12 条（F-09）"
+        }
+      ],
+      "depends_on": [
+        "W6-06"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-08",
+      "title": "修复界面与响应式集成缺陷",
+      "parent": "W6",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F-07",
+        "F-08",
+        "N-05"
+      ],
+      "description": "根据走查清单修复界面渲染与样式集成问题：空状态与筛选无结果提示不显示、窄屏按钮小于 44×44px、焦点样式缺失、已完成项视觉差异不明显等。只改界面与样式文件。完成定义：对应问题项在清单中标记为已修复。",
+      "inputs": [],
+      "write_set": [
+        "src/ui.js",
+        "styles/main.css"
+      ],
+      "outputs": [
+        "src/ui.js",
+        "styles/main.css"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-boundary.test.js"
+          ],
+          "pass_criteria": "修复后边界测试仍通过，界面未引入登录入口或额外字段",
+          "from_criterion": "验收标准第 13、16 条"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "44",
+            "styles/main.css"
+          ],
+          "pass_criteria": "样式文件包含不小于 44px 的触控目标定义",
+          "from_criterion": "验收标准第 9 条（F-07）"
+        }
+      ],
+      "depends_on": [
+        "W4-01",
+        "W4-02",
+        "W4-04",
+        "W4-06",
+        "W4-08",
+        "W4-10",
+        "W6-07"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-09",
+      "title": "全量回归执行与结果记录",
+      "parent": "W6",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "F-06",
+        "F-07",
+        "F-09",
+        "N-01",
+        "N-04"
+      ],
+      "description": "在修复完成后一次性执行全部端到端测试文件，记录每项结果到 docs/e2e-report.md，逐条对照验收标准第 1-16 条标注通过/未通过及证据（测试名或走查步骤）。完成定义：报告覆盖 16 条验收标准且全部标注通过。",
+      "inputs": [],
+      "write_set": [
+        "docs/e2e-report.md"
+      ],
+      "outputs": [
+        "docs/e2e-report.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/e2e-persistence.test.js"
+          ],
+          "pass_criteria": "回归执行通过，报告中对应条目标注通过",
+          "from_criterion": "验收标准第 8 条（F-06）"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-c",
+            "通过",
+            "docs/e2e-report.md"
+          ],
+          "pass_criteria": "报告中标注通过的条目计数 ≥ 16",
+          "from_criterion": "验收标准第 1-16 条"
+        }
+      ],
+      "depends_on": [
+        "W6-08"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    },
+    {
+      "code": "W6-10",
+      "title": "交付确认与已知限制说明",
+      "parent": "W6",
+      "kind": "doc",
+      "module": "M1",
+      "sources": [
+        "F-09",
+        "N-02",
+        "N-04"
+      ],
+      "description": "在 docs/release-notes.md 中写明交付范围、已知限制（localStorage 隐私模式可能不可用、多标签页后写覆盖、清除站点数据即丢失）、以及界面已提示数据仅存本机。完成定义：文档包含三条已知限制与对应降级行为说明。",
+      "inputs": [],
+      "write_set": [
+        "docs/release-notes.md"
+      ],
+      "outputs": [
+        "docs/release-notes.md"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "localStorage",
+            "docs/release-notes.md"
+          ],
+          "pass_criteria": "文档包含 localStorage 限制与降级提示说明",
+          "from_criterion": "验收标准第 12 条（F-09）、Q-03"
+        },
+        {
+          "cmd": [
+            "grep",
+            "-n",
+            "本机",
+            "docs/release-notes.md"
+          ],
+          "pass_criteria": "文档说明数据仅存本机浏览器",
+          "from_criterion": "N-04 隐私与权限"
+        }
+      ],
+      "depends_on": [
+        "W6-09"
+      ],
+      "points": 1,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
+      }
+    }
+  ],
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "页面骨架与测试基座",
+      "module": "M3",
+      "summary": "搭建单页静态骨架（index.html + 无构建步骤的 JS/CSS 入口）、提示区域与筛选切换的 DOM 容器，并建立可手动验证的测试基座（本地静态服务与浏览器手测清单），为后续模块实现提供落点。",
+      "sources": [
+        "M3",
+        "C4",
+        "F-08"
+      ]
+    },
+    {
+      "code": "W2",
+      "title": "本地存储模块实现",
+      "module": "M2",
+      "summary": "实现 localStorage 单一键的 load/save：整体写回、JSON 序列化与解析容错，捕获不可用、写入失败与超配额异常并按 C3 返回 ok/error_code，为上层提供持久化结果。",
+      "sources": [
+        "M2",
+        "C3",
+        "F-06",
+        "F-09",
+        "N-02",
+        "N-06"
+      ]
+    },
+    {
+      "code": "W3",
+      "title": "待办状态与业务规则实现",
+      "module": "M1",
+      "summary": "实现内存列表与当前筛选视图，完成添加、修改标题、删除、完成状态切换与三视图筛选的业务规则（去首尾空格、空标题拒绝、编辑空标题视为取消），并走「改内存→写回存储→重渲染」单一写入路径，按 C1/C2 暴露操作与查询。",
+      "sources": [
+        "M1",
+        "C1",
+        "C2",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-08"
+      ]
+    },
+    {
+      "code": "W4",
+      "title": "界面渲染与交互接入",
+      "module": "M3",
+      "summary": "将 M3 界面与 M1 业务、M2 存储接通：渲染输入区、筛选切换、待办卡片、行内编辑与提示区域，采集回车/点击添加、复选框、编辑保存与取消、删除、筛选切换等操作，并呈现空状态、非法输入与存储失败提示。",
+      "sources": [
+        "M3",
+        "C1",
+        "C2",
+        "C4",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-08",
+        "F-09"
+      ]
+    },
+    {
+      "code": "W5",
+      "title": "样式与响应式布局",
+      "module": "M4",
+      "summary": "实现单列卡片式布局与统一视觉变量（颜色、字号、圆角、间距），宽屏限宽居中、窄屏（≤600px）纵向排列与不小于 44×44px 触控目标，已完成/未完成可辨差异、hover/active 反馈与可见焦点样式。",
+      "sources": [
+        "M4",
+        "F-07",
+        "N-05",
+        "N-04"
+      ]
+    },
+    {
+      "code": "W6",
+      "title": "集成与端到端验收",
+      "module": "M1",
+      "summary": "在真实浏览器中按验收标准逐条走查：增删改查与筛选、刷新后数据一致、375px/1280px 布局、空状态与非法输入提示、模拟 localStorage 失败降级、无出站请求与无登录入口，修复集成问题并确认交付。",
+      "sources": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "F-06",
+        "F-07",
+        "F-09",
+        "N-01",
+        "N-03",
+        "N-04"
+      ]
+    }
+  ],
+  "notes": "",
+  "capacity": 600
+}
