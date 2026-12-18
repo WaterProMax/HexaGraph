@@ -908,13 +908,17 @@ def check_work_packages(
     design: DesignDoc,
     *,
     extra_sources: Iterable[str] = (),
+    min_packages: int = 3,
+    max_packages: int = 10,
 ) -> list[str]:
     packages = graph.work_packages
     if not packages:
         return []
     errors: list[str] = []
-    if not 3 <= len(packages) <= 10:
-        errors.append(f"工作包数量 {len(packages)} 需在 3-10 之间")
+    if not min_packages <= len(packages) <= max_packages:
+        errors.append(
+            f"工作包数量 {len(packages)} 需在 {min_packages}-{max_packages} 之间"
+        )
     seen: set[str] = set()
     modules = {module.code for module in design.modules}
     known = _known_plan_sources(spec, design, extra_sources)
@@ -958,7 +962,26 @@ def _acceptance_cmd_error(cmd: list[str]) -> str | None:
         if normalized[0] in {"grep", "test"} and not command_executable(normalized[0]):
             return f"当前执行主机缺少 {normalized[0]}；请用 node --test 或 python -m pytest 的测试文件表达检查"
         return None
-    detail = f"命令不在执行白名单或含 shell 元字符: {str(normalized[:2])[:120]}"
+    meta_chars = sorted({ch for arg in normalized for ch in str(arg) if ch in ";&|`$<>"})
+    command_preview = str(normalized)[:200]
+    detail = f"命令不在执行白名单或含 shell 元字符: {command_preview}"
+    if meta_chars:
+        detail += f"（参数中出现禁用字符 {''.join(meta_chars)}，包括正则/引号内也不能使用）"
+    executable = str(normalized[0]).rsplit("/", 1)[-1] if normalized else ""
+    args = [str(arg) for arg in normalized[1:]]
+    is_inline_code = (
+        executable in {"python", "python3"} and any(arg == "-c" or arg.startswith("-c") for arg in args)
+    ) or (
+        executable in {"node", "nodejs"}
+        and any(arg in {"-e", "--eval"} or arg.startswith("--eval=") for arg in args)
+    ) or (
+        executable in {"sh", "bash", "zsh"} and any(arg == "-c" or arg.startswith("-c") for arg in args)
+    )
+    if is_inline_code:
+        detail += (
+            "（检测到内联解释器代码：禁止使用 python -c、node -e、sh -c 等内联脚本，即使不含元字符也不允许；"
+            "请把最小行为检查写入测试文件并纳入本任务 write_set/outputs，再使用 python -m pytest 或 node --test 运行）"
+        )
     return (
         detail + "；所有参数都禁止 ; & | ` $ < >。将复杂检查写入测试文件并纳入写集和输出，"
         "使用 node --test tests/xxx.test.js 或 python -m pytest 执行，不要内联代码或拼接 shell 命令"

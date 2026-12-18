@@ -39,6 +39,7 @@ class WorkflowProjection:
     model_mode: str = "not_run"
     execution_mode: str = "not_run"
     design_progress: dict[str, Any] = field(default_factory=dict)
+    plan_progress: dict[str, Any] = field(default_factory=dict)
     evidence: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -47,6 +48,26 @@ class WorkflowProjection:
 
 def _blocked(code: str, detail: str) -> dict[str, str]:
     return {"code": code, "detail": detail}
+
+
+def _plan_progress(run: Any) -> dict[str, Any]:
+    if run is None:
+        return {}
+    state = (getattr(run, "artifacts", None) or {}).get("planning_v2")
+    if not isinstance(state, dict) or state.get("planning_version") != 2:
+        return {}
+    try:
+        from app.discussion.planning_v2 import planning_summary
+
+        return planning_summary(state)
+    except Exception:  # noqa: BLE001 - projection must stay read-only and total
+        return {
+            "planning_version": 2,
+            "status": state.get("status") or "",
+            "message": state.get("message") or "",
+            "plan_version": state.get("current_plan_version") or 1,
+            "blocked_stage": state.get("blocked_stage") or "",
+        }
 
 
 def _last_gate(run: Any, kind: str) -> dict[str, Any] | None:
@@ -139,6 +160,20 @@ def _run_stage(run: Any, *, blocked: list[dict[str, str]], grants: list[Any] | N
         if design_gate.get("status") == "rejected":
             blocked.append(_blocked("design_rejected", "DESIGN gate was rejected"))
             return "blocked"
+    planning_state = artifacts.get("planning_v2") if isinstance(artifacts.get("planning_v2"), dict) else {}
+    plan_failed_gate = _last_gate(run, "文档检查失败")
+    if (
+        planning_state.get("planning_version") == 2
+        and planning_state.get("status") in {"blocked", "needs_human", "failed", "interrupted"}
+        and (plan_gate is None or plan_gate.get("status") != "pending")
+    ):
+        detail = str(
+            planning_state.get("message")
+            or ((plan_failed_gate or {}).get("payload") or {}).get("errors", [""])[0]
+            or "planning v2 blocked"
+        )
+        blocked.append(_blocked("plan_failed", detail))
+        return "blocked"
     if plan_gate is not None:
         if plan_gate.get("status") == "pending":
             return "plan_pending"
@@ -147,6 +182,13 @@ def _run_stage(run: Any, *, blocked: list[dict[str, str]], grants: list[Any] | N
             return "blocked"
     plan = getattr(run, "artifacts", {}).get("plan")
     if not isinstance(plan, dict) or not plan:
+        if plan_failed_gate is not None and plan_failed_gate.get("status") == "pending":
+            if (plan_failed_gate.get("payload") or {}).get("retry") == "plan":
+                detail = "; ".join(
+                    str(item) for item in ((plan_failed_gate.get("payload") or {}).get("errors") or [])[:3]
+                ) or "planning failed"
+                blocked.append(_blocked("plan_failed", detail))
+                return "blocked"
         # No plan yet: still designing/planning.
         if design_gate is not None and design_gate.get("status") == "approved":
             return "planning"
@@ -280,6 +322,7 @@ def project_workflow_projection(
         model_mode=model_mode,
         execution_mode=execution_mode,
         design_progress=dict((getattr(run, "artifacts", None) or {}).get("design_progress") or {}) if run is not None else {},
+        plan_progress=_plan_progress(run),
         evidence=evidence or {},
     )
 

@@ -385,6 +385,8 @@ export type DiscussionWorkflow = {
   blocked?: Array<{ code: string; detail: string }>;
   /** Authoritative, persisted design-generation state; polled through GET /runs/{id}. */
   design_progress?: DiscussionDesignProgress;
+  /** Leader planning v2 versioned progress and gate-readable summary. */
+  plan_progress?: Record<string, any>;
 };
 
 export type DiscussionSession = {
@@ -427,6 +429,20 @@ export type DiscussionSession = {
   /** Read-only workflow projection; present on session reads from the server. */
   workflow?: DiscussionWorkflow;
   protocol_version?: number;
+  planning_version?: number;
+  planning_product_reviewer_bot_id?: string;
+  planning_technical_reviewer_bot_id?: string;
+  repository_analysis_authorization?: {
+    authorized?: boolean;
+    decision?: string;
+    authorized_by?: string;
+    authorized_at?: string;
+    reason?: string;
+    question?: string;
+    included_scope?: string[];
+    excluded_scope?: string[];
+    scope_version?: string;
+  };
   requirement_scope?: RequirementScope | null;
   scope_versions?: RequirementScope[];
   adopted_scope_version?: number | null;
@@ -441,6 +457,9 @@ export type DiscussionSessionCreate = {
   requirement_snapshot: string;
   budget?: Partial<DiscussionBudget>;
   previous_session_id?: string;
+  planning_version?: 1 | 2;
+  planning_product_reviewer_bot_id?: string;
+  planning_technical_reviewer_bot_id?: string;
 };
 
 export type DiscussionMessageKind = "system" | "proposal" | "review" | "leader" | "user";

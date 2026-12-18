@@ -18,6 +18,7 @@ import ProjectStorageField from "../components/ProjectStorageField";
 import DesignSpecPreview from "../components/DesignSpecPreview";
 import { designComposerForced } from "../components/designImportWait";
 import TaskGanttChart from "../components/TaskGanttChart";
+import PlanningV2Panel from "../components/PlanningV2Panel";
 import TaskPlanPreview from "../components/TaskPlanPreview";
 import { useRunEvents } from "../hooks/useRunEvents";
 import { taskWaitReason } from "../taskWaitReason";
@@ -624,10 +625,20 @@ export default function Workstation() {
     if (result?.run_id && result.run_id !== routeRunId) nav(`${routeBase}/${result.run_id}`);
   };
 
+  const isPlanningV2Gate = pendingGate?.kind === "PLAN基线确认" && pendingGate.payload?.planning_version === 2;
+  const freezeConflict = useMemo(() => {
+    const candidates = [
+      pendingGate?.payload?.freeze_conflict,
+      pendingGate?.payload?.planning_v2?.freeze_conflict,
+      artifacts?.planning_v2?.freeze_conflict,
+    ];
+    return candidates.find((item: any) => item && item.active) || null;
+  }, [pendingGate, artifacts]);
+
   const resolveGateMut = useMutation({
-    mutationFn: async ({ decision }: { decision: "approve" | "reject" }) => {
+    mutationFn: async ({ decision, freezeAction }: { decision: "approve" | "reject"; freezeAction?: string }) => {
       if (!pendingGate) throw new Error("没有待确认关卡");
-      if (decision === "approve" && pendingGate.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id) {
+      if (decision === "approve" && pendingGate.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id && pendingGate.payload?.planning_version !== 2) {
         throw new Error("请使用“批准并自动执行”确认本次执行范围");
       }
       const payload: Record<string, any> = {};
@@ -635,11 +646,16 @@ export default function Workstation() {
       if (pendingGate.kind === "想法补充" && supplementText.trim()) {
         payload.text = supplementText.trim();
       }
-      if (pendingGate.payload?.delivery_repair) return api.resolveGate(pendingGate.id, decision, payload, run.revision);
+      if (freezeAction) payload.freeze_action = freezeAction;
+      if (pendingGate.payload?.delivery_repair || freezeAction) return api.resolveGate(pendingGate.id, decision, payload, run.revision);
       return api.resolveGate(pendingGate.id, decision, payload);
     },
     onSuccess: (data, vars) => {
-      if (data?.status === "rewrite_failed") {
+      if (data?.status === "paused") {
+        message.success("项目已暂停，规划冻结冲突待处理");
+      } else if (data?.status === "need_human" && vars.freezeAction === "replan_current_config") {
+        message.success("已按当前配置重新规划，请审查新的计划");
+      } else if (data?.status === "rewrite_failed") {
         const errors = Array.isArray(data.errors) ? data.errors.join("；") : "";
         message.error(`变更已批准，但文档重写失败${errors ? `：${errors}` : "，请查看运行状态并重试"}`);
       } else if (data?.status === "awaiting_baseline_reapproval") {
@@ -656,7 +672,9 @@ export default function Workstation() {
       refreshAll();
     },
     onError: (err: any) => {
-      message.error(`关卡处理失败: ${err?.message || String(err)}`);
+      const errorText = err?.message || String(err);
+      message.error(`关卡处理失败: ${errorText}`);
+      if (errorText.includes("冻结") || errorText.includes("策略限制")) refreshAll();
     },
   });
 
@@ -726,7 +744,7 @@ export default function Workstation() {
       pendingGate?.kind === "文档检查失败" ||
       pendingGate?.kind === "重排提案" ||
       pendingGate?.payload?.delivery_repair ||
-      (pendingGate?.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id) ||
+      (pendingGate?.kind === "PLAN基线确认" && (!pendingGate.payload?.candidate_id || pendingGate.payload?.planning_version === 2)) ||
       !autoAdvanceAllowed({
         autoAdvance: autoAdvanceActive,
         hasPendingGate: Boolean(pendingGate),
@@ -1244,6 +1262,31 @@ export default function Workstation() {
                   {pendingGate.payload.errors.map((error: string, index: number) => <li key={`${index}-${error}`}>{error}</li>)}
                 </ul>
               )}
+              {freezeConflict && (
+                <div className="gate-freeze-conflict" data-testid="planning-freeze-conflict" role="alert">
+                  <strong>规划冻结输入已变化</strong>
+                  <p style={{ margin: "4px 0" }}>
+                    变更项：{(freezeConflict.changed_sections || []).join("、") || "规划环境"}。请选择如何处理：
+                  </p>
+                  <div style={{ display: "grid", gap: 6 }}>
+                    {(freezeConflict.choices || []).map((choice: any, index: number) => (
+                      <div key={choice.action || index} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <Button
+                          size="small"
+                          type={choice.action === "restore_environment" ? "primary" : "default"}
+                          aria-label={choice.label || choice.action}
+                          loading={resolveGateMut.isPending && resolveGateMut.variables?.freezeAction === choice.action}
+                          disabled={gatesLocked}
+                          onClick={() => resolveGateMut.mutate({ decision: "approve", freezeAction: choice.action })}
+                        >
+                          {choice.label || choice.action}
+                        </Button>
+                        {choice.description && <span className="muted" style={{ fontSize: 12 }}>{choice.description}</span>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {pendingGate.kind === "想法补充" && (
                 <Input.TextArea
                   rows={2}
@@ -1265,10 +1308,10 @@ export default function Workstation() {
                 onChange={(e) => setGateReason(e.target.value)}
               />
               <div className="gate-actions">
-                {pendingGate.kind === "重排提案" || pendingGate.payload?.local_revision_required || (localRevisionCandidate?.mode === "task_revision" && !pendingGate.payload?.delivery_repair) ? <Button type="primary" size="small" onClick={() => void openRevisionDialog()}>查看局部修订</Button> : (pendingGate.kind !== "PLAN基线确认" || pendingGate.payload?.candidate_id) && <Button
+                {pendingGate.kind === "重排提案" || pendingGate.payload?.local_revision_required || (localRevisionCandidate?.mode === "task_revision" && !pendingGate.payload?.delivery_repair) ? <Button type="primary" size="small" onClick={() => void openRevisionDialog()}>查看局部修订</Button> : !freezeConflict && (pendingGate.kind !== "PLAN基线确认" || pendingGate.payload?.candidate_id || isPlanningV2Gate) && <Button
                   type="primary"
                   size="small"
-                  aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : "批准并推进"}
+                  aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : isPlanningV2Gate ? "确认计划" : "批准并推进"}
                   loading={resolveGateMut.isPending && resolveGateMut.variables?.decision === "approve"}
                   disabled={
                     gatesLocked ||
@@ -1276,7 +1319,7 @@ export default function Workstation() {
                   }
                   onClick={() => resolveGateMut.mutate({ decision: "approve" })}
                 >
-                  {pendingGate.kind === "文档检查失败" ? "确认重试" : "批准并推进"}
+                  {pendingGate.kind === "文档检查失败" ? "确认重试" : isPlanningV2Gate ? "确认计划" : "批准并推进"}
                 </Button>}
                 <Button
                   size="small"
@@ -1291,6 +1334,13 @@ export default function Workstation() {
                 </Button>
               </div>
             </section>
+          )}
+
+          {!runQueryFailed && !legacyRetired && (artifacts?.planning_v2 || pendingGate?.payload?.planning_v2) && (
+            <PlanningV2Panel
+              planning={artifacts?.planning_v2}
+              summary={pendingGate?.payload?.planning_v2}
+            />
           )}
 
           {!legacyRetired && <ProjectAutomationPanel run={run} tasks={Array.isArray(tasks) ? tasks : []} onChange={refreshAll} confirmationRequest={executionConfirmation}

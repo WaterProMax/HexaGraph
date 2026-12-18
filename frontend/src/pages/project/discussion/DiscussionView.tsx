@@ -11,6 +11,7 @@ import { DiscussionChat } from "./DiscussionChat";
 import { IdeaComposer, MAX_IDEA_LENGTH } from "./IdeaComposer";
 import { DiscussionControls, ScorePanel, type DiscussionPendingAction } from "./ScorePanel";
 import { RequirementScopePanel } from "./RequirementScopePanel";
+import { RepositoryAnalysisAuthorization } from "./RepositoryAnalysisAuthorization";
 import { SpecApprovalDialog } from "./SpecApprovalDialog";
 import { SpecViewer } from "./SpecViewer";
 import { StageBar } from "./StageBar";
@@ -655,6 +656,12 @@ export function DiscussionView({
           )}
           {stage === "design" && (
             <section className="disc-spec-summary disc-design-summary glass-panel" data-testid="disc-design-summary">
+              <RepositoryAnalysisAuthorization
+                sessionId={sessionId}
+                actorBotId={actorBotId}
+                authorization={session?.repository_analysis_authorization}
+                onSaved={refresh}
+              />
               <p className={`disc-design-side-status is-${designStatus || "running"}`} role="status">
                 {designStatusLabel}
               </p>
@@ -670,6 +677,12 @@ export function DiscussionView({
           )}
           {stage === "approved" && (
             <section className="disc-spec-summary glass-panel" data-testid="disc-spec-summary">
+              <RepositoryAnalysisAuthorization
+                sessionId={sessionId}
+                actorBotId={actorBotId}
+                authorization={session?.repository_analysis_authorization}
+                onSaved={refresh}
+              />
               <div className="disc-spec-summary-actions">
                 <button type="button" className="disc-btn" onClick={openSpec}>
                   查看需求规格
