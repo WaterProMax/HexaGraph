@@ -39,6 +39,29 @@ class AutomationError(ValueError):
     pass
 
 
+def next_schedule_wait(run: Any, *, started: list, outstanding: int) -> str:
+    """continue, wait, or stop.
+
+    A ready task the scheduler did not start is not a reason to wait forever.
+    Only an outstanding model reservation is a short wait.
+    """
+    if started:
+        run.artifacts["schedule_idle_ticks"] = 0
+        return "continue"
+    if outstanding > 0:
+        run.artifacts["schedule_idle_ticks"] = 0
+        return "wait"
+    schedulable = any(t["state"] in {"ready", "running", "verifying"} for t in run.tasks.values())
+    if not schedulable:
+        run.artifacts["schedule_idle_ticks"] = 0
+        return "stop"
+    idle = int(run.artifacts.get("schedule_idle_ticks") or 0) + 1
+    run.artifacts["schedule_idle_ticks"] = idle
+    if idle < 3:
+        return "wait"
+    return "stop"
+
+
 def _legacy_rework_schema_missing(exc: BaseException) -> bool:
     text = " ".join(str(part) for part in (exc, *getattr(exc, "args", ()))).lower()
     return "no such table" in text
@@ -200,6 +223,10 @@ class ProjectAutomation:
             global_limit = int((run.limits.get("orchestrator") or {}).get("run_token_budget") or 0)
             if global_limit and (run.tokens_used >= global_limit or sum(additions.values()) > global_limit - run.tokens_used):
                 raise AutomationError("运行总预算不足，未扩大总预算或清除历史消耗")
+            from app.workflow.budget.service import TaskBudgetService
+
+            budget_service = TaskBudgetService(bench)
+            max_ratio = float(budget_service.rules(run)["max_original_strategy_ratio"])
             if (candidate and candidate.get("source_kind") == "delivery") or (
                 run.tasks and all(t["state"] == "done" for t in run.tasks.values()) and run.engine.current == "8"
             ):
@@ -226,13 +253,22 @@ class ProjectAutomation:
                     raise AutomationError(
                         f"{blocked_subjects[0]} 仍被阻塞，请先走返工或解除阻塞流程；不能通过整次运行恢复直接重调度"
                     )
+                for code, amount in additions.items():
+                    extra = int(amount or 0)
+                    if extra <= 0:
+                        continue
+                    task = run.tasks.get(code)
+                    if task is None or task.get("state") not in {"failed", "needs_human"}:
+                        raise AutomationError(f"{code} 不在本次恢复范围内，不能追加任务额度")
+                    base = budget_service.base_limit(run, task)
+                    projected = bench.task_token_limit(run, task) + extra
+                    if base and projected > int(base * max_ratio):
+                        raise AutomationError(f"{code} 的任务额度追加超过原策略上限，不能绕过预算策略；原消耗保留")
                 for code, task in run.tasks.items():
                     if task.get("state") not in {"failed", "needs_human"}:
                         continue
                     if task.get("paused") and not (task.get("needs_reconciliation") and reconcile_obsolete_attempts):
                         raise AutomationError(f"{code} 仍被人工暂停，请先处理")
-                    if int(task.get("tokens_used") or 0) >= bench.task_token_limit(run, task) + additions.get(code, 0):
-                        raise AutomationError(f"{code} 任务预算不足，请明确批准额外任务预算；原消耗保留")
                 from app.workflow.rework.failures import authorize_recovery
 
                 try:
@@ -257,15 +293,23 @@ class ProjectAutomation:
                     await authorize_recovery(bench, run, confirmed_interruption=reconcile_obsolete_attempts)
                 except ValueError as exc:
                     raise AutomationError(str(exc)) from exc
+                extensions = run.artifacts.setdefault("task_budget_extensions", [])
+                seen = {item.get("decision_id") for item in extensions}
                 for code, amount in additions.items():
-                    if amount:
-                        run.artifacts.setdefault("task_budget_extensions", []).append({
+                    decision_id = f"owner:{plan_hash}:{code}:{amount}"
+                    if amount and decision_id not in seen:
+                        seen.add(decision_id)
+                        extensions.append({
                             "task_code": code, "additional_tokens": amount, "plan_hash": plan_hash,
-                            "actor": "owner", "approved_at": bench.clock(),
+                            "actor": "owner", "approved_at": bench.clock(), "decision_id": decision_id,
                         })
                 for task in run.tasks.values():
-                    if task["state"] in {"failed", "needs_human"}:
-                        bench._set_state(run, task, "recovery_approved", reason="人工确认本次恢复范围；历史预算保留", actor="owner")
+                    if task["state"] not in {"failed", "needs_human"}:
+                        continue
+                    budget_service.prepare(run, task)
+                    if int(task.get("tokens_used") or 0) >= bench.task_token_limit(run, task):
+                        continue
+                    bench._set_state(run, task, "recovery_approved", reason="人工确认本次恢复范围；历史预算保留", actor="owner")
             run.paused = False
             record = {
                 "status": "preparing", "plan_hash": plan_hash, "gate_id": gate_id,
@@ -427,11 +471,30 @@ class ProjectAutomation:
                         self.update(run, "waiting_rework")
                         await asyncio.sleep(.2)
                         continue
-                    if not started or any(
-                        t["state"] in {"needs_human", "budget_or_stuck", "blocked", "failed"}
+                    from app.workflow.budget.accounting import outstanding_tokens
+
+                    action = next_schedule_wait(
+                        run, started=started, outstanding=outstanding_tokens(run.artifacts),
+                    )
+                    if action == "continue":
+                        continue
+                    if action == "wait":
+                        await asyncio.sleep(0.2)
+                        continue
+                    ready = [
+                        str(t.get("code") or "")
                         for t in run.tasks.values()
-                    ):
-                        raise AutomationError("任务执行受阻，请查看任务错误与日志")
+                        if t["state"] in {"ready", "running", "verifying"} and t.get("code")
+                    ]
+                    if ready:
+                        raise AutomationError(f"剩余任务无法继续：{'、'.join(ready)}。这些任务当前不能调度。")
+                    held = [
+                        str(t.get("code") or "")
+                        for t in run.tasks.values()
+                        if t["state"] not in {"done", "skipped", "cancelled"}
+                    ]
+                    detail = "、".join(code for code in held if code) or "没有可调度任务"
+                    raise AutomationError(f"剩余任务无法继续：{detail}。可执行任务已结束，或仍在等待依赖、返工或项目总预算。")
                 phase = "accepting"
                 self.update(run, "accepting", phase=phase, task_code="")
                 await self._wait_unpaused(run, "accepting")

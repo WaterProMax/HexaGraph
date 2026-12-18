@@ -9,7 +9,6 @@ import os
 import shutil
 import tomllib
 import venv
-from contextlib import nullcontext
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -299,9 +298,9 @@ async def prepare(bench, run, root: Path, *, initial: bool = False) -> None:
     try:
         async with asyncio.timeout(600):
             tools = EnvironmentToolset(environment)
-            # Existing task scopes already account these calls.
-            scope = nullcontext() if USAGE_ACCUMULATOR.get() is not None else bench._usage_scope(run)
-            with scope:
+            # Environment preparation is run-level infrastructure, never charged
+            # to whichever task scope happens to be active around it.
+            with bench._usage_scope(run):
                 await environment.authorize()
                 bench.emit(run, "automation.environment_agent", run.id, {
                     "role": "environment_planner", "workspace": environment.workspace, "repair": False,

@@ -336,7 +336,10 @@ schedule_tick(run):
     for task in ready_tasks(run):          # 状态 ready，且依赖都完成
         if task.paused or task.locked_by:        continue
         if conflicts_with_running(task):         continue    # 写集重叠
-        if budget_exhausted(run, task):          to_needs_human(task); continue
+        if run_budget_exhausted(run):            wait_for_owner(); continue
+        decision = evaluate_task_budget(task)   # 唯一预算决策
+        if decision is auto_extend:              raise_task_cap_inside_run_budget(task)
+        if decision blocks this task:            hold(task); continue   # 不停止无关任务
         if running_count(run) >= run.limits.concurrency: break
         candidates.append(task)
     pick = sort(candidates, key=(-remaining_critical_path, priority, points, code))
@@ -424,6 +427,15 @@ sequenceDiagram
 ### 9.7 局部重排
 
 局部重排由 `docs` 模块调用任务分解员，输入是出问题的任务及其下游子图、失败证据；输出新的子图。新子图经过程序检查后产生一个「重排提案」，作为待办等我确认；确认后才替换。替换时旧任务保留为 cancelled，新任务继承已完成的依赖。
+
+### 9.8 执行预算
+
+预算分三层，决策集中在 `backend/app/workflow/budget/`，调度、手动执行、恢复和返工都调用 `evaluate_task_budget`。
+
+- 项目运行预算是用户批准的硬上限，默认 20,000,000。系统不能自行提高。每一次绑定运行的模型请求（编码、评审、重试、备用模型、返工诊断、Embedding）都在入口检查，单独预留、返回后立即结算，再决定下一次请求。还没有发出请求的本地校验失败不扣额度；超时、取消、已发出但没有 usage 时按预留额估算核账，账本里标为估算。结算先写入 `budget-ledger.jsonl`，重启按调用编号重放，同一笔不会再加一次。账本写入失败时，已知用量按调用编号成批写入运行快照，重启逐笔恢复并同步预留记录；只有真正不知道用量的在途预留才按未知结果计入消耗。账本写入失败后运行停在核账故障状态，成功补写前不再发起模型请求。暂时被其他调用占满的余额不会把整次运行标成预算耗尽，任务回到就绪状态等待释放。返工诊断只受总预算和问题版本约束，不受已停住的原任务软上限约束。
+- 单任务预算是软上限，基础值仍是点数乘以 `tokens_per_point`。这个检查和总预算在同一次请求入口执行：任务达到检查点后，下一次模型请求先被策略挡住。达到基础额度 80% 只记预警。达到 100% 且有可验证进展时，在总预算和兄弟任务预留之内自动提高软上限，每次为基础额度的 25%，同一份证据只追加一次，最多 4 次且不超过基础额度的 200%。没有进展、环境阻塞或任务定义错误时不自动加额，只挡住该任务。
+- 达到 150% 做强制评估：只有可验证通过项才能继续追加；达到 200% 或 4 次自动调整后停止原策略。真实验收命令结束后先记录测试证据再调用评审模型，这样达到检查点的任务能在评审前自动扩额；测试通过只是预算证据，评审、合并和回归仍然决定任务是否完成。自动调整不增加实际消耗、不提高运行总预算、不重置修复轮次，也不产生新的执行授权。
+- 重排保留任务累计消耗。未变化的任务卡自动沿用原软上限；全量重排同样继承。连续重命名、写入范围相同时按同一来源继承策略次数和累计策略消耗；变化的任务卡不继承额外上限。删除的任务消耗留在运行总账和 `task_spend_history`。
 
 ## 10. Agent 运行时
 

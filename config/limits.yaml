@@ -19,6 +19,8 @@ workflow_rework:
   enabled: true
   auto_same_baseline_repair: false
   diagnosis_timeout_s: 120
+  diagnosis_max_calls: 2
+  diagnosis_token_budget: 20000
   event_compensation_batch: 100
   environment_retries_left: 3
 
@@ -45,6 +47,16 @@ orchestrator:
   tokens_per_point: 1500000
   run_token_budget: 20000000
   warn_ratio: 0.8
+  task_budget_policy:
+    mode: adaptive
+    warning_ratio: 0.8
+    evaluation_ratio: 1.0
+    auto_extension_ratio: 0.25
+    mandatory_review_ratio: 1.5
+    max_original_strategy_ratio: 2.0
+    max_auto_extensions: 4
+    sibling_reserve_tokens: 100000
+    call_reserve_tokens: 20000
 
 acceptance:
   p1_pass_ratio: 0.9

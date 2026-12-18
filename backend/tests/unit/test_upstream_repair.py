@@ -39,12 +39,19 @@ def test_new_provider_only_blocks_consumer_and_is_stable_on_next_preflight():
     assert graph.tasks[0].model_dump() == original["tasks"][0]
     assert not repair_plan_dependencies(graph, recovery_design())[1]
     assert len(run.tasks) == len(original["tasks"])
+    original_hash = hash_artifact(original)
     run.artifacts["task_budget_extensions"] = [
-        dict(task_code="BUSINESS", additional_tokens=400, plan_hash=hash_artifact(original))]
-    carry_unchanged_credits(run, original, graph.model_dump())
-    assert len(run.artifacts["task_budget_extensions"]) == 1
+        dict(task_code="CORE", additional_tokens=400, plan_hash=original_hash, actor="owner", decision_id="keep-core"),
+        dict(task_code="BUSINESS", additional_tokens=400, plan_hash=original_hash, actor="owner", decision_id="drop-business"),
+    ]
     carry_unchanged_credits(run, original, graph.model_dump(), confirmed=True)
-    assert run.artifacts["task_budget_extensions"][-1]["additional_tokens"] == 400
+    carry_unchanged_credits(run, original, graph.model_dump(), confirmed=True)
+    carried = [item for item in run.artifacts["task_budget_extensions"] if item.get("carried_from_plan")]
+    assert [item["task_code"] for item in carried] == ["CORE"]
+    assert all(
+        item["task_code"] != "BUSINESS" or item["plan_hash"] == original_hash
+        for item in run.artifacts["task_budget_extensions"]
+    )
 
 
 @pytest.mark.parametrize("path", ["src/unknown.js", "src/../storage.js", "src/*.js", ".env", "tests/a.test.js"])

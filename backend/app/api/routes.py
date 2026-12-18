@@ -957,6 +957,27 @@ def _run(request: Request, run_id: str):
     return run
 
 
+def _execution_budget(run) -> dict[str, Any]:
+    from app.workflow.budget.accounting import outstanding_tokens
+    from app.workflow.budget.decisions import count_auto_extensions
+
+    limit = int((run.limits.get("orchestrator") or {}).get("run_token_budget") or 0)
+    reserved = outstanding_tokens(run.artifacts)
+    used = int(run.tokens_used or 0)
+    return {
+        "used": used,
+        "limit": limit,
+        "reserved": reserved,
+        "available": None if not limit else max(0, limit - used - reserved),
+        "estimated_tokens": sum(
+            int(row.get("amount") or 0)
+            for row in run.artifacts.get("budget_ledger") or []
+            if row.get("basis") == "estimated" or row.get("outcome") in {"timeout", "unknown", "cancelled", "restart_unknown"}
+        ),
+        "auto_extensions": count_auto_extensions(run.artifacts),
+    }
+
+
 def _task_budget_view(run, code: str, task: dict[str, Any]) -> dict[str, Any]:
     from app.execution.baseline import hash_artifact
 
@@ -992,7 +1013,7 @@ def _run_view(run) -> dict[str, Any]:
         "recoverable_tasks": [code for code, task in run.tasks.items() if task.get("state") in {"failed", "needs_human"}],
         "reconciliation_tasks": interrupted_task_codes(run),
         "recovery_pending": (run.artifacts.get("recovery_session") or {}).get("status") == "executing",
-        "execution_budget": {"used": run.tokens_used, "limit": int((run.limits.get("orchestrator") or {}).get("run_token_budget") or 0)},
+        "execution_budget": _execution_budget(run),
         "task_budget_usage": [
             _task_budget_view(run, code, task)
             for code, task in run.tasks.items()

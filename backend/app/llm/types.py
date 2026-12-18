@@ -15,6 +15,8 @@ class LLMResult:
     model: str = ""
     finish_reason: str = ""
     raw: Any = None
+    # None means the provider did not say. False means it returned without usage.
+    usage_reported: bool | None = None
 
 
 class LLMProvider(Protocol):

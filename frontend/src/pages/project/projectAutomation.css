@@ -37,8 +37,21 @@
 .automation-confirmation-detail { display: block; }
 .automation-confirmation-help { margin: 10px 0 0 34px; color: #335b7a; font-size: 13px; }
 .automation-budget-card { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; padding: 16px; border: 1px solid #dbe4ee; border-radius: 10px; background: #f8fafc; line-height: 1.7; }
-.automation-budget-overview { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border: 1px solid #91caff; border-radius: 12px; background: #f0f7ff; }
-.automation-budget-overview > span { flex: 1 1 260px; }
+.automation-budget-overview { flex: 1 1 100%; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; }
+.automation-budget-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.automation-budget-label { font-size: 13px; font-weight: 650; line-height: 1.4; }
+.automation-budget-percent { margin-left: auto; color: #4d6880; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.automation-budget-head > .ant-btn { margin-left: auto; }
+.automation-budget-percent + .ant-btn { margin-left: 8px; }
+.automation-budget-figures { display: flex; align-items: baseline; gap: 6px; margin: 0; min-width: 0; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.automation-budget-figures strong { font-size: 16px; font-weight: 650; }
+.automation-budget-figures span { color: #4d6880; font-size: 12px; overflow-wrap: anywhere; }
+.automation-budget-meter { height: 8px; border-radius: 999px; background: #d5e4ef; }
+.automation-budget-meter > span { background: #0088ff; }
+.automation-budget-meter.is-high > span { background: #d48806; }
+.automation-budget-meter.is-exhausted > span { background: #cf1322; }
+.automation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.automation-actions > .ant-btn-primary { flex: 1 1 160px; }
 .automation-budget-metrics { display: flex; flex-wrap: wrap; gap: 16px; }
 .automation-budget-card .ant-input-number { width: min(100%, 280px); }
 .automation-task-credit { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid #dbe4ee; }

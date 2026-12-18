@@ -10,8 +10,7 @@ import pytest
 from app.docs.checks import PROPOSAL_CHAPTERS, check_proposal
 from app.errors import ValidationFailed
 from app.fixtures.study_room import IDEA, scripted_full_queue
-from app.llm.providers import ScriptedProvider, validate_tool_protocol
-from app.llm.types import LLMResult
+from app.llm.providers import ScriptedProvider
 from app.orchestrator.transition import apply_transition
 from app.schemas.common import AcceptanceCheck
 from app.schemas.docs import ProposalDoc, TaskGraph
@@ -24,19 +23,10 @@ class _RoutedProvider(ScriptedProvider):
         super().__init__([])
         self.by_task = {key: list(items) for key, items in by_task.items()}
 
-    async def complete(self, slot: str, messages: list[dict], *, schema=None, tools=None, **kwargs):
-        self.calls.append({"slot": slot, "messages": messages, "schema": schema, "tools": tools})
-        validate_tool_protocol(messages, tools)
+    def next_item(self, slot: str, messages: list[dict], **kwargs):
         blob = json.dumps(messages, ensure_ascii=False)
         key = "T-01" if "T-01" in blob else "T-02"
-        item = self.by_task[key].pop(0)
-        if isinstance(item, dict) and item.get("tool_calls"):
-            return LLMResult(tool_calls=item["tool_calls"], parsed=item.get("parsed"), text=item.get("text", ""), model=slot, tokens_in=int(item.get("tokens_in") or 0), tokens_out=int(item.get("tokens_out") or 0))
-        if isinstance(item, dict):
-            tokens_in, tokens_out = int(item.get("tokens_in") or 0), int(item.get("tokens_out") or 0)
-            parsed = {k: v for k, v in item.items() if k not in {"tokens_in", "tokens_out", "tool_calls", "text"}}
-            return LLMResult(text=json.dumps(parsed, ensure_ascii=False), parsed=parsed, model=slot, tokens_in=tokens_in, tokens_out=tokens_out)
-        return LLMResult(text=str(item), model=slot)
+        return self.by_task[key].pop(0)
 
 
 def test_runtime_task_state_only_via_transition() -> None:
@@ -256,21 +246,17 @@ async def test_corrupt_snapshot_replays_jsonl(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_concurrent_token_accounting(tmp_path: Path) -> None:
-    write = {
-        "tool_calls": [
-            {"name": "write_file", "arguments": {"path": "tests/test_feature.py", "content": "def test_feature():\n    assert True\n"}}
+    # All six responses report usage. Distinct splits reveal cross-task leakage.
+    def responses(name, write, finish, review):
+        args = {"path": f"tests/test_{name}.py", "content": f"def test_{name}():\n    assert True\n"}
+        return [
+            {"tokens_in": write, "tool_calls": [{"name": "write_file", "arguments": args}]},
+            {"done": True, "summary": name, "tokens_in": finish, "tokens_out": 0},
+            {"verdict": "pass", "issues": [], "tokens_out": review},
         ]
-    }
-    a = [
-        {**write, "tool_calls": [{"name": "write_file", "arguments": {"path": "tests/test_a.py", "content": "def test_a():\n    assert True\n"}}]},
-        {"done": True, "summary": "a", "tokens_in": 1000, "tokens_out": 0},
-        {"verdict": "pass", "issues": []},
-    ]
-    b = [
-        {**write, "tool_calls": [{"name": "write_file", "arguments": {"path": "tests/test_b.py", "content": "def test_b():\n    assert True\n"}}]},
-        {"done": True, "summary": "b", "tokens_in": 1000, "tokens_out": 0},
-        {"verdict": "pass", "issues": []},
-    ]
+
+    a = responses("a", 100, 700, 200)
+    b = responses("b", 300, 600, 100)
     bench, _ = _bench(tmp_path, [])
     bench.gateway.provider = _RoutedProvider({"T-01": a, "T-02": b})
     card_a = _card(code="T-01", write_set=["tests/test_a.py"], outputs=["tests/test_a.py"], acceptance=[AcceptanceCheck(cmd=["python", "-m", "pytest", "tests/test_a.py", "-q"], pass_criteria="ok", from_criterion="F1")])
@@ -284,6 +270,11 @@ async def test_concurrent_token_accounting(tmp_path: Path) -> None:
     assert run.tokens_used == 2000
     assert run.tasks["T-01"]["tokens_used"] == 1000
     assert run.tasks["T-02"]["tokens_used"] == 1000
+    ledger = run.artifacts["budget_ledger"]
+    assert len({row["call_id"] for row in ledger}) == len(ledger) == 6
+    assert all(row["basis"] == "actual" for row in ledger)
+    assert [row["amount"] for row in ledger if row["task_code"] == "T-01"] == [100, 700, 200]
+    assert [row["amount"] for row in ledger if row["task_code"] == "T-02"] == [300, 600, 100]
 
 
 @pytest.mark.asyncio

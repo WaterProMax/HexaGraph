@@ -49,22 +49,15 @@ class TaskRevisionProposal(BaseModel):
 
 
 def carry_unchanged_credits(run: Any, old_plan: dict, new_plan: dict, *, confirmed: bool = False) -> None:
-    old_hash, new_hash = hash_artifact(old_plan), hash_artifact(new_plan)
-    old_cards = {card["code"]: card for card in old_plan.get("tasks", [])}
-    new_cards = {card["code"]: card for card in new_plan.get("tasks", [])}
-    credits: dict[str, int] = {}
-    for item in run.artifacts.get("task_budget_extensions", []):
-        if item.get("plan_hash") == old_hash:
-            code = item["task_code"]
-            credits[code] = credits.get(code, 0) + int(item.get("additional_tokens") or 0)
-    for code, amount in credits.items():
-        unchanged = old_cards.get(code) == new_cards.get(code)
-        if amount and code in new_cards and code in old_cards and (unchanged or confirmed):
-            run.artifacts.setdefault("task_budget_extensions", []).append({
-                "task_code": code, "additional_tokens": amount, "plan_hash": new_hash,
-                "actor": "owner", "carried_from_plan": old_hash,
-                "reason": "任务卡未变，沿用原额度" if unchanged else "人工确认沿用同一任务原额度，累计消耗不变",
-            })
+    """Unchanged cards keep their soft limit. A changed card never inherits extra credit.
+
+    ``confirmed`` remains in the signature so older callers still load. It no longer
+    copies credit onto a card whose definition changed.
+    """
+    del confirmed
+    from app.workflow.budget.recovery import carry_budget_records
+
+    carry_budget_records(run, old_plan, new_plan)
 
 
 def test_command(path: str) -> list[str]:
