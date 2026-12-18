@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequirementScope } from "../../../api/types";
-import { RequirementScopePanel } from "./RequirementScopePanel";
+import { RequirementReportView, RequirementScopePanel, requirementBlocks } from "./RequirementScopePanel";
 
 function source(source_type: RequirementScope["items"][number]["source"]["source_type"], excerpt: string) {
   return { source_type, source_id: "original", excerpt };
@@ -55,6 +55,58 @@ function scope(overrides: Partial<RequirementScope> = {}): RequirementScope {
 }
 
 afterEach(cleanup);
+
+describe("requirementBlocks", () => {
+  it("joins a hard wrap inside a Chinese sentence and keeps blank-line paragraphs", () => {
+    expect(requirementBlocks(
+      "我想做一个个人待办事项管理网页。\n\n用户可以添加、修改、删除待办事项，标记任务是否完成，\n并且可以筛选全部、未完成和已完成的任务。",
+    )).toEqual([
+      "我想做一个个人待办事项管理网页。",
+      "用户可以添加、修改、删除待办事项，标记任务是否完成，并且可以筛选全部、未完成和已完成的任务。",
+    ]);
+  });
+});
+
+describe("RequirementReportView compact density", () => {
+  it("keeps one line per passed item and drops repeated reasons", () => {
+    render(
+      <RequirementReportView
+        density="compact"
+        report={{
+          protocol_version: 2,
+          ready: true,
+          items: [
+            {
+              condition_id: "C-R-001",
+              item_id: "R-001",
+              kind: "R",
+              requirement: "用户可添加待办事项",
+              question: "是否描述入口？",
+              blocking: true,
+              status: "pass",
+              evidence: [],
+              reasons: ["同一句证据。", "同一句证据。", "另一句。"],
+            },
+            {
+              condition_id: "C-A-002",
+              item_id: "A-002",
+              kind: "A",
+              requirement: "待办字段仅含标题与完成状态",
+              question: "是否写明假设？",
+              blocking: false,
+              status: "fail",
+              evidence: [],
+              reasons: ["字段范围待确认。", "字段范围待确认。"],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("用户可添加待办事项")).toBeTruthy();
+    expect(screen.queryByText("同一句证据。")).toBeNull();
+    expect(screen.getAllByText("字段范围待确认。")).toHaveLength(1);
+  });
+});
 
 describe("RequirementScopePanel", () => {
   it("groups the boundary and adopts an exact ready version", () => {

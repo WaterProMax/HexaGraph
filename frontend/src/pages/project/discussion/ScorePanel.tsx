@@ -222,8 +222,6 @@ export function ScorePanel({
         )}
       </div>
 
-      <RequirementReportView report={session.requirement_report ?? session.final_requirement_report} />
-
       {session.discussion_mode === "two_bot_advisory" && (
         <p className="disc-advisory-note" role="note" data-testid="disc-advisory-note">
           当前仅 2 名 Bot：1 轮互评后直接交 Leader 综合，并强制经 Linter 与人工审批。
@@ -235,7 +233,7 @@ export function ScorePanel({
           已收票数 {receivedReviews} / 应评票数 {expectedReviews}
         </span>
         <span className={`disc-tag ${quorumMet ? "is-muted" : "is-over"}`}>
-          Quorum {quorumMet ? "达标" : "未达标"}
+          {quorumMet ? "票已够" : "票不够"}
         </span>
         {absentBotIds.length > 0 && (
           <span className="disc-tag is-warn" data-testid="disc-absent-reviewers">
@@ -325,6 +323,11 @@ export function ScorePanel({
           ))}
         </ul>
       </div>
+
+      <RequirementReportView
+        report={session.requirement_report ?? session.final_requirement_report}
+        density="compact"
+      />
 
       {failed && (
         <div className="disc-failure" role="alert" data-testid="disc-bot-failed">

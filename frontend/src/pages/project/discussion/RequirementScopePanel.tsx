@@ -30,14 +30,39 @@ function isArchivedQuestion(item: RequirementScopeItem): boolean {
   );
 }
 
-export function RequirementReportView({ report }: { report?: RequirementReport | null }) {
+function uniqueTexts(values: string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const value of values) {
+    const text = value.trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    unique.push(text);
+  }
+  return unique;
+}
+
+function reportStatusLabel(item: RequirementReport["items"][number]): string {
+  if (item.kind === "A" && item.status === "pass") return "工作假设";
+  if (item.kind === "Q" && item.status === "pass") return "已处理";
+  return STATUS_LABEL[item.status] ?? item.status;
+}
+
+export function RequirementReportView({
+  report,
+  density = "full",
+}: {
+  report?: RequirementReport | null;
+  density?: "full" | "compact";
+}) {
   if (!report || report.protocol_version < 2) return null;
   const items = report.items ?? [];
   const passed = items.filter((item) => item.blocking && item.status === "pass").length;
   const blocking = items.filter((item) => item.blocking).length;
   const finalSpec = report.stage === "final_spec";
+  const compact = density === "compact";
   return (
-    <section className={`disc-requirement-report ${report.ready ? "is-ok" : "is-over"}`} data-testid="disc-requirement-report">
+    <section className={`disc-requirement-report ${report.ready ? "is-ok" : "is-over"}${compact ? " is-compact" : ""}`} data-testid="disc-requirement-report">
       <div className="disc-requirement-report-head">
         <strong>{finalSpec ? "终稿需求完成度" : "需求完成度"}</strong>
         <span>{passed} / {blocking} 项有有效证据</span>
@@ -77,23 +102,21 @@ export function RequirementReportView({ report }: { report?: RequirementReport |
         </div>
       )}
       <ul className="disc-requirement-report-list">
-        {items.map((item) => (
-          <li key={item.condition_id} className={`is-${item.status}`}>
-            <div>
-              <span className="disc-scope-kind">{item.item_id}</span>
-              <span>{item.requirement}</span>
-            </div>
-            <span className="disc-tag">
-              {item.kind === "A" && item.status === "pass"
-                ? "工作假设"
-                : item.kind === "Q" && item.status === "pass"
-                  ? "已处理"
-                  : STATUS_LABEL[item.status] ?? item.status}
-            </span>
-            {item.reasons.length > 0 && <p>{item.reasons.join("；")}</p>}
-            {item.evidence[0]?.excerpt && <blockquote>{item.evidence[0].excerpt}</blockquote>}
-          </li>
-        ))}
+        {items.map((item) => {
+          const reasons = uniqueTexts(item.reasons);
+          const showReasons = reasons.length > 0 && (!compact || item.status !== "pass");
+          return (
+            <li key={item.condition_id} className={`is-${item.status}`}>
+              <div className="disc-requirement-report-row">
+                <span className="disc-scope-kind">{item.item_id}</span>
+                <span className="disc-requirement-report-text" title={item.requirement}>{item.requirement}</span>
+                <span className="disc-tag">{reportStatusLabel(item)}</span>
+              </div>
+              {showReasons && <p>{compact ? reasons[0] : reasons.join("；")}</p>}
+              {!compact && item.evidence[0]?.excerpt && <blockquote>{item.evidence[0].excerpt}</blockquote>}
+            </li>
+          );
+        })}
       </ul>
       {(report.user_decisions?.length ?? 0) > 0 && (
         <div className="disc-scope-decisions" role="alert">
@@ -103,6 +126,24 @@ export function RequirementReportView({ report }: { report?: RequirementReport |
       )}
     </section>
   );
+}
+
+const CJK_OR_PUNCT = /[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]/;
+
+/** Join hard wraps inside a paragraph. Blank lines stay separate paragraphs. */
+export function requirementBlocks(text: string): string[] {
+  return text
+    .replace(/\r\n/g, "\n")
+    .split(/\n{2,}/)
+    .map((block) => block
+      .replace(/[ \t]*\n[ \t]*/g, (match, offset, source) => {
+        const before = source[offset - 1] ?? "";
+        const after = source[offset + match.length] ?? "";
+        return CJK_OR_PUNCT.test(before) && CJK_OR_PUNCT.test(after) ? "" : " ";
+      })
+      .replace(/[ \t]{2,}/g, " ")
+      .trim())
+    .filter(Boolean);
 }
 
 function sourceLabel(item: RequirementScopeItem): string {
@@ -124,7 +165,8 @@ function ScopeItem({ item, scope }: { item: RequirementScopeItem; scope: Require
   return (
     <article className={`disc-scope-item is-${item.kind.toLowerCase()}`} data-item-id={item.item_id}>
       <div className="disc-scope-item-head">
-        <span className="disc-scope-kind">{item.item_id} · {KIND_LABEL[item.kind]}</span>
+        <span className="disc-scope-kind">{item.item_id}</span>
+        <span className="disc-scope-kind-name">{KIND_LABEL[item.kind]}</span>
         <span className={`disc-tag ${item.blocking ? "is-warn" : "is-muted"}`}>{item.blocking ? "阻塞" : "非阻塞"}</span>
       </div>
       <p className="disc-scope-text">{item.text}</p>
@@ -143,7 +185,12 @@ function ScopeItem({ item, scope }: { item: RequirementScopeItem; scope: Require
       {item.blocking_reason && <p className="disc-scope-reason">{item.blocking_reason}</p>}
       {conditions.length > 0 && (
         <ul className="disc-scope-conditions">
-          {conditions.map((condition) => <li key={condition.condition_id}><span>{condition.condition_id}</span>{condition.question}</li>)}
+          {conditions.map((condition) => (
+            <li key={condition.condition_id}>
+              <span>{condition.condition_id}</span>
+              {condition.question}
+            </li>
+          ))}
         </ul>
       )}
     </article>
@@ -213,7 +260,6 @@ export function RequirementScopePanel({
       <div className="disc-scope-panel-head">
         <div>
           <h2 id="disc-scope-title">需求边界与完成条件</h2>
-          <p>前置 Agent 只整理草稿；你采用的版本才会成为多 Bot 讨论前提。</p>
         </div>
         <span className="disc-tag">
           v{scope.version} · {adopted ? "已采用" : SCOPE_STATUS_LABEL[scope.status] ?? scope.status}
@@ -222,29 +268,35 @@ export function RequirementScopePanel({
 
       <details className="disc-scope-original">
         <summary>查看原始需求与补充</summary>
-        <p>{scope.original_requirement}</p>
-        {scope.supplements.map((item) => <p key={item.supplement_id}>补充：{item.text}</p>)}
+        <div className="disc-scope-original-body">
+          {requirementBlocks(scope.original_requirement).map((paragraph, index) => (
+            <p key={`${index}-${paragraph.slice(0, 24)}`}>{paragraph}</p>
+          ))}
+          {scope.supplements.map((item) => <p key={item.supplement_id}>补充：{item.text}</p>)}
+        </div>
       </details>
 
-      {scope.version > 1 && (
-        <div className="disc-scope-diff" data-testid="disc-scope-diff">
-          差异：新增 {change.added.length} · 修改 {change.changed.length} · 移除 {change.removed.length} · 未解决 {change.unresolved.length}
-        </div>
-      )}
+      <div className="disc-scope-scroll">
+        {scope.version > 1 && (
+          <div className="disc-scope-diff" data-testid="disc-scope-diff">
+            差异：新增 {change.added.length} · 修改 {change.changed.length} · 移除 {change.removed.length} · 未解决 {change.unresolved.length}
+          </div>
+        )}
 
-      {scope.status === "pending" || scope.status === "clarifying" ? (
-        <p className="disc-view-status" role="status">正在分析原始需求，生成可追溯的范围草稿…</p>
-      ) : (
-        <ScopeItems scope={scope} />
-      )}
+        {scope.status === "pending" || scope.status === "clarifying" ? (
+          <p className="disc-view-status" role="status">正在分析原始需求，生成可追溯的范围草稿…</p>
+        ) : (
+          <ScopeItems scope={scope} />
+        )}
+
+        <RequirementReportView report={report} />
+      </div>
 
       {scope.status === "failed" && (
         <div className="disc-scope-warning" role="alert">
           本次澄清失败，已保留你的输入和上一版内容。{scope.error ? ` ${scope.error}` : ""}
         </div>
       )}
-
-      <RequirementReportView report={report} />
 
       {!adopted && (
         <form className="disc-scope-revise" onSubmit={(event) => {
@@ -254,7 +306,7 @@ export function RequirementScopePanel({
           <label htmlFor="disc-scope-feedback">用自然语言修改范围</label>
           <textarea
             id="disc-scope-feedback"
-            rows={3}
+            rows={2}
             maxLength={2000}
             value={feedback}
             disabled={busy || submitting || scope.status === "clarifying"}

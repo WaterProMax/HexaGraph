@@ -1785,12 +1785,28 @@
   min-height: clamp(600px, calc(100vh - 190px), 920px);
 }
 
+.shell .ws-page:has(.disc-scope-panel) .disc-layout {
+  height: clamp(640px, calc(100vh - 168px), 960px);
+}
+
+.shell .ws-page:has(.disc-scope-panel) .disc-side {
+  align-self: start;
+}
+
 :is(.ws, .ws-page) .disc-side {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 12px;
   min-width: 0;
+}
+
+:is(.ws, .ws-page) .disc-side:has(.disc-score-panel) {
+  align-self: start;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 132px);
+  overflow: auto;
 }
 
 :is(.ws, .ws-page) .disc-conversation {
@@ -1801,6 +1817,13 @@
   border-radius: var(--glass-radius-panel);
   background: var(--glass-surface);
   box-shadow: var(--glass-shadow);
+}
+
+:is(.ws, .ws-page) .disc-conversation:has(.disc-scope-panel) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
 :is(.ws, .ws-page) .disc-conversation:has(.disc-design-history) {
@@ -2148,6 +2171,7 @@
 :is(.ws, .ws-page) .disc-tag.is-accent { background: #e3efff; color: #0054b8; }
 :is(.ws, .ws-page) .disc-tag.is-muted { background: #ebf1f6; color: #466079; }
 :is(.ws, .ws-page) .disc-tag.is-over { background: #fde4e6; color: #9b1c27; }
+:is(.ws, .ws-page) .disc-tag.is-warn { background: #fff1d6; color: #7a4d00; }
 
 :is(.ws, .ws-page) .disc-badge.is-warn {
   padding: 1px 8px;
@@ -2298,6 +2322,16 @@
   font-family: var(--font-mono);
 }
 :is(.ws, .ws-page) .disc-score-average { color: var(--glass-ink); font-weight: 650; }
+
+:is(.ws, .ws-page) .disc-quorum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--glass-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 
 :is(.ws, .ws-page) .disc-gap {
   display: flex;
@@ -4752,44 +4786,84 @@
   white-space: nowrap;
 }
 
-/* Requirement-scope preview: reuse the existing Ice Glass tokens and controls. */
-.ws .disc-scope-panel {
+/* Requirement-scope preview: one scrolling list, actions pinned below it. */
+:is(.ws, .ws-page) .disc-scope-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: 12px;
+  min-height: 0;
+  margin: 0 16px 16px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--glass-ink);
+}
+:is(.ws, .ws-page) .disc-scope-scroll {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  flex: 1 1 auto;
   min-height: 0;
-  margin: 12px;
-  padding: 16px;
   overflow: auto;
-  color: var(--glass-text);
+  padding-right: 2px;
 }
-.ws .disc-scope-panel-head,
-.ws .disc-scope-item-head,
-.ws .disc-scope-actions,
-.ws .disc-requirement-report-head {
+:is(.ws, .ws-page) .disc-scope-panel-head,
+:is(.ws, .ws-page) .disc-scope-item-head,
+:is(.ws, .ws-page) .disc-scope-actions,
+:is(.ws, .ws-page) .disc-requirement-report-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
 }
-.ws .disc-scope-panel-head h2 { margin: 0 0 4px; font-size: 16px; }
-.ws .disc-scope-panel-head p { margin: 0; color: var(--glass-muted); font-size: 12px; }
-.ws .disc-scope-original { font-size: 12px; color: var(--glass-muted); }
-.ws .disc-scope-original summary { cursor: pointer; color: var(--glass-text); }
-.ws .disc-scope-original p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ws .disc-scope-diff,
-.ws .disc-scope-warning {
+:is(.ws, .ws-page) .disc-scope-panel-head { flex: none; align-items: flex-start; }
+:is(.ws, .ws-page) .disc-scope-panel-head h2 { margin: 0; font-size: 16px; }
+:is(.ws, .ws-page) .disc-scope-original {
+  flex: none;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--glass-secondary);
+  font-size: 13px;
+}
+:is(.ws, .ws-page) .disc-scope-original summary {
+  cursor: pointer;
+  padding: 8px 12px;
+  color: var(--glass-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+:is(.ws, .ws-page) .disc-scope-original-body {
+  display: grid;
+  gap: 8px;
+  max-height: 12rem;
+  margin: 0 12px 10px;
+  padding: 0 2px 0 10px;
+  overflow: auto;
+  border-left: 2px solid rgba(0, 136, 255, 0.45);
+}
+:is(.ws, .ws-page) .disc-scope-original p {
+  margin: 0;
+  max-width: 68ch;
+  line-height: 1.65;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.ws, .ws-page) .disc-scope-diff,
+:is(.ws, .ws-page) .disc-scope-warning {
   padding: 8px 10px;
   border-radius: 10px;
   background: rgba(0, 102, 250, 0.07);
   font-size: 12px;
+  line-height: 1.5;
 }
-.ws .disc-scope-warning { background: rgba(220, 130, 30, 0.1); color: #8a4c00; }
-.ws .disc-scope-items { display: grid; gap: 10px; }
-.ws .disc-scope-group { display: grid; gap: 8px; }
-.ws .disc-scope-group + .disc-scope-group { margin-top: 4px; }
-.ws .disc-scope-group-title {
+:is(.ws, .ws-page) .disc-scope-warning { flex: none; background: rgba(220, 130, 30, 0.1); color: #8a4c00; }
+:is(.ws, .ws-page) .disc-scope-items { display: grid; gap: 14px; }
+:is(.ws, .ws-page) .disc-scope-group { display: grid; gap: 8px; }
+:is(.ws, .ws-page) .disc-scope-group-title {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -4798,62 +4872,152 @@
   font-size: 12px;
   font-weight: 650;
 }
-.ws .disc-scope-group-title span {
+:is(.ws, .ws-page) .disc-scope-group-title span {
   min-width: 18px;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 999px;
   background: rgba(100, 130, 155, 0.14);
-  color: var(--glass-text);
+  color: var(--glass-ink);
   font-size: 10px;
+  line-height: 16px;
   text-align: center;
 }
-.ws .disc-scope-item {
-  padding: 12px;
+:is(.ws, .ws-page) .disc-scope-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
   border: 1px solid rgba(100, 130, 155, 0.18);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.32);
+  border-left-width: 3px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.62);
 }
-.ws .disc-scope-item.is-a,
-.ws .disc-scope-item.is-q { border-style: dashed; }
-.ws .disc-scope-kind { font-weight: 650; font-size: 12px; }
-.ws .disc-scope-text { margin: 8px 0; line-height: 1.55; white-space: pre-wrap; }
-.ws .disc-scope-source,
-.ws .disc-scope-reason { margin: 4px 0; color: var(--glass-muted); font-size: 11px; overflow-wrap: anywhere; }
-.ws .disc-scope-conditions { margin: 8px 0 0; padding-left: 18px; color: var(--glass-muted); font-size: 11px; }
-.ws .disc-scope-conditions li { margin-top: 4px; }
-.ws .disc-scope-conditions span { margin-right: 6px; color: var(--glass-text); font-weight: 600; }
-.ws .disc-scope-revise { display: grid; gap: 8px; }
-.ws .disc-scope-revise label { font-size: 12px; font-weight: 600; }
-.ws .disc-scope-revise textarea {
+:is(.ws, .ws-page) .disc-scope-item.is-r { border-left-color: #0088ff; }
+:is(.ws, .ws-page) .disc-scope-item.is-x { border-left-color: #d98a1c; }
+:is(.ws, .ws-page) .disc-scope-item.is-a,
+:is(.ws, .ws-page) .disc-scope-item.is-q { border-left-style: dashed; border-left-color: #7d93a6; }
+:is(.ws, .ws-page) .disc-scope-item-head { justify-content: flex-start; }
+:is(.ws, .ws-page) .disc-scope-kind {
+  font-weight: 650;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+:is(.ws, .ws-page) .disc-scope-kind-name { color: var(--glass-muted); font-size: 11px; }
+:is(.ws, .ws-page) .disc-scope-item-head .disc-tag { margin-left: auto; }
+:is(.ws, .ws-page) .disc-scope-text {
+  margin: 0;
+  color: var(--glass-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+:is(.ws, .ws-page) .disc-scope-source,
+:is(.ws, .ws-page) .disc-scope-reason,
+:is(.ws, .ws-page) .disc-scope-resolution {
+  margin: 0;
+  color: var(--glass-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+:is(.ws, .ws-page) .disc-scope-conditions {
+  display: grid;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 8px 10px;
+  list-style: none;
+  border-radius: 10px;
+  background: rgba(0, 102, 250, 0.06);
+  color: var(--glass-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+:is(.ws, .ws-page) .disc-scope-conditions li { margin: 0; }
+:is(.ws, .ws-page) .disc-scope-conditions span {
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--glass-ink);
+  font-weight: 650;
+}
+:is(.ws, .ws-page) .disc-scope-revise {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid rgba(100, 130, 155, 0.18);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.72);
+}
+:is(.ws, .ws-page) .disc-scope-revise label { font-size: 12px; font-weight: 650; }
+:is(.ws, .ws-page) .disc-scope-revise textarea {
   box-sizing: border-box;
   width: 100%;
+  min-height: 44px;
   resize: vertical;
-  border: 1px solid rgba(100, 130, 155, 0.25);
-  border-radius: 10px;
-  padding: 10px;
-  background: rgba(255, 255, 255, 0.46);
-  color: var(--glass-text);
+  border: 1px solid rgba(100, 130, 155, 0.28);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fff;
+  color: var(--glass-ink);
   font: inherit;
+  line-height: 1.5;
 }
-.ws .disc-scope-actions { justify-content: flex-end; }
-.ws .disc-requirement-report {
-  margin: 10px 0;
-  padding: 10px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.28);
-  font-size: 11px;
+:is(.ws, .ws-page) .disc-scope-revise textarea:focus-visible {
+  outline: 2px solid var(--glass-accent);
+  outline-offset: 1px;
 }
-.ws .disc-requirement-report-list { margin: 8px 0 0; padding: 0; list-style: none; }
-.ws .disc-requirement-report-list > li { padding: 8px 0; border-top: 1px solid rgba(100, 130, 155, 0.14); }
-.ws .disc-requirement-report-list > li > div { display: flex; gap: 6px; align-items: flex-start; }
-.ws .disc-requirement-report-list > li > .disc-tag { float: right; margin-top: -20px; }
-.ws .disc-requirement-report-list p { margin: 5px 0 0; color: var(--glass-muted); }
-.ws .disc-requirement-report-list blockquote { margin: 6px 0 0; padding-left: 8px; border-left: 2px solid rgba(0, 102, 250, 0.25); color: var(--glass-muted); overflow-wrap: anywhere; }
-.ws .disc-scope-decisions { margin-top: 8px; color: #8a4c00; }
-.ws .disc-scope-decisions ul { margin-bottom: 0; }
+:is(.ws, .ws-page) .disc-scope-actions { justify-content: flex-end; }
+:is(.ws, .ws-page) .disc-requirement-report {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+}
+:is(.ws, .ws-page) .disc-requirement-report.is-compact {
+  max-height: 220px;
+  overflow: auto;
+}
+:is(.ws, .ws-page) .disc-requirement-report-list { margin: 8px 0 0; padding: 0; list-style: none; }
+:is(.ws, .ws-page) .disc-requirement-report-list > li { padding: 8px 0; border-top: 1px solid rgba(100, 130, 155, 0.14); }
+:is(.ws, .ws-page) .disc-requirement-report-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+}
+:is(.ws, .ws-page) .disc-requirement-report-row .disc-scope-kind { white-space: nowrap; }
+:is(.ws, .ws-page) .disc-requirement-report-text {
+  min-width: 0;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+:is(.ws, .ws-page) .disc-requirement-report.is-compact .disc-requirement-report-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+:is(.ws, .ws-page) .disc-requirement-report-list p { margin: 4px 0 0; color: var(--glass-muted); line-height: 1.5; overflow-wrap: break-word; }
+:is(.ws, .ws-page) .disc-requirement-report.is-compact .disc-requirement-report-list p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+:is(.ws, .ws-page) .disc-requirement-report-list blockquote {
+  margin: 6px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid rgba(0, 102, 250, 0.25);
+  color: var(--glass-muted);
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+:is(.ws, .ws-page) .disc-scope-decisions { margin-top: 8px; color: #8a4c00; }
+:is(.ws, .ws-page) .disc-scope-decisions ul { margin-bottom: 0; }
 @media (max-width: 900px) {
-  .ws .disc-scope-panel { margin: 8px; padding: 12px; }
-  .ws .disc-scope-actions { justify-content: stretch; }
-  .ws .disc-scope-actions .disc-btn { flex: 1 1 160px; }
+  :is(.ws, .ws-page) .disc-scope-panel { margin: 0 12px 12px; }
+  :is(.ws, .ws-page) .disc-scope-actions { justify-content: stretch; }
+  :is(.ws, .ws-page) .disc-scope-actions .disc-btn { flex: 1 1 160px; }
 }
 

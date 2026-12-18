@@ -585,7 +585,7 @@ export function DiscussionView({
               onStarted={refresh}
             />
           )}
-          {canSupplement && (
+          {canSupplement && stage !== "scope" && (
             <form className="disc-composer disc-supplement" onSubmit={async (event) => {
               event.preventDefault();
               const value = supplement.trim();
