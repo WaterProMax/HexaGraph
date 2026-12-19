@@ -2460,6 +2460,44 @@ async def _run_reviews(bench, run, record, state, prompts, reviewers, spec, desi
     plan_version = int(state["current_plan_version"])
     task_by_code = {task.code: task for task in graph.tasks}
     review_results = dict(state.get("reviews") or {})
+    assignments = [item.model_dump() for item in packages_output.assignments]
+    verification_rows = [item.model_dump() for item in strategy.verification]
+    package_verification = {
+        assignment["package_code"]: verification_context(
+            assignment["package_code"], assignments, verification_rows, acceptance_index
+        )
+        for assignment in assignments
+    }
+    current_bindings: dict[str, list[dict[str, Any]]] = {}
+    for package in packages_output.work_packages:
+        record_pkg = (state.get("packages") or {}).get(package.code) or {}
+        bindings_output = (((record_pkg.get("substages") or {}).get("05B") or {}).get("output") or {})
+        rows = bindings_output.get("bindings") if isinstance(bindings_output, dict) else []
+        current_bindings[package.code] = copy.deepcopy(list(rows or []))
+    baseline_files = {
+        item for item in (repository_evidence.get("files") or []) if canonical_file(item)
+    } if repository_evidence.get("authorized") is True else set()
+    review_command_context = dict(command_context)
+    review_command_context["placeholder_files"] = sorted(
+        set(command_context.get("placeholder_files") or []) | _placeholders(repository_evidence)
+    )
+    task_verification: dict[str, dict[str, Any]] = {}
+    available_files_by_task: dict[str, list[str]] = {}
+    command_candidates_by_task: dict[str, list[list[str]]] = {}
+    for task in graph.tasks:
+        annotation = annotations.get(task.code) or {}
+        package_code = str(task.parent or "")
+        local_code = str(annotation.get("local_code") or "")
+        if not package_code or not local_code:
+            continue
+        task_rows = [{
+            "task_code": task.code,
+            "acceptance_indexes": annotation.get("acceptance_indexes") or [],
+        }]
+        task_verification.update(task_verification_context(task_rows, package_verification.get(package_code) or {}))
+        bindings = current_bindings.get(package_code) or []
+        available_files_by_task[task.code] = sorted(files_available_at_completion(local_code, bindings, baseline_files))
+        command_candidates_by_task[task.code] = _task_commands(local_code, bindings, baseline_files, review_command_context)
     coros = {}
     for role_key, stage_code, schema_cls, validator in (
         ("product", "06", ProductReviewOutput, v2.validate_product_review),
@@ -2483,6 +2521,11 @@ async def _run_reviews(bench, run, record, state, prompts, reviewers, spec, desi
             command_context=command_context,
         )
         material["task_annotations"] = annotations
+        material["verification_context"] = copy.deepcopy(package_verification)
+        material["task_verification_context"] = copy.deepcopy(task_verification)
+        material["bindings_by_package"] = copy.deepcopy(current_bindings)
+        material["available_files_by_task"] = copy.deepcopy(available_files_by_task)
+        material["command_candidates_by_task"] = copy.deepcopy(command_candidates_by_task)
         if state.get("behavior_requirements"):
             material["behavior_requirements"] = state["behavior_requirements"]
         if state.get("evidence_note"):

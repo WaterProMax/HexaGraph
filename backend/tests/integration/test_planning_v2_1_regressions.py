@@ -775,3 +775,277 @@ async def test_c05_repair_reuses_w1_w3_and_gate_requires_fresh_dual_review(tmp_p
     manifest["06"]["sha256"] = "1" * 64
     with pytest.raises(v2.ValidationFailed, match="提示词版本 06"):
         v2.validate_plan_gate_for_approval(run, gate)
+
+
+def _generic_repair(provider, material: dict) -> dict:
+    result = _repair_callable(provider, material)
+    opinion_ids = sorted((material.get("review_opinions") or {}).keys())
+    assert opinion_ids
+    result["resolutions"] = [
+        {
+            "opinion_id": opinion_id,
+            "disposition": "拟修复",
+            "rationale": "补齐 W2-01 保存提示与页面重新打开读取证据，保留既有成功提示",
+            "evidence": "W1/W3 保持不变",
+        }
+        for opinion_id in opinion_ids
+    ]
+    result["rechecks"] = [
+        {
+            "opinion_id": opinion_id,
+            "check": "复查 W2-01 描述/done 与验收断言同时覆盖保存成功提示和重新打开读取",
+            "expected": "测试在缺少页面重开读取或丢失保存成功提示时失败",
+        }
+        for opinion_id in opinion_ids
+    ]
+    return result
+
+
+@pytest.mark.asyncio
+async def test_review_distinguishes_reload_from_module_reread(tmp_path) -> None:
+    case = _cases().scenarios()["C05"]
+    spec = SpecDoc.model_validate(case["spec"])
+    design = DesignDoc.model_validate(case["design"])
+
+    def responses_for(mode: str) -> dict:
+        adapted = _adapted_responses(case)
+        task = adapted["planning_v2_intents:W2"][0]["tasks"][0]
+        task["description"] = "仅在同一内存实例重新读取刚保存的记录，不重新打开页面或验证持久化"
+        task["done"] = "同一内存实例重读返回保存值；页面重新打开未验证"
+        check = adapted["planning_v2_acceptance:W2"][0]["checks"][0]["acceptance"][0]
+        check["pass_criteria"] = "断言同一内存实例重新读取到保存记录，保留保存成功提示，不验证页面重新打开"
+        product_v1 = copy.deepcopy(case["controlled"]["product_review"][0])
+        product_v1["findings"][0]["counterexample"] = (
+            "W2-01 只在同一内存实例重读；页面重新打开后读不到真实持久化数据时测试仍会通过。"
+        )
+        product_v1["findings"][0]["minimal_fix"] = (
+            "W2-01 增加保存后重新打开页面读取真实记录，同时保留保存成功提示断言。"
+        )
+        technical_v1 = copy.deepcopy(case["controlled"]["technical_review"][0])
+        if mode == "product":
+            technical_v1 = _pass_review_versions(technical_v1, 1)
+        else:
+            product_v1 = _pass_review_versions(product_v1, 1)
+            technical_v1["plan_version"] = 1
+            technical_v1["verdict"] = "revise"
+            technical_v1["findings"] = [
+                {
+                    "id": "TR-001",
+                    "severity": "blocking",
+                    "source": "W2-01 的验证证据与页面重开要求不一致",
+                    "task_codes": ["W2-01"],
+                    "failure_condition": "实现只做同一内存实例重读，页面重新打开后读不到持久化数据时测试仍通过",
+                    "impact": "页面重新打开读取新值的验收未被自动化断言证明",
+                    "minimal_fix": "W2-01 驱动页面重新打开读取同一持久化存储，并保留保存成功提示断言",
+                    "recheck": "移除页面重新打开读取或持久化断言后测试必须失败",
+                }
+            ]
+        product_v2 = _pass_review_versions(product_v1, 2)
+        technical_v2 = _pass_review_versions(technical_v1, 2)
+        adapted["planning_v2_06_product"] = [product_v1, product_v2]
+        adapted["planning_v2_07_technical"] = [technical_v1, technical_v2]
+        adapted["planning_v2_repair"] = [_generic_repair]
+        adapted["planning_v2_patch:W2"] = [_patch_callable]
+        return adapted
+
+    for mode in ("product", "technical"):
+        folder = tmp_path / mode
+        folder.mkdir()
+        app, bench, provider = _app(folder, responses_for(mode))
+        _client, session, run = await _seed_planning_v2(
+            app, bench, spec=spec.model_dump(), design=design.model_dump()
+        )
+        await discussion_planning.set_planning_protocol(bench, session, "2.1")
+        await discussion_planning.prepare_run(bench, session)
+        state = run.artifacts["planning_v2"]
+        assert state["status"] == "passed", state.get("errors") or state.get("message")
+        assert state["current_plan_version"] == 2
+        assert not run.tasks
+        plan_gates = [gate for gate in run.gates if gate.get("kind") == "PLAN基线确认"]
+        assert [((gate.get("payload") or {}).get("plan_version")) for gate in plan_gates] == [2]
+        assert all(gate.get("status") == "pending" for gate in plan_gates)
+        calls = [(item["operation"], item["material"]) for item in provider.seen]
+        reviews_v1 = {
+            op: material
+            for op, material in calls
+            if op in ("planning_v2_06_product", "planning_v2_07_technical")
+            and material.get("plan_version") == 1
+        }
+        reviews_v2 = {
+            op: material
+            for op, material in calls
+            if op in ("planning_v2_06_product", "planning_v2_07_technical")
+            and material.get("plan_version") == 2
+        }
+        assert set(reviews_v1) == {"planning_v2_06_product", "planning_v2_07_technical"}
+        assert set(reviews_v2) == {"planning_v2_06_product", "planning_v2_07_technical"}
+        v1_reviews = state["versions"]["1"]["reviews"]
+        if mode == "product":
+            assert v1_reviews["product"]["output"]["verdict"] == "revise"
+            assert v1_reviews["technical"]["output"]["verdict"] == "pass"
+        else:
+            assert v1_reviews["product"]["output"]["verdict"] == "pass"
+            assert v1_reviews["technical"]["output"]["verdict"] == "revise"
+        for material in list(reviews_v1.values()) + list(reviews_v2.values()):
+            acceptance = {row["index"]: row for row in material["acceptance_index"]}
+            assert "保存后页面显示成功提示" in acceptance["AC-001"]["text"]
+            assert "重新打开仍看到刚才保存的内容" in acceptance["AC-002"]["text"]
+            task = next(row for row in material["task_graph"]["tasks"] if row["code"] == "W2-01")
+            assert material["verification_context"]["W1"]["owned_indexes"] == ["AC-001", "AC-002"]
+            assert material["verification_context"]["W2"]["owned_indexes"] == []
+            assert material["verification_context"]["W2"]["supporting_indexes"] == ["AC-001", "AC-002"]
+            assert material["task_verification_context"]["W2-01"] == {
+                "related_indexes": ["AC-001", "AC-002"],
+                "owned_indexes": [],
+                "supporting_indexes": ["AC-001", "AC-002"],
+            }
+            assert "重新打开读取到刚才保存的内容" in material["verification_context"]["W2"]["verification_by_index"]["AC-002"][0]["expected_result"]
+            assert task["description"]
+        for material in reviews_v1.values():
+            task = next(row for row in material["task_graph"]["tasks"] if row["code"] == "W2-01")
+            assert "同一内存实例" in task["description"]
+            assert "不验证页面重新打开" in task["acceptance"][0]["pass_criteria"]
+            assert "同一内存实例" in material["task_annotations"]["W2-01"]["done"]
+        for material in reviews_v2.values():
+            behavior = material["behavior_requirements"]["W2-01"]
+            assert "保存成功" in str(behavior["previous_acceptance"])
+            assert "重新打开" in str(behavior["changes"])
+            task = next(row for row in material["task_graph"]["tasks"] if row["code"] == "W2-01")
+            assert "重新打开" in task["description"]
+            criteria = task["acceptance"][0]["pass_criteria"]
+            assert "保存成功提示" in criteria and "重新打开" in criteria
+            assert "重新打开" in material["task_annotations"]["W2-01"]["done"]
+            assert "tests/test_record.py" in material["available_files_by_task"]["W2-01"]
+            assert any(
+                "tests/test_record.py" in part
+                for command in material["command_candidates_by_task"]["W2-01"]
+                for part in command
+            )
+
+
+@pytest.mark.asyncio
+async def test_repair_recomputes_verification_for_current_binding(tmp_path) -> None:
+    case = _cases().scenarios()["C05"]
+    spec = SpecDoc.model_validate(case["spec"])
+    design = DesignDoc.model_validate(case["design"])
+    old_path = "tests/test_record.py"
+    new_path = "tests/test_record_reopen.py"
+    adapted = _adapted_responses(case)
+    product_v1 = copy.deepcopy(case["controlled"]["product_review"][0])
+    technical_v1 = _pass_review_versions(case["controlled"]["technical_review"][0], 1)
+    adapted["planning_v2_06_product"] = [product_v1, _pass_review_versions(product_v1, 2)]
+    adapted["planning_v2_07_technical"] = [technical_v1, _pass_review_versions(technical_v1, 2)]
+
+    def repair(provider, material: dict) -> dict:
+        changes = []
+        for substage, requirement in (
+            ("05B", f"把 W2-01 的测试输出从 {old_path} 改为 {new_path}，保留 W1 消费关系"),
+            ("05C", f"把 W2-01 验收命令改为 {new_path}，同时保留保存成功提示和页面重新打开读取"),
+        ):
+            grant = next(
+                row
+                for row in material["target_catalog"]
+                if row["package"] == "W2" and row["substage"] == substage and row["object_id"] == "W2-01"
+            )
+            changes.append(
+                {
+                    "target_id": grant["target_id"],
+                    "object_id": grant["object_id"],
+                    "original_issue": "W2-01 验收入口与重新打开验证不一致",
+                    "change_requirement": requirement,
+                    "must_keep": ["保留 C1", "保留 W1", "保留 W3", "保留保存成功提示"],
+                }
+            )
+        return {
+            "base_version": 1,
+            "status": "ready",
+            "resolutions": [
+                {
+                    "opinion_id": "PR-001",
+                    "disposition": "拟修复",
+                    "rationale": "绑定改到新的重开测试入口并同步更新验收命令",
+                    "evidence": "W1/W3 证据保持不变",
+                }
+            ],
+            "changes": changes,
+            "rechecks": [
+                {
+                    "opinion_id": "PR-001",
+                    "check": "复查 W2-01 当前绑定和验收命令",
+                    "expected": "只使用新的重开测试入口且同时保留保存成功提示",
+                }
+            ],
+            "blockers": [],
+        }
+
+    def patch(provider, material: dict) -> dict:
+        if material["substage"] == "05B":
+            replacements = {"write_set": [new_path], "outputs": [new_path]}
+        else:
+            acceptance = copy.deepcopy(material["base_row"]["acceptance"])
+            acceptance[0]["cmd"] = ["python", "-m", "pytest", "-q", new_path]
+            acceptance[0]["pass_criteria"] = "断言页面先出现保存成功提示，并在重新打开后读取到刚才保存的内容"
+            replacements = {"acceptance": acceptance}
+        return {
+            "base_version": material["base_version"],
+            "target_id": material["target_id"],
+            "base_digest": material["base_digest"],
+            "replacements": replacements,
+        }
+
+    adapted["planning_v2_repair"] = [repair]
+    adapted["planning_v2_patch:W2"] = [patch]
+    app, bench, provider = _app(tmp_path, adapted)
+    _client, session, run = await _seed_planning_v2(
+        app, bench, spec=spec.model_dump(), design=design.model_dump()
+    )
+    await discussion_planning.set_planning_protocol(bench, session, "2.1")
+    await discussion_planning.prepare_run(bench, session)
+    state = run.artifacts["planning_v2"]
+    assert state["status"] == "passed", state.get("errors") or state.get("message")
+    assert state["current_plan_version"] == 2
+    assert not run.tasks
+    gate = run.gates[-1]
+    assert gate["kind"] == "PLAN基线确认" and gate["status"] == "pending"
+    calls = [(item["operation"], item["material"]) for item in provider.seen]
+    patch_calls = [material for operation, material in calls if operation == "planning_v2_patch:W2"]
+    assert [material["substage"] for material in patch_calls] == ["05B", "05C"]
+    choices = patch_calls[1]
+    assert old_path not in choices["available_files"]
+    assert new_path in choices["available_files"]
+    assert ["python", "-m", "pytest", "-q", new_path] in choices["command_candidates"]
+    reviews = [
+        material
+        for operation, material in calls
+        if operation in ("planning_v2_06_product", "planning_v2_07_technical")
+        and material.get("plan_version") == 2
+    ]
+    assert len(reviews) == 2
+    for material in reviews:
+        assert old_path not in material["available_files_by_task"]["W2-01"]
+        assert new_path in material["available_files_by_task"]["W2-01"]
+        assert ["python", "-m", "pytest", "-q", new_path] in material["command_candidates_by_task"]["W2-01"]
+        assert not any(
+            old_path in str(part)
+            for command in material["command_candidates_by_task"]["W2-01"]
+            for part in command
+        )
+        task = next(row for row in material["task_graph"]["tasks"] if row["code"] == "W2-01")
+        assert new_path in task["outputs"] and old_path not in task["outputs"]
+
+    snapshot = snapshot_from_controlled(
+        _controlled_source(case),
+        design=design,
+        acceptance_index=_acceptance_index(),
+        salt="atomic-binding",
+    )
+    before = copy.deepcopy(snapshot)
+    items = [
+        (grant, patch(None, dict(grant, base_version=1)))
+        for grant in snapshot["catalog"]
+        if grant["package"] == "W2" and grant["substage"] in ("05B", "05C")
+    ]
+    assert len(items) == 2 and apply_patches(snapshot, items)["ok"]
+    items[1][1]["base_digest"] = "0" * 64
+    stale = apply_patches(snapshot, items)
+    assert stale["ok"] is False and stale["snapshot"] == before
