@@ -24,6 +24,7 @@ type DesignRunSnapshot = {
 };
 
 export type DiscussionDesignProps = {
+  planning?: { planning_version: 2; planning_protocol: "2.1" };
   sessionId: string;
   actorBotId: string;
   runIdHint: string;
@@ -77,6 +78,7 @@ function snapshotAttempt(snapshot: DesignRunSnapshot): number {
 
 /** Stage-5 controller: POST /design is always called, including when workflow already has a run id. */
 export function DiscussionDesign({
+  planning,
   sessionId,
   actorBotId,
   runIdHint,
@@ -124,7 +126,9 @@ export function DiscussionDesign({
       try {
         // The server, not runIdHint, decides whether an existing run is active,
         // complete, failed, or retryable. A plain reload never interrupts it.
-        const result = await api.designDiscussion(sessionId, actorBotId);
+        const result = planning
+          ? await api.designDiscussion(sessionId, actorBotId, planning)
+          : await api.designDiscussion(sessionId, actorBotId);
         if (!result?.run_id) throw new Error("后端未返回设计运行，请重试。");
         if (!active || epoch !== epochRef.current) return;
         latestAttemptRef.current = Math.max(latestAttemptRef.current, result.attempt || 0);
@@ -198,7 +202,7 @@ export function DiscussionDesign({
     setRequestError("");
     setPollError("");
     try {
-      const result = await api.designDiscussion(sessionId, actorBotId, { retry: true });
+      const result = await api.designDiscussion(sessionId, actorBotId, { retry: true, ...planning });
       if (!result?.run_id) throw new Error("后端未返回设计运行，请重试。");
       // Invalidate old load/poll responses only after the server accepted the new
       // attempt. A failed POST leaves any existing healthy polling untouched.

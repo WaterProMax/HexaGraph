@@ -7,6 +7,16 @@ import {
 
 const BASE = "/api";
 
+type PlanningOptions = { planning_version?: 2; planning_protocol?: "2.1" };
+
+function planningFields(options: PlanningOptions) {
+  if (options.planning_version === undefined && options.planning_protocol === undefined) return undefined;
+  if (options.planning_version !== 2 || options.planning_protocol !== "2.1") {
+    throw new Error("请选择完整的规划版本和协议");
+  }
+  return { planning_version: options.planning_version, planning_protocol: options.planning_protocol };
+}
+
 export class ApiError extends Error {
   status: number;
   category?: string;
@@ -415,7 +425,7 @@ export const api = {
   designDiscussion: (
     sessionId: string,
     botId: string,
-    options: { retry?: boolean } = {},
+    options: PlanningOptions & { retry?: boolean } = {},
   ): Promise<{
     run_id: string;
     status: import("./types").DiscussionDesignProgress["status"];
@@ -425,12 +435,13 @@ export const api = {
     req(`/discussion-sessions/${sessionId}/design`, {
       method: "POST",
       headers: botHeader(botId),
-      body: JSON.stringify({ retry: options.retry === true }),
+      body: JSON.stringify({ retry: options.retry === true, ...planningFields(options) }),
     }),
-  planDiscussion: (sessionId: string, botId: string): Promise<{ run_id: string }> =>
+  planDiscussion: (sessionId: string, botId: string, options: PlanningOptions = {}): Promise<{ run_id: string }> =>
     req(`/discussion-sessions/${sessionId}/plan`, {
       method: "POST",
       headers: botHeader(botId),
+      body: JSON.stringify(planningFields(options)),
     }),
   getRepositoryAnalysisAuthorization: (
     sessionId: string,

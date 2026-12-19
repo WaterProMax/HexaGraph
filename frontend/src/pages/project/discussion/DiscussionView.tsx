@@ -78,7 +78,10 @@ function classifyControlError(err: unknown): { text: string; refresh: boolean } 
 
 type PlanStatus = "running" | "failed" | "ready";
 
-function DiscussionPlan({ sessionId, actorBotId, workflow, onStatusChange }: {
+const V21 = { planning_version: 2, planning_protocol: "2.1" } as const;
+
+function DiscussionPlan({ sessionId, actorBotId, workflow, planning, onStatusChange }: {
+  planning?: typeof V21;
   sessionId: string;
   actorBotId: string;
   workflow?: DiscussionWorkflow;
@@ -119,7 +122,7 @@ function DiscussionPlan({ sessionId, actorBotId, workflow, onStatusChange }: {
           return;
         }
         // Older sessions without a linked design run retain their legacy entry.
-        const plan = await api.planDiscussion(sessionId, actorBotId);
+        const plan = await api.planDiscussion(sessionId, actorBotId, planning);
         if (!plan?.run_id) throw new Error("后端未返回任务计划，请重试。");
         if (active) {
           setResult({ runId: plan.run_id, error: "", state: "ready" });
@@ -140,7 +143,7 @@ function DiscussionPlan({ sessionId, actorBotId, workflow, onStatusChange }: {
     setResult(null);
     statusRef.current("running");
     try {
-      await api.planDiscussion(sessionId, actorBotId);
+      await api.planDiscussion(sessionId, actorBotId, planning);
       setAttempt((previous) => previous + 1);
     } catch (err) {
       setResult({ runId: existingRunId, error: actionErrorText(err), state: "failed" });
@@ -208,6 +211,10 @@ export function DiscussionView({
   const synthesisStage = deriveSynthesisStage(session);
   const controlFlags = discussionControlFlags(session, actorBotId);
   const activeSessionId = session?.session_id ?? "";
+  const [v21Session, setV21Session] = useState("");
+  const protocol = (session as { planning_protocol?: string } | null)?.planning_protocol;
+  const canChoose = controlFlags.canControl && !protocol && !session?.workflow?.run_id;
+  const planning = protocol === "2.1" || (canChoose && v21Session === activeSessionId) ? V21 : undefined;
 
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [specOpen, setSpecOpen] = useState(false);
@@ -532,6 +539,7 @@ export function DiscussionView({
           {stage === "design" && !designHistoryOpen ? (
             <DiscussionDesign
               key={sessionId}
+              planning={planning}
               sessionId={sessionId}
               actorBotId={actorBotId}
               runIdHint={session?.workflow?.run_id || ""}
@@ -632,6 +640,20 @@ export function DiscussionView({
             planFailed={planState?.sessionId === sessionId && planState.status === "failed"}
             designStatus={designStatus}
           />
+          {session && canChoose && session.status !== "approved" && stage !== "terminated" && (
+            <label className="disc-spec-summary glass-panel">
+              规划协议
+              <select
+                aria-label="规划协议"
+                value={planning ? "2.1" : ""}
+                onChange={(event) => setV21Session(event.target.value === "2.1" ? sessionId : "")}
+              >
+                <option value="">默认（沿用会话版本）</option>
+                <option value="2.1">V2.1</option>
+              </select>
+              <small>请在批准需求规格前选择，进入设计后不可切换。</small>
+            </label>
+          )}
           {session && CHAT_STAGES.includes(stage) && (
             <>
               {stage === "terminated" && (
@@ -692,6 +714,7 @@ export function DiscussionView({
                 </button>
                 <DiscussionPlan
                   key={sessionId}
+                  planning={planning}
                   sessionId={sessionId}
                   actorBotId={actorBotId}
                   workflow={session?.workflow}
