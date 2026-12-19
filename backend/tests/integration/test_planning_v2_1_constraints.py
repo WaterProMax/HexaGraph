@@ -60,6 +60,64 @@ def test_check_feedback_preserves_siblings():
     assert planner._route_upstream(state, result, {"validation_retries": 1})["stop"]
 
 
+def test_template_requires_authorized_unchanged_content(tmp_path):
+    path = "tests/test_smoke.py"
+    file = tmp_path / path
+    file.parent.mkdir()
+    file.write_text(planner.v2.load_profile()["initial_files"][path])
+    evidence = dict(planner.v2.source_evidence(tmp_path), authorized=True)
+    assert planner._placeholders(evidence) == {path}
+    assert planner._placeholders(dict(evidence, evidence=[])) == {path}
+    assert not planner._placeholders(dict(evidence, authorized=False))
+    context = dict(POLICY, placeholder_files=[path])
+    assert not planner._task_commands("L1", ROWS, {path}, context)
+    assert planner._task_commands("L1", [dict(ROWS[0], write_set=[path])], {path}, context)
+    file.write_text("def test_sum():\n    assert sum([1, 2]) == 3\n")
+    assert not planner._placeholders(dict(planner.v2.source_evidence(tmp_path), authorized=True))
+
+
+@pytest.mark.parametrize("cmd,reason", [
+    (["pytest", "-q"], "占位"),
+    (["pytest tests/test_smoke.py"], "占位"),
+    (["node", "-e", "0"], "内联"),
+])
+def test_check_rejects_unproven_business_commands(cmd, reason):
+    smoke = "tests/test_smoke.py"
+    check = dict(cmd=cmd, pass_criteria="断言重开后仍能读取保存的记录", from_criterion="AC-001")
+    errors = planner.check_errors(
+        package_code="W1", assigned=[dict(local_code="L1", acceptance_indexes=["AC-001"])],
+        bindings=ROWS[:1], checks=[dict(task_code="L1", acceptance=[check])], registry={},
+        acceptance_index=[dict(index="AC-001", text="重开后仍能读取保存的记录")],
+        baseline_files={smoke}, placeholders={smoke})
+    assert reason in str(errors)
+
+
+@pytest.mark.asyncio
+async def test_impossible_binding_never_invokes_checks(tmp_path, monkeypatch):
+    calls = []
+    invoke = planner._invoke_substage
+    policy = dict(planner.v2._command_context(), allowed_command_prefixes=[" ".join(COMMAND)])
+    monkeypatch.setattr(planner.v2, "_command_context", lambda: policy)
+
+    async def observe(**kwargs):
+        calls.append(kwargs["substage"])
+        return await invoke(**kwargs)
+
+    monkeypatch.setattr(planner, "_invoke_substage", observe)
+    adapted = planner.v21_controlled_payloads(dict(
+        understanding=protocol._understanding(), strategy=protocol._strategy(), packages=protocol._packages(),
+        tasks=protocol._task_outputs(), product_review=protocol._product_review(),
+        technical_review=protocol._technical_review()), design=protocol.DESIGN)
+    responses = {f"planning_v2_{key}": [value] * 3 for key, value in adapted.items()}
+    app, bench, _ = protocol._app(tmp_path, responses)
+    _, session, run = await protocol._seed_planning_v2(app, bench)
+    await protocol.discussion_planning.set_planning_protocol(bench, session, "2.1")
+    await protocol.discussion_planning.prepare_run(bench, session)
+    assert "05B" in calls and "05C" not in calls
+    assert "不可用" in str(run.artifacts["planning_v2"])
+    assert not run.tasks
+
+
 def test_binding_context_is_directional():
     artifact = dict(artifact_id="ART-001", provider_package="W1", consumer_packages=["W2"])
     for package, provide, consume in (("W1", ["ART-001"], []), ("W2", [], ["ART-001"]), ("W3", [], [])):
@@ -73,6 +131,12 @@ async def test_material_respects_authorization(tmp_path, monkeypatch):
     snapshot = planner.v2._build_planning_manifest_snapshot
     invoke = planner._invoke_substage
     captured = []
+    materials = []
+    call = planner.v2._call_stage
+
+    async def observe_stage(**kwargs):
+        materials.append(kwargs.get("material"))
+        return await call(**kwargs)
 
     async def with_files(*args, **kwargs):
         result = await snapshot(*args, **kwargs)
@@ -86,11 +150,13 @@ async def test_material_respects_authorization(tmp_path, monkeypatch):
         return result
 
     monkeypatch.setattr(planner.v2, "_build_planning_manifest_snapshot", with_files)
+    monkeypatch.setattr(planner.v2, "_call_stage", observe_stage)
     monkeypatch.setattr(planner, "_invoke_substage", observe)
     for authorized, path in [(False, "private.py"), (True, "tests/test_records.py"), (True, "tests/test_other.py")]:
         folder = tmp_path / str(len(captured))
         folder.mkdir()
         await protocol.test_explicit_v21_reaches_pending_plan_without_tasks(folder)
+        assert materials and "private.py" not in str(materials)
         material, _ = captured[-1]
         assert material["baseline_files"] == ([path] if authorized else [])
         assert "authorized_artifact_ids" not in material

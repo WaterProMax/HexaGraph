@@ -818,11 +818,12 @@ def _placeholders(evidence):
     if evidence.get("authorized") is not True:
         return set()
     initial = v2.load_profile().get("initial_files", {})
-    return {row["path"] for row in evidence.get("evidence") or []
-            if row.get("path") in initial and row["path"] in evidence.get("files", [])
-            and canonical_file(row["path"]) and not row.get("truncated")
-            and "assert True" in initial[row["path"]]
-            and row.get("content") == initial[row["path"]]}
+    # Withhold template tests until evidence proves a change or the task rewrites them.
+    verified = {row["path"]: row["content"] for row in evidence.get("evidence") or []
+                if row.get("path") in initial and not row.get("truncated") and row.get("content")}
+    return {path for path, template in initial.items()
+            if path in evidence.get("files", []) and canonical_file(path) and "assert True" in template
+            and verified.get(path, template) == template}
 
 
 def _task_commands(code, bindings, baseline, context):
@@ -856,6 +857,8 @@ def check_errors(
     baseline_files: set[str] | None = None,
     placeholders: set[str] | None = None,
 ) -> list[str]:
+    from app.tools.sandbox import split_simple_command
+
     errors: list[str] = []
     locals_ = [str(item["local_code"]) for item in assigned]
     if len(checks) != len(locals_) or sorted(str(item.get("task_code") or "") for item in checks) != sorted(locals_):
@@ -908,10 +911,20 @@ def check_errors(
                 role=intent.get("role") or "coder",
             )
             errors.extend(check_task_acceptance(task))
-            refs = set(v2._file_refs_from_cmd(parsed.cmd))
-            if refs and refs <= (placeholders or set()) - files_available_at_completion(code, bindings):
-                errors.append(f"{package_code}/{code} 未修改的模板占位测试不能证明业务")
-            for raw, path, _selector in v2._acceptance_cmd_file_refs(parsed.cmd):
+            argv = split_simple_command(parsed.cmd)
+            if argv[:1] in (["node"], ["nodejs"]) and any(
+                arg.startswith(("-e", "-p", "--eval=", "--print=")) or arg in {"--eval", "--print"}
+                for arg in argv[1:]):
+                errors.append(f"{package_code}/{code} 禁止内联代码验收")
+            refs = set(v2._file_refs_from_cmd(argv))
+            withheld = (placeholders or set()) - files_available_at_completion(code, bindings)
+            pytest = argv[:1] == ["pytest"] or argv[:3] in (["python", "-m", "pytest"], ["python3", "-m", "pytest"])
+            discovery = pytest and not refs and bool(withheld) and not any(
+                path.endswith("_test.py") or (path.endswith(".py") and path.rsplit("/", 1)[-1].startswith("test_"))
+                for path in available - withheld)
+            if (refs and refs <= withheld) or discovery:
+                errors.append(f"{package_code}/{code} 模板占位测试缺少有效改写证据，不能证明业务")
+            for raw, path, _selector in v2._acceptance_cmd_file_refs(argv):
                 if path in available:
                     continue
                 if path in claimed:
@@ -1551,6 +1564,11 @@ async def run_planning_v2_1(
     leader = snapshot["leader"]
     reviewers = snapshot["reviewers"]
     repository_evidence = snapshot["repository_evidence"]
+    if repository_evidence.get("authorized") is not True:
+        repository_evidence = {
+            "authorized": False, "status": "unknown", "version": "unknown:unauthorized",
+            "files": [], "evidence": [], "note": "未授权读取用户仓库，仓库状态未知。",
+        }
     acceptance_index = v2.build_acceptance_index(spec, record)
     manifest = snapshot["manifest"]
     manifest_digest = snapshot["manifest_digest"]
