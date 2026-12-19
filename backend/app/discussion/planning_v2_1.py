@@ -648,6 +648,34 @@ def _normalize_serial_writes(bindings: list[TaskBinding]) -> None:
                 row.local_inputs = [item for item in row.local_inputs if item != path]
 
 
+def infer_file_providers(package: str, raw: list[TaskBinding], bindings: list[TaskBinding], registry: dict) -> None:
+    """Infer only from original declarations; normalization can synthesize outputs."""
+    graph = _binding_graph([row.model_dump() for row in raw])
+    if len(graph) != len(raw) or any(not deps <= graph.keys() for deps in graph.values()):
+        return
+    parents = {code: _ancestors(graph, code) for code in graph}
+    if any(code in ancestors for code, ancestors in parents.items()):
+        return
+    declared = {key for row in raw for key in row.provides}
+    artifacts = registry.get("artifacts") or []
+    if len({row["artifact_id"] for row in artifacts}) != len(artifacts):
+        return
+    for artifact in artifacts:
+        key = artifact["artifact_id"]
+        if key in declared or artifact["kind"] != "file" or artifact["provider_package"] != package:
+            continue
+        path = artifact["ref"]
+        publishers = [row for row in bindings if path in row.outputs]
+        if len(publishers) != 1:
+            continue
+        final = publishers[0]
+        writers = {row.task_code for row in raw if path in row.write_set}
+        if (writers - {final.task_code} <= parents[final.task_code]
+                and any(row.task_code == final.task_code and path in row.write_set and path in row.outputs
+                        for row in raw)):
+            final.provides.append(key)
+
+
 def _write_scope_errors(code, bindings, packages_output, limits) -> list[str]:
     ownership = {
         item.package_code: [str(Path(path.strip())) for path in item.write_ownership if path.strip()]
@@ -2285,11 +2313,17 @@ def _validate_bindings(output, *, package_code: str, assigned: list[dict[str, An
         return ["本包内的写入顺序、交付物引用或字段错误必须在本步修正，不能写成 status=blocked。请保留唯一最终发布者，并用 depends_on 串行其余写入后重新输出完整 ready 结果。"]
     if output.status == "blocked":
         return [] if output.blockers else ["status=blocked 时必须列出 blockers"]
-    _normalize_serial_writes(output.bindings)
-    bindings = [item.model_dump() for item in output.bindings]
-    return binding_errors(
+    raw = copy.deepcopy(output.bindings)
+    compiled = copy.deepcopy(raw)
+    _normalize_serial_writes(compiled)
+    infer_file_providers(package_code, raw, compiled, registry)
+    bindings = [item.model_dump() for item in compiled]
+    errors = binding_errors(
         package_code=package_code, assigned=assigned, bindings=bindings, registry=registry,
     ) + _write_scope_errors(package_code, bindings, packages_output, limits)
+    if not errors:
+        output.bindings = compiled
+    return errors
 
 
 def _validate_checks(output, *, package_code: str, assigned, bindings, registry, acceptance_index, baseline_files) -> list[str]:

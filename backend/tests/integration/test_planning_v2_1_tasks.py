@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
+
+from app.discussion import planning_v2_1 as planner
+from app.schemas.planning_v2_1 import BindingsOutputV21
+from tests.integration import test_planning_v2_1_protocol as protocol
+
 from app.discussion.planning_v2 import assemble_plan
 from app.discussion.planning_v2_1 import (
     assign_task_identities,
@@ -42,6 +50,94 @@ def _intent(title: str, *, kind: str = "impl", role: str = "coder", sources: lis
         "sources": sources or ["F1"],
         "done": "结果可被验收",
     }
+
+
+def _writers():
+    return BindingsOutputV21(status="ready", bindings=[
+        dict(task_code="L1", write_set=["src/a.py"], outputs=["src/a.py"]),
+        dict(task_code="L2", depends_on=["L1"], write_set=["src/a.py"], outputs=["src/a.py"]),
+    ])
+
+
+def _validate(output, *, interface=False, foreign=False):
+    registry = _registry()
+    if not interface:
+        registry["artifacts"][0].update(kind="file", ref="src/a.py")
+    ownership = [SimpleNamespace(package_code="W2", write_ownership=["src"])] if foreign else []
+    return planner._validate_bindings(
+        output, package_code="W1", assigned=[dict(local_code=c) for c in ("L1", "L2")],
+        registry=registry, packages_output=SimpleNamespace(assignments=ownership), limits={},
+    )
+
+
+def test_infer_unique_file_provider():
+    output = _writers()
+    for _ in range(2):
+        assert not _validate(output)
+        assert [row.provides for row in output.bindings] == [[], ["ART-001"]]
+
+
+@pytest.mark.parametrize("case", ["unordered", "cycle", "consumer", "wrong", "interface", "empty", "foreign"])
+def test_inference_never_grants_rights(case):
+    output = _writers()
+    first, last = output.bindings
+    if case == "unordered":
+        last.depends_on.clear()
+    elif case == "cycle":
+        first.depends_on.append("L2")
+    elif case == "consumer":
+        first.consumes.append("ART-001")
+    elif case == "wrong":
+        first.provides.append("ART-001")
+    elif case == "empty":
+        first.write_set.clear()
+    before = output.model_dump()
+    assert _validate(output, interface=case == "interface", foreign=case == "foreign")
+    assert output.model_dump() == before
+
+
+@pytest.mark.parametrize("publish_first", [True, False])
+def test_normalized_output_cannot_prove_provides(publish_first):
+    output = _writers()
+    output.bindings[-1].outputs.clear()
+    if not publish_first:
+        output.bindings[0].outputs.clear()
+    for _ in range(2):
+        assert _validate(output)
+        assert not output.bindings[-1].outputs
+
+
+@pytest.mark.asyncio
+async def test_compiled_binding_survives_resume(tmp_path, monkeypatch):
+    adapt = protocol.v21_controlled_payloads
+    invoke = planner._invoke_substage
+    seen = []
+
+    def omit(*args, **kwargs):
+        data = adapt(*args, **kwargs)
+        data["bindings:W1"]["bindings"][0]["provides"].remove("ART-001")
+        return data
+
+    async def resume(**kwargs):
+        result = await invoke(**kwargs)
+        if kwargs["substage"] == "05B" and kwargs["package"] == "W1":
+            saved = kwargs["state"]["packages"]["W1"]["substages"]["05B"]
+            assert "ART-001" in saved["output"]["bindings"][0]["provides"]
+            assert (await invoke(**kwargs)) is saved
+            seen.append(saved["output"]["bindings"])
+        return result
+
+    def compose(**kwargs):
+        if kwargs["package_code"] == "W1":
+            assert kwargs["bindings"] == seen[0]
+            seen.append("composed")
+        return compose_package(**kwargs)
+
+    monkeypatch.setattr(protocol, "v21_controlled_payloads", omit)
+    monkeypatch.setattr(planner, "_invoke_substage", resume)
+    monkeypatch.setattr(planner, "compose_package", compose)
+    await protocol.test_explicit_v21_reaches_pending_plan_without_tasks(tmp_path)
+    assert "composed" in seen
 
 
 def test_task_identity_on_insert() -> None:
