@@ -18,7 +18,9 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.discussion import planning_v2 as v2
-from app.discussion.planning_v2_1_constraints import binding_context, canonical_file
+from app.discussion.planning_v2_1_constraints import (
+    binding_context, canonical_file, command_candidates, unavailable_entries,
+)
 from app.discussion.planning_v2 import PromptBundle
 from app.discussion.planning_v2_1_repair import (
     accept_evidence_only,
@@ -541,8 +543,7 @@ def files_available_at_completion(
             walk(dep)
             available.update(str(path) for path in (by_code.get(dep) or {}).get("outputs") or [])
 
-    for dep in graph.get(task_code) or []:
-        walk(dep)
+    walk(task_code)
     return available
 
 
@@ -813,6 +814,37 @@ def binding_errors(
     return list(dict.fromkeys(errors))
 
 
+def _placeholders(evidence):
+    if evidence.get("authorized") is not True:
+        return set()
+    initial = v2.load_profile().get("initial_files", {})
+    return {row["path"] for row in evidence.get("evidence") or []
+            if row.get("path") in initial and row["path"] in evidence.get("files", [])
+            and canonical_file(row["path"]) and not row.get("truncated")
+            and "assert True" in initial[row["path"]]
+            and row.get("content") == initial[row["path"]]}
+
+
+def _task_commands(code, bindings, baseline, context):
+    written = files_available_at_completion(code, bindings)
+    placeholders = set(context.get("placeholder_files", [])) - written
+    return command_candidates(sorted(written | baseline), dict(context, placeholder_files=placeholders))
+
+
+def acceptance_feasibility_errors(assigned: list[dict], bindings: list[dict], acceptance_index: list[dict],
+                                  baseline_files: set[str], context: dict) -> list[str]:
+    automatic = {row["index"] for row in acceptance_index if not row.get("manual")}
+    errors = []
+    for task in assigned:
+        code = task["local_code"]
+        files = files_available_at_completion(code, bindings, baseline_files)
+        missing = unavailable_entries(files, context)
+        if missing:
+            for ac in sorted(automatic.intersection(task.get("acceptance_indexes") or [])):
+                errors.append(f"{code} {ac} 完成时全部获准测试入口不可用，缺少文件: {', '.join(missing)}")
+    return errors
+
+
 def check_errors(
     *,
     package_code: str,
@@ -822,6 +854,7 @@ def check_errors(
     registry: dict[str, Any],
     acceptance_index: list[dict[str, Any]],
     baseline_files: set[str] | None = None,
+    placeholders: set[str] | None = None,
 ) -> list[str]:
     errors: list[str] = []
     locals_ = [str(item["local_code"]) for item in assigned]
@@ -875,6 +908,9 @@ def check_errors(
                 role=intent.get("role") or "coder",
             )
             errors.extend(check_task_acceptance(task))
+            refs = set(v2._file_refs_from_cmd(parsed.cmd))
+            if refs and refs <= (placeholders or set()) - files_available_at_completion(code, bindings):
+                errors.append(f"{package_code}/{code} 未修改的模板占位测试不能证明业务")
             for raw, path, _selector in v2._acceptance_cmd_file_refs(parsed.cmd):
                 if path in available:
                     continue
@@ -901,6 +937,7 @@ def compose_package(
     modules: set[str] | None = None,
     baseline_files: set[str] | None = None,
     package_module: str = "",
+    placeholders: set[str] | None = None,
 ) -> tuple[PackageTasksOutput | None, list[str], dict[str, Any]]:
     errors: list[str] = []
     if intents and all(item.get("local_code") and item.get("global_code") for item in intents):
@@ -935,6 +972,7 @@ def compose_package(
             registry=registry,
             acceptance_index=acceptance_index or [],
             baseline_files=baseline_files,
+            placeholders=placeholders,
         )
     )
     if errors:
@@ -1579,6 +1617,8 @@ async def run_planning_v2_1(
     v2._save_progress(bench, run, state)
     extra_sources = v2._extra_sources(record)
     command_context = v2._command_context()
+    placeholders = _placeholders(repository_evidence)
+    check_context = dict(command_context, placeholder_files=sorted(placeholders))
     known_sources = set(v2._known_plan_sources(spec, design, extra_sources))
     modules = {item.code for item in design.modules}
     baseline_files = {
@@ -1884,6 +1924,7 @@ async def run_planning_v2_1(
                         modules=modules,
                         baseline_files=baseline_files,
                         package_module=package.module,
+                        placeholders=placeholders,
                     )
                     if recomposed.get("status") != "completed":
                         return recomposed
@@ -1948,10 +1989,12 @@ async def run_planning_v2_1(
                     leader=leader,
                     substage="05B",
                     package=code,
-                    material={**base_material, "tasks": numbered, **binding_context(code, related, baseline_files)},
+                    material={**base_material, "tasks": numbered, **binding_context(code, related, baseline_files),
+                              **check_context, "automatic_acceptance": [a for a in package_index if not a.get("manual")]},
                     validate=lambda output: _validate_bindings(
                         output, package_code=code, assigned=assigned, registry=registry,
                         packages_output=packages_output, limits=limits,
+                        acceptance_index=acceptance_index, baseline_files=baseline_files, context=check_context,
                     ),
                     limits=limits,
                     repository_evidence=repository_evidence,
@@ -1978,8 +2021,10 @@ async def run_planning_v2_1(
                         "tasks": numbered,
                         "bindings": bindings,
                         "files_available_at_completion": available,
-                        "allowed_command_prefixes": command_context.get("allowed_command_prefixes"),
-                        "shell_metacharacters": command_context.get("shell_metacharacters"),
+                        **check_context,
+                        "command_candidates_by_task": {
+                            key: _task_commands(key, bindings, baseline_files, check_context) for key in available
+                        },
                     },
                     validate=lambda output, assigned=assigned, bindings=bindings: _validate_checks(
                         output,
@@ -1989,6 +2034,7 @@ async def run_planning_v2_1(
                         registry=registry,
                         acceptance_index=acceptance_index,
                         baseline_files=baseline_files,
+                        placeholders=placeholders,
                     ),
                     limits=limits,
                     repository_evidence=repository_evidence,
@@ -2008,6 +2054,7 @@ async def run_planning_v2_1(
                     modules=modules,
                     baseline_files=baseline_files,
                     package_module=package.module,
+                    placeholders=placeholders,
                 )
                 if composed is None:
                     return {"status": "failed", "package": code, "errors": compose_errs, "output": None}
@@ -2306,7 +2353,8 @@ def _validate_intents(output, *, package_module: str, known_sources: set[str], m
 
 
 def _validate_bindings(output, *, package_code: str, assigned: list[dict[str, Any]],
-                       registry: dict[str, Any], packages_output, limits) -> list[str]:
+                       registry: dict[str, Any], packages_output, limits, acceptance_index=None,
+                       baseline_files=None, context=None) -> list[str]:
     if getattr(output, "upstream_issue", None) is not None:
         return []
     if blockers_disguise_format(getattr(output, "blockers", []) or []):
@@ -2322,11 +2370,13 @@ def _validate_bindings(output, *, package_code: str, assigned: list[dict[str, An
         package_code=package_code, assigned=assigned, bindings=bindings, registry=registry,
     ) + _write_scope_errors(package_code, bindings, packages_output, limits)
     if not errors:
+        errors = acceptance_feasibility_errors(assigned, bindings, acceptance_index or [], baseline_files or set(), context or {})
+    if not errors:
         output.bindings = compiled
     return errors
 
 
-def _validate_checks(output, *, package_code: str, assigned, bindings, registry, acceptance_index, baseline_files) -> list[str]:
+def _validate_checks(output, *, package_code: str, assigned, bindings, registry, acceptance_index, baseline_files, placeholders=None) -> list[str]:
     if getattr(output, "upstream_issue", None) is not None:
         return []
     if blockers_disguise_format(getattr(output, "blockers", []) or []):
@@ -2338,6 +2388,7 @@ def _validate_checks(output, *, package_code: str, assigned, bindings, registry,
         assigned=assigned,
         bindings=bindings,
         checks=[item.model_dump() for item in output.checks],
+        placeholders=placeholders,
         registry=registry,
         acceptance_index=acceptance_index,
         baseline_files=baseline_files,
@@ -2701,6 +2752,7 @@ def _recompose_stored_package(
     modules: set[str],
     baseline_files: set[str],
     package_module: str,
+    placeholders: set[str] | None = None,
 ) -> dict[str, Any]:
     substages = record_.get("substages") or {}
     intents = list((((substages.get("05A") or {}).get("output") or {}).get("tasks")) or [])
@@ -2734,6 +2786,7 @@ def _recompose_stored_package(
         modules=modules,
         baseline_files=baseline_files,
         package_module=package_module,
+        placeholders=placeholders,
     )
     if composed is None:
         return {"status": "failed", "package": code, "errors": errors, "output": None}
@@ -2764,6 +2817,7 @@ def _preflight_candidate(candidate, touched, packages_output, spec, design, stra
         updated = _recompose_stored_package(
             code, records[code], registry=registry, acceptance_index=acceptance_index,
             known_sources=known, modules=modules, baseline_files=baseline, package_module=package.module,
+            placeholders=_placeholders(repository_evidence),
         )
         bindings = (
             updated["substages"]["05B"]["output"]["bindings"]
