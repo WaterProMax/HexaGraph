@@ -1,5 +1,8 @@
 {
   "id": "24582eea-32e6-4154-b623-24313aeceb2d",
   "name": "页面奇数器",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "ymqsq",
+  "slug": "ymqsq-24582eea",
+  "git_branch": "project/ymqsq-24582eea"
 }
