@@ -18,6 +18,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.discussion import planning_v2 as v2
+from app.discussion.planning_v2_1_constraints import binding_context, canonical_file
 from app.discussion.planning_v2 import PromptBundle
 from app.discussion.planning_v2_1_repair import (
     accept_evidence_only,
@@ -1552,7 +1553,9 @@ async def run_planning_v2_1(
     command_context = v2._command_context()
     known_sources = set(v2._known_plan_sources(spec, design, extra_sources))
     modules = {item.code for item in design.modules}
-    baseline_files = {str(item) for item in (repository_evidence.get("files") or [])} if repository_evidence.get("authorized") else set()
+    baseline_files = {
+        item for item in (repository_evidence.get("files") or []) if canonical_file(item)
+    } if repository_evidence.get("authorized") is True else set()
 
     def finish_summary() -> dict[str, Any]:
         summary = v2._summary(state)
@@ -1917,7 +1920,7 @@ async def run_planning_v2_1(
                     leader=leader,
                     substage="05B",
                     package=code,
-                    material={**base_material, "tasks": numbered, "authorized_artifact_ids": [row["artifact_id"] for row in related]},
+                    material={**base_material, "tasks": numbered, **binding_context(code, related, baseline_files)},
                     validate=lambda output: _validate_bindings(
                         output, package_code=code, assigned=assigned, registry=registry,
                         packages_output=packages_output, limits=limits,
