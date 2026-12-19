@@ -5,6 +5,9 @@ from app.orchestrator import validator
 
 @pytest.mark.parametrize("cmd,code,text,passed", [
     (["pytest"], 0, "", False),
+    (["pytest -q"], 0, "", False),
+    (["python -m pytest -q"], 0, "", False),
+    (["node --test"], 0, "", False),
     (["python", "-m", "pytest"], 0, "0 passed, 3 skipped", False),
     (["pytest"], 0, "1 passed, 1 failed", False),
     (["pytest"], 0, "1 passed, 2 errors", False),

@@ -6421,7 +6421,11 @@ class Workbench:
             code_i = int(item.get("exit_code") if item.get("exit_code") is not None else 1)
             verdict = judge_command(item["cmd"], code_i, str(item.get("output") or ""), self._judge_patterns())
             verdicts.append({"cmd": item["cmd"], **verdict})
-        task["attempt"]["command_verdicts"] = verdicts
+        # Manual takeover has no executor attempt.
+        if isinstance(task.get("attempt"), dict):
+            task["attempt"]["command_verdicts"] = verdicts
+        else:
+            task["command_verdicts"] = verdicts
         exit_code = next((v["exit_code"] for v in verdicts if v["exit_code"]), 0)
         judged = {"passed": bool(verdicts) and all(v["passed"] for v in verdicts),
                   "exit_code": exit_code, "commands": verdicts,

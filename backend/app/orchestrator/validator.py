@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.tools.sandbox import split_simple_command
+
 
 def judge_output(exit_code: int, output: str, patterns: dict[str, list[str]] | None = None) -> dict[str, Any]:
     defaults = {
@@ -42,6 +44,7 @@ def judge_output(exit_code: int, output: str, patterns: dict[str, list[str]] | N
 
 
 def judge_command(argv: list[str], exit_code: int, output: str, patterns: dict | None = None) -> dict:
+    argv = split_simple_command(argv)
     result = judge_output(exit_code, output, patterns)
     pytest = argv[:1] == ["pytest"] or argv[:3] in (["python", "-m", "pytest"], ["python3", "-m", "pytest"])
     node = argv[:2] == ["node", "--test"]
