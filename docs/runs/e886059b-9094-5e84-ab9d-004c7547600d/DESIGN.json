@@ -1,0 +1,209 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "页面结构与静态呈现",
+      "responsibility": "提供唯一 HTML 页面骨架：数字显示区（初始文本 0）与唯一原生 <button>「+1」按钮，内联 CSS 保证数字与按钮清晰可见、无重叠遮挡；不包含任何其他页面、路由、导航或额外控件。",
+      "sources": [
+        "F-01",
+        "F-05",
+        "R-001",
+        "R-002",
+        "A-004",
+        "A-005"
+      ],
+      "provides": [
+        "C1",
+        "C2"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "计数状态与渲染",
+      "responsibility": "在页面内存中维护单一计数变量（初始 0），提供加一处理函数：读取当前值加 1 后立即写回并渲染到数字显示区；计数只存在于当前页面运行时，刷新即重新初始化为 0。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "R-003",
+        "R-004",
+        "A-003",
+        "N-04"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "交互绑定与键盘可触发",
+      "responsibility": "将「+1」按钮的点击事件绑定到计数加一处理函数，并依赖原生 <button> 的默认行为使 Tab 聚焦后 Enter/Space 同样触发一次加一；不注册任何键盘快捷键或额外交互。",
+      "sources": [
+        "F-02",
+        "F-05",
+        "R-003",
+        "N-08"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": []
+    },
+    {
+      "code": "M4",
+      "name": "单文件零依赖交付",
+      "responsibility": "将 HTML、内联 CSS 与内联 JavaScript 组织为单个 .html 文件，不引用外部资源、框架、库、CDN 或构建产物，双击即可在断网环境运行；源码保持百行以内、含少量注释、无压缩混淆。",
+      "sources": [
+        "F-04",
+        "R-005",
+        "A-001",
+        "A-002",
+        "N-01",
+        "N-02",
+        "N-06",
+        "X-001"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1",
+        "M2",
+        "M3"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "display_element",
+          "type": "DOMElement",
+          "required": true,
+          "description": "数字显示区元素引用，供渲染函数写入当前计数值"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "increment_button",
+          "type": "HTMLButtonElement",
+          "required": true,
+          "description": "页面中唯一的原生「+1」按钮元素，供绑定点击事件"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "increment_handler",
+          "type": "function",
+          "required": true,
+          "description": "加一处理函数：读取内存计数加 1 并渲染到数字显示区，无返回值"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "name": "D1",
+      "type": "object",
+      "description": "页面内存中的计数状态：单一整数变量，初始值 0，仅存在于当前页面 JavaScript 运行时；按 JavaScript 安全整数范围处理，超出范围表现本版不承诺。"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "计数状态仅用页面内存变量保存，以满足 F-03、R-004、A-003、N-04 与 X-001。",
+      "sources": [
+        "F-03",
+        "R-004",
+        "A-003",
+        "N-04",
+        "X-001"
+      ]
+    },
+    {
+      "id": "DEC-02",
+      "text": "界面只包含数字显示区与唯一「+1」按钮，遵守 A-004 与 OOS-01 边界。",
+      "sources": [
+        "F-01",
+        "A-004",
+        "OOS-01"
+      ]
+    },
+    {
+      "id": "DEC-03",
+      "text": "按钮使用原生 <button> 元素，键盘 Enter/Space 触发依赖浏览器原生行为，不额外注册键盘快捷键，满足 F-05、N-08 且不违反 OOS-01 对快捷键的排除。",
+      "sources": [
+        "F-05",
+        "N-08",
+        "OOS-01"
+      ]
+    },
+    {
+      "id": "DEC-04",
+      "text": "交付为单个 .html 文件，HTML、内联 CSS 与内联 JavaScript 全部内联，无外部引用与构建步骤，满足 F-04、R-005、A-001、A-002、N-01、N-02、N-06。",
+      "sources": [
+        "F-04",
+        "R-005",
+        "A-001",
+        "A-002",
+        "N-01",
+        "N-02",
+        "N-06"
+      ]
+    },
+    {
+      "id": "DEC-05",
+      "text": "验收按人工在浏览器中操作并记录实际显示值执行，遵守 N-09 与 A-006。",
+      "sources": [
+        "N-09",
+        "A-006"
+      ]
+    }
+  ],
+  "contingencies": [],
+  "appendix": "模块来源映射：F-01→M1；F-02→M2、M3；F-03→M2；F-04→M4；F-05→M1、M3。P0 功能 F-01~F-04 与 P1 功能 F-05 均至少被一个模块覆盖。排除项 X-001、OOS-01~OOS-07 仅作为边界说明，未在模块职责、接口字段或数据中实现；M4 的「零依赖交付」是 F-04 与 R-005 的正面要求，不包含任何后端、数据库或网络能力。依赖方向为 M4→M3→M2→M1，为有向无环图。open_questions 为空，故 contingencies 为空。"
+}
