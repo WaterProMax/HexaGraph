@@ -19,7 +19,7 @@ from pydantic import ValidationError
 
 from app.discussion import planning_v2 as v2
 from app.discussion.planning_v2_1_constraints import (
-    binding_context, canonical_file, command_candidates, unavailable_entries,
+    binding_context, canonical_file, command_candidates, test_file_patterns, unavailable_entries,
 )
 from app.discussion.planning_v2 import PromptBundle
 from app.discussion.planning_v2_1_repair import (
@@ -1998,6 +1998,10 @@ async def run_planning_v2_1(
                     row = {key: value for key, value in item.items() if key not in {"local_code", "global_code"}}
                     row["task_code"] = item["local_code"]
                     numbered.append(row)
+                # Include supporting tasks whose AC is owned by another package.
+                referenced = {ac for task in numbered for ac in task.get("acceptance_indexes", [])}
+                automatic = {a["index"]: a for a in acceptance_index if not a.get("manual")
+                             and (a["index"] in referenced or a in package_index)}
                 result_b = await _invoke_substage(
                     bench=bench,
                     run=run,
@@ -2008,7 +2012,12 @@ async def run_planning_v2_1(
                     substage="05B",
                     package=code,
                     material={**base_material, "tasks": numbered, **binding_context(code, related, baseline_files),
-                              **check_context, "automatic_acceptance": [a for a in package_index if not a.get("manual")]},
+                              **check_context, "automatic_acceptance": list(automatic.values()),
+                              "automatic_indexes_by_task": {
+                                  task["task_code"]: [ac for ac in task.get("acceptance_indexes", []) if ac in automatic]
+                                  for task in numbered
+                              },
+                              "test_file_patterns": test_file_patterns(check_context)},
                     validate=lambda output: _validate_bindings(
                         output, package_code=code, assigned=assigned, registry=registry,
                         packages_output=packages_output, limits=limits,
@@ -2323,8 +2332,15 @@ def _route_upstream(state, result, limits) -> dict[str, Any]:
     state.setdefault("upstream_feedback", {})[key] = {**issue, "from": source, "package": package}
     if local:
         record = state["packages"][package]
+        if source == "05C" and stage == "05B":
+            prior = record.get("substages", {}).get(stage, {})
+            if prior.get("status") == "completed":
+                state["upstream_feedback"][key]["previous_bindings"] = copy.deepcopy(
+                    prior["output"]["bindings"])
         for step in order[order.index(stage):]:
             record.get("substages", {}).pop(step, None)
+            if step != stage:
+                state["upstream_feedback"].pop(f"{package}:{step}", None)
     else:
         _invalidate_from(state, stage)
     return {"stop": False, "errors": []}

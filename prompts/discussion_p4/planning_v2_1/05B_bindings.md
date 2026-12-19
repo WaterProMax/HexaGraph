@@ -1,7 +1,11 @@
-<!-- version: 5 -->
+<!-- version: 6 -->
 # 05B｜Leader：分配文件、连接任务和交付物
 
-逐项核对 automatic_acceptance 和命令限制。为每项行为预留当时可运行的测试文件，不能仅靠未修改的 placeholder_files。不要假设可以使用内联脚本。对每条多人写入的路径逐对检查：任意两个写者必须能沿 depends_on 从一个到达另一个，共同依赖同一任务不足以排序。
+按 automatic_indexes_by_task 逐行核对 automatic_acceptance。每个有自动行为要求的任务都要在完成时能运行对应检查。优先在该任务的授权 write_set 与 outputs 中安排独立的最小行为测试，采用 test_file_patterns 中与实现匹配的命名；也可复用能实际覆盖本行为的既有入口。模式不授予写权。后续综合测试不能替代前置任务的检查。未改的 placeholder_files、内联代码、孤立 HTML 和无关祖先测试均不能证明行为。
+
+存储任务在独立实例中重新读同一存储，检查修改后的值和删除后的缺失；页面刷新及渲染必须另由具备页面与运行条件的任务验证。若任务边界混淆这两种责任或缺必要任务，用 upstream_issue 退回 05A，不可删减原要求。收到 upstream_feedback.previous_bindings 时对照 missing 和 impact 最小修正，返回完整绑定。
+
+对每条多人写入的路径逐对检查：任意两个写者必须能沿 depends_on 从一个到达另一个，共同依赖同一任务不足以排序。
 
 例：L1 创建页面，L2 在同一路径接入保存。两者 write_set 都包含该文件，L2.depends_on 包含 L1。只在 L2.outputs 发布该路径，L2.local_inputs 不再列它。L1 只发布自己的其他实际交付物。之后仅使用最终版本的 L3 可依赖 L2 并在 local_inputs 引用该文件。若中间版本也必须独立交付，先拆成独立路径；禁止把并行写入假定为有序。
 

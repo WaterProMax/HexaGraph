@@ -2,6 +2,21 @@
 
 from app.tools.sandbox import command_allowed
 
+PYTEST = ("python", "-m", "pytest", "-q")
+NODE_TEST = ("node", "--test")
+
+
+def test_file_patterns(context: dict) -> list[str]:
+    """Filename conventions only; the concrete path still needs authorization."""
+    patterns = []
+    for runner, names in ((PYTEST, ("test_*.py", "*_test.py")),
+                          (NODE_TEST, ("*.test.js", "*.test.mjs", "*.test.cjs"))):
+        if runner[0] in context.get("available_host_commands", []) and command_allowed(
+            list(runner), context.get("allowed_command_prefixes", []), context.get("forbidden_command_prefixes")
+        ):
+            patterns.extend(names)
+    return patterns
+
 
 def canonical_file(path: str) -> bool:
     return (isinstance(path, str) and path == path.strip()
@@ -24,9 +39,9 @@ def command_candidates(files: list[str], context: dict) -> list[list[str]]:
             continue
         name = path.rsplit("/", 1)[-1]
         if name.endswith("_test.py") or (name.startswith("test_") and name.endswith(".py")):
-            cmd = ["python", "-m", "pytest", "-q", path]
+            cmd = [*PYTEST, path]
         elif name.endswith((".test.js", ".test.mjs", ".test.cjs")):
-            cmd = ["node", "--test", path]
+            cmd = [*NODE_TEST, path]
         else:
             continue
         if cmd[0] in context.get("available_host_commands", []) and command_allowed(

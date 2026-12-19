@@ -60,6 +60,60 @@ def test_check_feedback_preserves_siblings():
     assert planner._route_upstream(state, result, {"validation_retries": 1})["stop"]
 
 
+@pytest.mark.asyncio
+async def test_missing_runner_returns_local_bindings_with_original_context(tmp_path, monkeypatch):
+    from copy import deepcopy
+
+    adapted = planner.v21_controlled_payloads(dict(
+        understanding=protocol._understanding(), strategy=protocol._strategy(), packages=protocol._packages(),
+        tasks=protocol._task_outputs(), product_review=protocol._product_review(),
+        technical_review=protocol._technical_review()), design=protocol.DESIGN)
+    responses = {f"planning_v2_{key}": [value] for key, value in adapted.items()}
+    responses["planning_v2_06_product"] = [adapted["product_review"]]
+    responses["planning_v2_07_technical"] = [adapted["technical_review"]]
+    first = adapted["bindings:W1"]
+    corrected = deepcopy(first)
+    for field in ("write_set", "outputs"):
+        corrected["bindings"][0][field].append(TEST)
+    responses["planning_v2_bindings:W1"].append(corrected)
+    issue = dict(stage="05B", object_id="L1", missing="缺少独立重读测试入口", impact="无法校验保存后重读")
+    checks = deepcopy(adapted["acceptance:W1"])
+    checks["checks"][0]["acceptance"][0]["cmd"] = COMMAND
+    responses["planning_v2_acceptance:W1"] = [{"upstream_issue": issue}, checks]
+    stages = []
+    call = planner.v2._call_stage
+
+    async def observe(**kwargs):
+        if kwargs["stage_code"] in {"05A", "05B", "05C"}:
+            stages.append((kwargs["stage_code"], deepcopy(kwargs["material"])))
+        return await call(**kwargs)
+
+    monkeypatch.setattr(planner.v2, "_call_stage", observe)
+    app, bench, _ = protocol._app(tmp_path, responses)
+    _, session, run = await protocol._seed_planning_v2(app, bench)
+    await protocol.discussion_planning.set_planning_protocol(bench, session, "2.1")
+    await protocol.discussion_planning.prepare_run(bench, session)
+    local = [(stage, m) for stage, m in stages if m["package_code"] == "W1"]
+    assert [stage for stage, _ in local] == ["05A", "05B", "05C", "05B", "05C"]
+    assert len(stages) == 11
+    assert local[2][1]["command_candidates_by_task"]["L1"] == []
+    assert COMMAND in local[4][1]["command_candidates_by_task"]["L1"]
+    assert run.gates[-1]["kind"] == "PLAN基线确认", run.artifacts["planning_v2"].get("errors")
+    assert not run.tasks
+    feedback = local[3][1]["upstream_feedback"]
+    assert feedback["missing"] == issue["missing"]
+    assert feedback["previous_bindings"] == first["bindings"]
+    assert "AC-001" in local[1][1]["automatic_indexes_by_task"]["L1"]
+    assert "test_*.py" in local[1][1]["test_file_patterns"]
+
+
+def test_patterns_respect_host_and_denials():
+    assert planner.test_file_patterns(dict(POLICY, available_host_commands=[])) == []
+    assert planner.test_file_patterns(dict(POLICY, forbidden_command_prefixes=["pytest", "node --test"])) == []
+    assert planner.test_file_patterns(dict(POLICY, available_host_commands=["node"])) == [
+        "*.test.js", "*.test.mjs", "*.test.cjs"]
+
+
 def test_template_requires_authorized_unchanged_content(tmp_path):
     path = "tests/test_smoke.py"
     file = tmp_path / path
