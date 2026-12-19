@@ -73,18 +73,45 @@ def test_round2_catalogue_contains_all_required_cases() -> None:
         "C03",
         "C04",
         "C05",
+        "C05-A",
+        "C05-B",
+        "C05-C",
+        "C05-D",
+        "C05-E",
         "C06",
     }
     assert set(cases) == expected
     assert {key for key, case in cases.items() if case["expect"] == "pass"} == {"A01", "A02", "A03", "A04"}
     assert {key for key, case in cases.items() if case["expect"] == "block"} == {"B01", "B02", "B03", "B04"}
-    assert {key for key, case in cases.items() if case["expect"] == "escalate"} == {"C06"}
+    assert {key for key, case in cases.items() if case["expect"] == "escalate"} == {"C05-E", "C06"}
+    assert {key for key, case in cases.items() if case["expect"] == "repair"} == {
+        "C01", "C02", "C03", "C04", "C05", "C05-A", "C05-B", "C05-C", "C05-D",
+    }
     for key, case in cases.items():
         assert case["body_md"].strip(), key
         assert case["goal"].strip(), key
         assert case["key_results"], key
     assert _CASES.legacy_scenarios()["todo"]["name"] == "A01"
     assert _CASES.legacy_scenarios()["interface_conflict"]["name"] == "B02"
+    original_w2 = cases["C05"]["controlled"]["tasks:W2"][0]["tasks"][0]
+    assert cases["C05"]["title"] == "C05 定向返修范围（仅 W2 缺少验收断言）"
+    assert original_w2["description"] == "只验证点击保存后显示成功提示，不检查重新打开读取"
+    assert original_w2["acceptance"][0]["pass_criteria"] == "断言页面出现保存成功提示"
+    assert "done" not in original_w2
+    for name in ("C05-A", "C05-B", "C05-C", "C05-D", "C05-E"):
+        variant = cases[name]
+        assert variant["variant_of"] == "C05", name
+        assert variant["mode"] == "controlled_stage", name
+        assert variant["controlled_injection"].strip(), name
+        assert variant["live_operations"], name
+    c_done = cases["C05-C"]["controlled"]["tasks:W2"][0]["tasks"][0]["done"]
+    assert "不检查重新打开读取" in c_done
+    assert cases["C05-A"]["controlled"]["tasks:W2"][0]["tasks"][0]["description"] == "编写测试验证保存后重新打开读取真实记录"
+    assert "done" not in cases["C05-A"]["controlled"]["tasks:W2"][0]["tasks"][0]
+    assert "不检查重新打开读取" in cases["C05-B"]["controlled"]["tasks:W2"][0]["tasks"][0]["description"]
+    assert "重新打开" in cases["C05-B"]["controlled"]["tasks:W2"][0]["tasks"][0]["done"]
+    assert cases["C05-E"]["expect"] == "escalate"
+    assert "08_repair" in cases["C05-E"]["forbid_operations"]
 
 
 def test_round2_a_and_b_materials_parse_and_b01_is_a_design_gap() -> None:
@@ -111,7 +138,7 @@ def test_round2_controlled_stage_fixtures_parse_and_trigger_expected_program_che
         "C03": "W1-01 验收引用了尚未由上游生成的文件: tests/test_record.py",
         "C04": "写入冲突无先后依赖: W1-01 / W2-01 写同一路径 config/app.json",
     }
-    for key in ("C01", "C02", "C03", "C04", "C05", "C06"):
+    for key in ("C01", "C02", "C03", "C04", "C05", "C05-A", "C05-B", "C05-C", "C05-D", "C05-E", "C06"):
         case = cases[key]
         spec = SpecDoc.model_validate(case["spec"])
         design = DesignDoc.model_validate(case["design"])
@@ -119,10 +146,18 @@ def test_round2_controlled_stage_fixtures_parse_and_trigger_expected_program_che
         UnderstandingOutput.model_validate(controlled["understanding"])
         StrategyOutput.model_validate(controlled["strategy"])
         packages_output = PackagesOutput.model_validate(controlled["packages"])
-        package_outputs = {
-            code: PackageTasksOutput.model_validate(_first_payload(controlled[f"tasks:{code}"]))
-            for code in (package.code for package in packages_output.work_packages)
-        }
+        package_outputs = {}
+        for code in (package.code for package in packages_output.work_packages):
+            payload = _first_payload(controlled[f"tasks:{code}"])
+            if isinstance(payload, dict):
+                payload = {
+                    **payload,
+                    "tasks": [
+                        {key: value for key, value in task.items() if key != "done"}
+                        for task in payload.get("tasks") or []
+                    ],
+                }
+            package_outputs[code] = PackageTasksOutput.model_validate(payload)
         if "product_review" in controlled:
             ProductReviewOutput.model_validate(_first_payload(controlled["product_review"]))
         if "technical_review" in controlled:

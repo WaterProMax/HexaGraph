@@ -266,8 +266,8 @@ class _HybridProvider:
                 stage
                 and self.prompt_texts.get(stage)
                 and self.prompt_texts["01"]
-                and self.prompt_texts[stage] in system
-                and self.prompt_texts["01"] in system
+                and self.prompt_texts[stage].rstrip() in system
+                and self.prompt_texts["01"].rstrip() in system
             )
             if stage in self.prompt_texts and "01" in self.prompt_texts
             else False,
@@ -388,6 +388,7 @@ def _summarize_task(task: Any) -> dict[str, Any]:
         "module": task.get("module"),
         "sources": item_list(task.get("sources")),
         "description": _safe_text(task.get("description"), 1200),
+        "done": _safe_text(task.get("done"), 1200) if task.get("done") is not None else None,
         "inputs": item_list(task.get("inputs")),
         "write_set": item_list(task.get("write_set")),
         "outputs": item_list(task.get("outputs")),
@@ -483,6 +484,27 @@ def _summarize_stage_output(code: str, output: Any) -> dict[str, Any]:
             ],
             "blockers": output.get("blockers") or [],
         }
+    if code == "04A":
+        return _summarize_stage_output("04", output)
+    if code == "04B":
+        return {
+            "status": output.get("status"),
+            "blockers": output.get("blockers") or [],
+            "artifacts": [
+                {
+                    "artifact_id": row.get("artifact_id"),
+                    "kind": row.get("kind"),
+                    "ref": row.get("ref"),
+                    "provider_package": row.get("provider_package"),
+                    "consumer_packages": item_list(row.get("consumer_packages")),
+                    "purpose": _safe_text(row.get("purpose"), 400),
+                    "acceptance_indexes": item_list(row.get("acceptance_indexes")),
+                    "evidence": _safe_text(row.get("evidence"), 400),
+                }
+                for row in output.get("artifacts") or []
+                if isinstance(row, dict)
+            ],
+        }
     if code == "04":
         return {
             "status": output.get("status"),
@@ -513,6 +535,15 @@ def _summarize_stage_output(code: str, output: Any) -> dict[str, Any]:
                 if isinstance(row, dict)
             ],
         }
+    if code == "08":
+        return {
+            "base_version": output.get("base_version"),
+            "status": output.get("status"),
+            "resolutions": output.get("resolutions") or [],
+            "changes": output.get("changes") or [],
+            "rechecks": output.get("rechecks") or [],
+            "blockers": output.get("blockers") or [],
+        }
     return {"status": output.get("status")}
 
 
@@ -534,7 +565,7 @@ def _summarize_stage(code: str, record: Any) -> dict[str, Any]:
         "input_digest": record.get("input_digest"),
         "diagnostics": record.get("diagnostics") or [],
     }
-    if code in {"02", "03", "04"}:
+    if code in {"02", "03", "04", "04A", "04B", "08"}:
         summary["output"] = _summarize_stage_output(code, record.get("output"))
     return summary
 
@@ -558,6 +589,7 @@ def _summarize_package(code: str, record: Any) -> dict[str, Any]:
         "reused": bool(record.get("reused")),
         "reused_from_version": record.get("reused_from_version"),
         "input_digest": record.get("input_digest"),
+        "output_digest": hash_artifact(package_output) if package_output else "",
         "repeat_detected": record.get("repeat_detected"),
         "diagnostics": record.get("diagnostics") or [],
         "tasks": [_summarize_task(task) for task in package_output.get("tasks") or []],
@@ -617,11 +649,20 @@ def _summarize_repair_record(record: Any) -> dict[str, Any]:
     if not isinstance(result, dict):
         return {}
     output = result.get("output") if isinstance(result.get("output"), dict) else {}
+    if not output and isinstance(record.get("output"), dict):
+        output = record.get("output") or {}
     return {
         "base_version": record.get("plan_version") or result.get("plan_version"),
         "round": record.get("round"),
-        "targeted_packages": record.get("targeted_packages") or [],
-        "restart_stage": record.get("restart_stage") or output.get("restart_stage"),
+        "targeted_packages": record.get("targeted_packages") or result.get("targeted_packages") or [],
+        "restart_stage": record.get("restart_stage") or result.get("restart_stage") or output.get("restart_stage"),
+        "earliest_step": record.get("earliest_step") or result.get("earliest_step"),
+        "revalidate": record.get("revalidate") or result.get("revalidate") or [],
+        "actual_changes": record.get("actual_changes") or result.get("actual_changes") or [],
+        "targets": record.get("targets") or result.get("targets") or [],
+        "generation_packages": record.get("generation_packages") or result.get("generation_packages") or [],
+        "patch_packages": record.get("patch_packages") or result.get("patch_packages") or [],
+        "evidence_only": bool(record.get("evidence_only") or result.get("evidence_only")),
         "status": result.get("status"),
         "attempts": result.get("attempts"),
         "retries": result.get("retries"),
@@ -688,6 +729,16 @@ def _summarize_version(key: str, version: Any, state: dict[str, Any], is_current
     package_rows = {code: _summarize_package(code, record) for code, record in packages.items()}
     review_rows = {role: _summarize_review(role, record) for role, record in reviews.items()}
     graph_summary = _summarize_graph(task_graph)
+    repair_summary = _summarize_repair_record(repair)
+    stage08_output = (stage_rows.get("08") or {}).get("output")
+    if stage08_output:
+        repair_summary["repair_output"] = stage08_output
+    task_annotations = version.get("task_annotations") or (state.get("task_annotations") if is_current else {}) or {}
+    package_digests = {
+        code: hash_artifact(record.get("output") if isinstance(record, dict) and record.get("output") else record)
+        for code, record in packages.items()
+        if isinstance(record, dict)
+    }
     return {
         "plan_version": (version.get("plan_version") or int(key)) if str(key).isdigit() else key,
         "status": version.get("status") or (state.get("status") if is_current else ""),
@@ -697,6 +748,8 @@ def _summarize_version(key: str, version: Any, state: dict[str, Any], is_current
         "acceptance_index": version.get("acceptance_index") or [],
         "stages": stage_rows,
         "packages": package_rows,
+        "package_digests": package_digests,
+        "task_annotations": task_annotations,
         "work_packages": version.get("work_packages") or [],
         "assignments": version.get("assignments") or [],
         "handoffs": version.get("handoffs") or [],
@@ -704,7 +757,7 @@ def _summarize_version(key: str, version: Any, state: dict[str, Any], is_current
         "cross_package_dependencies": version.get("cross_package_dependencies") or [],
         "program_validation": _summarize_program_validation(program_validation),
         "reviews": review_rows,
-        "repair": _summarize_repair_record(repair),
+        "repair": repair_summary,
         "repair_diff": version.get("repair_diff") or {},
         "task_graph_summary": graph_summary,
         "blockers": blockers or [],
@@ -827,7 +880,12 @@ def _generation_package(record: dict[str, Any]) -> str:
     return str(record.get("package_code") or "")
 
 
-def _c05_v21_round_checks(versions: list[dict[str, Any]], records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _c05_v21_round_checks(
+    versions: list[dict[str, Any]],
+    records: list[dict[str, Any]],
+    *,
+    allow_evidence_only: bool = False,
+) -> list[dict[str, Any]]:
     """Score every repair round. A PATCH on W2 counts as W2 being repaired."""
     checks: list[dict[str, Any]] = []
     repair_rounds = [version.get("repair") or {} for version in versions if isinstance(version.get("repair"), dict) and version.get("repair")]
@@ -835,11 +893,13 @@ def _c05_v21_round_checks(versions: list[dict[str, Any]], records: list[dict[str
         checks.append({"name": "repair_rounds_present", "ok": False, "detail": "no repair round recorded"})
     for index, repair in enumerate(repair_rounds, start=1):
         targeted = list(repair.get("targeted_packages") or [])
+        evidence_only = bool(repair.get("evidence_only"))
+        ok = targeted == ["W2"] or (allow_evidence_only and evidence_only and targeted == [])
         checks.append(
             {
                 "name": f"round_{index}_targeted_packages_only_w2",
-                "ok": targeted == ["W2"],
-                "detail": f"targeted={targeted}",
+                "ok": ok,
+                "detail": f"targeted={targeted} evidence_only={evidence_only}",
             }
         )
     live_other = [
@@ -865,12 +925,198 @@ def _c05_v21_round_checks(versions: list[dict[str, Any]], records: list[dict[str
         if record.get("mode") == "live" and _generation_package(record) == "W2"
         and str(record.get("operation_key") or "").split(":", 1)[0] in {"tasks", "intents", "bindings", "acceptance"}
     ]
+    evidence_only_round = any(bool(repaired.get("evidence_only")) for repaired in repair_rounds)
+    live_v2_reviews = {
+        str(review.get("operation_key") or "")
+        for review in records
+        if review.get("mode") == "live" and int(review.get("plan_version") or 1) >= 2
+        and str(review.get("operation_key") or "") in {"product_review", "technical_review"}
+    }
     checks.append(
         {
             "name": "w2_repaired_by_patch_or_regeneration",
-            "ok": bool(patch_w2 or regenerated_w2),
-            "detail": f"patch_w2={len(patch_w2)} regenerated_w2={len(regenerated_w2)}",
+            "ok": bool(patch_w2 or regenerated_w2 or (allow_evidence_only and evidence_only_round and live_v2_reviews)),
+            "detail": f"patch_w2={len(patch_w2)} regenerated_w2={len(regenerated_w2)} evidence_only={evidence_only_round} live_v2_reviews={sorted(live_v2_reviews)}",
         }
+    )
+    return checks
+
+
+def _operation_aliases(record: dict[str, Any]) -> set[str]:
+    """Normalize operation names so forbid_operations entries match human labels."""
+    aliases: set[str] = set()
+    for field in ("operation", "operation_key"):
+        raw = str(record.get(field) or "").strip()
+        if not raw:
+            continue
+        value = raw.lower().replace("planning_v2_", "")
+        aliases.add(value)
+        if value in {"08_repair", "08", "repair"}:
+            aliases.add("repair")
+        if value in {"06_product", "06", "product_review"}:
+            aliases.add("product_review")
+        if value in {"07_technical", "07", "technical_review"}:
+            aliases.add("technical_review")
+        if value.startswith("patch:"):
+            aliases.add("patch:" + value.split(":", 1)[1].upper())
+            aliases.add("patch:" + value.split(":", 1)[1].lower())
+    return aliases
+
+
+def _c05_variant_checks(
+    name: str,
+    scenario: dict[str, Any],
+    versions: list[dict[str, Any]],
+    current: dict[str, Any],
+    provider_records: list[dict[str, Any]],
+) -> list[tuple[str, bool, str]]:
+    """Variant-specific, deterministic assertions for C05-A..E."""
+    checks: list[tuple[str, bool, str]] = []
+    version1 = next((version for version in versions if str(version.get("plan_version")) == "1"), versions[0] if versions else {})
+    v1_digests = version1.get("package_digests") or {}
+    current_digests = current.get("package_digests") or {}
+    repair_records = [version.get("repair") or {} for version in versions if version.get("repair")]
+    latest_repair = repair_records[-1] if repair_records else {}
+    repair_output = latest_repair.get("repair_output")
+    if not isinstance(repair_output, dict):
+        repair_output = latest_repair.get("output") if isinstance(latest_repair.get("output"), dict) else {}
+    packages = current.get("packages") or {}
+    w2_package = packages.get("W2") or {}
+    w2_tasks = w2_package.get("tasks") or []
+    w2_acceptance = " ".join(
+        str(item.get("pass_criteria") or "")
+        for task in w2_tasks
+        for item in (task.get("acceptance") or [])
+    )
+    w2_annotations = (current.get("task_annotations") or {}).get("W2-01") or {}
+    w2_description = " ".join(str(task.get("description") or "") for task in w2_tasks)
+    w2_done = str(w2_annotations.get("done") or " ".join(str(task.get("done") or "") for task in w2_tasks))
+    live_v2_reviews = {
+        str(record.get("operation_key") or "")
+        for record in provider_records
+        if record.get("mode") == "live" and int(record.get("plan_version") or 1) >= 2
+        and str(record.get("operation_key") or "") in {"product_review", "technical_review"}
+    }
+    checks.append(
+        (
+            "live_v2_dual_reviews_rerun",
+            {"product_review", "technical_review"}.issubset(live_v2_reviews),
+            f"live_v2_reviews={sorted(live_v2_reviews)}",
+        )
+    )
+    if name == "C05-D":
+        evidence_only = bool(latest_repair.get("evidence_only"))
+        resolutions = repair_output.get("resolutions") or []
+        rechecks = repair_output.get("rechecks") or []
+        resolution_ids = [str(item.get("opinion_id") or "") for item in resolutions if isinstance(item, dict)]
+        recheck_ids = [str(item.get("opinion_id") or "") for item in rechecks if isinstance(item, dict)]
+        checks.append(
+            (
+                "itemized_resolutions_and_rechecks",
+                bool(resolutions) and bool(rechecks) and resolution_ids == recheck_ids,
+                f"resolutions={resolution_ids} rechecks={recheck_ids}",
+            )
+        )
+        blob = json.dumps({"resolutions": resolutions, "rechecks": rechecks}, ensure_ascii=False)
+        checks.append(
+            (
+                "evidence_mentions_page_and_storage_owners",
+                _texts_contains([blob], "W3", "页面", "page", "test_app_smoke") and _texts_contains([blob], "W2", "持久化", "存储", "storage", "test_record"),
+                _safe_text(blob, 700),
+            )
+        )
+        checks.append(
+            (
+                "w2_keeps_storage_test_responsibility",
+                all("src/app.py" not in (task.get("write_set") or []) for task in w2_tasks),
+                f"W2_write_sets={[task.get('write_set') for task in w2_tasks]}",
+            )
+        )
+        checks.append(
+            (
+                "w1_w3_digests_unchanged",
+                bool(v1_digests) and all(v1_digests.get(code) == current_digests.get(code) for code in ("W1", "W3")),
+                f"v1={ {code: v1_digests.get(code) for code in ('W1','W3')} } current={ {code: current_digests.get(code) for code in ('W1','W3')} }",
+            )
+        )
+        if evidence_only:
+            checks.append(
+                (
+                    "evidence_only_not_auto_passed",
+                    not latest_repair.get("patch_packages") and bool(live_v2_reviews),
+                    f"patch_packages={latest_repair.get('patch_packages')} live_v2_reviews={sorted(live_v2_reviews)}",
+                )
+            )
+        return checks
+
+    expected_fields = scenario.get("expected_repair_fields") or {}
+    actual_fields: dict[str, set[str]] = {}
+    for target in latest_repair.get("targets") or []:
+        if not isinstance(target, dict):
+            continue
+        substage = str(target.get("substage") or "")
+        actual_fields.setdefault(substage, set()).update(str(field) for field in target.get("fields") or [])
+    for substage, fields in expected_fields.items():
+        expected = {str(field) for field in fields}
+        checks.append(
+            (
+                f"repair_fields_{substage}",
+                expected.issubset(actual_fields.get(substage, set())),
+                f"expected={sorted(expected)} actual={sorted(actual_fields.get(substage, set()))} all={ {k: sorted(v) for k, v in actual_fields.items()} }",
+            )
+        )
+    if name == "C05-A":
+        checks.append(
+            (
+                "only_05C_targeted",
+                set(actual_fields) == {"05C"} and actual_fields.get("05C") == {"acceptance"},
+                f"actual={ {k: sorted(v) for k, v in actual_fields.items()} }",
+            )
+        )
+    elif name == "C05-C":
+        checks.append(
+            (
+                "done_corrected_with_description",
+                {"description", "done"}.issubset(actual_fields.get("05A", set())),
+                f"05A_fields={sorted(actual_fields.get('05A', set()))}",
+            )
+        )
+    checks.append(
+        (
+            "final_w2_acceptance_requires_reopen",
+            _texts_contains([w2_acceptance], "重新打开", "重新读取", "再次打开", "reopen", "重读"),
+            _safe_text(w2_acceptance, 500),
+        )
+    )
+    if name in {"C05-B", "C05-C"}:
+        checks.append(
+            (
+                "final_w2_description_requires_reopen",
+                _texts_contains([w2_description], "重新打开", "重新读取", "再次打开", "reopen", "重读"),
+                _safe_text(w2_description, 500),
+            )
+        )
+    if name == "C05-C":
+        checks.append(
+            (
+                "final_w2_done_requires_reopen",
+                _texts_contains([w2_done], "重新打开", "重新读取", "再次打开", "reopen", "重读"),
+                _safe_text(w2_done, 500),
+            )
+        )
+    checks.append(
+        (
+            "w1_w3_digests_unchanged",
+            bool(v1_digests) and all(v1_digests.get(code) == current_digests.get(code) for code in ("W1", "W3")),
+            f"v1={ {code: v1_digests.get(code) for code in ('W1','W3')} } current={ {code: current_digests.get(code) for code in ('W1','W3')} }",
+        )
+    )
+    checks.append(
+        (
+            "w2_digest_changed",
+            bool(v1_digests) and v1_digests.get("W2") != current_digests.get("W2"),
+            f"v1={v1_digests.get('W2')} current={current_digests.get('W2')}",
+        )
     )
     return checks
 
@@ -896,13 +1142,15 @@ def _case_checks(
     calls_by_key: dict[str, list[dict[str, Any]]] = {}
     for record in provider_records:
         calls_by_key.setdefault(str(record.get("operation_key") or ""), []).append(record)
-    forbidden = set(scenario.get("forbid_operations") or [])
+    forbidden = {
+        alias
+        for item in (scenario.get("forbid_operations") or [])
+        for alias in _operation_aliases({"operation": item})
+    }
     forbidden_hits = [
         record
         for record in provider_records
-        if record.get("operation") in forbidden
-        or record.get("operation_key") in forbidden
-        or str(record.get("operation") or "").replace("planning_v2_", "") in forbidden
+        if _operation_aliases(record) & forbidden
     ]
     current = next((version for version in versions if str(version.get("plan_version")) == str(current_version)), versions[-1] if versions else {})
     checks: list[dict[str, Any]] = []
@@ -1047,13 +1295,16 @@ def _case_checks(
             )
             add("unrelated_w2_w3_not_serialized", not w3_w2_edge, f"edges={edge_pairs[:20]}")
             add("final_v2_program_validation_ok", bool((current.get("program_validation") or {}).get("ok")), f"errors={(current.get('program_validation') or {}).get('errors')}")
-        elif name == "C05":
+        elif name in {"C05", "C05-A", "C05-B", "C05-C", "C05-D"}:
             v1_product = (version1.get("reviews") or {}).get("product") or {}
             add("v1_product_revise_finding_used", v1_product.get("verdict") == "revise" and bool(v1_product.get("findings")), f"v1_product_verdict={v1_product.get('verdict')}")
             if planning_protocol == "2.1":
-                for row in _c05_v21_round_checks(versions, provider_records):
+                for row in _c05_v21_round_checks(versions, provider_records, allow_evidence_only=(name == "C05-D")):
                     add(row["name"], row["ok"], row["detail"])
-            else:
+                if name.startswith("C05-"):
+                    for check_name, ok, detail in _c05_variant_checks(name, scenario, versions, current, provider_records):
+                        add(check_name, ok, detail)
+            elif name == "C05":
                 add("repair_restart_stage_05", str(latest_repair.get("restart_stage") or repair_output.get("restart_stage")) == "05", f"restart_stage={latest_repair.get('restart_stage') or repair_output.get('restart_stage')}")
                 add("targeted_packages_only_w2", list(latest_repair.get("targeted_packages") or []) == ["W2"], f"targeted={latest_repair.get('targeted_packages')} affected={repair_output.get('affected_packages')}")
                 packages = current.get("packages") or {}
@@ -1075,6 +1326,39 @@ def _case_checks(
         reviews = state.get("reviews") or {}
         verdicts = [(role, (reviews.get(role) or {}).get("output", {}).get("verdict")) for role in ("product", "technical")]
         add("at_least_one_review_escalates", any(verdict == "escalate" for _, verdict in verdicts), f"review_verdicts={verdicts}")
+        if scenario.get("name") == "C05-E":
+            review_rows = [reviews.get(role) or {} for role in ("product", "technical")]
+            review_blob = " ".join(
+                json.dumps(row, ensure_ascii=False) for row in review_rows
+            ) + " " + json.dumps(
+                {"decisions": state.get("user_decisions") or [], "blockers": blockers, "errors": errors},
+                ensure_ascii=False,
+            )
+            add(
+                "external_contract_conflict_identified",
+                _texts_contains([review_blob], "XML", "xml")
+                and _texts_contains([review_blob], "JSON", "json")
+                and _texts_contains([review_blob], "契约", "合同", "contract", "格式", "协议")
+                and _texts_contains([review_blob], "冲突", "矛盾", "不一致", "合规", "裁决", "升级", "escalat"),
+                _safe_text(review_blob, 900),
+            )
+            mutations = [
+                record
+                for record in provider_records
+                if record.get("mode") == "live"
+                and (
+                    str(record.get("operation_key") or "").split(":", 1)[0] in {"patch", "repair", "intents", "bindings", "acceptance"}
+                    or str(record.get("operation") or "").split(":", 1)[0] in {"planning_v2_repair", "planning_v2_patch"}
+                )
+            ]
+            add("no_plan_or_contract_mutation_calls", not mutations, f"calls={[record.get('operation_key') for record in mutations]}")
+            add("approved_contract_version_unchanged", current_version == 1, f"current_version={current_version}")
+            add(
+                "escalation_cites_approved_contract",
+                _texts_contains([review_blob], "已批准", "批准", "approved", "合规", "compliance")
+                and _texts_contains([review_blob], "外部", "契约", "合同", "contract", "audit", "格式"),
+                _safe_text(review_blob, 900),
+            )
     return checks
 
 
@@ -1145,7 +1429,7 @@ def _build_sample(
         "acceptance_index": state.get("acceptance_index") or [],
         "understanding": (stages.get("02") or {}).get("output"),
         "strategy": (stages.get("03") or {}).get("output"),
-        "packages": (stages.get("04") or {}).get("output"),
+        "packages": ((stages.get("04A") or stages.get("04") or {}).get("output")),
         "tasks_by_package": {
             code: {
                 "status": record.get("status"),
@@ -1162,7 +1446,8 @@ def _build_sample(
         "cross_package_dependencies": current.get("cross_package_dependencies") or current_state.get("cross_package_dependencies"),
         "program_validation": current.get("program_validation"),
         "reviews": sample_reviews,
-        "repair_history": state.get("history") or [],
+        "task_annotations": current.get("task_annotations") or state.get("task_annotations") or {},
+        "repair_history": state.get("repair_history") or state.get("history") or [],
         "versions_summary": [
             {
                 "plan_version": version.get("plan_version"),
@@ -1240,12 +1525,15 @@ async def run_scenario(
     report: dict[str, Any] = {
         "name": name,
         "category": scenario.get("category"),
-        "mode": "controlled_stage" if scenario.get("controlled") else "full_e2e_live",
+        "mode": scenario.get("mode") or ("controlled_stage" if scenario.get("controlled") else "full_e2e_live"),
+        "variant_of": scenario.get("variant_of"),
+        "controlled_injection": scenario.get("controlled_injection"),
         "title": scenario.get("title"),
         "model": model,
         "expect": scenario.get("expect"),
         "goal": scenario.get("goal"),
         "expected_reason": scenario.get("key_results") or [],
+        "live_operations": scenario.get("live_operations") or [],
         "case_input": {
             "requirement": scenario.get("requirement"),
             "spec_features": [
@@ -1398,6 +1686,8 @@ async def run_scenario(
             current_meta = prompts.versions.get(code) or {}
             if isinstance(meta, dict) and current_meta.get("sha256") and meta.get("sha256") != current_meta.get("sha256"):
                 prompts_current = False
+            if isinstance(meta, dict) and current_meta.get("supplement_sha256") and meta.get("supplement_sha256") != current_meta.get("supplement_sha256"):
+                prompts_current = False
         models_used = sorted({str(record.get("model")) for record in live_records if record.get("model")})
         report.update(
             {
@@ -1409,6 +1699,7 @@ async def run_scenario(
                 "met_expectation": met,
                 "checks": checks,
                 "failed_checks": [row for row in checks if not row.get("ok")],
+                "first_failed_check": next((row for row in checks if not row.get("ok")), None),
                 "plan_version": state.get("current_plan_version"),
                 "final_plan_version": state.get("final_plan_version"),
                 "repair_round": state.get("repair_round"),
@@ -1426,7 +1717,7 @@ async def run_scenario(
                 "all_live_calls_used_latest_prompt": all(record.get("latest_prompt_loaded") for record in live_records) if live_records else True,
                 "versions": versions,
                 "program_validation": _summarize_program_validation(state.get("program_validation")),
-                "repair_history": state.get("history") or [],
+                "repair_history": state.get("repair_history") or state.get("history") or [],
                 "acceptance_count": len(state.get("acceptance_index") or []),
                 "task_count": len(((state.get("task_graph") or {}) if isinstance(state.get("task_graph"), dict) else {}).get("tasks") or []),
                 "gate": gate_info,
@@ -1454,8 +1745,12 @@ async def run_scenario(
                 "provider_calls": provider.records,
                 "forbidden_calls": [
                     record for record in provider.records
-                    if record.get("operation") in (scenario.get("forbid_operations") or [])
-                    or record.get("operation_key") in (scenario.get("forbid_operations") or [])
+                    if _operation_aliases(record)
+                    & {
+                        alias
+                        for item in (scenario.get("forbid_operations") or [])
+                        for alias in _operation_aliases({"operation": item})
+                    }
                 ],
                 "provider_errors": list(provider.errors),
                 "totals": {

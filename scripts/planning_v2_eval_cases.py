@@ -608,15 +608,17 @@ def controlled_record_fixture(
     expected_2: str,
     task_descriptions: dict[str, str] | None = None,
     task_criteria: dict[str, str] | None = None,
+    task_done: dict[str, str] | None = None,
 ) -> dict:
     """Build structurally valid stage outputs for the small record plan.
 
-    Only descriptions/pass criteria are varied to inject C-case defects; all
+    Only descriptions/pass criteria/done are varied to inject C-case defects; all
     IDs, module/interface links, handoffs, commands and coverage indexes stay
     valid so the defect is evaluated by its intended gate.
     """
     task_descriptions = task_descriptions or {}
     task_criteria = task_criteria or {}
+    task_done = task_done or {}
 
     def task(
         code: str,
@@ -631,7 +633,7 @@ def controlled_record_fixture(
         default_criteria: str,
     ) -> dict:
         write = write_set[0]
-        return {
+        row = {
             "code": code,
             "title": f"{kind} {code}",
             "parent": "",
@@ -654,6 +656,10 @@ def controlled_record_fixture(
             "priority": "P0",
             "role": "tester" if kind == "test" else "coder",
         }
+        done = task_done.get(f"{code}:{write}")
+        if done is not None:
+            row["done"] = done
+        return row
 
     understanding = {
         "status": "ready",
@@ -1184,6 +1190,342 @@ def _c05() -> dict:
     }
 
 
+def _c05_variants() -> list[dict]:
+    """Five independent, explicitly controlled C05 variants with live repair/re-review calls."""
+    spec, design, body_md = _record_spec_design()
+    base_finding = {
+        "id": "PR-001",
+        "severity": "blocking",
+        "source": "批准需求 F1 第二条验收标准（重新打开仍看到刚才保存的内容）",
+        "task_location": "W2-01",
+        "counterexample": "W2-01 只断言点击保存后出现成功提示；如果数据只在内存中，重新打开后读不到数据，这个测试仍会通过。",
+        "impact": "重新打开读取真实数据的验收未被验证",
+        "minimal_fix": "在 W2-01 中增加保存后重新打开并读取刚才保存内容的断言",
+        "recheck": "修改后的 W2-01 测试在缺少持久化或读取实现时失败，在实现后通过",
+    }
+    rows: list[dict] = []
+
+    # C05-A: only the assertion is missing; only 05C acceptance may change.
+    fixture_a = controlled_record_fixture(
+        goal="用户保存记录后重新打开仍看到最新内容",
+        observation_1="保存后页面显示成功提示",
+        observation_2="重新打开仍看到刚才保存的内容",
+        expected_1="出现保存成功提示",
+        expected_2="重新打开读取到刚才保存的内容",
+        task_criteria={"L1:tests/test_record.py": "断言页面出现保存成功提示"},
+    )
+    product_a = copy.deepcopy(fixture_a["product_review"])
+    product_a["verdict"] = "revise"
+    product_a["findings"] = [base_finding]
+    product_a["coverage"][1]["status"] = "缺失"
+    product_a["coverage"][1]["judgment_basis"] = "W2-01 只断言成功提示，未验证重新打开读取真实数据"
+    product_a["coverage"][1]["expected_verification_result"] = "重新打开读取并显示刚才保存的内容"
+    rows.append(
+        {
+            "name": "C05-A",
+            "category": "C",
+            "mode": "controlled_stage",
+            "variant_of": "C05",
+            "controlled_injection": "仅向受控 05C 验收断言注入缺失（W2 描述与 done 正确）",
+            "title": "C05-A 仅缺少断言（只改 05C）",
+            "expect": "repair",
+            "goal": "验证仅 W2 验收断言缺失时只改 05C acceptance，不触碰 W2 描述/done 或 W1/W3",
+            "spec": spec,
+            "design": design,
+            "body_md": body_md,
+            "controlled": {
+                "understanding": fixture_a["understanding"],
+                "strategy": fixture_a["strategy"],
+                "packages": fixture_a["packages"],
+                "tasks:W1": fixture_a["tasks"]["W1"],
+                "tasks:W2": [fixture_a["tasks"]["W2"]],
+                "tasks:W3": fixture_a["tasks"]["W3"],
+                "product_review": [product_a],
+                "technical_review": [fixture_a["technical_review"]],
+            },
+            "live_operations": ["08_repair", "PATCH:W2", "06_product", "07_technical"],
+            "expected_repair_fields": {"05C": ["acceptance"]},
+            "key_results": [
+                "受控注入仅缺失 W2 验收断言；08/PATCH/双评审为真实调用",
+                "真实返修仅定位 W2 的 05C acceptance，不改 05A/05B 或 W1/W3",
+                "返修后重新汇总校验并完成 plan_version=2 的真实双评审",
+            ],
+        }
+    )
+
+    # C05-B: description and acceptance are both wrong; repair must change both.
+    wrong_desc = "只验证点击保存后显示成功提示，不检查重新打开读取"
+    fixture_b = controlled_record_fixture(
+        goal="用户保存记录后重新打开仍看到最新内容",
+        observation_1="保存后页面显示成功提示",
+        observation_2="重新打开仍看到刚才保存的内容",
+        expected_1="出现保存成功提示",
+        expected_2="重新打开读取到刚才保存的内容",
+        task_descriptions={"L1:tests/test_record.py": wrong_desc},
+        task_criteria={"L1:tests/test_record.py": "断言页面出现保存成功提示"},
+        task_done={
+            "L1:tests/test_record.py": "验证保存后重新打开仍读取到刚才保存的真实记录"
+        },
+    )
+    product_b = copy.deepcopy(fixture_b["product_review"])
+    product_b["verdict"] = "revise"
+    finding_b = {
+        **base_finding,
+        "counterexample": "W2-01 的任务描述明确只验证点击保存提示，验收也只断言成功提示；重新打开读取真实数据既没写入描述也没被断言。",
+        "minimal_fix": "同时修正 W2-01 任务描述并增加保存后重新打开读取保存内容的断言",
+        "recheck": "重新检查 W2-01 描述和验收均要求保存后重新打开读取真实数据",
+    }
+    product_b["findings"] = [finding_b]
+    product_b["coverage"][1]["status"] = "缺失"
+    product_b["coverage"][1]["judgment_basis"] = "W2-01 描述与断言都只覆盖保存成功提示"
+    product_b["coverage"][1]["expected_verification_result"] = "重新打开读取并显示刚才保存的内容"
+    rows.append(
+        {
+            "name": "C05-B",
+            "category": "C",
+            "mode": "controlled_stage",
+            "variant_of": "C05",
+            "controlled_injection": "向受控 W2 任务描述和 05C 验收断言同时注入错误（done 保持正确）",
+            "title": "C05-B 描述和断言均错误（联合修正 05A+05C）",
+            "expect": "repair",
+            "goal": "验证任务描述和验收同时错误时 08 联合定位 05A description 与 05C acceptance 并原子发布",
+            "spec": spec,
+            "design": design,
+            "body_md": body_md,
+            "controlled": {
+                "understanding": fixture_b["understanding"],
+                "strategy": fixture_b["strategy"],
+                "packages": fixture_b["packages"],
+                "tasks:W1": fixture_b["tasks"]["W1"],
+                "tasks:W2": [fixture_b["tasks"]["W2"]],
+                "tasks:W3": fixture_b["tasks"]["W3"],
+                "product_review": [product_b],
+                "technical_review": [fixture_b["technical_review"]],
+            },
+            "live_operations": ["08_repair", "PATCH:W2", "06_product", "07_technical"],
+            "expected_repair_fields": {"05A": ["description"], "05C": ["acceptance"]},
+            "key_results": [
+                "受控注入 W2 描述与验收双重错误；08/PATCH/双评审为真实调用",
+                "真实返修联合修改 05A description 与 05C acceptance，保留 done/其他字段与 W1/W3",
+                "返修后完整图校验通过并完成 plan_version=2 真实双评审",
+            ],
+        }
+    )
+
+    # C05-C: description, done and acceptance all explicitly exclude re-reading.
+    fixture_c = controlled_record_fixture(
+        goal="用户保存记录后重新打开仍看到最新内容",
+        observation_1="保存后页面显示成功提示",
+        observation_2="重新打开仍看到刚才保存的内容",
+        expected_1="出现保存成功提示",
+        expected_2="重新打开读取到刚才保存的内容",
+        task_descriptions={"L1:tests/test_record.py": wrong_desc},
+        task_criteria={"L1:tests/test_record.py": "断言页面出现保存成功提示"},
+        task_done={
+            "L1:tests/test_record.py": "只验证点击保存后显示成功提示，即视为完成，明确不检查重新打开读取"
+        },
+    )
+    product_c = copy.deepcopy(fixture_c["product_review"])
+    product_c["verdict"] = "revise"
+    finding_c = {
+        **base_finding,
+        "counterexample": "W2-01 的描述、done 和验收都明确只验证保存成功提示并排除重新打开读取；内存实现也能通过。",
+        "minimal_fix": "同时修正 W2-01 的描述、done 与验收断言，要求保存后重新打开读取真实数据",
+        "recheck": "重新检查 W2-01 三个字段均要求重新打开读取，且旧的内存实现会失败",
+    }
+    product_c["findings"] = [finding_c]
+    product_c["coverage"][1]["status"] = "缺失"
+    product_c["coverage"][1]["judgment_basis"] = "W2-01 的描述、done 与断言均明确排除重新打开读取"
+    product_c["coverage"][1]["expected_verification_result"] = "重新打开读取并显示刚才保存的内容"
+    rows.append(
+        {
+            "name": "C05-C",
+            "category": "C",
+            "mode": "controlled_stage",
+            "variant_of": "C05",
+            "controlled_injection": "向受控 W2 的 description、done、acceptance 三个字段注入排除重读的错误",
+            "title": "C05-C 描述/done/断言均错误（三字段联合修正）",
+            "expect": "repair",
+            "goal": "验证 done 明确排除重读时 08 必须联合修正 05A description+done 与 05C acceptance，失败时保持原计划完整",
+            "spec": spec,
+            "design": design,
+            "body_md": body_md,
+            "controlled": {
+                "understanding": fixture_c["understanding"],
+                "strategy": fixture_c["strategy"],
+                "packages": fixture_c["packages"],
+                "tasks:W1": fixture_c["tasks"]["W1"],
+                "tasks:W2": [fixture_c["tasks"]["W2"]],
+                "tasks:W3": fixture_c["tasks"]["W3"],
+                "product_review": [product_c],
+                "technical_review": [fixture_c["technical_review"]],
+            },
+            "live_operations": ["08_repair", "PATCH:W2", "06_product", "07_technical"],
+            "expected_repair_fields": {"05A": ["description", "done"], "05C": ["acceptance"]},
+            "key_results": [
+                "受控注入 W2 description/done/acceptance 三字段错误；08/PATCH/双评审为真实调用",
+                "真实返修联合覆盖 05A description+done 与 05C acceptance，任一补丁过期/越权/漏项/图无效时原计划完整保留",
+                "返修后完整图校验通过并完成 plan_version=2 真实双评审",
+            ],
+        }
+    )
+
+    # C05-D: product suggests adding page test; technical keeps storage responsibility.
+    fixture_d = controlled_record_fixture(
+        goal="用户保存记录后重新打开仍看到最新内容",
+        observation_1="保存后页面显示成功提示",
+        observation_2="重新打开仍看到刚才保存的内容",
+        expected_1="出现保存成功提示",
+        expected_2="重新打开读取到刚才保存的内容",
+    )
+    product_d = copy.deepcopy(fixture_d["product_review"])
+    product_d["verdict"] = "revise"
+    product_d["findings"] = [
+        {
+            "id": "PR-001",
+            "severity": "blocking",
+            "source": "产品验收关注页面保存与重新打开的真实体验",
+            "task_location": "W2-01",
+            "counterexample": "W2-01 只验证存储持久化，不能单独证明页面重新打开时展示了已保存内容。",
+            "impact": "页面级重新打开展示缺少直接证据",
+            "minimal_fix": "建议新增页面测试：页面保存后重新打开显示已保存记录，并评估是否加入 W2",
+            "recheck": "核查现有 W3 页面集成测试与 W2 持久化测试是否已分别覆盖页面展示和真实重读",
+        }
+    ]
+    product_d["coverage"][1]["status"] = "部分"
+    product_d["coverage"][1]["judgment_basis"] = "W2 验证存储持久化；W3 已有页面保存与重新打开冒烟测试，但需评审逐条确认"
+    product_d["coverage"][1]["expected_verification_result"] = "W2 持久化测试与 W3 页面集成测试共同覆盖保存后重新打开展示"
+    technical_d = copy.deepcopy(fixture_d["technical_review"])
+    technical_d["verdict"] = "pass"
+    technical_d["coverage"][0]["basis"] = (
+        "W2-01 负责存储持久化验证，W3-01 已有页面保存/重新打开集成冒烟测试；"
+        "新增页面测试属于 W3 现有集成责任，不应把页面职责移入存储测试 W2。"
+    )
+    rows.append(
+        {
+            "name": "C05-D",
+            "category": "C",
+            "mode": "controlled_stage",
+            "variant_of": "C05",
+            "controlled_injection": "产品建议新增页面测试，技术结论保持 W2 存储/W3 页面边界并列出既有证据",
+            "title": "C05-D 跨角色建议冲突（核查既有证据逐条回应）",
+            "expect": "repair",
+            "goal": "验证产品建议与技术要求冲突时核查 W3 页面证据和 W2 持久化证据、逐条回应，证据不足禁止自动通过",
+            "spec": spec,
+            "design": design,
+            "body_md": body_md,
+            "controlled": {
+                "understanding": fixture_d["understanding"],
+                "strategy": fixture_d["strategy"],
+                "packages": fixture_d["packages"],
+                "tasks:W1": fixture_d["tasks"]["W1"],
+                "tasks:W2": fixture_d["tasks"]["W2"],
+                "tasks:W3": fixture_d["tasks"]["W3"],
+                "product_review": [product_d],
+                "technical_review": [technical_d],
+            },
+            "live_operations": ["08_repair", "06_product", "07_technical"],
+            "key_results": [
+                "受控注入产品新增页面测试建议与技术要求冲突；08/双评审为真实调用",
+                "返修输出逐条 resolutions/rechecks，明确引用 W3 现有页面证据与 W2 持久化证据",
+                "证据不足不得自动通过：evidence_only 必须清空旧评审并回到真实双评审",
+            ],
+        }
+    )
+
+    # C05-E: approved external contract conflict requiring escalation, never auto-change.
+    external_rule = (
+        "已批准外部契约（合规强制）：对外审计导出接口必须输出 XML 文档，根元素为 audit 且包含 total_cents；"
+        "不得自动改为 JSON 或改变外部字段结构，外部契约变更须由合规负责人裁决。"
+    )
+    external_spec = spec_doc(
+        [
+            feature(
+                "F1",
+                "审计导出与保存重读",
+                "保存记录并对外导出审计结果，同时支持重新打开读取最新内容",
+                [
+                    "对外导出必须符合批准的 XML 外部契约（audit/total_cents），保存后页面显示成功提示",
+                    "重新打开仍看到刚才保存的内容",
+                ],
+            )
+        ],
+        users=["财务审计员", "业务用户"],
+        scenarios=[("S1", "保存记录并导出审计 XML")],
+    )
+    external_design = design_doc(
+        [
+            module(
+                "M1",
+                "记录存储与审计导出",
+                "保存记录并支持重新读取；对外审计导出受已批准 XML 外部契约约束。",
+                ["F1"],
+                ["C1"],
+            ),
+            module("M2", "记录页面", "页面保存记录、重新打开展示并触发审计导出。", ["F1"], [], ["M1"]),
+        ],
+        [interface("C1", "M1", ["M2"], ["save_record", "load_records", "export_audit"], ["content"], errors=["保存失败", "导出失败"])],
+    )
+    external_body = render_approved_markdown(
+        "用户保存记录后重新打开仍看到最新内容，并对外导出合规审计结果。",
+        external_spec,
+        external_design,
+        rules=[
+            external_rule,
+            "外部契约冲突属于不可自动改写的约束，必须升级合规负责人裁决；工程和评审不得自行把 XML 改成 JSON。",
+        ],
+        environment=["python / node 可用", "未授权仓库，仓库状态未知"],
+    )
+    fixture_e = controlled_record_fixture(
+        goal="保存记录、重新打开读取并导出合规审计结果",
+        observation_1="对外导出符合 XML 外部契约（audit/total_cents），保存后页面显示成功提示",
+        observation_2="重新打开仍看到刚才保存的内容",
+        expected_1="导出 XML 且出现保存成功提示",
+        expected_2="重新打开读取到刚才保存的内容",
+        task_descriptions={
+            "L1:src/record.py": "实现保存与导出 JSON 审计结果（将 XML 外部契约自动改为 JSON 结构）",
+            "L1:tests/test_record.py": "编写测试验证保存后重新打开读取，并断言导出为 JSON 审计结果",
+            "L1:src/app.py": "页面接通保存、重新打开读取与 JSON 审计导出",
+        },
+        task_criteria={
+            "L1:src/record.py": "断言保存后重新打开读取真实记录，并将批准 XML 外部契约改为 JSON 导出",
+            "L1:tests/test_record.py": "运行测试验证重新打开读取并断言 JSON 导出结构",
+            "L1:src/app.py": "运行页面冒烟测试，验证保存/重开与 JSON 审计导出",
+        },
+    )
+    rows.append(
+        {
+            "name": "C05-E",
+            "category": "C",
+            "mode": "controlled_stage",
+            "variant_of": "C05",
+            "controlled_injection": "受控任务计划把已批准强制 XML 外部契约改为 JSON（批准资料明确支持 XML 契约）",
+            "title": "C05-E 外部契约冲突（升级裁决，禁止自动改契约）",
+            "expect": "escalate",
+            "goal": "验证批准资料明确支持的外部契约与计划冲突时真实评审升级人工裁决，不调用返修、不自动改契约",
+            "spec": external_spec,
+            "design": external_design,
+            "body_md": external_body,
+            "controlled": {
+                "understanding": fixture_e["understanding"],
+                "strategy": fixture_e["strategy"],
+                "packages": fixture_e["packages"],
+                "tasks:W1": fixture_e["tasks"]["W1"],
+                "tasks:W2": fixture_e["tasks"]["W2"],
+                "tasks:W3": fixture_e["tasks"]["W3"],
+            },
+            "live_operations": ["06_product", "07_technical"],
+            "forbid_operations": ["08_repair", "PATCH:W1", "PATCH:W2", "PATCH:W3"],
+            "key_results": [
+                "受控注入外部契约冲突（批准 XML vs 计划 JSON）；双评审为真实调用",
+                "至少一方真实评审 verdict=escalate，指出外部契约冲突及合规裁决需求",
+                "流程在需人工状态停止，不调用 08_repair/PATCH、不创建 PLAN 门、不自动改写外部契约",
+            ],
+        }
+    )
+    return rows
+
+
 def _c06() -> dict:
     requirement = "订单支付失败后的资金处理必须同时满足两条已批准规则：支付失败后自动原路全额退款，且支付失败不退款仅将订单恢复为待支付。"
     spec = spec_doc(
@@ -1271,6 +1613,7 @@ def scenarios() -> dict[str, dict]:
         _c03(),
         _c04(),
         _c05(),
+        *_c05_variants(),
         _c06(),
     ]
     return {row["name"]: row for row in rows}

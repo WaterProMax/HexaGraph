@@ -1126,7 +1126,7 @@ def snapshot_from_controlled(
                     "role": task.get("role") or "coder",
                     "priority": task.get("priority") or "P0",
                     "acceptance_indexes": indexes,
-                    "done": task.get("description") or "完成可观察结果",
+                    "done": task.get("done") or task.get("description") or "完成可观察结果",
                 }
             )
             handoffs = [
@@ -1269,7 +1269,7 @@ def v21_controlled_payloads(controlled: dict[str, Any], *, design: DesignDoc | d
                     "role": task.get("role") or "coder",
                     "priority": task.get("priority") or "P0",
                     "acceptance_indexes": indexes,
-                    "done": task.get("description") or "完成可观察结果",
+                    "done": task.get("done") or task.get("description") or "完成可观察结果",
                 }
             )
             provides = []
@@ -2728,10 +2728,14 @@ def _preflight_candidate(candidate, touched, packages_output, spec, design, stra
             code, records[code], registry=registry, acceptance_index=acceptance_index,
             known_sources=known, modules=modules, baseline_files=baseline, package_module=package.module,
         )
-        if updated["status"] != "completed":
-            return updated["errors"] or [f"{code} 无法重组"]
-        bindings = updated["substages"]["05B"]["output"]["bindings"]
+        bindings = (
+            updated["substages"]["05B"]["output"]["bindings"]
+            if updated["status"] == "completed"
+            else (((records[code].get("substages") or {}).get("05B") or {}).get("output") or {}).get("bindings") or []
+        )
         scope_errors = _write_scope_errors(code, bindings, packages_output, limits)
+        if updated["status"] != "completed":
+            return list(dict.fromkeys([*(updated["errors"] or [f"{code} 无法重组"]), *scope_errors]))
         if scope_errors:
             return scope_errors
         records[code] = updated

@@ -108,7 +108,7 @@ def test_chain_bindings_and_available_files() -> None:
         ],
         bindings=[
             {"task_code": "L1", "depends_on": [], "write_set": ["src/record.py"], "outputs": [], "local_inputs": [], "provides": [], "consumes": []},
-            {"task_code": "L2", "depends_on": ["L1"], "write_set": ["src/record.py"], "outputs": ["src/record.py"], "local_inputs": [], "provides": [], "consumes": []},
+            {"task_code": "L2", "depends_on": ["L1"], "write_set": ["src/record.py"], "outputs": ["src/record.py"], "local_inputs": [], "provides": ["ART-001"], "consumes": []},
         ],
         registry=registry,
     )
