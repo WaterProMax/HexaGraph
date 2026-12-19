@@ -81,8 +81,20 @@ type PlanStatus = "running" | "failed" | "ready";
 const V21 = { planning_version: 2, planning_protocol: "2.1" } as const;
 
 // A missing draft is safe to treat as default only if the browser can save a choice.
-function usePlanningDraft(key: string, frozen: boolean) {
-  const [draft, setDraft] = useState<{ key: string; v21: boolean; unavailable: boolean; confirmed: boolean }>();
+function usePlanningDraft(key: string, frozen: boolean, approved: boolean) {
+  const [draft, setDraft] = useState<{
+    key: string; v21: boolean; unavailable: boolean; confirmed: boolean; approved: boolean;
+  }>();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!key || frozen || approved) return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) setRevision((value) => value + 1);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [key, frozen, approved]);
+
   useEffect(() => {
     if (!key) {
       setDraft(undefined);
@@ -110,8 +122,12 @@ function usePlanningDraft(key: string, frozen: boolean) {
     } catch {
       unavailable = true;
     }
-    setDraft({ key, v21, unavailable, confirmed: false });
-  }, [key, frozen]);
+    setDraft((previous) => {
+      // A failed draft write still needs confirmation even if storage recovered.
+      if (approved && previous?.key === key && previous.unavailable) return { ...previous, approved };
+      return { key, v21, unavailable, confirmed: false, approved };
+    });
+  }, [key, frozen, approved, revision]);
 
   function choose(v21: boolean, confirmed = false) {
     let unavailable = false;
@@ -122,10 +138,11 @@ function usePlanningDraft(key: string, frozen: boolean) {
     } catch {
       unavailable = true;
     }
-    setDraft({ key, v21, unavailable, confirmed });
+    setDraft({ key, v21, unavailable, confirmed, approved });
   }
 
-  return { draft: !frozen && draft?.key === key ? draft : undefined, choose };
+  // Hold automatic requests until the approval transition has re-read storage.
+  return { draft: !frozen && draft?.key === key && draft.approved === approved ? draft : undefined, choose };
 }
 
 function DiscussionPlan({ sessionId, actorBotId, workflow, planning, onStatusChange }: {
@@ -263,7 +280,7 @@ export function DiscussionView({
   const frozen = Boolean(protocol || session?.workflow?.run_id);
   const draftKey = controlFlags.canControl && session?.project_id === projectId
     ? `hexagraph.planning:${JSON.stringify([projectId, activeSessionId, actorBotId])}` : "";
-  const { draft, choose } = usePlanningDraft(draftKey, frozen);
+  const { draft, choose } = usePlanningDraft(draftKey, frozen, session?.status === "approved");
   const planning = protocol === "2.1" || draft?.v21 ? V21 : undefined;
   const awaitingDraft = session?.project_id !== projectId || (Boolean(draftKey) && !frozen && !draft);
   const confirmProtocol = draft?.unavailable && !draft.confirmed ? (

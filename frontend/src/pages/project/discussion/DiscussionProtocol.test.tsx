@@ -74,6 +74,33 @@ function chooseAndLeave() {
   unmount();
 }
 
+it("tracks another tab's selection and reset while the discussion is open", () => {
+  const { posts } = setup();
+  const selector = screen.getByLabelText("规划协议") as HTMLSelectElement;
+  const key = 'hexagraph.planning:["p","s","leader"]';
+  window.localStorage.setItem(key, "2.1");
+  fireEvent(window, new StorageEvent("storage", { key, newValue: "2.1", storageArea: window.localStorage }));
+  expect(selector.value).toBe("2.1");
+  window.localStorage.removeItem(key);
+  fireEvent(window, new StorageEvent("storage", { key, oldValue: "2.1", storageArea: window.localStorage }));
+  expect(selector.value).toBe("");
+  expect(posts).toEqual([]);
+});
+
+it("rechecks another tab's choice before automatic design even if the storage event is late", async () => {
+  const { posts, enterDesign } = setup();
+  const key = 'hexagraph.planning:["p","s","leader"]';
+  window.localStorage.setItem(key, "2.1");
+  enterDesign();
+  await screen.findByTestId("disc-design-failure");
+  window.localStorage.removeItem(key);
+  fireEvent(window, new StorageEvent("storage", { key, oldValue: "2.1", storageArea: window.localStorage }));
+  fireEvent.click(screen.getByRole("button", { name: "重新生成设计规格" }));
+  await waitFor(() => expect(posts).toEqual([
+    [path, { retry: false, ...v21 }], [path, { retry: true, ...v21 }],
+  ]));
+});
+
 it("restores the choice on remount before approval", async () => {
   chooseAndLeave();
   const { posts, enterDesign } = setup();
