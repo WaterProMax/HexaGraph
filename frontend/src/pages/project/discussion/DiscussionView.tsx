@@ -80,6 +80,54 @@ type PlanStatus = "running" | "failed" | "ready";
 
 const V21 = { planning_version: 2, planning_protocol: "2.1" } as const;
 
+// A missing draft is safe to treat as default only if the browser can save a choice.
+function usePlanningDraft(key: string, frozen: boolean) {
+  const [draft, setDraft] = useState<{ key: string; v21: boolean; unavailable: boolean; confirmed: boolean }>();
+  useEffect(() => {
+    if (!key) {
+      setDraft(undefined);
+      return;
+    }
+    if (frozen) {
+      try { window.localStorage.removeItem(key); } catch { /* server already owns the choice */ }
+      setDraft(undefined);
+      return;
+    }
+    let v21 = false;
+    let unavailable = false;
+    try {
+      const storage = window.localStorage;
+      const saved = storage.getItem(key);
+      v21 = saved === "2.1";
+      if (saved === null) {
+        const probe = `${key}:probe`;
+        storage.setItem(probe, "2.1");
+        unavailable = storage.getItem(probe) !== "2.1";
+        storage.removeItem(probe);
+      } else if (!v21) {
+        unavailable = true;
+      }
+    } catch {
+      unavailable = true;
+    }
+    setDraft({ key, v21, unavailable, confirmed: false });
+  }, [key, frozen]);
+
+  function choose(v21: boolean, confirmed = false) {
+    let unavailable = false;
+    try {
+      if (v21) window.localStorage.setItem(key, "2.1");
+      else window.localStorage.removeItem(key);
+      unavailable = window.localStorage.getItem(key) !== (v21 ? "2.1" : null);
+    } catch {
+      unavailable = true;
+    }
+    setDraft({ key, v21, unavailable, confirmed });
+  }
+
+  return { draft: !frozen && draft?.key === key ? draft : undefined, choose };
+}
+
 function DiscussionPlan({ sessionId, actorBotId, workflow, planning, onStatusChange }: {
   planning?: typeof V21;
   sessionId: string;
@@ -194,8 +242,8 @@ function DiscussionPlan({ sessionId, actorBotId, workflow, planning, onStatusCha
 
 /**
  * Composes the whole discussion flow: progress bar, idea composer, chat + score panel,
- * approval dialog and the approved-spec summary. All state comes from the server-backed
- * `useDiscussionSession` hook; nothing is cached in browser storage.
+ * approval dialog and the approved-spec summary. Only the pending protocol choice
+ * is stored locally; a linked run or explicit server protocol takes precedence.
  */
 export function DiscussionView({
   projectId,
@@ -211,10 +259,24 @@ export function DiscussionView({
   const synthesisStage = deriveSynthesisStage(session);
   const controlFlags = discussionControlFlags(session, actorBotId);
   const activeSessionId = session?.session_id ?? "";
-  const [v21Session, setV21Session] = useState("");
   const protocol = (session as { planning_protocol?: string } | null)?.planning_protocol;
-  const canChoose = controlFlags.canControl && !protocol && !session?.workflow?.run_id;
-  const planning = protocol === "2.1" || (canChoose && v21Session === activeSessionId) ? V21 : undefined;
+  const frozen = Boolean(protocol || session?.workflow?.run_id);
+  const draftKey = controlFlags.canControl && session?.project_id === projectId
+    ? `hexagraph.planning:${JSON.stringify([projectId, activeSessionId, actorBotId])}` : "";
+  const { draft, choose } = usePlanningDraft(draftKey, frozen);
+  const planning = protocol === "2.1" || draft?.v21 ? V21 : undefined;
+  const awaitingDraft = session?.project_id !== projectId || (Boolean(draftKey) && !frozen && !draft);
+  const confirmProtocol = draft?.unavailable && !draft.confirmed ? (
+    <div role="alert">
+      <p>浏览器无法可靠保存或读取规划协议，请确认本次选择。</p>
+      <button type="button" className="disc-btn" onClick={() => choose(true, true)}>
+        使用 V2.1 {stage === "design" ? "生成设计" : "生成计划"}
+      </button>
+      <button type="button" className="disc-button-secondary" onClick={() => choose(false, true)}>
+        使用默认协议
+      </button>
+    </div>
+  ) : null;
 
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [specOpen, setSpecOpen] = useState(false);
@@ -537,7 +599,7 @@ export function DiscussionView({
             )}
           </header>
           {stage === "design" && !designHistoryOpen ? (
-            <DiscussionDesign
+            awaitingDraft ? null : confirmProtocol ?? <DiscussionDesign
               key={sessionId}
               planning={planning}
               sessionId={sessionId}
@@ -640,18 +702,19 @@ export function DiscussionView({
             planFailed={planState?.sessionId === sessionId && planState.status === "failed"}
             designStatus={designStatus}
           />
-          {session && canChoose && session.status !== "approved" && stage !== "terminated" && (
+          {session && draft && session.status !== "approved" && stage !== "terminated" && (
             <label className="disc-spec-summary glass-panel">
               规划协议
               <select
                 aria-label="规划协议"
                 value={planning ? "2.1" : ""}
-                onChange={(event) => setV21Session(event.target.value === "2.1" ? sessionId : "")}
+                onChange={(event) => choose(event.target.value === "2.1")}
               >
                 <option value="">默认（沿用会话版本）</option>
                 <option value="2.1">V2.1</option>
               </select>
               <small>请在批准需求规格前选择，进入设计后不可切换。</small>
+              {draft.unavailable && <small role="alert">无法保存规划协议，进入设计时请再次确认。</small>}
             </label>
           )}
           {session && CHAT_STAGES.includes(stage) && (
@@ -712,7 +775,7 @@ export function DiscussionView({
                 <button type="button" className="disc-btn" onClick={() => openDesignSpec()}>
                   查看设计规格
                 </button>
-                <DiscussionPlan
+                {awaitingDraft ? null : confirmProtocol ?? <DiscussionPlan
                   key={sessionId}
                   planning={planning}
                   sessionId={sessionId}
@@ -722,7 +785,7 @@ export function DiscussionView({
                     setPlanState({ sessionId, status, runId });
                     if (status === "ready") onPlanReady?.();
                   }}
-                />
+                />}
               </div>
             </section>
           )}
