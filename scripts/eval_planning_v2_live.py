@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from app.agents.runtime import RoleRegistry
 from app.discussion import planning, planning_v2
+from app.events.bus import BUS
 from app.discussion.models import DecisionPackage, DiscussionBudget, DiscussionSession
 from app.discussion.session_store import DiscussionSessionStore
 from app.execution.baseline import hash_artifact
@@ -1121,6 +1122,191 @@ def _c05_variant_checks(
     return checks
 
 
+class _TaskDispatchObserver:
+    """Observe task.state_changed events without touching the scheduler."""
+
+    def __init__(self, run: Any) -> None:
+        self.run = run
+        self.count = 0
+        self._run_id = str(run.id)
+        self._queue = BUS.subscribe(self._run_id)
+        self._closed = False
+        try:
+            for event in getattr(run, "events", None) or []:
+                if self._is_dispatch_event(event):
+                    self.count += 1
+        except Exception:
+            self.close()
+            raise
+
+    @staticmethod
+    def _is_dispatch_event(event: Any) -> bool:
+        if isinstance(event, dict):
+            kind = event.get("kind")
+            payload = event.get("payload")
+        else:
+            kind = getattr(event, "kind", None)
+            payload = getattr(event, "payload_json", None)
+            if isinstance(payload, str):
+                try:
+                    payload = json.loads(payload)
+                except Exception:
+                    payload = {}
+        return (
+            kind == "task.state_changed"
+            and isinstance(payload, dict)
+            and str(payload.get("to") or "") == "running"
+        )
+
+    def poll(self) -> int:
+        if self._closed:
+            raise RuntimeError("task dispatch observer is closed")
+        while True:
+            try:
+                event = self._queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            if self._is_dispatch_event(event):
+                self.count += 1
+        return self.count
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        BUS.unsubscribe(self._run_id, self._queue)
+
+
+def _attach_task_dispatch_observer(run: Any) -> _TaskDispatchObserver | None:
+    try:
+        return _TaskDispatchObserver(run)
+    except Exception:
+        return None
+
+
+def _valid_index_id(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _extract_index_ids(rows: Any, field: str) -> list[str] | None:
+    if not isinstance(rows, list) or not rows:
+        return None
+    ids: list[str] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            return None
+        value = row.get(field)
+        if not _valid_index_id(value):
+            return None
+        ids.append(value)
+    return ids
+
+
+def _raw_product_review_coverage(run: Any, current: dict[str, Any]) -> list[Any]:
+    artifacts = getattr(run, "artifacts", None)
+    state = artifacts.get("planning_v2") if isinstance(artifacts, dict) else None
+    if not isinstance(state, dict):
+        return []
+    raw_versions = state.get("versions") if isinstance(state.get("versions"), dict) else {}
+    current_version = current.get("plan_version") if isinstance(current, dict) else None
+    key = str(current_version) if current_version is not None else str(state.get("current_plan_version") or 1)
+    raw_version = raw_versions.get(key) if isinstance(raw_versions, dict) else None
+    if not isinstance(raw_version, dict):
+        raw_version = {}
+    raw_reviews = raw_version.get("reviews") if isinstance(raw_version.get("reviews"), dict) else {}
+    if not raw_reviews and isinstance(state.get("reviews"), dict):
+        raw_reviews = state.get("reviews") or {}
+    product = raw_reviews.get("product") if isinstance(raw_reviews, dict) else None
+    output = product.get("output") if isinstance(product, dict) and isinstance(product.get("output"), dict) else {}
+    rows = output.get("coverage") if isinstance(output, dict) else None
+    return rows if isinstance(rows, list) else []
+
+
+def _product_coverage_rows(current: dict[str, Any], run: Any) -> list[Any]:
+    reviews = current.get("reviews") if isinstance(current, dict) and isinstance(current.get("reviews"), dict) else {}
+    product = reviews.get("product") if isinstance(reviews, dict) and isinstance(reviews.get("product"), dict) else {}
+    if "coverage" not in product:
+        return _raw_product_review_coverage(run, current)
+    coverage = product.get("coverage")
+    if not isinstance(coverage, list):
+        return _raw_product_review_coverage(run, current)
+    if not coverage:
+        return []
+    if all(isinstance(row, dict) for row in coverage):
+        values = [row.get("acceptance_index") for row in coverage]
+        if all(_valid_index_id(value) for value in values):
+            return coverage
+        if all(not _valid_index_id(value) for value in values):
+            return _raw_product_review_coverage(run, current)
+    return []
+
+
+def _planning_observations(
+    run: Any,
+    current: dict[str, Any],
+    acceptance_index: list[dict[str, Any]],
+    dispatch_count: int | None,
+) -> dict[str, Any]:
+    tasks = getattr(run, "tasks", None)
+    materialized_count = len(tasks) if isinstance(tasks, dict) else 0
+    observed_dispatches = (
+        dispatch_count
+        if isinstance(dispatch_count, int) and not isinstance(dispatch_count, bool) and dispatch_count >= 0
+        else None
+    )
+    expected_ids = _extract_index_ids(acceptance_index, "index")
+    coverage_rows = _product_coverage_rows(current, run)
+    coverage_ids = _extract_index_ids(coverage_rows, "acceptance_index")
+    coverage_ids_exact = bool(
+        expected_ids
+        and coverage_ids is not None
+        and len(expected_ids) == len(set(expected_ids))
+        and len(coverage_ids) == len(expected_ids)
+        and len(coverage_ids) == len(set(coverage_ids))
+        and set(coverage_ids) == set(expected_ids)
+    )
+    return {
+        "materialized_count": materialized_count,
+        "dispatch_count": observed_dispatches,
+        "coverage_ids_exact": coverage_ids_exact,
+    }
+
+
+def _review_plan_versions(
+    current: dict[str, Any],
+    state: dict[str, Any],
+    current_version: int,
+    role: str,
+) -> tuple[Any, Any]:
+    reviews = current.get("reviews") if isinstance(current, dict) and isinstance(current.get("reviews"), dict) else {}
+    review = reviews.get(role) if isinstance(reviews, dict) and isinstance(reviews.get(role), dict) else {}
+    record_version = review.get("plan_version")
+    output_version = review.get("output_plan_version")
+    if record_version is None or output_version is None:
+        raw_versions = state.get("versions") if isinstance(state.get("versions"), dict) else {}
+        raw_version = raw_versions.get(str(current_version)) if isinstance(raw_versions, dict) else None
+        raw_reviews = raw_version.get("reviews") if isinstance(raw_version, dict) and isinstance(raw_version.get("reviews"), dict) else {}
+        raw_review = raw_reviews.get(role) if isinstance(raw_reviews, dict) and isinstance(raw_reviews.get(role), dict) else {}
+        if not raw_review and isinstance(state.get("reviews"), dict):
+            top_reviews = state.get("reviews")
+            raw_review = top_reviews.get(role) if isinstance(top_reviews, dict) and isinstance(top_reviews.get(role), dict) else {}
+        if record_version is None:
+            record_version = raw_review.get("plan_version")
+        if output_version is None:
+            output = raw_review.get("output") if isinstance(raw_review.get("output"), dict) else {}
+            output_version = output.get("plan_version")
+    return record_version, output_version
+
+
+def _version_matches(value: Any, expected: int) -> bool:
+    if isinstance(value, bool) or value is None:
+        return False
+    try:
+        return int(value) == expected
+    except (TypeError, ValueError):
+        return False
+
+
 def _case_checks(
     scenario: dict[str, Any],
     state: dict[str, Any],
@@ -1131,6 +1317,7 @@ def _case_checks(
     state_summary: dict[str, Any],
     *,
     planning_protocol: str = "2",
+    observations: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     expect = scenario.get("expect")
     status = str(state.get("status") or "")
@@ -1188,6 +1375,33 @@ def _case_checks(
         )
         graph = current.get("task_graph_summary") or {}
         add("tasks_generated", int(graph.get("task_count") or 0) > 0, f"task_count={graph.get('task_count')} packages={len(current.get('packages') or {})}")
+        if planning_protocol == "2.1":
+            observed = observations if isinstance(observations, dict) else {}
+            materialized_count = observed.get("materialized_count")
+            dispatched_count = observed.get("dispatch_count")
+            coverage_ids_exact = observed.get("coverage_ids_exact")
+            add("coverage_ids_exact", coverage_ids_exact is True, f"coverage_ids_exact={coverage_ids_exact!r}")
+            add(
+                "no_materialized_tasks",
+                isinstance(materialized_count, int) and not isinstance(materialized_count, bool) and materialized_count == 0,
+                f"materialized_count={materialized_count!r}",
+            )
+            add(
+                "no_dispatched_tasks",
+                isinstance(dispatched_count, int) and not isinstance(dispatched_count, bool) and dispatched_count == 0,
+                f"dispatch_count={dispatched_count!r}",
+            )
+            product_versions = _review_plan_versions(current, state, current_version, "product")
+            technical_versions = _review_plan_versions(current, state, current_version, "technical")
+            versions_match = all(
+                _version_matches(value, current_version)
+                for value in (*product_versions, *technical_versions)
+            )
+            add(
+                "reviews_match_current_version",
+                versions_match,
+                f"current={current_version} product={product_versions} technical={technical_versions}",
+            )
         if scenario.get("name") == "A03":
             manifest = state.get("manifest") or {}
             evidence_version = str(manifest.get("authorized_repo_evidence_version") or "")
@@ -1532,6 +1746,9 @@ async def run_scenario(
         "model": model,
         "expect": scenario.get("expect"),
         "goal": scenario.get("goal"),
+        "materialized_count": 0,
+        "dispatch_count": None,
+        "coverage_ids_exact": False,
         "expected_reason": scenario.get("key_results") or [],
         "live_operations": scenario.get("live_operations") or [],
         "case_input": {
@@ -1633,7 +1850,21 @@ async def run_scenario(
         run.engine.current = "6"
         run.limits.setdefault("plan", {})["planning_stage_timeout_s"] = stage_timeout
         run.limits.setdefault("plan", {})["planning_review_timeout_s"] = stage_timeout
-        gate_result = await bench.run_plan(run)
+        dispatch_observer = _attach_task_dispatch_observer(run)
+        dispatch_count: int | None = None
+        try:
+            gate_result = await bench.run_plan(run)
+            if dispatch_observer is not None:
+                try:
+                    dispatch_count = dispatch_observer.poll()
+                except Exception:
+                    dispatch_count = None
+        finally:
+            if dispatch_observer is not None:
+                try:
+                    dispatch_observer.close()
+                except Exception:
+                    pass
         state = run.artifacts.get("planning_v2") or {}
         state_summary = (gate_result.get("gate") or {}).get("payload", {}).get("planning_v2") or {}
         gate_validation: dict[str, Any] = {}
@@ -1663,6 +1894,16 @@ async def run_scenario(
                 versions.append(_summarize_version(str(key), version, state, key == current_key))
         if not versions:
             versions = [_summarize_version(current_key, {}, state, True)]
+        current_summary = next(
+            (version for version in versions if str(version.get("plan_version")) == str(state.get("current_plan_version") or 1)),
+            versions[-1] if versions else {},
+        )
+        observations = _planning_observations(
+            run,
+            current_summary,
+            state.get("acceptance_index") or [],
+            dispatch_count,
+        )
         checks = _case_checks(
             scenario,
             state,
@@ -1672,6 +1913,7 @@ async def run_scenario(
             provider,
             state_summary,
             planning_protocol=planning_protocol,
+            observations=observations,
         )
         met = all(bool(row.get("ok")) for row in checks)
         classification = classify_case(met, str(scenario.get("expect") or ""), str(state.get("status") or ""))
@@ -1720,6 +1962,9 @@ async def run_scenario(
                 "repair_history": state.get("repair_history") or state.get("history") or [],
                 "acceptance_count": len(state.get("acceptance_index") or []),
                 "task_count": len(((state.get("task_graph") or {}) if isinstance(state.get("task_graph"), dict) else {}).get("tasks") or []),
+                "materialized_count": observations["materialized_count"],
+                "dispatch_count": observations["dispatch_count"],
+                "coverage_ids_exact": observations["coverage_ids_exact"],
                 "gate": gate_info,
                 "run": {
                     "status": run.status,
