@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.discussion import planning as discussion_planning
+from app.discussion import planning_v2_1 as planner
+from app.discussion.planning_v2_1_repair import _acceptance_omits, apply_patches
 from app.discussion import planning_v2 as v2
 from app.discussion.planning_v2_1 import (
     _merge_package_retry,
@@ -504,7 +506,7 @@ def test_patch_rejection_unknown_target_stale_atomic_and_gate_dual_review() -> N
     assert len(state["patch_attempts"]) == 1
 
 
-def _adapted_responses(case: dict) -> dict:
+def _controlled_source(case: dict) -> dict:
     controlled = case["controlled"]
     tasks = {}
     for key, value in controlled.items():
@@ -520,7 +522,11 @@ def _adapted_responses(case: dict) -> dict:
         if review_key in controlled:
             value = controlled[review_key]
             source[review_key] = value[0] if isinstance(value, list) else value
-    adapted = v21_controlled_payloads(source, design=DesignDoc.model_validate(case["design"]))
+    return source
+
+
+def _adapted_responses(case: dict) -> dict:
+    adapted = v21_controlled_payloads(_controlled_source(case), design=DesignDoc.model_validate(case["design"]))
     responses = {
         "planning_v2_understanding": [adapted["understanding"]],
         "planning_v2_strategy": [adapted["strategy"]],
@@ -545,6 +551,33 @@ def _pass_review_versions(review: dict, plan_version: int) -> dict:
         if "conclusion" in row:
             row["conclusion"] = "通过"
     return out
+
+
+def test_patch_choices_bound_to_target():
+    rows = [dict(task_code="L1", outputs=["a.test.js"]), dict(task_code="L2", depends_on=["L1"]),
+            dict(task_code="L3", depends_on=["L2"], outputs=["future.test.js"])]
+    choices = planner.patch_choices("L2", rows, set(), dict(available_host_commands=["node"],
+                                                          allowed_command_prefixes=["node"]))
+    assert choices == dict(allowed_dependencies=["L1"], available_files=["a.test.js"],
+                           command_candidates=[["node", "--test", "a.test.js"]])
+
+
+def test_stale_second_patch_preserves_snapshot():
+    case = _cases().scenarios()["C05"]
+    state = snapshot_from_controlled(_controlled_source(case), design=DesignDoc.model_validate(case["design"]),
+                                     acceptance_index=_acceptance_index(), salt="atomic")
+    before = copy.deepcopy(state)
+    items = [(g, _patch_callable(None, dict(g, base_version=1))) for g in state["catalog"]
+             if g["package"] == "W2" and g["substage"] in ("05A", "05C")]
+    assert len(items) == 2 and apply_patches(state, items)["ok"]
+    items[1][1]["base_digest"] = "0" * 64
+    result = apply_patches(state, items)
+    assert not result["ok"] and result["snapshot"] == state == before
+
+
+def test_same_criterion_keeps_previous_behavior():
+    previous = [{"from_criterion": "AC-001", "pass_criteria": "保存成功提示"}]
+    assert not _acceptance_omits(previous, [dict(previous[0], pass_criteria="重新打开读取")])
 
 
 def _repair_callable(provider, material: dict) -> dict:
@@ -596,6 +629,73 @@ def _patch_callable(provider, material: dict) -> dict:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("variant", ["A", "B", "C", "D", "E", "omit"])
+async def test_repair_field_matrix(tmp_path, variant):
+    cases = _cases().scenarios()
+    case = cases["C05" if variant == "omit" else f"C05-{variant}"]
+    responses = _adapted_responses(case)
+    source = _controlled_source(case if variant != "E" else cases["C05"])
+    product, tech = source["product_review"], source["technical_review"]
+    if variant == "E":
+        product = dict(product, verdict="escalate")
+        product["findings"][0].update(counterexample="要求 XML，候选 JSON", minimal_fix="升级合规裁决")
+    second = _pass_review_versions(product, 2)
+    if variant == "omit":
+        second = copy.deepcopy(product)
+        second.update(plan_version=2, verdict="escalate")
+        second["findings"][0]["counterexample"] = "遗漏保存成功提示"
+    responses["planning_v2_06_product"] = [product, second]
+    responses["planning_v2_07_technical"] = [tech, _pass_review_versions(tech, 2)]
+    fields = set()
+
+    def plan(provider, material):
+        if variant == "D":
+            assert "重新打开" in str(material["task_context"]["W2-01"])
+            assert "页面" in str(material["task_context"]["W3-01"])
+            return dict(base_version=1, status="blocked", changes=[], rechecks=[],
+                        resolutions=[dict(opinion_id="PR-001", disposition="需裁决",
+                                          rationale="W2 重读不足以证明 W3 展示", evidence="缺页面证据")],
+                        blockers=[dict(code="08-1", evidence=["W3 页面证据不足"],
+                                       impact="无法确认", needed="提供页面证据", owner="产品负责人")])
+        result = _repair_callable(provider, material)
+        if variant == "A":
+            result["changes"] = result["changes"][1:]
+        return result
+
+    def patch(provider, material):
+        result = _patch_callable(provider, material)
+        changes = result["replacements"]
+        if variant == "B":
+            changes.pop("done", None)
+        if variant == "omit" and "acceptance" in changes:
+            changes["acceptance"][0]["pass_criteria"] = "断言重新打开后读取到刚才保存的内容"
+        fields.update(changes)
+        return result
+
+    responses["planning_v2_repair"] = [plan]
+    responses["planning_v2_patch:W2"] = [patch]
+    app, bench, provider = _app(tmp_path, responses)
+    _, session, run = await _seed_planning_v2(app, bench, spec=case["spec"], design=case["design"])
+    await discussion_planning.set_planning_protocol(bench, session, "2.1")
+    await discussion_planning.prepare_run(bench, session)
+    state = run.artifacts["planning_v2"]
+    ops = [row["operation"] for row in provider.seen]
+    if variant in ("D", "E", "omit"):
+        assert not any(g["kind"] == "PLAN基线确认" for g in run.gates)
+        if variant == "omit":
+            assert state["current_plan_version"] == 2
+            assert ops.count("planning_v2_06_product") == 2
+        else:
+            assert not any("patch" in op for op in ops)
+            assert ("planning_v2_repair" in ops) == (variant == "D")
+        assert state["status"] == "needs_human", state.get("errors")
+    else:
+        assert state["status"] == "passed", state.get("errors")
+        assert fields == {"A": {"acceptance"}, "B": {"description", "acceptance"},
+                          "C": {"description", "done", "acceptance"}}[variant]
+
+
+@pytest.mark.asyncio
 async def test_c05_repair_reuses_w1_w3_and_gate_requires_fresh_dual_review(tmp_path) -> None:
     cases = _cases()
     case = cases.scenarios()["C05"]
@@ -632,6 +732,14 @@ async def test_c05_repair_reuses_w1_w3_and_gate_requires_fresh_dual_review(tmp_p
     calls = [(item["operation"], item["material"]) for item in provider.seen]
     patch_calls = [material for operation, material in calls if operation == "planning_v2_patch:W2"]
     assert len(patch_calls) == 2
+    assert "command_candidates" in patch_calls[-1]
+    reviews = [m for op, m in calls if op in ("planning_v2_06_product", "planning_v2_07_technical")
+               and m["plan_version"] == 2]
+    assert len(reviews) == 2
+    for request in patch_calls + reviews:
+        behavior = request["behavior_requirements"]["W2-01"]
+        assert "保存成功" in str(behavior["previous_acceptance"])
+        assert "重新打开" in str(behavior["changes"])
     assert [item["substage"] for item in patch_calls] == ["05A", "05C"]
     assert len([operation for operation, _m in calls if operation.startswith("planning_v2_intents:")]) == 3
     assert len([operation for operation, _m in calls if operation.startswith("planning_v2_acceptance:")]) == 3

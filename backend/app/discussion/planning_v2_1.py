@@ -2422,6 +2422,8 @@ async def _run_reviews(bench, run, record, state, prompts, reviewers, spec, desi
             command_context=command_context,
         )
         material["task_annotations"] = annotations
+        if state.get("behavior_requirements"):
+            material["behavior_requirements"] = state["behavior_requirements"]
         if state.get("evidence_note"):
             material["prior_evidence"] = state.get("evidence_note")
         digest = v2._stage_digest(stage_code, state["manifest_digest"], material | {"validation_feedback": []})
@@ -2480,6 +2482,18 @@ async def _run_reviews(bench, run, record, state, prompts, reviewers, spec, desi
         errors = ["两份评审未同时有效完成"]
         return {"return": v2._block_result(state=state, bench=bench, run=run, status="blocked", stage="06", blockers=v2.blockers_from_errors("06", errors), errors=errors, message="两份评审未同时有效完成，不能确认计划")}
     return {"combined": combined}
+
+
+def patch_choices(task_code: str, bindings: list[dict], baseline_files: set[str], context: dict) -> dict:
+    graph = _binding_graph(bindings)
+    if task_code not in graph:
+        raise ValueError("补丁目标不在本包")
+    return {
+        "allowed_dependencies": sorted(key for key in graph
+                                       if key != task_code and task_code not in _ancestors(graph, key)),
+        "available_files": sorted(files_available_at_completion(task_code, bindings, baseline_files)),
+        "command_candidates": _task_commands(task_code, bindings, baseline_files, context),
+    }
 
 
 async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, design, acceptance_index, understanding, strategy, packages_output, graph, meta, program_validation, reviews, limits, repository_evidence, program_errors) -> dict[str, Any]:
@@ -2621,8 +2635,28 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
     row_types = {"05A": TaskIntent, "05B": TaskBinding, "05C": TaskChecks}
     replies = []
     grants = []
+    baseline = {p for p in repository_evidence.get("files") or [] if canonical_file(p)} \
+        if repository_evidence.get("authorized") is True else set()
+    context = dict(v2._command_context(), placeholder_files=sorted(_placeholders(repository_evidence)))
+    behavior = copy.deepcopy(state.get("behavior_requirements", {}))
+    for target in sorted({g["object_id"] for g, _ in patch_grants}):
+        rows = linked[target]
+        indexes = rows.get("05A", {}).get("acceptance_indexes", [])
+        behavior[target] = {
+            "approved": [row for row in acceptance_index if row["index"] in indexes],
+            "previous_acceptance": rows.get("05C", {}).get("acceptance", []),
+            "changes": [item.model_dump() for item in repair.changes if item.object_id == target],
+            "prior": behavior.get(target),
+            "rule": "逐项核对必须保留、新增、明确取代。未明确取代的旧行为必须保留；同一验收编号不能证明语义完整。遗漏须驳回。",
+        }
+    pending = copy.deepcopy({g["package"]: state["packages"][g["package"]]["substages"]["05B"]["output"]["bindings"]
+                             for g, _ in patch_grants})
     for grant, change in patch_grants:
+        local = grant["base_row"].get("task_code") or grant["local_code"]
+        bindings = pending[grant["package"]]
         patch_material = {
+            **patch_choices(local, bindings, baseline, context),
+            "behavior_requirements": behavior,
             "package_code": grant["package"],
             "base_version": grant["plan_version"],
             "target_id": grant["target_id"],
@@ -2643,7 +2677,7 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
             "acceptance_index": acceptance_index,
             "artifact_registry": material["artifact_registry"],
             "execution_constraints": v2._command_context(),
-            "package_bindings": state["packages"][grant["package"]]["substages"]["05B"]["output"]["bindings"],
+            "package_bindings": copy.deepcopy(bindings),
             "row_schema": row_types[grant["substage"]].model_json_schema(),
         }
 
@@ -2683,6 +2717,8 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
             return {"return": v2._block_result(state=state, bench=bench, run=run, status="failed", stage="08", blockers=v2.blockers_from_errors("08", patch_result.get("errors") or ["补丁失败"]), errors=list(patch_result.get("errors") or ["补丁失败"]), message="授权字段替换失败，已保留原计划")}
         grants.append(grant)
         replies.append(patch_result.get("output") or {})
+        if grant["substage"] == "05B":
+            next(row for row in bindings if row["task_code"] == local).update(replies[-1]["replacements"])
     if grants:
         before_snapshot = {
             "packages": copy.deepcopy(state.get("packages") or {}),
@@ -2710,6 +2746,7 @@ async def _repair_and_apply(bench, run, record, state, prompts, leader, spec, de
                 message="候选计划校验未通过，所有修改均未发布",
             )}
         state["packages"] = candidate["packages"]
+        state["behavior_requirements"] = behavior
         state["snapshot_token"] = candidate["snapshot_token"]
         state["task_graph"] = candidate["task_graph"]
         state["task_annotations"] = candidate["task_annotations"]

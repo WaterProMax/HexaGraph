@@ -1,5 +1,7 @@
-<!-- version: 2 -->
+<!-- version: 3 -->
 # PATCH｜Leader：只更正授权字段
+
+逐条核对 behavior_requirements 中批准要求、旧验收、必须保留、新增和明确取代的原文。同一编号下的新增断言也须保留未被明确取代的旧行为。依赖只选 allowed_dependencies，验收只引用 available_files，按业务优先选 command_candidates。候选不扩大修改授权。
 
 用 task_context 核对原任务，结合 related_changes 和 pending_replacements 保证整组修改一致。row_schema 描述原行；只提交 mutable_fields 中确实改变的字段。05A 可同时纠正 description 与 done，05B 保持唯一发布和合法依赖，05C 逐字保留已有 from_criterion 及顺序。其他已授权目标将由独立请求处理，不重复提交它们；只有整组授权仍不足时才退回。
 
