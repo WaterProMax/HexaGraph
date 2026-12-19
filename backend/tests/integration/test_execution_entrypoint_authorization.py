@@ -12,6 +12,29 @@ from app.main import create_app
 from app.services.runtime import Workbench
 from app.settings import load_models, load_roles
 from tests.p1_support import install_plan
+from tests.integration.test_code_review_diff import review_env, start_worktree
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outside", [False, True])
+async def test_each_command_must_pass_before_merge(review_env, monkeypatch, outside):
+    from unittest.mock import AsyncMock
+    from app.services import runtime
+
+    env = review_env
+    task = env.run.tasks[env.card.code]
+    checks = task["card"]["acceptance"]
+    checks.append(dict(checks[0], cmd=["pytest", "tests/test_other.py"]))
+    wt = start_worktree(env)
+    (wt / ("extra.py" if outside else "src/test.py")).write_text("value = 1\n")
+    env.provider.push({"verdict": "pass", "issues": []})
+    monkeypatch.setattr(runtime, "run_command", AsyncMock(side_effect=[
+        {"exit_code": 0, "output": text} for text in ("1 passed", "1 passed" if outside else "3 skipped")
+    ]))
+    result = await env.bench._accept_review_merge(env.run, env.card.code, wt, None)
+    assert result["state"] != "done"
+    assert task["state"] not in ("accepted", "done")
+    env.bench._run_regression.assert_not_awaited()
 
 
 class _RealProvider:

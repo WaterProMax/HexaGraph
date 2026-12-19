@@ -41,6 +41,32 @@ def judge_output(exit_code: int, output: str, patterns: dict[str, list[str]] | N
     }
 
 
+def judge_command(argv: list[str], exit_code: int, output: str, patterns: dict | None = None) -> dict:
+    result = judge_output(exit_code, output, patterns)
+    pytest = argv[:1] == ["pytest"] or argv[:3] in (["python", "-m", "pytest"], ["python3", "-m", "pytest"])
+    node = argv[:2] == ["node", "--test"]
+    if not pytest and not node:
+        return result
+    if pytest:
+        last = output.strip().splitlines()[-1].strip("= ") if output.strip() else ""
+        count = r"\d+ (?:passed|failed|skipped|errors?|warnings?|deselected|xfailed|xpassed|rerun)"
+        summary = re.fullmatch(rf"{count}(?:, {count})*(?: in [\d.]+s(?: \([\d:]+\))?)?", last)
+        pairs = re.findall(r"(\d+) (\w+)", last) if summary else []
+        passed = sum(int(n) for n, key in pairs if key == "passed")
+        failed = any(int(n) for n, key in pairs if key in {"failed", "error", "errors"})
+        reliable = bool(summary)
+    else:
+        rows = re.findall(r"^(?:#|ℹ)\s+(tests|pass|fail|cancelled)\s+(\d+)\s*$", output, re.M)
+        counts = {k: int(v) for k, v in rows}
+        passed = counts.get("pass", 0)
+        failed = bool(counts.get("fail") or counts.get("cancelled"))
+        reliable = (len(counts) == len(rows) and {"tests", "pass", "fail"} <= counts.keys()
+                    and counts["tests"] >= passed)
+    result.update(test_passes=passed, insufficient_evidence=not reliable,
+                  passed=bool(result["passed"] and reliable and passed and not failed))
+    return result
+
+
 def context_pack(task: dict[str, Any], interfaces: list[dict[str, Any]], deps: list[dict[str, Any]], *, limit: int = 8000) -> dict[str, Any]:
     packed = {"task_card": task, "interfaces": interfaces, "dependency_outputs": deps}
     # never include transcript

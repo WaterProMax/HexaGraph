@@ -113,7 +113,7 @@ from app.orchestrator.replan import propose_replan
 from app.orchestrator.scheduler import select_tasks
 from app.orchestrator.states import can_transition
 from app.orchestrator.transition import apply_transition, restore_task_state
-from app.orchestrator.validator import judge_output
+from app.orchestrator.validator import judge_command
 from app.schemas.bot import BotInstance
 from app.schemas.common import IdeaCheck, IdeaDraft
 from app.schemas.design_input import DesignSource
@@ -6416,12 +6416,17 @@ class Workbench:
         if timeout:
             return await self._finish_failure(run, task, card, "环境故障", "验收超时", {"timeout": True, "exit_code": -1})
 
-        exit_code = 0
+        verdicts = []
         for item in cmd_results:
             code_i = int(item.get("exit_code") if item.get("exit_code") is not None else 1)
-            if code_i != 0:
-                exit_code = code_i
-        judged = judge_output(exit_code, output, self._judge_patterns())
+            verdict = judge_command(item["cmd"], code_i, str(item.get("output") or ""), self._judge_patterns())
+            verdicts.append({"cmd": item["cmd"], **verdict})
+        task["attempt"]["command_verdicts"] = verdicts
+        exit_code = next((v["exit_code"] for v in verdicts if v["exit_code"]), 0)
+        judged = {"passed": bool(verdicts) and all(v["passed"] for v in verdicts),
+                  "exit_code": exit_code, "commands": verdicts,
+                  "zero_tests": any(v["zero_tests"] for v in verdicts),
+                  "all_skipped": any(v["all_skipped"] for v in verdicts)}
 
         # Compare the complete task branch with its integration ancestor. HEAD~1
         # loses earlier repair commits; diffing the working tree after commit
@@ -6748,8 +6753,8 @@ class Workbench:
             except CommandDenied as exc:
                 return {"ok": False, "reason": str(exc)}
             code_i = 1 if out.get("exit_code") is None else int(out.get("exit_code"))
-            judged = judge_output(code_i, str(out.get("output") or ""), patterns)
-            if not judged["passed"]:
+            judged = judge_command(cmd, code_i, str(out.get("output") or ""), patterns)
+            if out.get("timeout") or not judged["passed"]:
                 failure = str(out.get("output") or "regression failed")
                 if not automated or not code or out.get("timeout") or out.get("error_category"):
                     return {"ok": False, "reason": failure}
@@ -7355,8 +7360,10 @@ class Workbench:
                     outputs.append(str(exc))
                     continue
                 code_i = 1 if out.get("exit_code") is None else int(out.get("exit_code"))
-                judged = judge_output(code_i, str(out.get("output") or ""), self._judge_patterns())
-                outputs.append(str(out.get("output") or ""))
+                judged = judge_command(list(check.cmd), code_i, str(out.get("output") or ""), self._judge_patterns())
+                if out.get("timeout"):
+                    judged.update(passed=False, timeout=True)
+                outputs.append(f"{judged}\n{out.get('output') or ''}")
                 evidence = str((evidence_dir or repo) / f"accept-{task['code']}.log")
                 Path(evidence).write_text("\n".join(outputs) if evidence_dir else outputs[-1], encoding="utf-8")
                 if not judged["passed"]:
