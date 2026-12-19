@@ -19,8 +19,8 @@ from pydantic import ValidationError
 
 from app.discussion import planning_v2 as v2
 from app.discussion.planning_v2_1_constraints import (
-    binding_context, canonical_file, command_candidates, test_file_patterns, unavailable_entries,
-    verification_context,
+    binding_context, canonical_file, command_candidates, task_verification_context, test_file_patterns,
+    unavailable_entries, verification_context,
 )
 from app.discussion.planning_v2 import PromptBundle
 from app.discussion.planning_v2_1_repair import (
@@ -2039,6 +2039,7 @@ async def run_planning_v2_1(
                                   task["task_code"]: [ac for ac in task.get("acceptance_indexes", []) if ac in automatic]
                                   for task in numbered
                               },
+                              "task_verification_context": task_verification_context(numbered, verification),
                               "test_file_patterns": test_file_patterns(check_context)},
                     validate=lambda output: _validate_bindings(
                         output, package_code=code, assigned=assigned, registry=registry,
@@ -2073,6 +2074,7 @@ async def run_planning_v2_1(
                         "files_available_at_completion": available,
                         "baseline_files": sorted(baseline_files),
                         "planned_files_by_task": {key: sorted(files) for key, files in planned.items()},
+                        "task_verification_context": task_verification_context(numbered, verification),
                         **check_context,
                         "command_candidates_by_task": {
                             key: _task_commands(key, bindings, baseline_files, check_context) for key in available

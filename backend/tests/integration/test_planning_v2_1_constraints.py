@@ -396,3 +396,180 @@ async def test_05_receives_verification_without_claiming_environment(tmp_path, m
         == "重新打开页面后仍显示刚保存的新标题"
         for _, material in second_stages
     )
+
+
+@pytest.mark.asyncio
+async def test_scaffold_and_integration_have_different_completion_evidence(tmp_path, monkeypatch):
+    from copy import deepcopy
+
+    packages = deepcopy(protocol._packages())
+    w3_assignment = next(row for row in packages["assignments"] if row["package_code"] == "W3")
+    added_files = ["tests/page_smoke.test.mjs", "tests/page_flow.test.mjs"]
+    w3_assignment["deliverables"].extend(added_files)
+    w3_assignment["write_ownership"].extend(added_files)
+    tasks = deepcopy(protocol._task_outputs())
+    tasks["W3"]["tasks"] = [
+        {
+            "code": "L1", "title": "scaffold L1", "parent": "", "kind": "scaffold", "module": "M2",
+            "sources": ["F1"], "description": "搭建页面并验证局部保存反馈", "inputs": ["C1"],
+            "write_set": ["src/app.py", "tests/page_smoke.test.mjs"],
+            "outputs": ["src/app.py", "tests/page_smoke.test.mjs"],
+            "acceptance": [{"cmd": ["node", "--test", "tests/page_smoke.test.mjs"],
+                            "pass_criteria": "局部行为检查通过", "from_criterion": "AC-002"}],
+            "depends_on": [], "points": 1, "priority": "P0", "role": "coder",
+        },
+        {
+            "code": "L2", "title": "integration L2", "parent": "", "kind": "integration", "module": "M2",
+            "sources": ["F1"], "description": "接通完整页面动作并验证重新打开读取", "inputs": ["src/app.py"],
+            "write_set": ["tests/page_flow.test.mjs"], "outputs": ["tests/page_flow.test.mjs"],
+            "acceptance": [{"cmd": ["node", "--test", "tests/page_flow.test.mjs"],
+                            "pass_criteria": "完整页面流程检查通过", "from_criterion": "AC-002"}],
+            "depends_on": ["L1"], "points": 1, "priority": "P0", "role": "coder",
+        },
+    ]
+    adapted = planner.v21_controlled_payloads(dict(
+        understanding=protocol._understanding(), strategy=protocol._strategy(), packages=packages,
+        tasks=tasks, product_review=protocol._product_review(),
+        technical_review=protocol._technical_review()), design=protocol.DESIGN)
+    product_review = deepcopy(adapted["product_review"])
+    for row in product_review.get("coverage") or []:
+        for field in ("task_codes", "implementation_task_codes"):
+            row[field] = ["W3-02" if code == "W3-01" else code for code in (row.get(field) or [])]
+    technical_review = deepcopy(adapted["technical_review"])
+    for row in technical_review.get("coverage") or []:
+        row["task_codes"] = ["W3-02" if code == "W3-01" else code for code in (row.get("task_codes") or [])]
+    responses = {f"planning_v2_{key}": [value] for key, value in adapted.items()}
+    responses["planning_v2_06_product"] = [product_review]
+    responses["planning_v2_07_technical"] = [technical_review]
+    materials = []
+    call = planner.v2._call_stage
+
+    async def observe(**kwargs):
+        material = kwargs.get("material") or {}
+        if kwargs.get("stage_code") == "05C":
+            materials.append((material.get("package_code"), deepcopy(material)))
+        return await call(**kwargs)
+
+    monkeypatch.setattr(planner.v2, "_call_stage", observe)
+    app, bench, _ = protocol._app(tmp_path, responses)
+    _, session, run = await protocol._seed_planning_v2(app, bench)
+    await protocol.discussion_planning.set_planning_protocol(bench, session, "2.1")
+    await protocol.discussion_planning.prepare_run(bench, session)
+    state = run.artifacts["planning_v2"]
+    assert state["status"] == "passed", {
+        "message": state.get("message"),
+        "errors": state.get("errors"),
+        "stage_errors": {
+            key: value.get("errors") for key, value in (state.get("stages") or {}).items()
+            if isinstance(value, dict) and value.get("errors")
+        },
+    }
+    assert run.gates[-1]["kind"] == "PLAN基线确认"
+    assert not run.tasks
+    by_package = dict(materials)
+    page_test = "tests/page_flow.test.mjs"
+    w3 = by_package["W3"]
+    assert page_test not in w3["files_available_at_completion"]["L1"]
+    assert page_test in w3["planned_files_by_task"]["L2"]
+    assert page_test not in w3["baseline_files"]
+    assert ["node", "--test", page_test] in w3["command_candidates_by_task"]["L2"]
+    assert page_test not in by_package["W1"]["files_available_at_completion"]["L1"]
+    for task_code in ("L1", "L2"):
+        assert w3["task_verification_context"][task_code] == {
+            "related_indexes": ["AC-002"], "owned_indexes": [], "supporting_indexes": ["AC-002"],
+        }
+
+
+@pytest.mark.asyncio
+async def test_missing_check_and_missing_environment_route_separately(tmp_path, monkeypatch):
+    from copy import deepcopy
+
+    def adapted_fixture():
+        adapted = planner.v21_controlled_payloads(dict(
+            understanding=protocol._understanding(), strategy=protocol._strategy(), packages=protocol._packages(),
+            tasks=protocol._task_outputs(), product_review=protocol._product_review(),
+            technical_review=protocol._technical_review()), design=protocol.DESIGN)
+        responses = {f"planning_v2_{key}": [value] for key, value in adapted.items()}
+        responses["planning_v2_06_product"] = [adapted["product_review"]]
+        responses["planning_v2_07_technical"] = [adapted["technical_review"]]
+        return adapted, responses
+
+    original_call = planner.v2._call_stage
+
+    async def run_case(folder, responses):
+        calls = []
+
+        async def observe(**kwargs):
+            material = kwargs.get("material") or {}
+            if kwargs.get("stage_code") in {"05A", "05B", "05C"}:
+                calls.append((material.get("package_code"), kwargs["stage_code"]))
+            return await original_call(**kwargs)
+
+        monkeypatch.setattr(planner.v2, "_call_stage", observe)
+        folder.mkdir()
+        app, bench, _ = protocol._app(folder, responses)
+        _, session, run = await protocol._seed_planning_v2(app, bench)
+        await protocol.discussion_planning.set_planning_protocol(bench, session, "2.1")
+        await protocol.discussion_planning.prepare_run(bench, session)
+        return run.artifacts.get("planning_v2") or {}, run, calls
+
+    # Missing current test entry, allowed to add: return to 05B for this package only.
+    adapted, responses = adapted_fixture()
+    corrected = deepcopy(adapted["bindings:W1"])
+    for field in ("write_set", "outputs"):
+        corrected["bindings"][0][field].append(TEST)
+    responses["planning_v2_bindings:W1"].append(corrected)
+    issue_05b = dict(stage="05B", object_id="L1", missing="缺少独立持久化测试入口", impact="无法验证保存后重新读取")
+    checks = deepcopy(adapted["acceptance:W1"])
+    checks["checks"][0]["acceptance"][0]["cmd"] = COMMAND
+    responses["planning_v2_acceptance:W1"] = [{"upstream_issue": issue_05b}, checks]
+    state, run, calls = await run_case(tmp_path / "case_05b", responses)
+    assert state["status"] == "passed", state.get("errors")
+    assert run.gates[-1]["kind"] == "PLAN基线确认"
+    assert not run.tasks
+    for package in ("W1", "W2", "W3"):
+        package_stages = [stage for pkg, stage in calls if pkg == package]
+        if package == "W1":
+            assert package_stages == ["05A", "05B", "05C", "05B", "05C"]
+        else:
+            assert package_stages == ["05A", "05B", "05C"]
+
+    # Missing task responsible for the action: return to 05A without regenerating siblings.
+    adapted, responses = adapted_fixture()
+    repaired_intents = deepcopy(adapted["intents:W3"])
+    repaired_intents["tasks"][0]["description"] = "页面接通保存、重新打开读取与展示，并承担完整页面动作验收"
+    repaired_intents["tasks"][0]["done"] = "重新打开页面后读取并显示刚保存记录"
+    responses["planning_v2_intents:W3"] = [adapted["intents:W3"], repaired_intents]
+    issue_05a = dict(stage="05A", object_id="L1", missing="缺少页面重新打开后完整用户操作验证任务", impact="无法提供页面集成验收证据")
+    responses["planning_v2_acceptance:W3"] = [{"upstream_issue": issue_05a}, adapted["acceptance:W3"]]
+    state, run, calls = await run_case(tmp_path / "case_05a", responses)
+    assert state["status"] == "passed", state.get("errors")
+    assert run.gates[-1]["kind"] == "PLAN基线确认"
+    assert not run.tasks
+    for package in ("W1", "W2", "W3"):
+        package_stages = [stage for pkg, stage in calls if pkg == package]
+        if package == "W3":
+            assert package_stages == ["05A", "05B", "05C", "05A", "05B", "05C"]
+        else:
+            assert package_stages == ["05A", "05B", "05C"]
+    assert "页面接通保存、重新打开读取与展示，并承担完整页面动作验收" in str(state.get("packages") or state)
+
+    # Planned file but no approved execution conditions: preserve the real blocker.
+    adapted, responses = adapted_fixture()
+    blocker = {
+        "code": "ENVIRONMENT_MISMATCH",
+        "evidence": ["当前仅获准 python/node，没有获准的浏览器或页面驱动执行入口", "计划中的页面验收测试在执行前无法获准浏览器运行条件"],
+        "impact": "无法验证刷新或重新打开页面后的完整用户操作",
+        "needed": "提供已批准的浏览器或等价页面执行入口",
+        "owner": "用户",
+    }
+    responses["planning_v2_acceptance:W3"] = [{
+        "status": "blocked", "blockers": [blocker], "checks": [],
+    }]
+    state, run, calls = await run_case(tmp_path / "case_env", responses)
+    assert state["status"] != "passed"
+    assert "ENVIRONMENT_MISMATCH" in str(state.get("blockers") or state)
+    assert [stage for pkg, stage in calls if pkg == "W3"] == ["05A", "05B", "05C"]
+    assert [stage for pkg, stage in calls if pkg == "W1"] == ["05A", "05B", "05C"]
+    assert [stage for pkg, stage in calls if pkg == "W2"] == ["05A", "05B", "05C"]
+    assert not run.tasks

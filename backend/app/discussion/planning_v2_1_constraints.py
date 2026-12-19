@@ -96,6 +96,30 @@ def verification_context(
     }
 
 
+def task_verification_context(tasks: list[dict], context: dict) -> dict[str, dict]:
+    """Show each task its package-level responsibility without guessing a final prover."""
+    result: dict[str, dict] = {}
+    for task in tasks:
+        if not isinstance(task, dict):
+            continue
+        task_code = task.get("task_code")
+        if not isinstance(task_code, str) or not task_code:
+            continue
+        associated = {index for index in (task.get("acceptance_indexes") or []) if isinstance(index, str)}
+        result[task_code] = {
+            "related_indexes": [
+                index for index in (context.get("verification_by_index") or {}) if index in associated
+            ],
+            "owned_indexes": [
+                index for index in (context.get("owned_indexes") or []) if index in associated
+            ],
+            "supporting_indexes": [
+                index for index in (context.get("supporting_indexes") or []) if index in associated
+            ],
+        }
+    return result
+
+
 def command_candidates(files: list[str], context: dict) -> list[list[str]]:
     commands = []
     for path in sorted(set(files)):
