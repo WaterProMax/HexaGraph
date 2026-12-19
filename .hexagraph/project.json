@@ -1,5 +1,8 @@
 {
   "id": "6ac92380-ab05-4078-887e-4cdfc549d3a8",
   "name": "页面计数器",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "ymjsq",
+  "slug": "ymjsq-6ac92380",
+  "git_branch": "project/ymjsq-6ac92380"
 }
