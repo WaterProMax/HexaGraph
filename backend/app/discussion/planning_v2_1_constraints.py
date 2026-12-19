@@ -1,5 +1,7 @@
 """Deterministic constraints for the explicit planning 2.1 protocol."""
 
+import copy
+
 from app.tools.sandbox import command_allowed
 
 PYTEST = ("python", "-m", "pytest", "-q")
@@ -29,6 +31,68 @@ def binding_context(package: str, artifacts: list[dict], baseline_files: set[str
         "may_provide": sorted({row["artifact_id"] for row in artifacts if row["provider_package"] == package}),
         "may_consume": sorted({row["artifact_id"] for row in artifacts if package in row["consumer_packages"]}),
         "baseline_files": sorted(path for path in baseline_files if canonical_file(path)),
+    }
+
+
+def verification_context(
+    package: str,
+    assignments: list[dict],
+    verification: list[dict],
+    acceptance_index: list[dict],
+) -> dict:
+    """Separate own acceptance responsibility from explicit collaboration."""
+    approved: list[str] = []
+    for row in acceptance_index:
+        index = row.get("index") if isinstance(row, dict) else None
+        if isinstance(index, str) and index and index not in approved:
+            approved.append(index)
+    approved_set = set(approved)
+    assignment = next(
+        (row for row in assignments if isinstance(row, dict) and row.get("package_code") == package),
+        {},
+    )
+    owned_set = {
+        index
+        for index in (assignment.get("acceptance_indexes") or [])
+        if index in approved_set
+    }
+    own_collaborators = {
+        value for value in (assignment.get("collaborators") or []) if isinstance(value, str)
+    }
+    related_packages = set()
+    for other in assignments:
+        if not isinstance(other, dict):
+            continue
+        other_code = other.get("package_code")
+        if not isinstance(other_code, str) or not other_code or other_code == package:
+            continue
+        if other_code in own_collaborators:
+            related_packages.add(other_code)
+    supporting_set = set()
+    for other in assignments:
+        if not isinstance(other, dict) or other.get("package_code") not in related_packages:
+            continue
+        supporting_set.update(
+            index
+            for index in (other.get("acceptance_indexes") or [])
+            if index in approved_set and index not in owned_set
+        )
+    owned_indexes = [index for index in approved if index in owned_set]
+    supporting_indexes = [index for index in approved if index in supporting_set]
+    related_indexes = [
+        index for index in approved if index in owned_set or index in supporting_set
+    ]
+    verification_by_index: dict[str, list[dict]] = {index: [] for index in related_indexes}
+    for row in verification:
+        if not isinstance(row, dict):
+            continue
+        index = row.get("acceptance_index")
+        if index in verification_by_index:
+            verification_by_index[index].append(copy.deepcopy(row))
+    return {
+        "owned_indexes": owned_indexes,
+        "supporting_indexes": supporting_indexes,
+        "verification_by_index": verification_by_index,
     }
 
 

@@ -20,6 +20,7 @@ from pydantic import ValidationError
 from app.discussion import planning_v2 as v2
 from app.discussion.planning_v2_1_constraints import (
     binding_context, canonical_file, command_candidates, test_file_patterns, unavailable_entries,
+    verification_context,
 )
 from app.discussion.planning_v2 import PromptBundle
 from app.discussion.planning_v2_1_repair import (
@@ -1957,12 +1958,33 @@ async def run_planning_v2_1(
                     if row.get("provider_package") == code or code in (row.get("consumer_packages") or [])
                 ]
                 package_index = [row for row in acceptance_index if row["index"] in assignment.acceptance_indexes]
+                verification = verification_context(
+                    code,
+                    [item.model_dump() for item in packages_output.assignments],
+                    [item.model_dump() for item in strategy.verification],
+                    acceptance_index,
+                )
+                related_indexes = {
+                    *verification["owned_indexes"],
+                    *verification["supporting_indexes"],
+                }
                 base_material = {
                     "allowed_sources": sorted(known_sources),
                     "package": package.model_dump(),
                     "package_code": code,
                     "assignment": assignment.model_dump(),
-                    "acceptance_index": package_index or acceptance_index,
+                    "acceptance_index": [
+                        row for row in acceptance_index if row["index"] in related_indexes
+                    ],
+                    "owned_indexes": verification["owned_indexes"],
+                    "supporting_indexes": verification["supporting_indexes"],
+                    "verification_by_index": verification["verification_by_index"],
+                    "acceptance_catalog": {
+                        "read_only": True,
+                        "non_claim": True,
+                        "note": "全局只读验收索引目录，仅用于核对已登记编号；不代表本包认领或最终验收责任。",
+                        "rows": copy.deepcopy(acceptance_index),
+                    },
                     "strategy_contracts": [item.model_dump() for item in strategy.contracts],
                     "artifacts": related,
                     "limits": {

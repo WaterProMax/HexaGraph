@@ -1,3 +1,6 @@
+import copy
+import json
+
 import pytest
 
 from app.discussion import planning_v2_1 as planner
@@ -218,3 +221,178 @@ async def test_material_respects_authorization(tmp_path, monkeypatch):
         assert material["baseline_files"] == ([path] if authorized else [])
         assert "authorized_artifact_ids" not in material
     assert captured[1][1] != captured[2][1]
+
+
+def test_verification_context_keeps_owner_and_support_distinct():
+    approval_order = [
+        dict(index="AC-003", text="人工复核结果", manual=True),
+        dict(index="AC-002", text="导出结果", manual=False),
+        dict(index="AC-001", text="保存后重新打开读取", manual=False),
+        dict(index="AC-004", text="筛选结果", manual=False),
+    ]
+    def verification(index, **extra):
+        row = dict(
+            acceptance_index=index,
+            evidence_kind="完整用户操作",
+            environment="python -m pytest",
+            data_preparation="准备记录",
+            expected_result="看到结果",
+            error_detection="断言失败",
+            preserved_behaviors=[],
+        )
+        row.update(extra)
+        return row
+    approved_strategy_row = verification(
+        "AC-001", evidence_kind="模块行为", expected_result="出现成功提示"
+    )
+    manual_first = verification("AC-003", evidence_kind="人工核实", expected_result="人工确认")
+    manual_second = verification("AC-003", evidence_kind="人工核实", expected_result="复核截图")
+    verification_rows = [
+        verification("AC-004"),
+        manual_second,
+        approved_strategy_row,
+        verification("AC-002"),
+        manual_first,
+    ]
+    assignments = [
+        dict(package_code="W4", acceptance_indexes=[], collaborators=[], dependencies=["W1"]),
+        dict(package_code="W5", acceptance_indexes=["AC-004", "AC-003"], collaborators=["W1"]),
+        dict(package_code="W2", acceptance_indexes=[], collaborators=["W1"]),
+        dict(package_code="W1", acceptance_indexes=["AC-001"], collaborators=["W2"]),
+        dict(package_code="W3", acceptance_indexes=["AC-002"], collaborators=[]),
+    ]
+    owner = planner.verification_context("W1", assignments, verification_rows, approval_order)
+    helper = planner.verification_context("W2", assignments, verification_rows, approval_order)
+    unrelated = planner.verification_context("W4", assignments, verification_rows, approval_order)
+    manual = planner.verification_context("W3", assignments, verification_rows, approval_order)
+    mixed = planner.verification_context("W5", assignments, verification_rows, approval_order)
+    assert owner["owned_indexes"] == ["AC-001"]
+    assert owner["supporting_indexes"] == []
+    assert owner["verification_by_index"] == {"AC-001": [approved_strategy_row]}
+    assert helper["owned_indexes"] == []
+    assert helper["supporting_indexes"] == ["AC-001"]
+    assert helper["verification_by_index"]["AC-001"] == [approved_strategy_row]
+    assert unrelated["verification_by_index"] == {}
+    assert manual["owned_indexes"] == ["AC-002"]
+    assert manual["verification_by_index"]["AC-002"] == [verification_rows[3]]
+    assert mixed["owned_indexes"] == ["AC-003", "AC-004"]
+    assert mixed["supporting_indexes"] == ["AC-001"]
+    assert list(mixed["verification_by_index"]) == ["AC-003", "AC-001", "AC-004"]
+    assert mixed["verification_by_index"]["AC-003"] == [manual_second, manual_first]
+
+
+@pytest.mark.asyncio
+async def test_05_receives_verification_without_claiming_environment(tmp_path, monkeypatch):
+    packages = copy.deepcopy(protocol._packages())
+    for assignment in packages["assignments"]:
+        if assignment["package_code"] == "W1":
+            assignment["acceptance_indexes"] = ["AC-001"]
+        elif assignment["package_code"] == "W2":
+            assignment["acceptance_indexes"] = []
+        elif assignment["package_code"] == "W3":
+            assignment["acceptance_indexes"] = ["AC-002"]
+    base_strategy = protocol._strategy()
+    changed_strategy = copy.deepcopy(base_strategy)
+    changed_verification = next(
+        row for row in changed_strategy["verification"] if row["acceptance_index"] == "AC-001"
+    )
+    changed_verification["expected_result"] = "重新打开页面后仍显示刚保存的新标题"
+    changed_verification["preserved_behaviors"] = ["既有待办不被清空"]
+    base_verification = next(
+        row for row in base_strategy["verification"] if row["acceptance_index"] == "AC-001"
+    )
+
+    stages = []
+    digests = {}
+    call = planner.v2._call_stage
+    invoke = planner._invoke_substage
+
+    async def observe_stage(**kwargs):
+        if kwargs["stage_code"] in {"05A", "05B", "05C"}:
+            material = kwargs.get("material") or {}
+            if material.get("package_code") == "W2":
+                stages.append((kwargs["stage_code"], copy.deepcopy(material)))
+        return await call(**kwargs)
+
+    async def observe_invoke(**kwargs):
+        result = await invoke(**kwargs)
+        if kwargs.get("substage") in {"05A", "05B", "05C"} and kwargs.get("package") == "W2":
+            digests[kwargs["substage"]] = result.get("input_digest")
+        return result
+
+    monkeypatch.setattr(planner.v2, "_call_stage", observe_stage)
+    monkeypatch.setattr(planner, "_invoke_substage", observe_invoke)
+
+    async def run_plan(folder, strategy):
+        folder.mkdir()
+        stages.clear()
+        digests.clear()
+        adapted = planner.v21_controlled_payloads(dict(
+            understanding=protocol._understanding(), strategy=strategy, packages=packages,
+            tasks=protocol._task_outputs(), product_review=protocol._product_review(),
+            technical_review=protocol._technical_review()), design=protocol.DESIGN)
+        responses = {f"planning_v2_{key}": [value] for key, value in adapted.items()}
+        responses["planning_v2_06_product"] = [adapted["product_review"]]
+        responses["planning_v2_07_technical"] = [adapted["technical_review"]]
+        app, bench, _ = protocol._app(folder, responses)
+        _, session, run = await protocol._seed_planning_v2(app, bench)
+        await protocol.discussion_planning.set_planning_protocol(bench, session, "2.1")
+        await protocol.discussion_planning.prepare_run(bench, session)
+        state = run.artifacts["planning_v2"]
+        assert state["status"] == "passed", {
+            "message": state.get("message"),
+            "errors": state.get("errors"),
+            "stage_errors": {
+                key: value.get("errors")
+                for key, value in (state.get("stages") or {}).items()
+                if isinstance(value, dict) and value.get("errors")
+            },
+        }
+        assert run.gates[-1]["kind"] == "PLAN基线确认"
+        assert not run.tasks
+        return list(stages), dict(digests)
+
+    first_stages, first_digests = await run_plan(tmp_path / "first", base_strategy)
+    assert [stage for stage, _ in first_stages] == ["05A", "05B", "05C"]
+    assert set(first_digests) == {"05A", "05B", "05C"}
+    responsibility_keys = (
+        "owned_indexes", "supporting_indexes", "verification_by_index", "acceptance_catalog",
+    )
+    expected_view = None
+    for stage, material in first_stages:
+        view = {key: material.get(key) for key in responsibility_keys}
+        if expected_view is None:
+            expected_view = view
+        assert view == expected_view, stage
+        assert material["owned_indexes"] == []
+        assert material["supporting_indexes"] == ["AC-001"]
+        assert [row["index"] for row in material["acceptance_index"]] == ["AC-001"]
+        assert material["verification_by_index"] == {"AC-001": [base_verification]}
+        verification_row = material["verification_by_index"]["AC-001"][0]
+        for field in (
+            "acceptance_index", "evidence_kind", "environment", "data_preparation",
+            "expected_result", "error_detection", "preserved_behaviors",
+        ):
+            assert field in verification_row
+        catalog = material["acceptance_catalog"]
+        assert catalog["read_only"] is True
+        assert catalog["non_claim"] is True
+        assert [row["index"] for row in catalog["rows"]] == ["AC-001", "AC-002"]
+        assert material.get("baseline_files", []) == []
+        blob = json.dumps(material, ensure_ascii=False)
+        for forbidden in (
+            str(tmp_path), "/Users/", "/private/", "package.json", "node_modules",
+            "playwright", "puppeteer", "chromium", "已安装", "installed", "前端", "browser",
+        ):
+            assert forbidden not in blob, forbidden
+
+    second_stages, second_digests = await run_plan(tmp_path / "second", changed_strategy)
+    assert [stage for stage, _ in second_stages] == ["05A", "05B", "05C"]
+    assert all(second_digests[stage] != first_digests[stage] for stage in ("05A", "05B", "05C"))
+    second_blob = json.dumps([material for _, material in second_stages], ensure_ascii=False)
+    assert "重新打开页面后仍显示刚保存的新标题" in second_blob
+    assert any(
+        material["verification_by_index"]["AC-001"][0]["expected_result"]
+        == "重新打开页面后仍显示刚保存的新标题"
+        for _, material in second_stages
+    )
