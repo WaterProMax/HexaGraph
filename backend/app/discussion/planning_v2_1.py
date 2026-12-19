@@ -2030,10 +2030,11 @@ async def run_planning_v2_1(
                 if result_b.get("status") != "completed":
                     return {**result_b, "package": code}
                 bindings = list(result_b["output"].get("bindings") or [])
-                available = {
-                    item["local_code"]: sorted(files_available_at_completion(item["local_code"], bindings, baseline_files))
+                planned = {
+                    item["local_code"]: files_available_at_completion(item["local_code"], bindings, set())
                     for item in assigned
                 }
+                available = {key: sorted(files | baseline_files) for key, files in planned.items()}
                 result_c = await _invoke_substage(
                     bench=bench,
                     run=run,
@@ -2048,6 +2049,8 @@ async def run_planning_v2_1(
                         "tasks": numbered,
                         "bindings": bindings,
                         "files_available_at_completion": available,
+                        "baseline_files": sorted(baseline_files),
+                        "planned_files_by_task": {key: sorted(files) for key, files in planned.items()},
                         **check_context,
                         "command_candidates_by_task": {
                             key: _task_commands(key, bindings, baseline_files, check_context) for key in available

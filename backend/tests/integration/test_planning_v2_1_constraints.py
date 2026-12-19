@@ -98,6 +98,9 @@ async def test_missing_runner_returns_local_bindings_with_original_context(tmp_p
     assert len(stages) == 11
     assert local[2][1]["command_candidates_by_task"]["L1"] == []
     assert COMMAND in local[4][1]["command_candidates_by_task"]["L1"]
+    assert TEST not in local[2][1]["planned_files_by_task"]["L1"]
+    assert TEST in local[4][1]["planned_files_by_task"]["L1"]
+    assert TEST not in local[4][1]["baseline_files"]
     assert run.gates[-1]["kind"] == "PLAN基线确认", run.artifacts["planning_v2"].get("errors")
     assert not run.tasks
     feedback = local[3][1]["upstream_feedback"]
