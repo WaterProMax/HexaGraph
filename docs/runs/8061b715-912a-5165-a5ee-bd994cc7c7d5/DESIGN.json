@@ -1,0 +1,238 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "页面骨架与初始渲染",
+      "responsibility": "以单个 HTML 文件提供页面结构：一个用于显示计数的文本节点与一个原生 button「+1」，初始显示 0；仅使用内联样式保持最小可用布局，不引入外部样式表、框架、CDN 或构建产物。",
+      "sources": [
+        "F-01",
+        "R-001",
+        "R-002",
+        "A-001",
+        "N-01",
+        "N-03",
+        "N-05",
+        "X-005",
+        "X-006"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "计数状态与点击加一",
+      "responsibility": "维护仅存于页面内存的计数变量，绑定「+1」按钮点击事件，每次点击在当前值上加 1 并以十进制整数同步写入显示节点；不提供减 1、清零、输入等其它交互，不读写任何浏览器存储。",
+      "sources": [
+        "F-02",
+        "R-003",
+        "A-002",
+        "A-005",
+        "X-003",
+        "X-004",
+        "X-009"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "生命周期重置（刷新与 bfcache 恢复）",
+      "responsibility": "在页面加载时把计数初始化为 0；注册 pageshow 监听器，当 event.persisted === true 时把显示值重置为 0；不引入任何持久化读写分支，也不在页面内添加调试开关或可见状态提示。",
+      "sources": [
+        "F-03",
+        "R-004",
+        "R-006",
+        "R-007",
+        "R-008",
+        "A-004",
+        "A-006",
+        "N-04",
+        "X-004",
+        "X-008"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "D1"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2",
+        "M3"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "counter_display_node",
+          "type": "DOMTextNode",
+          "required": true,
+          "description": "用于显示计数的文本节点，初始内容为十进制整数 0"
+        },
+        {
+          "name": "increment_button",
+          "type": "HTMLButtonElement",
+          "required": true,
+          "description": "原生 button 元素，文案为「+1」，供点击事件绑定"
+        }
+      ],
+      "errors": [
+        "missing_display_node",
+        "missing_increment_button"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "increment_button",
+          "type": "HTMLButtonElement",
+          "required": true,
+          "description": "来自 C1 的「+1」按钮，用于绑定点击事件"
+        },
+        {
+          "name": "counter_display_node",
+          "type": "DOMTextNode",
+          "required": true,
+          "description": "来自 C1 的显示节点，点击后写入新值"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "current_count",
+          "type": "number",
+          "required": true,
+          "description": "当前内存计数，初始 0，每次点击加 1"
+        },
+        {
+          "name": "reset_to_zero",
+          "type": "function",
+          "required": true,
+          "description": "把内存计数与显示节点同步重置为 0，供生命周期重置调用"
+        }
+      ],
+      "errors": [
+        "non_integer_state"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "pageshow_event",
+          "type": "PageTransitionEvent",
+          "required": true,
+          "description": "页面显示事件，读取其 persisted 属性判断是否由 bfcache 恢复"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "reset_triggered",
+          "type": "boolean",
+          "required": true,
+          "description": "当 event.persisted === true 时为 true，表示已调用重置把显示值置为 0"
+        }
+      ],
+      "errors": [
+        "persisted_property_unavailable"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "D1",
+      "description": "计数状态：仅存于页面内存的十进制整数，初始 0，范围按 Number.MAX_SAFE_INTEGER，超出后行为不承诺；不写入 localStorage、sessionStorage、cookie 或 IndexedDB，也不存在读取历史值的分支。",
+      "fields": [
+        {
+          "name": "count",
+          "type": "number",
+          "required": true,
+          "description": "当前计数值，十进制整数，初始 0"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-01",
+      "text": "按 R-007 与补充意见 supp-3063d09e8ea34f779bb20394b5746091，bfcache 恢复（pageshow 且 event.persisted === true）时把显示重置为 0，由 M3 实现。",
+      "sources": [
+        "R-007",
+        "F-03"
+      ]
+    },
+    {
+      "id": "DEC-02",
+      "text": "按 R-008 与补充意见 supp-0caec8634bb54d1db3ffa13025f39d6d，bfcache 验收采用保守可验口径：验收步骤与判定顺序（先关 DevTools 重试、再多浏览器重试、逐条记录）由交付说明承载，设计不新增页面内证据钩子（遵守 X-008）。",
+      "sources": [
+        "R-008",
+        "A-006",
+        "X-008"
+      ]
+    },
+    {
+      "id": "DEC-03",
+      "text": "计数状态仅存页面内存变量，代码中不存在任何存储读写分支，以满足 R-006、X-004 与 N-04。",
+      "sources": [
+        "R-006",
+        "X-004",
+        "N-04"
+      ]
+    },
+    {
+      "id": "DEC-04",
+      "text": "交付物为单个 HTML 文件，脚本内联且 ≤ 50 行并含关键注释，HTML 结构与脚本逻辑分离，满足 A-001、N-01、N-05。",
+      "sources": [
+        "A-001",
+        "N-01",
+        "N-05"
+      ]
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "Q-01",
+      "text": "若验收环境全部记录 event.persisted === false（无法触发 bfcache 恢复），该场景不得判为通过，须标为设计阶段待确认项，并在交付说明中单列未覆盖项与排查方法。",
+      "plan": "M3 的 pageshow 监听逻辑保持按 event.persisted === true 重置；交付说明单列「bfcache 未覆盖项」小节，给出排查方法（关闭 DevTools 重试、换用至少两种浏览器、记录浏览器名称与版本、无痕/扩展状态、persisted 取值），不修改页面代码、不添加调试开关或可见提示（遵守 X-008）。"
+    }
+  ],
+  "appendix": "需求覆盖映射：F-01→M1；F-02→M2；F-03→M3；N-01/N-03/N-05→M1；N-02→M1/M2（单文件、同步文本更新、无网络往返）；N-04→M3。排除项核对：X-001/X-002 无后端与数据库模块或接口；X-003 无减 1/清零/输入控件；X-004 无存储读写分支；X-005 无外部资源；X-006 无主题与响应式；X-007 无多标签同步；X-008 无调试开关或证据钩子；X-009 不设上限提示；X-010 不承诺 IE。依赖方向：M2→M1，M3→M1、M3→M2，无环。"
+}
