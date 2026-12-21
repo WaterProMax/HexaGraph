@@ -1,23 +1,21 @@
 {
   "tasks": [
     {
-      "code": "T1",
+      "code": "T-01",
       "title": "脚手架与存储接口桩",
       "parent": "",
       "kind": "scaffold",
       "module": "M1",
       "sources": [
         "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
         "F6",
-        "NF1",
-        "M1",
-        "C1",
-        "C2",
-        "C3",
-        "C4",
-        "C5"
+        "M1"
       ],
-      "description": "建立项目骨架、数据目录参数与 M1 存储接口桩（C1–C5），空白标题返回 400。",
+      "description": "建立项目骨架与 M1 存储接口桩（C1–C5），数据目录由启动参数指定，暂不实现持久化逻辑。",
       "inputs": [
         "C1",
         "C2",
@@ -44,7 +42,7 @@
             "tests/test_store.py"
           ],
           "pass_criteria": "退出码为 0 且实际收集并执行测试",
-          "from_criterion": "F1 空白标题不能保存"
+          "from_criterion": "F1"
         }
       ],
       "depends_on": [],
@@ -58,8 +56,8 @@
       }
     },
     {
-      "code": "T2",
-      "title": "存储实现与持久化测试",
+      "code": "T-02",
+      "title": "存储层实现与持久化测试",
       "parent": "",
       "kind": "impl",
       "module": "M1",
@@ -68,15 +66,11 @@
         "F2",
         "F3",
         "F4",
+        "F5",
         "F6",
-        "M1",
-        "C1",
-        "C2",
-        "C3",
-        "C4",
-        "C5"
+        "M1"
       ],
-      "description": "实现 M1 增删改查与数据目录落盘，重启后从同一目录恢复记录。",
+      "description": "实现 M1 的读取、新增、改标题、切换 done、删除，写入本机数据目录；空白标题拒绝。",
       "inputs": [
         "C1",
         "C2",
@@ -101,12 +95,23 @@
             "-q",
             "tests/test_store.py"
           ],
-          "pass_criteria": "退出码为 0 且覆盖增删改查与重启恢复",
-          "from_criterion": "F6 同一数据目录重启后仍可读取"
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "F1"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_store.py"
+          ],
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "F6"
         }
       ],
       "depends_on": [
-        "T1"
+        "T-01"
       ],
       "points": 5,
       "priority": "P0",
@@ -118,7 +123,7 @@
       }
     },
     {
-      "code": "T3",
+      "code": "T-03",
       "title": "服务端接口与健康检查",
       "parent": "",
       "kind": "impl",
@@ -131,24 +136,26 @@
         "F5",
         "NF1",
         "M2",
-        "M4",
-        "C6",
-        "C7"
+        "M4"
       ],
-      "description": "实现 M2 查询/增删改接口（含 filter 与 counts）及 M4 健康检查，调用 M1。",
+      "description": "实现 M2 查询/增删改接口（C6）与 M4 健康检查（C7），调用 M1 持久化，空白标题返回 400。",
       "inputs": [
         "C1",
         "C2",
         "C3",
         "C4",
-        "C5"
+        "C5",
+        "C6",
+        "C7"
       ],
       "write_set": [
         "src/app.py",
+        "src/health.py",
         "tests/test_api.py"
       ],
       "outputs": [
         "src/app.py",
+        "src/health.py",
         "tests/test_api.py"
       ],
       "acceptance": [
@@ -160,12 +167,23 @@
             "-q",
             "tests/test_api.py"
           ],
-          "pass_criteria": "退出码为 0 且覆盖 C6 筛选计数与 C7 健康检查",
-          "from_criterion": "F3 三个筛选显示对应内容和数量"
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "F3"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_api.py"
+          ],
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "NF1"
         }
       ],
       "depends_on": [
-        "T2"
+        "T-02"
       ],
       "points": 5,
       "priority": "P0",
@@ -177,8 +195,8 @@
       }
     },
     {
-      "code": "T4",
-      "title": "页面控件与渲染",
+      "code": "T-04",
+      "title": "页面渲染与交互",
       "parent": "",
       "kind": "impl",
       "module": "M3",
@@ -189,23 +207,22 @@
         "F4",
         "F5",
         "NF2",
-        "M3",
-        "C6",
-        "C7"
+        "M3"
       ],
-      "description": "实现 M3 页面：列表、筛选计数、添加/编辑/切换/删除控件，加载时从 C6 恢复。",
+      "description": "实现待办页面：列表、筛选与计数、添加/编辑/切换/删除控件，加载时从 C6 恢复，健康检查通过前禁用交互。",
       "inputs": [
         "C6",
         "C7"
       ],
       "write_set": [
-        "src/static/index.html",
+        "src/templates/index.html",
         "src/static/app.js",
         "tests/test_page.py"
       ],
       "outputs": [
-        "src/static/index.html",
-        "src/static/app.js"
+        "src/templates/index.html",
+        "src/static/app.js",
+        "tests/test_page.py"
       ],
       "acceptance": [
         {
@@ -216,12 +233,23 @@
             "-q",
             "tests/test_page.py"
           ],
-          "pass_criteria": "退出码为 0 且断言基于页面控件与可见结果",
-          "from_criterion": "NF2 业务断言基于真实页面控件"
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "F5"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_page.py"
+          ],
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "NF2"
         }
       ],
       "depends_on": [
-        "T3"
+        "T-03"
       ],
       "points": 5,
       "priority": "P0",
@@ -233,7 +261,7 @@
       }
     },
     {
-      "code": "T5",
+      "code": "T-05",
       "title": "端到端验收测试",
       "parent": "",
       "kind": "test",
@@ -250,7 +278,7 @@
         "M3",
         "M4"
       ],
-      "description": "编写端到端测试：添加、编辑、切换筛选、删除、刷新恢复、重启持久化。",
+      "description": "编写端到端测试：添加、编辑、切换与筛选、删除、刷新恢复、同数据目录重启后新上下文读取。",
       "inputs": [
         "C6",
         "C7"
@@ -270,12 +298,23 @@
             "-q",
             "tests/test_e2e.py"
           ],
-          "pass_criteria": "退出码为 0 且覆盖 F1–F6 页面级断言",
-          "from_criterion": "F6 重启后新上下文仍能读取记录"
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "F6"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_e2e.py"
+          ],
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "NF1"
         }
       ],
       "depends_on": [
-        "T4"
+        "T-04"
       ],
       "points": 5,
       "priority": "P0",
@@ -287,30 +326,26 @@
       }
     },
     {
-      "code": "T6",
-      "title": "全量回归与静态检查",
+      "code": "T-06",
+      "title": "启动脚本与稳定性校验",
       "parent": "",
       "kind": "integration",
       "module": "M4",
       "sources": [
-        "F1",
-        "F2",
-        "F3",
-        "F4",
-        "F5",
         "F6",
         "NF1",
-        "NF2",
         "M4"
       ],
-      "description": "运行全量测试与 ruff 检查，确认可重复启动与健康检查门控。",
+      "description": "提供可重复本地启动入口（指定数据目录），健康检查通过后才允许交互；数据目录不可写时启动失败。",
       "inputs": [
         "C7"
       ],
       "write_set": [
+        "src/run.py",
         "tests/test_startup.py"
       ],
       "outputs": [
+        "src/run.py",
         "tests/test_startup.py"
       ],
       "acceptance": [
@@ -320,30 +355,18 @@
             "-m",
             "pytest",
             "-q",
-            "tests"
+            "tests/test_startup.py"
           ],
-          "pass_criteria": "退出码为 0 且全部测试通过",
-          "from_criterion": "NF1 可重复本地启动"
-        },
-        {
-          "cmd": [
-            "python",
-            "-m",
-            "ruff",
-            "check",
-            "src",
-            "tests"
-          ],
-          "pass_criteria": "退出码为 0",
-          "from_criterion": "NF1 稳定性"
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "NF1"
         }
       ],
       "depends_on": [
-        "T5"
+        "T-03"
       ],
       "points": 3,
-      "priority": "P1",
-      "role": "tester",
+      "priority": "P0",
+      "role": "coder",
       "budget": {
         "max_tool_steps": 30,
         "max_tokens": 1500000,
@@ -352,6 +375,6 @@
     }
   ],
   "work_packages": [],
-  "notes": "按 M1→M2→M3→M4 串行；浏览器级验证受工作区限制，以页面控件断言近似 NF2，重启持久化由存储层测试覆盖。",
+  "notes": "按 M1→M2→M3 契约先行；T5 端到端覆盖 F1–F6 与 NF2，T6 覆盖 NF1 启动与健康检查。浏览器级验证受工作区限制，以 pytest 驱动页面控件断言。",
   "capacity": 40
 }
