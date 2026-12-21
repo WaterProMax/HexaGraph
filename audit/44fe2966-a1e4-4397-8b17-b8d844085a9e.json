@@ -11,13 +11,13 @@
     },
     {
       "code": "T-02",
-      "state": "verifying",
-      "revision": 11
+      "state": "done",
+      "revision": 12
     },
     {
       "code": "T-03",
-      "state": "pending",
-      "revision": 2
+      "state": "running",
+      "revision": 5
     },
     {
       "code": "T-04",
