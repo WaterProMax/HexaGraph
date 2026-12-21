@@ -1,8 +1,8 @@
 {
   "tasks": [
     {
-      "code": "T1",
-      "title": "项目脚手架与启动脚本",
+      "code": "T-01",
+      "title": "脚手架与启动契约",
       "parent": "",
       "kind": "scaffold",
       "module": "M1",
@@ -10,21 +10,20 @@
         "NF1",
         "NF2",
         "NF3",
-        "M1"
+        "M1",
+        "C1"
       ],
-      "description": "创建 package.json（start/dev 均为 node server.js）与 server.js 骨架，监听 HOST/PORT，提供 /health 与 / 占位。",
+      "description": "创建 package.json（start/dev 均为 node server.js）与 server.js 骨架，监听 HOST/PORT，GET /health 返回 200。",
       "inputs": [
         "C1"
       ],
       "write_set": [
         "package.json",
-        "server.js",
-        "tests/scaffold.test.js"
+        "server.js"
       ],
       "outputs": [
         "package.json",
-        "server.js",
-        "tests/scaffold.test.js"
+        "server.js"
       ],
       "acceptance": [
         {
@@ -48,8 +47,8 @@
       }
     },
     {
-      "code": "T2",
-      "title": "文件持久化存储模块",
+      "code": "T-02",
+      "title": "文件持久化存储",
       "parent": "",
       "kind": "impl",
       "module": "M3",
@@ -57,20 +56,18 @@
         "F4",
         "M3",
         "C4",
-        "D3",
-        "P1",
-        "P2"
+        "D3"
       ],
-      "description": "实现 data/bookmarks.json 读写：目录不存在时创建，文件缺失或损坏按空集合，单进程串行写。",
+      "description": "实现 data/bookmarks.json 读写：目录不存在时创建，文件缺失按空集合，写操作串行化。",
       "inputs": [
         "C4"
       ],
       "write_set": [
-        "lib/store.js",
+        "src/store.js",
         "tests/store.test.js"
       ],
       "outputs": [
-        "lib/store.js",
+        "src/store.js",
         "tests/store.test.js"
       ],
       "acceptance": [
@@ -80,25 +77,25 @@
             "--test",
             "tests/store.test.js"
           ],
-          "pass_criteria": "退出码为 0，覆盖读写、缺失初始化与损坏容错",
+          "pass_criteria": "退出码为 0，写入后重新读取得到相同集合",
           "from_criterion": "F4"
         }
       ],
       "depends_on": [
-        "T1"
+        "T-01"
       ],
-      "points": 5,
+      "points": 3,
       "priority": "P0",
       "role": "coder",
       "budget": {
-        "max_tool_steps": 40,
+        "max_tool_steps": 30,
         "max_tokens": 1500000,
-        "max_seconds": 900
+        "max_seconds": 600
       }
     },
     {
-      "code": "T3",
-      "title": "书签业务规则模块",
+      "code": "T-03",
+      "title": "书签业务规则",
       "parent": "",
       "kind": "impl",
       "module": "M2",
@@ -112,17 +109,17 @@
         "D2",
         "D4"
       ],
-      "description": "实现校验（标题非空白、URL http/https）、添加、按标题子串搜索、删除与稳定 id 生成。",
+      "description": "实现标题非空白与 http/https 校验、添加生成稳定 id、标题子串搜索、删除；校验失败返回 400 语义。",
       "inputs": [
         "C3",
         "C4"
       ],
       "write_set": [
-        "lib/bookmarks.js",
+        "src/bookmarks.js",
         "tests/bookmarks.test.js"
       ],
       "outputs": [
-        "lib/bookmarks.js",
+        "src/bookmarks.js",
         "tests/bookmarks.test.js"
       ],
       "acceptance": [
@@ -132,27 +129,27 @@
             "--test",
             "tests/bookmarks.test.js"
           ],
-          "pass_criteria": "退出码为 0，覆盖校验拒绝、添加、搜索、删除",
+          "pass_criteria": "退出码为 0，覆盖空白标题、javascript: URL、搜索与删除",
           "from_criterion": "F1"
         }
       ],
       "depends_on": [
-        "T2"
+        "T-02"
       ],
       "points": 5,
       "priority": "P0",
       "role": "coder",
       "budget": {
         "max_tool_steps": 40,
-        "max_tokens": 1500000,
+        "max_tokens": 2000000,
         "max_seconds": 900
       }
     },
     {
-      "code": "T4",
-      "title": "HTTP 服务与数据 API 集成",
+      "code": "T-04",
+      "title": "HTTP 路由与页面",
       "parent": "",
-      "kind": "integration",
+      "kind": "impl",
       "module": "M1",
       "sources": [
         "F1",
@@ -160,12 +157,13 @@
         "F3",
         "F4",
         "NF3",
+        "NF4",
         "M1",
+        "M4",
         "C1",
-        "C2",
-        "D5"
+        "C2"
       ],
-      "description": "在 server.js 挂载书签数据 API（列表/添加/删除），/health 返回 200，/ 返回 HTML，校验失败返回 400。",
+      "description": "在 server.js 挂载书签 API 与 GET / 完整 HTML，页面含 #title/#url/#add/#search 与 .bookmark/.title/.delete，加载显示全部。",
       "inputs": [
         "C1",
         "C2",
@@ -173,40 +171,42 @@
       ],
       "write_set": [
         "server.js",
-        "tests/api.test.js"
+        "public/index.html",
+        "tests/http.test.js"
       ],
       "outputs": [
         "server.js",
-        "tests/api.test.js"
+        "public/index.html",
+        "tests/http.test.js"
       ],
       "acceptance": [
         {
           "cmd": [
             "node",
             "--test",
-            "tests/api.test.js"
+            "tests/http.test.js"
           ],
-          "pass_criteria": "退出码为 0，覆盖 /health、/、增删查与 400",
+          "pass_criteria": "退出码为 0，/health 为 200，/ 含稳定选择器，API 增删查生效",
           "from_criterion": "NF3"
         }
       ],
       "depends_on": [
-        "T3"
+        "T-03"
       ],
       "points": 5,
       "priority": "P0",
       "role": "coder",
       "budget": {
         "max_tool_steps": 40,
-        "max_tokens": 1500000,
+        "max_tokens": 2000000,
         "max_seconds": 900
       }
     },
     {
-      "code": "T5",
-      "title": "页面 DOM 契约与交互",
+      "code": "T-05",
+      "title": "端到端验收测试",
       "parent": "",
-      "kind": "impl",
+      "kind": "test",
       "module": "M4",
       "sources": [
         "F1",
@@ -215,67 +215,11 @@
         "F4",
         "NF4",
         "M4",
-        "C1",
         "C2"
       ],
-      "description": "实现 HTML 页面：#title/#url/#add/#search 与 .bookmark/.title/.delete，加载显示全部，搜索即时过滤，操作后从服务端刷新。",
+      "description": "以隔离数据目录启动服务，验证添加两条、搜索 MDN 过滤、删除 MDN、重启后仅剩 Example。",
       "inputs": [
-        "C1",
         "C2"
-      ],
-      "write_set": [
-        "public/index.html",
-        "public/app.js",
-        "tests/page.test.js"
-      ],
-      "outputs": [
-        "public/index.html",
-        "public/app.js",
-        "tests/page.test.js"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "node",
-            "--test",
-            "tests/page.test.js"
-          ],
-          "pass_criteria": "退出码为 0，校验选择器与页面脚本存在",
-          "from_criterion": "NF4"
-        }
-      ],
-      "depends_on": [
-        "T4"
-      ],
-      "points": 5,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 40,
-        "max_tokens": 1500000,
-        "max_seconds": 900
-      }
-    },
-    {
-      "code": "T6",
-      "title": "端到端验收测试",
-      "parent": "",
-      "kind": "test",
-      "module": "M1",
-      "sources": [
-        "F1",
-        "F2",
-        "F3",
-        "F4",
-        "NF3",
-        "M1",
-        "M4",
-        "C2"
-      ],
-      "description": "以隔离数据目录启动服务，覆盖添加/搜索/删除与重启后持久化读取的端到端流程。",
-      "inputs": [
-        "C2",
-        "C4"
       ],
       "write_set": [
         "tests/e2e.test.js"
@@ -290,24 +234,71 @@
             "--test",
             "tests/e2e.test.js"
           ],
-          "pass_criteria": "退出码为 0，覆盖 S1 与 S2 流程",
+          "pass_criteria": "退出码为 0，覆盖添加、搜索、删除与重启持久化",
           "from_criterion": "F4"
         }
       ],
       "depends_on": [
-        "T5"
+        "T-04"
       ],
       "points": 5,
       "priority": "P0",
       "role": "tester",
       "budget": {
         "max_tool_steps": 40,
-        "max_tokens": 1500000,
+        "max_tokens": 2000000,
         "max_seconds": 900
+      }
+    },
+    {
+      "code": "T-06",
+      "title": "全量回归与契约核对",
+      "parent": "",
+      "kind": "integration",
+      "module": "M1",
+      "sources": [
+        "NF1",
+        "NF2",
+        "NF3",
+        "NF4",
+        "M1",
+        "C1"
+      ],
+      "description": "运行全部 node --test 用例，核对无第三方依赖、启动脚本与端点契约一致。",
+      "inputs": [
+        "C1"
+      ],
+      "write_set": [
+        "tests/contract.test.js"
+      ],
+      "outputs": [
+        "tests/contract.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests"
+          ],
+          "pass_criteria": "退出码为 0，全部测试通过",
+          "from_criterion": "NF1"
+        }
+      ],
+      "depends_on": [
+        "T-05"
+      ],
+      "points": 2,
+      "priority": "P1",
+      "role": "tester",
+      "budget": {
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
       }
     }
   ],
   "work_packages": [],
-  "notes": "按契约先行：脚手架→存储→业务→API→页面→端到端；仅用 node --test 验证，不引入第三方依赖。",
+  "notes": "契约先行：脚手架→存储→业务→HTTP/页面→端到端→回归；来源仅用 F/NF/M/C/D，测试断言全部落在测试文件。",
   "capacity": 40
 }
