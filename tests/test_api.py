@@ -21,11 +21,22 @@ def api(app: App) -> TodoApi:
     return app.api
 
 
+def _seed(api: TodoApi) -> tuple[str, str]:
+    """新增两条记录，把第一条标记为已完成，返回 (done_id, undone_id)。"""
+    _, first = api.add_todo({"title": "买牛奶"})
+    _, second = api.add_todo({"title": "写周报"})
+    done_id = first["todo"]["id"]
+    undone_id = second["todo"]["id"]
+    api.set_done(done_id, {"done": True})
+    return done_id, undone_id
+
+
 # --- C6 查询 -------------------------------------------------------------
 def test_list_todos_empty(api: TodoApi):
     status, payload = api.list_todos()
     assert status == 200
-    assert payload == {"todos": []}
+    assert payload["todos"] == []
+    assert payload["counts"] == {"all": 0, "undone": 0, "done": 0}
 
 
 def test_list_todos_after_add(api: TodoApi):
@@ -34,6 +45,64 @@ def test_list_todos_after_add(api: TodoApi):
     status, payload = api.list_todos()
     assert status == 200
     assert [t["title"] for t in payload["todos"]] == ["买牛奶", "写周报"]
+    assert payload["counts"] == {"all": 2, "undone": 2, "done": 0}
+
+
+def test_list_todos_default_filter_is_all(api: TodoApi):
+    _seed(api)
+    status, payload = api.list_todos()
+    assert status == 200
+    assert len(payload["todos"]) == 2
+    assert payload["counts"] == {"all": 2, "undone": 1, "done": 1}
+
+
+def test_list_todos_filter_all(api: TodoApi):
+    _seed(api)
+    status, payload = api.list_todos("all")
+    assert status == 200
+    assert len(payload["todos"]) == 2
+    assert payload["counts"] == {"all": 2, "undone": 1, "done": 1}
+
+
+def test_list_todos_filter_undone(api: TodoApi):
+    _done_id, undone_id = _seed(api)
+    status, payload = api.list_todos("undone")
+    assert status == 200
+    assert [t["id"] for t in payload["todos"]] == [undone_id]
+    assert all(t["done"] is False for t in payload["todos"])
+    assert payload["counts"] == {"all": 2, "undone": 1, "done": 1}
+
+
+def test_list_todos_filter_done(api: TodoApi):
+    done_id, _ = _seed(api)
+    status, payload = api.list_todos("done")
+    assert status == 200
+    assert [t["id"] for t in payload["todos"]] == [done_id]
+    assert all(t["done"] is True for t in payload["todos"])
+    assert payload["counts"] == {"all": 2, "undone": 1, "done": 1}
+
+
+@pytest.mark.parametrize("alias", ["全部", "未完成", "已完成"])
+def test_list_todos_accepts_chinese_filter(api: TodoApi, alias):
+    _seed(api)
+    status, payload = api.list_todos(alias)
+    assert status == 200
+    assert payload["counts"] == {"all": 2, "undone": 1, "done": 1}
+
+
+def test_list_todos_invalid_filter_returns_400(api: TodoApi):
+    status, payload = api.list_todos("bogus")
+    assert status == 400
+    assert "error" in payload
+
+
+def test_list_todos_counts_reflect_state(api: TodoApi):
+    _, first = api.add_todo({"title": "a"})
+    api.add_todo({"title": "b"})
+    api.add_todo({"title": "c"})
+    api.set_done(first["todo"]["id"], {"done": True})
+    _, payload = api.list_todos()
+    assert payload["counts"] == {"all": 3, "undone": 2, "done": 1}
 
 
 # --- C6 新增 -------------------------------------------------------------
@@ -128,7 +197,7 @@ def test_delete_todo_success(api: TodoApi):
     todo_id = created["todo"]["id"]
     status, payload = api.delete_todo(todo_id)
     assert status == 200
-    assert payload["deleted"] == todo_id
+    assert payload == {"removed": True}
     assert api.list_todos()[1]["todos"] == []
 
 
@@ -141,6 +210,7 @@ def test_delete_todo_missing_id_returns_404(api: TodoApi):
 def test_health_ok(api: TodoApi):
     status, payload = api.health()
     assert status == 200
+    assert payload["healthy"] is True
     assert payload["status"] == "ok"
     assert payload["writable"] is True
 
@@ -148,6 +218,7 @@ def test_health_ok(api: TodoApi):
 def test_check_health_accepts_store(tmp_path):
     store = TodoStore(tmp_path / "data")
     result = check_health(store)
+    assert result["healthy"] is True
     assert result["status"] == "ok"
     assert result["writable"] is True
 
@@ -157,6 +228,7 @@ def test_check_health_reports_corrupted_data(tmp_path):
     store.data_dir.mkdir(parents=True, exist_ok=True)
     store.data_file.write_text("{not json", encoding="utf-8")
     result = check_health(store)
+    assert result["healthy"] is False
     assert result["status"] == "error"
     assert result["detail"]
 
@@ -167,6 +239,7 @@ def test_health_endpoint_reports_error_status(tmp_path):
     app.store.data_file.write_text("{not json", encoding="utf-8")
     status, payload = app.api.health()
     assert status == 503
+    assert payload["healthy"] is False
     assert payload["status"] == "error"
 
 
@@ -182,6 +255,28 @@ def test_dispatch_routes(app: App):
     assert app.dispatch("GET", "/health")[0] == 200
     assert app.dispatch("DELETE", f"/todos/{todo_id}")[0] == 200
     assert app.dispatch("GET", "/todos")[1]["todos"] == []
+
+
+def test_dispatch_filter_query_string(app: App):
+    _, first = app.dispatch("POST", "/todos", {"title": "买牛奶"})
+    app.dispatch("POST", "/todos", {"title": "写周报"})
+    app.dispatch("PATCH", f"/todos/{first['todo']['id']}", {"done": True})
+
+    status, payload = app.dispatch("GET", "/todos?filter=done")
+    assert status == 200
+    assert [t["id"] for t in payload["todos"]] == [first["todo"]["id"]]
+    assert payload["counts"] == {"all": 2, "undone": 1, "done": 1}
+
+    status, payload = app.dispatch("GET", "/todos?filter=undone")
+    assert status == 200
+    assert len(payload["todos"]) == 1
+    assert payload["todos"][0]["done"] is False
+
+
+def test_dispatch_invalid_filter_returns_400(app: App):
+    status, payload = app.dispatch("GET", "/todos?filter=bogus")
+    assert status == 400
+    assert "error" in payload
 
 
 def test_dispatch_unknown_route_returns_404(app: App):

@@ -7,6 +7,9 @@
 - M4 健康检查（契约 C7）：委托 ``src.health.check_health``；
 - 启动参数 ``--data-dir`` 指定数据目录，``create_app`` 装配存储与接口。
 
+C6 查询接口支持可选 ``filter``（全部/未完成/已完成），返回按筛选过滤后的
+``todos`` 以及 ``counts``（全部、未完成、已完成数量）；非法 ``filter`` 返回 400。
+
 错误映射：
 - 空白标题等输入错误 -> 400；
 - 记录不存在 -> 404；
@@ -25,6 +28,7 @@ import re
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from src.health import check_health
 from src.store import (
@@ -36,6 +40,9 @@ from src.store import (
 )
 
 __all__ = [
+    "FILTER_ALL",
+    "FILTER_DONE",
+    "FILTER_UNDONE",
     "ROUTES",
     "App",
     "AppConfig",
@@ -47,6 +54,21 @@ __all__ = [
 ]
 
 StatusPayload = tuple[int, dict[str, Any]]
+
+# C6 支持的筛选条件（全部/未完成/已完成）。
+FILTER_ALL = "all"
+FILTER_UNDONE = "undone"
+FILTER_DONE = "done"
+
+# 允许的 filter 取值，含中文别名，便于页面直接传中文。
+_FILTER_ALIASES: dict[str, str] = {
+    "all": FILTER_ALL,
+    "全部": FILTER_ALL,
+    "undone": FILTER_UNDONE,
+    "未完成": FILTER_UNDONE,
+    "done": FILTER_DONE,
+    "已完成": FILTER_DONE,
+}
 
 
 class AppConfig:
@@ -86,6 +108,30 @@ def _error(status: int, message: str) -> StatusPayload:
     return status, {"error": message}
 
 
+def _normalize_filter(value: Any) -> str:
+    """把 filter 参数规范化为内部取值；非法值抛 ``ValueError``/``TypeError``。"""
+    if value is None:
+        return FILTER_ALL
+    if not isinstance(value, str):
+        raise TypeError("filter 必须是字符串")
+    key = value.strip()
+    if not key:
+        return FILTER_ALL
+    normalized = _FILTER_ALIASES.get(key.lower())
+    if normalized is None:
+        normalized = _FILTER_ALIASES.get(key)
+    if normalized is None:
+        raise ValueError(f"不支持的 filter: {value}")
+    return normalized
+
+
+def _counts(todos: list[dict[str, Any]]) -> dict[str, int]:
+    """统计全部、未完成、已完成数量。"""
+    done = sum(1 for todo in todos if todo.get("done"))
+    total = len(todos)
+    return {"all": total, "undone": total - done, "done": done}
+
+
 class TodoApi:
     """M2 接口实现：查询/新增/改标题/切换完成/删除 + 健康检查。
 
@@ -96,11 +142,22 @@ class TodoApi:
         self.store = store
 
     # --- C6 查询 ----------------------------------------------------------
-    def list_todos(self) -> StatusPayload:
+    def list_todos(self, filter: Any = None) -> StatusPayload:
+        """按 ``filter``（全部/未完成/已完成）返回记录集合与计数。"""
         try:
-            return 200, {"todos": self.store.list_todos()}
+            normalized = _normalize_filter(filter)
+        except (TypeError, ValueError) as exc:
+            return _error(400, str(exc))
+        try:
+            todos = self.store.list_todos()
         except StoreError as exc:
             return _error(500, str(exc))
+        counts = _counts(todos)
+        if normalized == FILTER_UNDONE:
+            todos = [todo for todo in todos if not todo.get("done")]
+        elif normalized == FILTER_DONE:
+            todos = [todo for todo in todos if todo.get("done")]
+        return 200, {"todos": todos, "counts": counts}
 
     # --- C6 新增 ----------------------------------------------------------
     def add_todo(self, body: dict[str, Any] | None = None) -> StatusPayload:
@@ -148,17 +205,19 @@ class TodoApi:
     # --- C6 删除 ----------------------------------------------------------
     def delete_todo(self, todo_id: str) -> StatusPayload:
         try:
-            self.store.delete_todo(todo_id)
+            removed = self.store.delete_todo(todo_id)
         except NotFoundError as exc:
             return _error(404, str(exc))
         except StoreError as exc:
             return _error(500, str(exc))
-        return 200, {"deleted": todo_id}
+        return 200, {"removed": bool(removed)}
 
     # --- C7 健康检查 ------------------------------------------------------
     def health(self) -> StatusPayload:
         result = check_health(self.store)
-        return (200 if result["status"] == "ok" else 503), result
+        healthy = result.get("status") == "ok"
+        payload = {"healthy": healthy, **result}
+        return (200 if healthy else 503), payload
 
     # --- 辅助 -------------------------------------------------------------
     @staticmethod
@@ -193,21 +252,31 @@ class App:
         path: str,
         body: dict[str, Any] | None = None,
     ) -> StatusPayload:
-        """按路由表分发请求，返回 ``(status_code, payload)``。"""
+        """按路由表分发请求，返回 ``(status_code, payload)``。
+
+        ``path`` 可携带查询串（如 ``/todos?filter=done``），查询参数会作为
+        关键字参数传给处理函数（例如 ``filter``）。
+        """
         method = method.upper()
+        split = urlsplit(path)
+        route_path = split.path
+        query = parse_qs(split.query)
         for route_method, pattern, handler_name in ROUTES:
-            match = pattern.match(path)
+            match = pattern.match(route_path)
             if not match or route_method != method:
                 continue
             handler: Callable[..., StatusPayload] = getattr(self.api, handler_name)
             params = inspect.signature(handler).parameters
             args: list[Any] = []
+            kwargs: dict[str, Any] = {}
             if "todo_id" in params:
                 args.append(match.group("id"))
             if "body" in params:
                 args.append(body)
-            return handler(*args)
-        return _error(404, f"未找到路由: {method} {path}")
+            if "filter" in params and "filter" in query:
+                kwargs["filter"] = query["filter"][-1]
+            return handler(*args, **kwargs)
+        return _error(404, f"未找到路由: {method} {route_path}")
 
     def handle_json(self, method: str, path: str, raw_body: str = "") -> tuple[int, str]:
         """接收原始 JSON 请求体并返回 ``(status_code, json_text)``。"""

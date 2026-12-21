@@ -3,13 +3,14 @@
 健康检查用于确认服务进程存活且数据目录可读写。检查结果以字典形式返回，
 便于 HTTP 层直接序列化为 JSON：
 
+- ``healthy``：布尔值，健康检查是否通过（契约 C7 的必需输出）；
 - ``status``：``"ok"`` 表示健康，``"error"`` 表示异常；
 - ``data_dir``：被检查的数据目录（字符串形式）；
 - ``writable``：数据目录是否可写；
 - ``detail``：异常时的说明信息（健康时为空字符串）。
 
 ``check_health`` 不抛异常：任何存储层/文件系统错误都会被转换为
-``status="error"`` 的结果，保证健康检查接口本身始终可用。
+``healthy=False`` / ``status="error"`` 的结果，保证健康检查接口本身始终可用。
 """
 
 from __future__ import annotations
@@ -50,6 +51,7 @@ def check_health(store: TodoStore | str | Path) -> dict[str, Any]:
         reader = TodoStore(data_dir)
 
     result: dict[str, Any] = {
+        "healthy": False,
         "status": HEALTHY,
         "data_dir": str(data_dir),
         "writable": False,
@@ -62,6 +64,7 @@ def check_health(store: TodoStore | str | Path) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 - 健康检查需吞掉所有异常
         result["status"] = UNHEALTHY
         result["detail"] = f"{type(exc).__name__}: {exc}"
+    result["healthy"] = result["status"] == HEALTHY
     return result
 
 
