@@ -16,8 +16,8 @@
     },
     {
       "code": "T-03",
-      "state": "needs_human",
-      "revision": 25
+      "state": "pending",
+      "revision": 26
     },
     {
       "code": "T-04",
