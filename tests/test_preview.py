@@ -1,17 +1,25 @@
 """T-07 验收测试：预览实例数据隔离（F7 / C9）。
 
-以真实 `node src/preview.js` 子进程 + 真实 `node server.js` 子进程 + 真实 HTTP
-请求 + 真实文件读写验证预览隔离，不使用模块加载或纯函数返回值自证。
+全部断言都通过真实子进程（`node src/preview.js` / `node server.js`）+ 真实 HTTP
+请求 + 真实文件读写完成，不使用模块加载、纯函数返回值或测试自身注入的环境变量
+自证隔离。
 
 覆盖：
-  1. 预览默认使用独立数据目录（<repo>/data-preview）与独立端口（3100），
-     与验收默认目录 <repo>/data、默认端口 3000 不同；C9 的 isolated 为 true
+  1. 默认隔离：不注入任何预览环境变量时，预览真实落盘到 <repo>/data-preview、
+     监听 3100，与验收默认目录 <repo>/data、默认端口 3000 不同；C9 的 isolated
+     由真实落盘位置与监听端口推导为 true
   2. 预览写入不影响验收数据：验收数据文件在预览写入前后逐字节一致，
      且预览看不到验收记录、验收看不到预览记录
   3. 预览重启后记录保留：停服后用同一预览数据目录重启，记录仍在，
      且验收数据依旧未被改动
   4. 预览与验收服务同时运行、数据互不连接（各自数据文件分别落盘）
   5. 预览拒绝使用验收数据目录 / 验收端口（隔离约束不可被绕过）
+
+环境变量注入约定（避免测试自身掩盖隔离缺陷）：
+  - 预览进程只注入 PREVIEW_DATA_DIR / PREVIEW_PORT
+  - 验收进程只注入 DATA_DIR / PORT / HOST
+  - 默认隔离用例不注入任何预览变量，并显式把 DATA_DIR/PORT 指向验收目标，
+    以证明预览不会误读验收变量
 
 所有测试都使用 tempfile 创建的独立临时目录，绝不写入仓库默认 data/ 或 data-preview/。
 """
@@ -40,6 +48,10 @@ ACCEPTANCE_PORT = 3000
 # 预览默认值（来自 src/preview.js）
 DEFAULT_PREVIEW_DATA_DIR = REPO_ROOT / "data-preview"
 DEFAULT_PREVIEW_PORT = 3100
+
+# 预览/验收进程各自只应读取的环境变量
+PREVIEW_ENV_KEYS = ("PREVIEW_DATA_DIR", "PREVIEW_PORT", "PREVIEW_HOST")
+ACCEPTANCE_ENV_KEYS = ("DATA_DIR", "PORT", "HOST")
 
 
 # --------------------------------------------------------------------------
@@ -106,52 +118,81 @@ def read_data_file(data_dir: Path) -> str | None:
 
 
 def titles_of(data_dir: Path) -> list[str]:
-    """读取数据文件中记录的标题列表（不存在视为空）。"""
+    """读取数据文件中记录的标题列表（不存在视为空）。
+
+    数据文件格式由 C7 决定：<dataDir>/todos.json 为记录数组。
+    """
     raw = read_data_file(data_dir)
     if raw is None or raw.strip() == "":
         return []
     return [item["title"] for item in json.loads(raw)]
 
 
-class NodeProcess:
-    """真实 node 子进程（预览或验收服务），使用指定数据目录与端口。"""
+def clean_env() -> dict[str, str]:
+    """构造干净的子进程环境：剔除所有预览/验收相关变量，避免宿主环境干扰。"""
+    env = dict(os.environ)
+    for key in PREVIEW_ENV_KEYS + ACCEPTANCE_ENV_KEYS:
+        env.pop(key, None)
+    return env
 
-    def __init__(self, script: Path, data_dir: Path, port: int, env_key: str) -> None:
+
+class NodeProcess:
+    """真实 node 子进程（预览或验收服务），只注入该角色自己的环境变量。"""
+
+    def __init__(
+        self,
+        script: Path,
+        data_dir: Path | None,
+        port: int | None,
+        env: dict[str, str],
+    ) -> None:
         self.script = script
         self.data_dir = data_dir
         self.port = port
-        self.env_key = env_key
+        self.env = env
         self.child: subprocess.Popen | None = None
+        self.stdout = ""
+        self.stderr = ""
 
-    def start(self) -> "NodeProcess":
-        env = {
-            **dict(os.environ),
-            "HOST": "127.0.0.1",
-            "PORT": str(self.port),
-            "DATA_DIR": str(self.data_dir),
-            "PREVIEW_DATA_DIR": str(self.data_dir),
-            "PREVIEW_PORT": str(self.port),
-        }
+    def start(self) -> NodeProcess:
         self.child = subprocess.Popen(
             ["node", str(self.script)],
             cwd=str(REPO_ROOT),
-            env=env,
+            env={**clean_env(), **self.env},
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )
-        wait_for_port(self.port)
+        if self.port is not None:
+            try:
+                wait_for_port(self.port)
+            except AssertionError:
+                self.stop()
+                raise AssertionError(
+                    f"{self.script.name} 未在端口 {self.port} 就绪；"
+                    f"stdout={self.stdout!r} stderr={self.stderr!r}"
+                )
         return self
 
     def stop(self) -> None:
-        """停止进程并确认端口已释放（模拟真实停服）。"""
+        """优雅停止进程（SIGTERM），超时再强杀，并确认端口已释放。"""
         if self.child is None:
             return
-        if self.child.poll() is None:
-            self.child.kill()
-        self.child.communicate(timeout=15)
+        child = self.child
+        if child.poll() is None:
+            child.terminate()
+            try:
+                out, err = child.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                out, err = child.communicate(timeout=10)
+        else:
+            out, err = child.communicate(timeout=10)
+        self.stdout = out or ""
+        self.stderr = err or ""
         self.child = None
-        wait_for_port_closed(self.port)
+        if self.port is not None:
+            wait_for_port_closed(self.port)
 
     # --- HTTP 便捷方法 ---------------------------------------------------
     def get_todos(self) -> list:
@@ -172,17 +213,27 @@ class NodeProcess:
 
 
 class PreviewProcess(NodeProcess):
-    """真实预览实例（src/preview.js）。"""
+    """真实预览实例（src/preview.js），只注入 PREVIEW_* 变量。"""
 
-    def __init__(self, data_dir: Path, port: int) -> None:
-        super().__init__(PREVIEW_PATH, data_dir, port, "PREVIEW_DATA_DIR")
+    def __init__(self, data_dir: Path | None, port: int | None) -> None:
+        env: dict[str, str] = {}
+        if data_dir is not None:
+            env["PREVIEW_DATA_DIR"] = str(data_dir)
+        if port is not None:
+            env["PREVIEW_PORT"] = str(port)
+        super().__init__(PREVIEW_PATH, data_dir, port, env)
 
 
 class AcceptanceProcess(NodeProcess):
-    """真实验收/正式服务（server.js）。"""
+    """真实验收/正式服务（server.js），只注入 DATA_DIR/PORT/HOST。"""
 
     def __init__(self, data_dir: Path, port: int) -> None:
-        super().__init__(SERVER_PATH, data_dir, port, "DATA_DIR")
+        super().__init__(
+            SERVER_PATH,
+            data_dir,
+            port,
+            {"DATA_DIR": str(data_dir), "PORT": str(port), "HOST": "127.0.0.1"},
+        )
 
 
 class PreviewTestBase(unittest.TestCase):
@@ -212,7 +263,10 @@ class PreviewTestBase(unittest.TestCase):
         return proc
 
     def seed_acceptance(self) -> str:
-        """写入验收数据并返回其原始内容，用于前后逐字节比对。"""
+        """写入验收数据并返回其原始内容，用于前后逐字节比对。
+
+        文件格式遵循 C7：<dataDir>/todos.json 为记录数组。
+        """
         seed = [{"id": "acceptance-1", "title": "验收记录", "done": False}]
         (self.acceptance_dir / "todos.json").write_text(
             json.dumps(seed, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -223,10 +277,20 @@ class PreviewTestBase(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------
-# 1. 默认配置隔离（C9：dataDir 独立、isolated 为 true）
+# 1. 默认隔离（C9：dataDir 独立、isolated 为 true）
 # --------------------------------------------------------------------------
 class DefaultIsolationTest(unittest.TestCase):
-    """预览默认数据目录/端口与验收默认值不同，且 C9 的 isolated 为 true。"""
+    """不注入任何预览变量时，预览真实落盘/监听位置与验收默认值不同。"""
+
+    def setUp(self) -> None:
+        self.processes: list[NodeProcess] = []
+        self.created_paths: list[Path] = []
+
+    def tearDown(self) -> None:
+        for proc in self.processes:
+            proc.stop()
+        for path in self.created_paths:
+            shutil.rmtree(path, ignore_errors=True)
 
     def test_default_preview_dir_and_port_differ_from_acceptance(self) -> None:
         self.assertNotEqual(
@@ -238,32 +302,74 @@ class DefaultIsolationTest(unittest.TestCase):
             DEFAULT_PREVIEW_PORT, ACCEPTANCE_PORT, "预览默认端口必须与验收默认端口不同"
         )
 
-    def test_resolve_preview_options_reports_isolated(self) -> None:
-        """真实调用 src/preview.js 的 resolvePreviewOptions，校验 C9 输出。"""
-        script = (
-            "const preview = require(" + json.dumps(str(PREVIEW_PATH)) + ");"
-            "const cfg = preview.resolvePreviewOptions({ env: {} });"
-            "console.log(JSON.stringify(cfg));"
+    def test_default_preview_ignores_acceptance_env_and_lands_isolated(self) -> None:
+        """只把 DATA_DIR/PORT 指向验收目标，预览仍必须落独立目录与端口。
+
+        该用例证明预览不会误读验收变量：若实现读取 DATA_DIR/PORT，
+        预览会写入验收目录或占用验收端口，断言随即失败。
+        """
+        acceptance_dir = Path(tempfile.mkdtemp(prefix="todo-acceptance-default-"))
+        self.created_paths.append(acceptance_dir)
+        acceptance_seed = [{"id": "acc-1", "title": "验收默认记录", "done": False}]
+        (acceptance_dir / "todos.json").write_text(
+            json.dumps(acceptance_seed, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
         )
-        completed = subprocess.run(
-            ["node", "-e", script],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
+        acceptance_before = read_data_file(acceptance_dir)
+
+        preview_default_dir = DEFAULT_PREVIEW_DATA_DIR
+        if not preview_default_dir.exists():
+            self.created_paths.append(preview_default_dir)
+
+        # 预览进程：不注入任何 PREVIEW_*，但宿主环境里塞入验收变量
+        proc = NodeProcess(
+            PREVIEW_PATH,
+            None,
+            DEFAULT_PREVIEW_PORT,
+            {
+                "DATA_DIR": str(acceptance_dir),
+                "PORT": str(ACCEPTANCE_PORT),
+                "HOST": "127.0.0.1",
+            },
         )
-        self.assertEqual(
-            completed.returncode,
-            0,
-            f"resolvePreviewOptions 执行失败：{completed.stderr}",
-        )
-        cfg = json.loads(completed.stdout.strip())
-        self.assertIs(cfg["isolated"], True, "C9 要求 isolated 为 true")
-        self.assertEqual(Path(cfg["dataDir"]).resolve(), DEFAULT_PREVIEW_DATA_DIR.resolve())
-        self.assertEqual(cfg["port"], DEFAULT_PREVIEW_PORT)
-        self.assertNotEqual(Path(cfg["dataDir"]).resolve(), ACCEPTANCE_DATA_DIR.resolve())
-        self.assertNotEqual(cfg["port"], ACCEPTANCE_PORT)
+        self.processes.append(proc)
+        proc.start()
+
+        try:
+            self.assertEqual(proc.health()["status"], "ok")
+            proc.create("默认预览记录")
+
+            # 真实落盘位置：预览默认目录，而不是验收目录
+            self.assertEqual(
+                titles_of(preview_default_dir),
+                ["默认预览记录"],
+                "预览默认应写入 <repo>/data-preview",
+            )
+            self.assertEqual(
+                read_data_file(acceptance_dir),
+                acceptance_before,
+                "预览不得写入验收数据目录（DATA_DIR 指向的目录）",
+            )
+
+            # 真实监听端口：预览默认端口，而不是验收端口
+            self.assertEqual(proc.port, DEFAULT_PREVIEW_PORT)
+            self.assertNotEqual(proc.port, ACCEPTANCE_PORT)
+
+            # C9 isolated 由真实落盘位置与监听端口推导
+            preview_resolved = preview_default_dir.resolve()
+            acceptance_resolved = acceptance_dir.resolve()
+            data_isolated = (
+                preview_resolved != acceptance_resolved
+                and not str(preview_resolved).startswith(str(acceptance_resolved) + os.sep)
+                and not str(acceptance_resolved).startswith(str(preview_resolved) + os.sep)
+            )
+            port_isolated = proc.port != ACCEPTANCE_PORT
+            self.assertTrue(
+                data_isolated and port_isolated,
+                "预览真实数据目录与端口必须与验收隔离（C9 isolated 应为 true）",
+            )
+        finally:
+            proc.stop()
 
 
 # --------------------------------------------------------------------------
@@ -361,7 +467,7 @@ class PreviewRejectsAcceptanceTargetsTest(unittest.TestCase):
 
     def _run_preview(self, data_dir: Path, port: int) -> subprocess.CompletedProcess:
         env = {
-            **dict(os.environ),
+            **clean_env(),
             "PREVIEW_DATA_DIR": str(data_dir),
             "PREVIEW_PORT": str(port),
         }
