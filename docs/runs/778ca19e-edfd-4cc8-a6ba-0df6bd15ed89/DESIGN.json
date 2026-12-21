@@ -1,0 +1,281 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "HTTP 服务与静态页面",
+      "responsibility": "以 Node.js 标准库单进程 HTTP 服务监听 HOST/PORT，提供 GET /health 返回 200、GET / 返回完整 HTML 页面，并在同一进程内挂载书签数据 API 路由。",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "provides": [
+        "C1",
+        "C2"
+      ],
+      "depends_on": [
+        "M2",
+        "M3"
+      ],
+      "data": []
+    },
+    {
+      "code": "M2",
+      "name": "书签业务规则",
+      "responsibility": "校验标题非空白、URL 为 http/https；执行添加、按标题搜索过滤、删除；维护稳定 id。",
+      "sources": [
+        "F1",
+        "F2",
+        "F3"
+      ],
+      "provides": [
+        "C3"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "data": [
+        "Bookmark"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "文件持久化存储",
+      "responsibility": "将书签集合读写到本机数据目录下的 JSON 文件（如 data/bookmarks.json），保证刷新、重开页面与同一数据目录重启后数据仍可读取。",
+      "sources": [
+        "F4"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [],
+      "data": [
+        "Bookmark"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "页面交互与 DOM 契约",
+      "responsibility": "渲染 #title、#url、#add、#search 与 .bookmark/.title/.delete 结构；页面加载默认显示全部书签；输入搜索立即过滤；操作后从服务端读取真实持久化结果。",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "Bookmark"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "health",
+          "type": "HTTP 200",
+          "required": true,
+          "description": "GET /health 返回 HTTP 200"
+        },
+        {
+          "name": "page",
+          "type": "HTML",
+          "required": true,
+          "description": "GET / 返回完整 HTML 页面"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "method",
+          "type": "string",
+          "required": true,
+          "description": "书签数据 API 的 HTTP 方法（列表/添加/删除）"
+        },
+        {
+          "name": "payload",
+          "type": "object",
+          "required": false,
+          "description": "添加时的 title 与 url"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bookmarks",
+          "type": "array",
+          "required": true,
+          "description": "服务端持久化的书签列表，元素含 id、title、url"
+        }
+      ],
+      "errors": [
+        "400"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "书签标题，空白拒绝"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": "书签 URL，非 http/https 拒绝"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "按标题搜索关键词，空则返回全部"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bookmark",
+          "type": "object",
+          "required": false,
+          "description": "新增书签，含稳定 id、title、url"
+        },
+        {
+          "name": "filtered",
+          "type": "array",
+          "required": false,
+          "description": "按标题过滤后的书签列表"
+        }
+      ],
+      "errors": [
+        "400"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M3",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "bookmarks",
+          "type": "array",
+          "required": true,
+          "description": "待写入本机文件的完整书签集合"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bookmarks",
+          "type": "array",
+          "required": true,
+          "description": "从本机文件读取的书签集合，重启后仍可读取"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "name": "Bookmark",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "稳定标识"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "标题，非空白"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": "http/https URL"
+        }
+      ],
+      "constraints": [
+        "标题与 URL 必填",
+        "空白标题拒绝保存",
+        "非 http/https URL 拒绝保存",
+        "持久化到本机文件，不得仅存于浏览器内存或 localStorage"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "code": "D1",
+      "decision": "书签 id 由服务端内部生成（如递增或时间戳字符串），页面不依赖其具体形式",
+      "reason": "原文只要求稳定 id，未限定生成方式，不影响范围与验收"
+    },
+    {
+      "code": "D2",
+      "decision": "列表按持久化文件中的存储顺序返回，搜索为标题子串匹配",
+      "reason": "原文未限定排序与匹配细节，仅要求命中显示、不相关隐藏"
+    },
+    {
+      "code": "D3",
+      "decision": "数据文件路径默认取项目目录下 data/bookmarks.json，目录不存在时创建",
+      "reason": "原文以该路径为例，未强制精确路径，属默认实现选择"
+    },
+    {
+      "code": "D4",
+      "decision": "校验失败返回 HTTP 400 且不修改存储，页面提示文案不逐字限定",
+      "reason": "原文只要求拒绝保存且列表不变，未限定错误文案"
+    },
+    {
+      "code": "D5",
+      "decision": "页面通过同进程内相对路径调用书签数据 API，不引入前端构建或代理配置",
+      "reason": "原文要求同一进程提供 API 且不引入第三方依赖"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "P1",
+      "condition": "数据文件损坏或不存在",
+      "action": "不存在时按空集合初始化；损坏时按空集合处理并允许后续写入覆盖"
+    },
+    {
+      "code": "P2",
+      "condition": "并发写入同一数据文件",
+      "action": "单进程内串行化写操作，避免部分写入"
+    }
+  ],
+  "appendix": ""
+}

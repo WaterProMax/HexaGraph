@@ -1,0 +1,192 @@
+{
+  "users": [],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "单用户在浏览器中添加、搜索、删除书签",
+      "description": "单用户通过 Web 页面管理书签：输入标题与 URL 添加书签，按标题搜索过滤，删除不需要的书签。"
+    },
+    {
+      "code": "S2",
+      "title": "刷新页面或重启服务后继续使用同一数据目录",
+      "description": "浏览器刷新、页面重新打开或服务停止后使用同一数据目录重启，书签仍然存在，新的浏览器上下文仍可读取剩余书签。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F1",
+      "kind": "功能",
+      "title": "添加书签",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "决定书签能否被创建并进入持久化存储，是核心目标的基础。",
+      "acceptance": [
+        "标题和 URL 必填。",
+        "空白标题拒绝保存且列表不变。",
+        "非 http/https URL（如 javascript:alert(1)）拒绝保存且列表不变。",
+        "输入空标题或 javascript:alert(1) 点击添加后，记录数为 0。",
+        "添加 MDN / https://developer.mozilla.org 与 Example / https://example.com 后，记录数为 2。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F1 添加书签",
+        "验收脚本/1",
+        "验收脚本/2",
+        "本机运行与页面契约（必须满足）"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F2",
+      "kind": "功能",
+      "title": "按标题搜索",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "决定用户能否在书签列表中按标题定位记录，是页面核心交互之一。",
+      "acceptance": [
+        "输入关键词立即过滤。",
+        "命中记录显示，不相关记录隐藏。",
+        "清空搜索恢复全部记录。",
+        "搜索 MDN 时仅 MDN 可见、Example 隐藏；清空搜索恢复 2 条。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F2 按标题搜索",
+        "验收脚本/3",
+        "本机运行与页面契约（必须满足）"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F3",
+      "kind": "功能",
+      "title": "删除书签",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "决定用户能否移除不需要的书签并同步到持久化存储。",
+      "acceptance": [
+        "删除后该记录从列表与持久化存储消失。",
+        "删除 MDN 并刷新后，仅剩 Example。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F3 删除书签",
+        "验收脚本/4"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F4",
+      "kind": "功能",
+      "title": "重启持久化",
+      "story": null,
+      "scenario": "S2",
+      "priority": "P0",
+      "impact": "决定书签在刷新、重开页面与服务重启后是否仍然存在，是核心目标的关键保证。",
+      "acceptance": [
+        "数据保存到本机文件（例如项目目录下的 data/bookmarks.json），不得只保存在浏览器内存或 localStorage。",
+        "页面加载和操作后通过服务端读取真实持久化结果。",
+        "停止服务后使用同一数据目录重启，新的浏览器上下文仍可读取剩余书签。",
+        "停止并重启同一隔离数据目录，在新浏览器上下文打开：Example 仍在，MDN 不存在。"
+      ],
+      "manual": [],
+      "sources": [
+        "目标",
+        "功能/F4 重启持久化",
+        "验收脚本/5",
+        "本机运行与页面契约（必须满足）"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [],
+  "nonfunc": [
+    {
+      "code": "NF1",
+      "kind": "非功能",
+      "title": "技术栈约束：Node.js 标准库单进程 HTTP 服务",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": null,
+      "acceptance": [
+        "使用 Node.js 标准库单进程 HTTP 服务。",
+        "不引入第三方 npm 依赖或外部服务。"
+      ],
+      "manual": [],
+      "sources": [
+        "本机运行与页面契约（必须满足）"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "NF2",
+      "kind": "非功能",
+      "title": "项目结构与启动脚本契约",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": null,
+      "acceptance": [
+        "项目根目录包含 package.json 与 server.js。",
+        "package.json 的 scripts.start 和 scripts.dev 均为 node server.js。"
+      ],
+      "manual": [],
+      "sources": [
+        "本机运行与页面契约（必须满足）"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "NF3",
+      "kind": "非功能",
+      "title": "监听地址与 HTTP 端点契约",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": null,
+      "acceptance": [
+        "服务监听 process.env.HOST || \"127.0.0.1\" 和 process.env.PORT || 3000。",
+        "GET /health 返回 HTTP 200。",
+        "GET / 返回完整 HTML 页面。",
+        "由同一进程提供书签数据 API。"
+      ],
+      "manual": [],
+      "sources": [
+        "本机运行与页面契约（必须满足）"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "NF4",
+      "kind": "非功能",
+      "title": "稳定 DOM 选择器契约",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": null,
+      "acceptance": [
+        "标题输入框为 #title，URL 输入框为 #url，添加按钮为 #add，搜索输入框为 #search。",
+        "每条记录为 .bookmark，内含 .title 标题文本与 .delete 删除按钮。",
+        "页面加载时默认显示全部书签。"
+      ],
+      "manual": [],
+      "sources": [
+        "本机运行与页面契约（必须满足）"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
