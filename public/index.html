@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>书签管理器</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      max-width: 720px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.5;
+    }
+    h1 { font-size: 1.5rem; }
+    form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+    input { flex: 1 1 12rem; padding: 0.5rem; font-size: 1rem; }
+    button { padding: 0.5rem 1rem; font-size: 1rem; cursor: pointer; }
+    #search { flex: 1 1 100%; }
+    ul { list-style: none; padding: 0; }
+    .bookmark {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+    }
+    .bookmark .title { flex: 1; font-weight: 600; }
+    .bookmark a { word-break: break-all; }
+    .delete { background: transparent; border: 1px solid currentColor; border-radius: 4px; }
+    .empty { opacity: 0.6; }
+  </style>
+</head>
+<body>
+  <h1>书签管理器</h1>
+
+  <form id="add-form" autocomplete="off">
+    <input id="title" name="title" type="text" placeholder="标题" required />
+    <input id="url" name="url" type="url" placeholder="https://example.com" required />
+    <button id="add" type="submit">添加</button>
+  </form>
+
+  <input id="search" type="search" placeholder="按标题搜索…" />
+
+  <ul id="bookmarks"></ul>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var listEl = document.getElementById('bookmarks');
+      var formEl = document.getElementById('add-form');
+      var titleEl = document.getElementById('title');
+      var urlEl = document.getElementById('url');
+      var searchEl = document.getElementById('search');
+
+      function render(bookmarks) {
+        listEl.textContent = '';
+        if (!bookmarks.length) {
+          var empty = document.createElement('li');
+          empty.className = 'empty';
+          empty.textContent = '暂无书签';
+          listEl.appendChild(empty);
+          return;
+        }
+        bookmarks.forEach(function (bookmark) {
+          var li = document.createElement('li');
+          li.className = 'bookmark';
+          li.dataset.id = bookmark.id;
+
+          var title = document.createElement('span');
+          title.className = 'title';
+          title.textContent = bookmark.title;
+
+          var link = document.createElement('a');
+          link.href = bookmark.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = bookmark.url;
+
+          var del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'delete';
+          del.textContent = '删除';
+          del.addEventListener('click', function () {
+            remove(bookmark.id);
+          });
+
+          li.appendChild(title);
+          li.appendChild(link);
+          li.appendChild(del);
+          listEl.appendChild(li);
+        });
+      }
+
+      function load() {
+        var keyword = searchEl.value.trim();
+        var query = keyword ? '?q=' + encodeURIComponent(keyword) : '';
+        return fetch('/api/bookmarks' + query)
+          .then(function (res) { return res.json(); })
+          .then(render)
+          .catch(function () { render([]); });
+      }
+
+      function remove(id) {
+        fetch('/api/bookmarks/' + encodeURIComponent(id), { method: 'DELETE' })
+          .then(load)
+          .catch(function () {});
+      }
+
+      formEl.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var payload = { title: titleEl.value, url: urlEl.value };
+        fetch('/api/bookmarks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('add failed');
+            titleEl.value = '';
+            urlEl.value = '';
+            return load();
+          })
+          .catch(function () {});
+      });
+
+      searchEl.addEventListener('input', load);
+
+      load();
+    })();
+  </script>
+</body>
+</html>
