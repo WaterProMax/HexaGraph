@@ -8,7 +8,11 @@
   4. 页面不使用 localStorage / sessionStorage / IndexedDB 作为数据源
   5. 所有读写走服务端 API（页面脚本只通过 /api/todos 与 /health 访问数据）
   6. 健康检查未通过时不呈现可操作状态（data-ready=false 且控件初始 disabled）
-  7. 真实服务进程：GET / 可访问，/api/todos 返回服务端持久化数据
+  7. 真实执行页面脚本（node + 最小 DOM 桩）：
+     - /health 失败时控件保持 disabled、不请求 /api/todos
+     - /health 通过后控件启用，动态生成的 .toggle/.edit/.delete 可点击
+     - 健康检查通过但数据加载失败时回退为不可操作状态
+  8. 真实服务进程：GET / 可访问，/api/todos 返回服务端持久化数据
 
 所有测试均使用 tempfile 创建的独立临时数据目录，绝不写入仓库默认 data/todos.json。
 """
@@ -16,6 +20,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import socket
@@ -102,6 +107,214 @@ def wait_for_port(port: int, timeout: float = 15.0) -> None:
     raise AssertionError(f"等待端口 {port} 就绪超时")
 
 
+# ---------------------------------------------------------------------------
+# 在 node 中真实执行页面脚本：最小 DOM 桩 + 可控 fetch
+# ---------------------------------------------------------------------------
+
+DOM_HARNESS = r"""
+const page = require(PAGE_PATH);
+const script = page.PAGE_SCRIPT;
+
+function makeClassList(el) {
+  return {
+    toggle(name, force) {
+      const set = new Set((el.className || '').split(/\s+/).filter(Boolean));
+      if (force === undefined ? !set.has(name) : force) { set.add(name); } else { set.delete(name); }
+      el.className = Array.from(set).join(' ');
+    },
+    contains(name) {
+      return (el.className || '').split(/\s+/).filter(Boolean).includes(name);
+    },
+  };
+}
+
+function makeElement(tag) {
+  const el = {
+    tagName: String(tag).toUpperCase(),
+    className: '',
+    value: '',
+    type: '',
+    disabled: false,
+    hidden: false,
+    children: [],
+    parentNode: null,
+    attributes: {},
+    listeners: {},
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null; },
+    appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
+    addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
+    dispatch(type, event) { (this.listeners[type] || []).forEach((fn) => fn(event || {})); },
+  };
+  el.classList = makeClassList(el);
+  Object.defineProperty(el, 'textContent', {
+    get() { return this._text === undefined ? '' : this._text; },
+    set(v) { this._text = String(v); this.children = []; },
+  });
+  return el;
+}
+
+function walk(node, out) {
+  out.push(node);
+  (node.children || []).forEach((child) => walk(child, out));
+  return out;
+}
+
+function buildDocument() {
+  const app = makeElement('main');
+  app.setAttribute('id', 'app');
+  app.setAttribute('data-ready', 'false');
+
+  const title = makeElement('input');
+  title.setAttribute('id', 'title');
+  title.setAttribute('data-action', 'title');
+  title.disabled = true;
+
+  const add = makeElement('button');
+  add.setAttribute('id', 'add');
+  add.setAttribute('data-action', 'add');
+  add.disabled = true;
+
+  const nav = makeElement('nav');
+  const filters = ['all', 'active', 'done'].map((name) => {
+    const btn = makeElement('button');
+    btn.setAttribute('data-filter', name);
+    btn.setAttribute('data-action', 'filter-' + name);
+    btn.setAttribute('aria-pressed', name === 'all' ? 'true' : 'false');
+    if (name === 'all') { btn.className = 'active'; }
+    btn.disabled = true;
+    nav.appendChild(btn);
+    return btn;
+  });
+
+  const list = makeElement('ul');
+  list.setAttribute('id', 'list');
+
+  const empty = makeElement('p');
+  empty.setAttribute('id', 'empty');
+  empty.hidden = true;
+
+  const status = makeElement('p');
+  status.setAttribute('id', 'status');
+
+  [title, add, nav, list, empty, status].forEach((el) => app.appendChild(el));
+
+  const byId = { app, title, add, list, empty, status };
+  const document = {
+    readyState: 'complete',
+    getElementById(id) { return byId[id] || null; },
+    createElement(tag) { return makeElement(tag); },
+    querySelectorAll(selector) {
+      const all = walk(app, []);
+      if (selector === '[data-action]') { return all.filter((el) => el.getAttribute('data-action') !== null); }
+      if (selector === '[data-filter]') { return all.filter((el) => el.getAttribute('data-filter') !== null); }
+      return [];
+    },
+    addEventListener() {},
+  };
+  return { document, app, title, add, list, status, filters };
+}
+
+function jsonResponse(status, payload) {
+  return Promise.resolve({
+    ok: status >= 200 && status < 300,
+    status,
+    text: () => Promise.resolve(JSON.stringify(payload)),
+  });
+}
+
+// 等待页面脚本的 fetch promise 链全部结算（多轮微任务 + 宏任务）。
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve, 0)).then(
+    () => new Promise((resolve) => setTimeout(resolve, 0))
+  );
+}
+
+function runScenario(fetchImpl) {
+  const dom = buildDocument();
+  const calls = [];
+  const fetch = (url, options) => {
+    calls.push({ url, method: (options && options.method) || 'GET' });
+    return fetchImpl(url, options);
+  };
+  const fn = new Function('document', 'fetch', 'window', script);
+  fn(dom.document, fetch, {});
+  return settle().then(() => ({ dom, calls }));
+}
+
+function snapshot(dom) {
+  const all = walk(dom.app, []);
+  return {
+    ready: dom.app.getAttribute('data-ready'),
+    controls: all
+      .filter((el) => el.getAttribute('data-action') !== null)
+      .map((el) => ({ action: el.getAttribute('data-action'), disabled: el.disabled })),
+    items: dom.list.children.map((item) => ({
+      className: item.className,
+      id: item.getAttribute('data-id'),
+      classes: item.children.map((child) => child.className),
+      disabled: item.children.map((child) => child.disabled),
+    })),
+    status: dom.status.textContent,
+    statusState: dom.status.getAttribute('data-state'),
+  };
+}
+
+function healthyFetch(url, options) {
+  if (url === '/health') { return jsonResponse(200, { status: 'ok' }); }
+  if (url === '/api/todos' && (!options || options.method === 'GET')) {
+    return jsonResponse(200, { todos: [{ id: 'a1', title: '买牛奶', done: false }] });
+  }
+  return jsonResponse(200, { todo: { id: 'a1', title: '买牛奶', done: true } });
+}
+
+async function main() {
+  const results = {};
+
+  // 场景 1：健康检查失败 -> 保持不可操作，且不请求 /api/todos
+  const unhealthy = await runScenario((url) => {
+    if (url === '/health') { return jsonResponse(503, { status: 'down' }); }
+    return jsonResponse(200, { todos: [] });
+  });
+  results.unhealthy = snapshot(unhealthy.dom);
+  results.unhealthyCalls = unhealthy.calls.map((c) => c.url);
+
+  // 场景 2：健康检查通过 -> 启用控件并渲染记录
+  const healthy = await runScenario(healthyFetch);
+  results.healthy = snapshot(healthy.dom);
+  results.healthyCalls = healthy.calls.map((c) => c.url + ' ' + c.method);
+
+  // 场景 3：健康检查通过但列表加载失败 -> 回退为不可操作
+  const loadFail = await runScenario((url) => {
+    if (url === '/health') { return jsonResponse(200, { status: 'ok' }); }
+    return jsonResponse(500, { error: '数据读取失败' });
+  });
+  results.loadFail = snapshot(loadFail.dom);
+
+  // 场景 4：健康检查通过后点击动态 .toggle 按钮 -> 触发服务端 API
+  const click = await runScenario(healthyFetch);
+  const firstItem = click.dom.list.children[0];
+  const toggleButton = firstItem.children.find((el) => el.className === 'toggle');
+  toggleButton.dispatch('click', {});
+  await settle();
+  results.clickCalls = click.calls.map((c) => c.url + ' ' + c.method);
+
+  process.stdout.write(JSON.stringify(results));
+}
+
+main().catch((err) => {
+  process.stderr.write(String(err && err.stack ? err.stack : err));
+  process.exitCode = 1;
+});
+"""
+
+
+def run_dom_harness() -> dict:
+    """在 node 中真实执行页面脚本并返回各场景快照。"""
+    script = "const PAGE_PATH = " + json.dumps(str(PAGE_PATH)) + ";\n" + DOM_HARNESS
+    return json.loads(run_node(script))
+
+
 class PageMarkupTest(unittest.TestCase):
     """静态页面契约（真实调用 renderPage）。"""
 
@@ -166,6 +379,51 @@ class PageMarkupTest(unittest.TestCase):
         self.assertIn("disabled", self.html)
 
 
+class PageScriptBehaviourTest(unittest.TestCase):
+    """真实执行页面脚本，验证健康检查与就绪状态行为。"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.results = run_dom_harness()
+
+    def test_health_failure_keeps_controls_disabled(self) -> None:
+        snap = self.results["unhealthy"]
+        self.assertEqual(snap["ready"], "false")
+        self.assertTrue(snap["controls"], "页面应存在可操作控件")
+        for control in snap["controls"]:
+            with self.subTest(action=control["action"]):
+                self.assertTrue(control["disabled"], f"{control['action']} 在健康检查失败时应禁用")
+        self.assertEqual(snap["statusState"], "error")
+
+    def test_health_failure_does_not_load_data(self) -> None:
+        self.assertNotIn("/api/todos", self.results["unhealthyCalls"])
+
+    def test_health_ok_enables_controls_and_renders_items(self) -> None:
+        snap = self.results["healthy"]
+        self.assertEqual(snap["ready"], "true")
+        for control in snap["controls"]:
+            with self.subTest(action=control["action"]):
+                self.assertFalse(control["disabled"], f"{control['action']} 在就绪后应可用")
+        self.assertEqual(len(snap["items"]), 1)
+        item = snap["items"][0]
+        self.assertEqual(item["className"], "item")
+        self.assertEqual(item["id"], "a1")
+        for required in ("title", "state", "toggle", "edit", "delete"):
+            self.assertIn(required, item["classes"])
+        self.assertIn("/api/todos GET", self.results["healthyCalls"])
+
+    def test_load_failure_falls_back_to_not_ready(self) -> None:
+        snap = self.results["loadFail"]
+        self.assertEqual(snap["ready"], "false")
+        for control in snap["controls"]:
+            with self.subTest(action=control["action"]):
+                self.assertTrue(control["disabled"])
+        self.assertEqual(snap["statusState"], "error")
+
+    def test_dynamic_toggle_calls_server_api(self) -> None:
+        self.assertIn("/api/todos/a1/toggle POST", self.results["clickCalls"])
+
+
 class PageServerTest(unittest.TestCase):
     """真实启动 server.js 子进程，验证 GET / 与 API 路由。"""
 
@@ -177,7 +435,7 @@ class PageServerTest(unittest.TestCase):
             ["node", str(SERVER_PATH)],
             cwd=str(REPO_ROOT),
             env={
-                **dict(__import__("os").environ),
+                **dict(os.environ),
                 "HOST": "127.0.0.1",
                 "PORT": str(self.port),
                 "DATA_DIR": str(self.data_dir),

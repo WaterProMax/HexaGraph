@@ -22,7 +22,8 @@
  *  - 页面加载默认显示「全部」筛选
  *  - 所有数据读取与写入都通过服务端 API（/api/todos），
  *    不使用 localStorage / sessionStorage / IndexedDB 作为数据源
- *  - 健康检查（/health）未通过时页面不呈现可操作状态
+ *  - 健康检查（/health）未通过时页面不呈现可操作状态；
+ *    健康检查通过后若数据加载失败，同样回退为不可操作状态
  */
 
 /**
@@ -123,6 +124,18 @@ const PAGE_SCRIPT = `
     render();
   }
 
+  function makeButton(className, label, action, handler) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = label;
+    button.setAttribute('data-action', action);
+    // 动态创建的控件同样遵守就绪状态：未就绪时保持禁用。
+    button.disabled = !state.ready;
+    button.addEventListener('click', handler);
+    return button;
+  }
+
   function buildItem(todo) {
     var item = document.createElement('li');
     item.className = 'item';
@@ -135,19 +148,15 @@ const PAGE_SCRIPT = `
       input.type = 'text';
       input.value = todo.title;
       input.setAttribute('data-action', 'edit-input');
-
-      var save = document.createElement('button');
-      save.type = 'button';
-      save.className = 'save-edit';
-      save.textContent = '保存';
-      save.setAttribute('data-action', 'save-edit');
-      save.addEventListener('click', function () {
-        saveEdit(todo.id, input.value);
-      });
+      input.disabled = !state.ready;
       input.addEventListener('keydown', function (event) {
         if (event.key === 'Enter') {
           saveEdit(todo.id, input.value);
         }
+      });
+
+      var save = makeButton('save-edit', '保存', 'save-edit', function () {
+        saveEdit(todo.id, input.value);
       });
 
       item.appendChild(input);
@@ -163,31 +172,16 @@ const PAGE_SCRIPT = `
     stateText.className = 'state';
     stateText.textContent = todo.done ? '已完成' : '未完成';
 
-    var toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'toggle';
-    toggle.textContent = todo.done ? '标记未完成' : '标记完成';
-    toggle.setAttribute('data-action', 'toggle');
-    toggle.addEventListener('click', function () {
+    var toggle = makeButton('toggle', todo.done ? '标记未完成' : '标记完成', 'toggle', function () {
       toggleTodo(todo.id);
     });
 
-    var edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'edit';
-    edit.textContent = '编辑';
-    edit.setAttribute('data-action', 'edit');
-    edit.addEventListener('click', function () {
+    var edit = makeButton('edit', '编辑', 'edit', function () {
       state.editingId = todo.id;
       render();
     });
 
-    var remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'delete';
-    remove.textContent = '删除';
-    remove.setAttribute('data-action', 'delete');
-    remove.addEventListener('click', function () {
+    var remove = makeButton('delete', '删除', 'delete', function () {
       removeTodo(todo.id);
     });
 
@@ -215,6 +209,12 @@ const PAGE_SCRIPT = `
     }
   }
 
+  function fail(err) {
+    // 任何读写失败都回退为不可操作状态，避免在服务不可用时继续操作。
+    setReady(false);
+    setStatus(err && err.message ? err.message : '操作失败', true);
+  }
+
   function addTodo() {
     var input = byId('title');
     if (!input) {
@@ -225,9 +225,7 @@ const PAGE_SCRIPT = `
       input.value = '';
       setStatus('已添加', false);
       return loadTodos();
-    }).catch(function (err) {
-      setStatus(err.message, true);
-    });
+    }).catch(fail);
   }
 
   function saveEdit(id, title) {
@@ -235,18 +233,14 @@ const PAGE_SCRIPT = `
       state.editingId = null;
       setStatus('已保存', false);
       return loadTodos();
-    }).catch(function (err) {
-      setStatus(err.message, true);
-    });
+    }).catch(fail);
   }
 
   function toggleTodo(id) {
     return request('POST', API_BASE + '/' + encodeURIComponent(id) + '/toggle').then(function () {
       setStatus('已更新状态', false);
       return loadTodos();
-    }).catch(function (err) {
-      setStatus(err.message, true);
-    });
+    }).catch(fail);
   }
 
   function removeTodo(id) {
@@ -256,9 +250,7 @@ const PAGE_SCRIPT = `
       }
       setStatus('已删除', false);
       return loadTodos();
-    }).catch(function (err) {
-      setStatus(err.message, true);
-    });
+    }).catch(fail);
   }
 
   function bind() {
@@ -301,7 +293,7 @@ const PAGE_SCRIPT = `
       return loadTodos();
     }).catch(function (err) {
       setReady(false);
-      setStatus('服务不可用：' + err.message, true);
+      setStatus('服务不可用：' + (err && err.message ? err.message : '未知错误'), true);
     });
   }
 
@@ -390,4 +382,5 @@ function renderPage() {
 
 module.exports = {
   renderPage,
+  PAGE_SCRIPT,
 };

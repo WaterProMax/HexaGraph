@@ -1,12 +1,13 @@
 'use strict';
 
 /**
- * M4 启动与健康检查 + M1 页面与 API 路由
+ * M4 启动与健康检查 + M1 页面路由 + /api/todos 薄转发
  *
  * - 监听 process.env.HOST || "127.0.0.1" 与 process.env.PORT || 3000
  * - GET /health 返回 HTTP 200
- * - GET / 返回完整 HTML 页面（src/page.js）
- * - /api/todos 系列接口转发到 M2（src/api.js），数据目录由 DATA_DIR 环境变量指定
+ * - GET / 返回完整 HTML 页面（src/page.js，契约 C1）
+ * - /api/todos 系列请求只做 HTTP 适配（方法/路径 -> M2 函数调用、JSON 编解码、
+ *   状态码映射），业务规则全部由 M2（src/api.js）实现，本文件不重复实现校验逻辑
  * - npm start / npm run dev 均为 node server.js，可重复启动
  * - 端口占用或启动失败输出明确错误
  *
@@ -80,6 +81,7 @@ function sendHtml(res, status, html) {
 
 /**
  * 读取并解析 JSON 请求体；空体返回 {}。
+ * 仅做 HTTP 层解码，不做业务校验（业务校验在 M2）。
  * @param {import('http').IncomingMessage} req
  * @returns {Promise<object>}
  */
@@ -114,7 +116,16 @@ function readJsonBody(req) {
 }
 
 /**
- * 处理 /api/todos 系列请求。
+ * 处理 /api/todos 系列请求：路径/方法 -> M2 函数，结果按 C2–C6 包装为 JSON。
+ *
+ * 响应体形状（与 C2–C6 的 outputs 名称一致）：
+ *   GET    /api/todos            -> 200 { todos: [...] }        (C2)
+ *   POST   /api/todos            -> 201 { todo: {...} }         (C3)
+ *   PATCH  /api/todos/:id        -> 200 { todo: {...} }         (C4)
+ *   POST   /api/todos/:id/toggle -> 200 { todo: {...} }         (C5)
+ *   DELETE /api/todos/:id        -> 200 { removed: true }       (C6)
+ * 错误体统一为 { error: string }，状态码由 M2 的 ApiError.status 决定。
+ *
  * @param {import('http').IncomingMessage} req
  * @param {import('http').ServerResponse} res
  * @param {string} pathname
@@ -137,8 +148,7 @@ async function handleApi(req, res, pathname, dataDir) {
       }
       if (req.method === 'POST') {
         const body = await readJsonBody(req);
-        const todo = api.createTodo(body.title, dataDir);
-        sendJson(res, 201, { todo });
+        sendJson(res, 201, { todo: api.createTodo(body.title, dataDir) });
         return true;
       }
       sendJson(res, 405, { error: 'method_not_allowed' });
@@ -150,13 +160,11 @@ async function handleApi(req, res, pathname, dataDir) {
     if (segments.length === 1) {
       if (req.method === 'PATCH' || req.method === 'PUT') {
         const body = await readJsonBody(req);
-        const todo = api.updateTodoTitle(id, body.title, dataDir);
-        sendJson(res, 200, { todo });
+        sendJson(res, 200, { todo: api.updateTodoTitle(id, body.title, dataDir) });
         return true;
       }
       if (req.method === 'DELETE') {
-        const removed = api.removeTodo(id, dataDir);
-        sendJson(res, 200, { removed });
+        sendJson(res, 200, { removed: api.removeTodo(id, dataDir) });
         return true;
       }
       sendJson(res, 405, { error: 'method_not_allowed' });
@@ -164,8 +172,7 @@ async function handleApi(req, res, pathname, dataDir) {
     }
 
     if (segments.length === 2 && segments[1] === 'toggle' && req.method === 'POST') {
-      const todo = api.toggleTodo(id, dataDir);
-      sendJson(res, 200, { todo });
+      sendJson(res, 200, { todo: api.toggleTodo(id, dataDir) });
       return true;
     }
 
