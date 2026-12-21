@@ -64,6 +64,17 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
+def port_is_free(port: int) -> bool:
+    """判断端口当前是否可绑定（未被占用）。"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
 def wait_for_port(port: int, timeout: float = 15.0) -> None:
     """轮询等待端口可连接。"""
     deadline = time.time() + timeout
@@ -285,10 +296,15 @@ class DefaultIsolationTest(unittest.TestCase):
     def setUp(self) -> None:
         self.processes: list[NodeProcess] = []
         self.created_paths: list[Path] = []
+        # 记录测试开始前仓库默认预览目录是否已存在，避免误删真实数据
+        self.preview_dir_preexisting = DEFAULT_PREVIEW_DATA_DIR.exists()
 
     def tearDown(self) -> None:
         for proc in self.processes:
             proc.stop()
+        # 只清理本测试自己创建的目录，绝不删除测试前已存在的真实数据
+        if not self.preview_dir_preexisting:
+            shutil.rmtree(DEFAULT_PREVIEW_DATA_DIR, ignore_errors=True)
         for path in self.created_paths:
             shutil.rmtree(path, ignore_errors=True)
 
@@ -308,6 +324,14 @@ class DefaultIsolationTest(unittest.TestCase):
         该用例证明预览不会误读验收变量：若实现读取 DATA_DIR/PORT，
         预览会写入验收目录或占用验收端口，断言随即失败。
         """
+        if not port_is_free(DEFAULT_PREVIEW_PORT):
+            self.skipTest(f"预览默认端口 {DEFAULT_PREVIEW_PORT} 已被占用，跳过默认端口用例")
+        if self.preview_dir_preexisting:
+            self.skipTest(
+                f"仓库默认预览目录 {DEFAULT_PREVIEW_DATA_DIR} 已存在，"
+                "为避免污染/删除真实数据，跳过默认落盘用例"
+            )
+
         acceptance_dir = Path(tempfile.mkdtemp(prefix="todo-acceptance-default-"))
         self.created_paths.append(acceptance_dir)
         acceptance_seed = [{"id": "acc-1", "title": "验收默认记录", "done": False}]
@@ -316,10 +340,6 @@ class DefaultIsolationTest(unittest.TestCase):
             encoding="utf-8",
         )
         acceptance_before = read_data_file(acceptance_dir)
-
-        preview_default_dir = DEFAULT_PREVIEW_DATA_DIR
-        if not preview_default_dir.exists():
-            self.created_paths.append(preview_default_dir)
 
         # 预览进程：不注入任何 PREVIEW_*，但宿主环境里塞入验收变量
         proc = NodeProcess(
@@ -341,7 +361,7 @@ class DefaultIsolationTest(unittest.TestCase):
 
             # 真实落盘位置：预览默认目录，而不是验收目录
             self.assertEqual(
-                titles_of(preview_default_dir),
+                titles_of(DEFAULT_PREVIEW_DATA_DIR),
                 ["默认预览记录"],
                 "预览默认应写入 <repo>/data-preview",
             )
@@ -356,7 +376,7 @@ class DefaultIsolationTest(unittest.TestCase):
             self.assertNotEqual(proc.port, ACCEPTANCE_PORT)
 
             # C9 isolated 由真实落盘位置与监听端口推导
-            preview_resolved = preview_default_dir.resolve()
+            preview_resolved = DEFAULT_PREVIEW_DATA_DIR.resolve()
             acceptance_resolved = acceptance_dir.resolve()
             data_isolated = (
                 preview_resolved != acceptance_resolved
