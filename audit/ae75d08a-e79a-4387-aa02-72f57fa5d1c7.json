@@ -2,7 +2,7 @@
   "run_id": "ae75d08a-e79a-4387-aa02-72f57fa5d1c7",
   "project_id": "3ab8be11-0fe5-4d39-b2a3-fc87e488c016",
   "status": "waiting",
-  "stage": "7",
+  "stage": "8",
   "tasks": [
     {
       "code": "T-01",
@@ -36,8 +36,8 @@
     },
     {
       "code": "T-07",
-      "state": "verifying",
-      "revision": 20
+      "state": "done",
+      "revision": 21
     }
   ]
 }
