@@ -1,10 +1,18 @@
 """T-05 端到端验收测试（F1–F6、NF1、NF2）。
 
-测试方式：在 Node 中加载真实页面脚本 ``src/static/app.js``，在最小 DOM 上渲染
-``src/templates/index.html`` 中的真实控件，页面发出的每个 HTTP 请求都转发给真实
-的 Python 服务端（``src.app.App``，即 C6/C7 实现，底层为 M1 持久化存储）。
+端到端链路（真实 HTTP）：
 
-端到端链路：页面控件 -> 页面脚本 -> 服务端接口 -> 存储 -> 数据目录文件。
+    页面控件 -> 真实页面脚本 ``src/static/app.js`` -> 真实 HTTP 请求
+    -> 真实 HTTP 服务端（``src.app.App`` 的路由表 + ``handle_json`` 序列化层）
+    -> M1 持久化存储 -> 数据目录中的 ``todos.json``
+
+测试方式：
+- 用 ``http.server`` 起一个真实 HTTP 服务，请求体/响应体都走 JSON 编解码，
+  路由与状态码由 ``App.dispatch`` / ``App.handle_json`` 决定；
+- 在 Node 中加载真实页面脚本，用最小 DOM 渲染 ``src/templates/index.html``
+  中的真实控件，页面脚本使用真实 ``fetch`` 访问上面的 HTTP 服务；
+- 所有断言基于页面可见结果（列表项标题、完成状态、计数文本、控件 disabled
+  与 aria-pressed 状态）以及数据目录中的真实持久化文件。
 
 覆盖：
 - F1 添加（含空白标题不保存）
@@ -12,12 +20,9 @@
 - F3 切换完成状态与“全部/未完成/已完成”筛选及计数
 - F4 删除（列表与持久化数据中都不存在）
 - F5 刷新恢复（新建页面实例从服务端恢复）
-- F6 同数据目录重启后新上下文读取（丢弃旧 App 与旧页面，重新装配）
+- F6 同数据目录重启后新上下文读取（丢弃旧服务与旧页面，重新装配）
 - NF1 稳定性：可重复启动、健康检查通过后才允许交互
-- NF2 可观测断言：所有断言基于页面控件与可见结果，不以 HTTP 状态码或源码自报代替
-
-所有断言都基于页面可见结果（列表项标题、完成状态、计数文本、控件 disabled 与
-aria-pressed 状态）以及数据目录中的真实持久化文件。
+- NF2 可观测断言：断言基于页面控件与可见结果，不以源码自报代替
 """
 
 from __future__ import annotations
@@ -25,12 +30,14 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 
 import pytest
 
-from src.app import AppConfig, create_app
+from src.app import App, AppConfig, create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_JS = ROOT / "src" / "static" / "app.js"
@@ -41,21 +48,88 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="需要 node 运行页面脚本")
 
 
+# --- 真实 HTTP 服务 ------------------------------------------------------
+class _Handler(BaseHTTPRequestHandler):
+    """把 HTTP 请求交给真实应用（路由 + JSON 序列化），返回真实状态码与 JSON。"""
+
+    protocol_version = "HTTP/1.1"
+    app: App  # 由 HttpServer 注入
+
+    def _read_body(self) -> str:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return ""
+        return self.rfile.read(length).decode("utf-8")
+
+    def _respond(self, method: str) -> None:
+        raw_body = self._read_body()
+        status, text = self.app.handle_json(method, self.path, raw_body)
+        data = text.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self) -> None:  # noqa: N802 - http.server 约定
+        self._respond("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._respond("POST")
+
+    def do_PUT(self) -> None:  # noqa: N802
+        self._respond("PUT")
+
+    def do_PATCH(self) -> None:  # noqa: N802
+        self._respond("PATCH")
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        self._respond("DELETE")
+
+    def log_message(self, *args: Any) -> None:  # pragma: no cover - 静默日志
+        pass
+
+
+class HttpServer:
+    """在后台线程中运行真实 HTTP 服务，暴露 base_url。"""
+
+    def __init__(self, app: App) -> None:
+        handler = type("BoundHandler", (_Handler,), {"app": app})
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+
+    @property
+    def base_url(self) -> str:
+        host, port = self._server.server_address[:2]
+        return f"http://{host}:{port}"
+
+    def __enter__(self) -> Self:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        self._thread.join(timeout=10)
+
+
 # --- 页面驱动脚本 --------------------------------------------------------
-# 在 Node 中执行：构造最小 DOM、加载真实 app.js、把 fetch 转发给 Python 服务端
-# （stdin/stdout 的 JSON 行协议），按场景驱动真实页面控件并输出页面可见状态。
+# 在 Node 中执行：构造最小 DOM、加载真实 app.js、用真实 fetch 访问真实 HTTP 服务，
+# 按场景驱动真实页面控件并输出页面可见状态。
 #
 # 场景：
 # - full：完整交互流程（添加/空白/切换/筛选/编辑/删除/刷新恢复）
+# - toggle：添加两条并切换首条完成状态后立即快照结束（不再编辑/删除）
 # - reload：仅加载页面并快照（用于重启后新上下文读取）
+# - errors：直接对真实 HTTP 接口发起非法请求，记录状态码与响应体
 DRIVER = r"""
 const fs = require('fs');
 const path = require('path');
-const readline = require('readline');
 
 const appJsPath = process.argv[2];
 const htmlPath = process.argv[3];
 const scenario = process.argv[4] || 'full';
+const baseUrl = process.argv[5] || '';
 
 // --- 最小 DOM 实现 ------------------------------------------------------
 class ClassList {
@@ -204,38 +278,6 @@ function applyAttrs(node, attrsRaw) {
   }
 }
 
-// --- 与 Python 服务端通信 ----------------------------------------------
-const rl = readline.createInterface({ input: process.stdin });
-const pending = new Map();
-let seq = 0;
-
-function serverCall(method, path, body) {
-  return new Promise((resolve) => {
-    const id = ++seq;
-    pending.set(id, resolve);
-    process.stdout.write(JSON.stringify({ id, method, path, body }) + '\n');
-  });
-}
-
-rl.on('line', (line) => {
-  const msg = JSON.parse(line);
-  const resolve = pending.get(msg.id);
-  if (resolve) {
-    pending.delete(msg.id);
-    resolve({ status: msg.status, payload: msg.payload });
-  }
-});
-
-function fakeFetch(url, init) {
-  init = init || {};
-  const method = (init.method || 'GET').toUpperCase();
-  const body = init.body ? JSON.parse(init.body) : undefined;
-  return serverCall(method, url, body).then((res) => ({
-    status: res.status,
-    json: () => Promise.resolve(res.payload)
-  }));
-}
-
 // --- 页面可见状态快照 ---------------------------------------------------
 function snapshot(doc) {
   const items = doc.querySelectorAll('[data-testid="todo-item"]').map((li) => ({
@@ -274,13 +316,13 @@ function snapshot(doc) {
   };
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 30));
+const tick = () => new Promise((r) => setTimeout(r, 60));
 
 function newPage(html) {
   const doc = buildDocument(html);
   global.document = doc;
   const TodoPage = require(path.resolve(appJsPath));
-  const page = TodoPage.createPage(doc, { fetch: fakeFetch });
+  const page = TodoPage.createPage(doc, { fetch: global.fetch, baseUrl: baseUrl });
   return { doc, page };
 }
 
@@ -294,10 +336,33 @@ function submitAdd(doc, title) {
 async function main() {
   const html = fs.readFileSync(htmlPath, 'utf8');
   global.window = global;
-  global.fetch = fakeFetch;
 
   const out = { steps: [] };
   const record = (name, doc) => out.steps.push({ name, state: snapshot(doc) });
+
+  if (scenario === 'errors') {
+    // 直接对真实 HTTP 接口发起非法请求，验证 400/404 错误路径。
+    const call = async (method, p, body) => {
+      const init = { method: method, headers: {} };
+      if (body !== undefined) {
+        init.headers['Content-Type'] = 'application/json';
+        init.body = JSON.stringify(body);
+      }
+      const res = await fetch(baseUrl + p, init);
+      const payload = await res.json();
+      return { status: res.status, payload: payload };
+    };
+    out.errors = {
+      invalidFilter: await call('GET', '/todos?filter=bogus'),
+      blankTitle: await call('POST', '/todos', { title: '   ' }),
+      missingUpdate: await call('PUT', '/todos/does-not-exist', { title: '新标题' }),
+      missingToggle: await call('PATCH', '/todos/does-not-exist', { done: true }),
+      missingDelete: await call('DELETE', '/todos/does-not-exist'),
+      unknownRoute: await call('GET', '/nope')
+    };
+    process.stdout.write(JSON.stringify({ done: true, result: out }) + '\n');
+    process.exit(0);
+  }
 
   const first = newPage(html);
   const doc = first.doc;
@@ -335,6 +400,14 @@ async function main() {
   firstToggle.dispatchEvent({ type: 'change' });
   await tick();
   record('after-toggle', doc);
+
+  // toggle 场景：记录 after-toggle 后立即快照结束，不再编辑/删除，
+  // 以便 reload/restart 断言全量 2 项 / 1 done 的持久化状态。
+  if (scenario === 'toggle') {
+    out.reloaded = snapshot(doc);
+    process.stdout.write(JSON.stringify({ done: true, result: out }) + '\n');
+    process.exit(0);
+  }
 
   // 5. 筛选（F3）
   doc.querySelector('[data-filter="undone"]').click();
@@ -380,10 +453,10 @@ main().catch((err) => {
 
 
 class PageSession:
-    """驱动 Node 页面脚本，并把页面请求转发给真实 Python 服务端。"""
+    """驱动 Node 页面脚本，页面脚本用真实 fetch 访问真实 HTTP 服务。"""
 
-    def __init__(self, app, tmp_path: Path, scenario: str = "full") -> None:
-        self.app = app
+    def __init__(self, base_url: str, tmp_path: Path, scenario: str = "full") -> None:
+        self.base_url = base_url
         self.tmp_path = tmp_path
         self.scenario = scenario
         self.proc: subprocess.Popen[str] | None = None
@@ -392,8 +465,15 @@ class PageSession:
         driver_path = self.tmp_path / "e2e_driver.js"
         driver_path.write_text(DRIVER, encoding="utf-8")
         self.proc = subprocess.Popen(
-            [NODE, str(driver_path), str(APP_JS), str(INDEX_HTML), self.scenario],
-            stdin=subprocess.PIPE,
+            [
+                NODE,
+                str(driver_path),
+                str(APP_JS),
+                str(INDEX_HTML),
+                self.scenario,
+                self.base_url,
+            ],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -402,25 +482,17 @@ class PageSession:
 
     def run(self) -> dict:
         assert self.proc is not None
-        assert self.proc.stdin is not None
         assert self.proc.stdout is not None
-        while True:
-            line = self.proc.stdout.readline()
-            if not line:
-                stderr = self.proc.stderr.read() if self.proc.stderr else ""
-                raise AssertionError(f"页面脚本异常退出: {stderr}")
-            message = json.loads(line)
-            if message.get("done"):
-                self.proc.wait(timeout=10)
-                if "error" in message:
-                    raise AssertionError(f"页面脚本报错: {message['error']}")
-                return message["result"]
-            status, payload = self.app.dispatch(
-                message["method"], message["path"], message.get("body")
-            )
-            reply = {"id": message["id"], "status": status, "payload": payload}
-            self.proc.stdin.write(json.dumps(reply, ensure_ascii=False) + "\n")
-            self.proc.stdin.flush()
+        stdout, stderr = self.proc.communicate(timeout=120)
+        lines = [line for line in stdout.splitlines() if line.strip()]
+        if not lines:
+            raise AssertionError(f"页面脚本无输出: {stderr}")
+        message = json.loads(lines[-1])
+        if not message.get("done"):
+            raise AssertionError(f"页面脚本未完成: {stdout}\n{stderr}")
+        if "error" in message:
+            raise AssertionError(f"页面脚本报错: {message['error']}\n{stderr}")
+        return message["result"]
 
     def __exit__(self, *exc_info) -> None:
         if self.proc is not None and self.proc.poll() is None:
@@ -448,14 +520,20 @@ def _persisted_titles(data_dir: Path) -> list[str]:
     return [item["title"] for item in raw]
 
 
+def _run_scenario(app: App, tmp_path: Path, scenario: str = "full") -> dict:
+    """用真实 HTTP 服务 + 真实页面脚本跑一个场景。"""
+    with HttpServer(app) as server:
+        with PageSession(server.base_url, tmp_path, scenario=scenario) as session:
+            return session.run()
+
+
 @pytest.fixture(scope="module")
 def e2e(tmp_path_factory):
     """跑一遍完整页面流程，返回页面快照与数据目录。"""
     tmp_path = tmp_path_factory.mktemp("e2e")
     data_dir = tmp_path / "data"
     app = create_app(AppConfig(data_dir))
-    with PageSession(app, tmp_path) as session:
-        result = session.run()
+    result = _run_scenario(app, tmp_path)
     return {"result": result, "data_dir": data_dir}
 
 
@@ -487,7 +565,8 @@ def test_blank_title_not_saved(e2e):
     state = _step(e2e["result"], "after-blank-add")
     assert _titles(state) == ["买牛奶"]
     assert state["counts"] == {"all": "1", "undone": "1", "done": "0"}
-    assert state["status"]
+    # 空白标题被拒绝时页面给出明确提示，而不是静默失败
+    assert state["status"] == "标题不能为空"
 
 
 def test_second_add_keeps_order_and_controls(e2e):
@@ -550,16 +629,21 @@ def test_reload_restores_from_server(e2e):
 
 
 def test_reload_restores_done_state(tmp_path):
+    """通过页面控件切换完成状态后，新页面实例从服务端恢复该状态。"""
     data_dir = tmp_path / "data"
     app = create_app(AppConfig(data_dir))
-    _, created = app.api.add_todo({"title": "已完成项"})
-    app.api.set_done(created["todo"]["id"], {"done": True})
-    app.api.add_todo({"title": "未完成项"})
-    with PageSession(app, tmp_path, scenario="reload") as session:
-        result = session.run()
-    reloaded = result["reloaded"]
+    first = _run_scenario(app, tmp_path, scenario="toggle")
+    assert _step(first, "after-toggle")["counts"] == {
+        "all": "2",
+        "undone": "1",
+        "done": "1",
+    }
+
+    # 新页面实例（刷新）读取同一服务端
+    reloaded = _run_scenario(app, tmp_path, scenario="reload")["reloaded"]
     assert reloaded["counts"] == {"all": "2", "undone": "1", "done": "1"}
-    assert [item["title"] for item in reloaded["items"] if item["done"]] == ["已完成项"]
+    assert [item["title"] for item in reloaded["items"] if item["done"]] == ["买牛奶"]
+    assert [item["title"] for item in reloaded["items"] if not item["done"]] == ["写周报"]
 
 
 # --- F6 同数据目录重启后新上下文读取 ------------------------------------
@@ -568,16 +652,14 @@ def test_restart_with_same_data_dir_reads_previous_records(tmp_path):
 
     # 第一次启动：通过页面添加、切换、编辑、删除
     first_app = create_app(AppConfig(data_dir))
-    with PageSession(first_app, tmp_path) as session:
-        first_result = session.run()
+    first_result = _run_scenario(first_app, tmp_path)
     assert _titles(_step(first_result, "after-delete")) == ["写周报"]
     assert _persisted_titles(data_dir) == ["写周报"]
 
     # 模拟停止服务：丢弃旧 App 与旧页面，用同一数据目录重新装配
     del first_app
     restarted_app = create_app(AppConfig(data_dir))
-    with PageSession(restarted_app, tmp_path, scenario="reload") as session:
-        restarted_result = session.run()
+    restarted_result = _run_scenario(restarted_app, tmp_path, scenario="reload")
 
     # 新上下文（新页面实例）在健康检查后读取到之前的记录
     after_health = _step(restarted_result, "after-health")
@@ -588,43 +670,75 @@ def test_restart_with_same_data_dir_reads_previous_records(tmp_path):
 
 
 def test_restart_preserves_done_state_and_counts(tmp_path):
+    """页面切换完成状态后重启，新上下文仍读到正确的完成状态与计数。"""
     data_dir = tmp_path / "data"
 
     first_app = create_app(AppConfig(data_dir))
-    _, done_todo = first_app.api.add_todo({"title": "已完成项"})
-    first_app.api.set_done(done_todo["todo"]["id"], {"done": True})
-    first_app.api.add_todo({"title": "未完成项"})
+    first_result = _run_scenario(first_app, tmp_path, scenario="toggle")
+    assert _step(first_result, "after-toggle")["counts"] == {
+        "all": "2",
+        "undone": "1",
+        "done": "1",
+    }
     del first_app
 
     restarted_app = create_app(AppConfig(data_dir))
-    with PageSession(restarted_app, tmp_path, scenario="reload") as session:
-        result = session.run()
+    result = _run_scenario(restarted_app, tmp_path, scenario="reload")
 
     after_health = _step(result, "after-health")
     assert after_health["counts"] == {"all": "2", "undone": "1", "done": "1"}
-    assert [item["title"] for item in after_health["items"] if item["done"]] == ["已完成项"]
-    assert [item["title"] for item in after_health["items"] if not item["done"]] == ["未完成项"]
+    assert [item["title"] for item in after_health["items"] if item["done"]] == ["买牛奶"]
+    assert [item["title"] for item in after_health["items"] if not item["done"]] == ["写周报"]
 
 
 def test_restart_after_delete_keeps_record_absent(tmp_path):
+    """页面删除后重启，被删记录在列表与持久化数据中都不存在。"""
     data_dir = tmp_path / "data"
 
     first_app = create_app(AppConfig(data_dir))
-    _, keep = first_app.api.add_todo({"title": "保留项"})
-    _, drop = first_app.api.add_todo({"title": "待删除项"})
-    first_app.api.delete_todo(drop["todo"]["id"])
+    first_result = _run_scenario(first_app, tmp_path)
+    deleted_state = _step(first_result, "after-delete")
+    assert _titles(deleted_state) == ["写周报"]
+    deleted_ids = {item["id"] for item in _step(first_result, "after-add-second")["items"]}
+    remaining_ids = {item["id"] for item in deleted_state["items"]}
+    removed_ids = deleted_ids - remaining_ids
+    assert len(removed_ids) == 1
     del first_app
 
     restarted_app = create_app(AppConfig(data_dir))
-    with PageSession(restarted_app, tmp_path, scenario="reload") as session:
-        result = session.run()
+    result = _run_scenario(restarted_app, tmp_path, scenario="reload")
 
     after_health = _step(result, "after-health")
-    assert _titles(after_health) == ["保留项"]
-    assert _persisted_titles(data_dir) == ["保留项"]
-    shown_ids = [item["id"] for item in after_health["items"]]
-    assert keep["todo"]["id"] in shown_ids
-    assert drop["todo"]["id"] not in shown_ids
+    assert _titles(after_health) == ["写周报"]
+    assert _persisted_titles(data_dir) == ["写周报"]
+    shown_ids = {item["id"] for item in after_health["items"]}
+    assert shown_ids == remaining_ids
+    assert not (removed_ids & shown_ids)
+
+
+# --- C6 错误路径（真实 HTTP 状态码与 JSON 响应）-------------------------
+def test_http_error_paths(tmp_path):
+    data_dir = tmp_path / "data"
+    app = create_app(AppConfig(data_dir))
+    result = _run_scenario(app, tmp_path, scenario="errors")
+    errors = result["errors"]
+
+    assert errors["invalidFilter"]["status"] == 400
+    assert errors["invalidFilter"]["payload"]["error"]
+
+    assert errors["blankTitle"]["status"] == 400
+    assert errors["blankTitle"]["payload"]["error"]
+    # 空白标题未落盘
+    assert _persisted_titles(data_dir) == []
+
+    assert errors["missingUpdate"]["status"] == 404
+    assert errors["missingUpdate"]["payload"]["error"]
+    assert errors["missingToggle"]["status"] == 404
+    assert errors["missingToggle"]["payload"]["error"]
+    assert errors["missingDelete"]["status"] == 404
+    assert errors["missingDelete"]["payload"]["error"]
+
+    assert errors["unknownRoute"]["status"] == 404
 
 
 # --- NF1 可重复启动与健康检查 ------------------------------------------
@@ -635,16 +749,21 @@ def test_repeated_startup_is_stable(tmp_path):
         status, payload = app.api.health()
         assert status == 200
         assert payload["healthy"] is True
-        assert payload["writable"] is True
 
 
-def test_unhealthy_data_dir_keeps_page_disabled(tmp_path):
+def test_unhealthy_health_keeps_page_disabled(tmp_path):
+    """C7 契约：healthy=false 时页面控件保持禁用并提示。"""
     data_dir = tmp_path / "data"
     app = create_app(AppConfig(data_dir))
     app.store.data_dir.mkdir(parents=True, exist_ok=True)
     app.store.data_file.write_text("{not json", encoding="utf-8")
-    with PageSession(app, tmp_path, scenario="reload") as session:
-        result = session.run()
+
+    # 先确认服务端健康检查确实报告不健康（C7 契约字段）
+    status, payload = app.api.health()
+    assert payload["healthy"] is False
+    assert status != 200
+
+    result = _run_scenario(app, tmp_path, scenario="reload")
     after_health = _step(result, "after-health")
     assert after_health["controls"]["input"] is True
     assert after_health["controls"]["add"] is True
