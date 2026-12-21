@@ -12,6 +12,8 @@ updateTodoTitle / toggleTodo / removeTodo，并直接读取数据文件校验持
   6. 切换状态 -> done 翻转并持久化；目标不存在 -> 404
   7. 删除 -> removed 为 true 且持久化数据中不再存在；目标不存在 -> 404
   8. 同一数据目录重新加载（模拟重启）得到操作后的真实结果
+
+所有测试均使用 tempfile 创建的独立临时数据目录，绝不写入仓库默认 data/todos.json。
 """
 
 from __future__ import annotations
@@ -26,6 +28,20 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 API_PATH = REPO_ROOT / "src" / "api.js"
 
+# node 侧脚本模板：调用 api.<method>(<args>, dataDir)，
+# ApiError 转成 {status, message}，其余异常直接抛出。
+NODE_SCRIPT_TEMPLATE = (
+    "const api = require({api});"
+    "let result;"
+    "try {{ result = api.{method}({args}); }}"
+    "catch (err) {{"
+    "  if (err && err.name === 'ApiError') {{"
+    "    result = {{ status: err.status, message: err.message }};"
+    "  }} else {{ throw err; }}"
+    "}}"
+    "console.log(JSON.stringify(result));"
+)
+
 
 def run_node(script: str) -> object:
     """在 node 中执行脚本，脚本需 console.log(JSON.stringify(result))。"""
@@ -35,11 +51,11 @@ def run_node(script: str) -> object:
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,
     )
     if completed.returncode != 0:
         raise AssertionError(
-            "node 执行失败\nstdout=%s\nstderr=%s"
-            % (completed.stdout, completed.stderr)
+            f"node 执行失败\nstdout={completed.stdout}\nstderr={completed.stderr}"
         )
     out = completed.stdout.strip()
     return json.loads(out) if out else None
@@ -50,20 +66,11 @@ def call_api(method: str, data_dir: Path, *args: object) -> object:
 
     dataDir 始终作为最后一个实参传入，args 为业务参数（可为空）。
     """
-    api_literal = json.dumps(str(API_PATH))
-    dir_literal = json.dumps(str(data_dir))
-    call_args = ", ".join([json.dumps(arg) for arg in args] + [dir_literal])
-    script = (
-        "const api = require(%s);"
-        "let result;"
-        "try { result = api.%s(%s); }"
-        "catch (err) {"
-        "  if (err && err.name === 'ApiError') {"
-        "    result = { status: err.status, message: err.message };"
-        "  } else { throw err; }"
-        "}"
-        "console.log(JSON.stringify(result));"
-        % (api_literal, method, call_args)
+    call_args = ", ".join([json.dumps(arg) for arg in args] + [json.dumps(str(data_dir))])
+    script = NODE_SCRIPT_TEMPLATE.format(
+        api=json.dumps(str(API_PATH)),
+        method=method,
+        args=call_args,
     )
     return run_node(script)
 
