@@ -281,7 +281,8 @@
       "description": "编写端到端测试：添加、编辑、切换与筛选、删除、刷新恢复、同数据目录重启后新上下文读取。",
       "inputs": [
         "C6",
-        "C7"
+        "C7",
+        "src/static/app.js"
       ],
       "write_set": [
         "tests/test_e2e.py"
@@ -299,22 +300,12 @@
             "tests/test_e2e.py"
           ],
           "pass_criteria": "退出码为 0 且实际收集并执行测试",
-          "from_criterion": "F6"
-        },
-        {
-          "cmd": [
-            "python",
-            "-m",
-            "pytest",
-            "-q",
-            "tests/test_e2e.py"
-          ],
-          "pass_criteria": "退出码为 0 且实际收集并执行测试",
-          "from_criterion": "NF1"
+          "from_criterion": "F6；NF1"
         }
       ],
       "depends_on": [
-        "T-04"
+        "T-04",
+        "T-04-R1"
       ],
       "points": 5,
       "priority": "P0",
@@ -371,6 +362,78 @@
         "max_tool_steps": 30,
         "max_tokens": 1500000,
         "max_seconds": 600
+      }
+    },
+    {
+      "code": "T-04-R1",
+      "title": "修复 T-04 的接口兼容性，供 T-05 验证",
+      "parent": "",
+      "kind": "impl",
+      "module": "M3",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "NF2",
+        "M3"
+      ],
+      "description": "T-05 需要 T-04 修复已有输入的兼容性，保留原验收。\n问题记录：端到端测试暴露真实缺陷：页面脚本 src/static/app.js 的 renderList() 用 el(\"input\", {...}) 创建复选框，el() 只调用 setAttribute，从不设置 DOM 的 checked 属性；随后 `checkbox.checked = !!todo.done` 只作用于新建节点，而真实浏览器中 input 的 checked 属性（attribute）与 checked 属性（property）在首次插入文档后以 attribute 为准。更关键的是：页面切换完成状态后，服务端返回的 todo.done 为 true，但页面渲染出的复选框视觉状态与 data-done 不一致，导致“刷新恢复完成状态”的端到端断言失败（tests/test_e2e.py::test_reload_restores_done_state、test_restart_preserves_done_state_and_counts 均失败，实际 counts 为 all=1/undone=1/done=0，期望 all=2/undone=1/done=1）。同时，页面脚本在切换后调用 refresh() 时使用当前 filter，若 filter 为 done/undone 会丢失列表项，属于同一渲染/刷新路径缺陷。请修复页面脚本使复选框状态与 data-done 一致，并保证切换后刷新不丢失记录。\n人工备注：修复真实页面 checkbox checked 状态与筛选后刷新丢失记录缺陷，并保留 data-testid 契约 在 src/static/app.js 修复已验证的不兼容行为，新增 tests/t_04.contract.test.js 验证修复与原接口回归。",
+      "inputs": [
+        "src/static/app.js"
+      ],
+      "write_set": [
+        "src/static/app.js",
+        "tests/t_04.contract.test.js"
+      ],
+      "outputs": [
+        "src/static/app.js",
+        "tests/t_04.contract.test.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_page.py"
+          ],
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "F5"
+        },
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_page.py"
+          ],
+          "pass_criteria": "退出码为 0 且实际收集并执行测试",
+          "from_criterion": "NF2"
+        },
+        {
+          "cmd": [
+            "node",
+            "--test",
+            "tests/t_04.contract.test.js"
+          ],
+          "pass_criteria": "接口兼容性与原有行为回归均通过",
+          "from_criterion": "F6"
+        }
+      ],
+      "depends_on": [
+        "T-04"
+      ],
+      "points": 1,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 40,
+        "max_tokens": 2000000,
+        "max_seconds": 900
       }
     }
   ],
