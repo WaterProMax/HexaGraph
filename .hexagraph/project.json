@@ -1,5 +1,8 @@
 {
   "id": "30237b95-71ce-4f0e-aab8-5fbe3450d8cd",
   "name": "真实 Todo 演示 1221",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "zstys1",
+  "slug": "zstys1-30237b95",
+  "git_branch": "project/zstys1-30237b95"
 }
