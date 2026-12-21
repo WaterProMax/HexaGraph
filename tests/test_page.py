@@ -12,6 +12,8 @@
      - /health 失败时控件保持 disabled、不请求 /api/todos
      - /health 通过后控件启用，动态生成的 .toggle/.edit/.delete 可点击
      - 健康检查通过但数据加载失败时回退为不可操作状态
+     - 已完成记录 .state 文本为 done，未完成记录为 active
+     - 空白标题被拒绝但页面保持可操作（返工缺陷回归）
   8. 真实服务进程：GET / 可访问，/api/todos 返回服务端持久化数据
 
 所有测试均使用 tempfile 创建的独立临时数据目录，绝不写入仓库默认 data/todos.json。
@@ -253,6 +255,7 @@ function snapshot(dom) {
       className: item.className,
       id: item.getAttribute('data-id'),
       classes: item.children.map((child) => child.className),
+      texts: item.children.map((child) => child.textContent),
       disabled: item.children.map((child) => child.disabled),
     })),
     status: dom.status.textContent,
@@ -263,7 +266,12 @@ function snapshot(dom) {
 function healthyFetch(url, options) {
   if (url === '/health') { return jsonResponse(200, { status: 'ok' }); }
   if (url === '/api/todos' && (!options || options.method === 'GET')) {
-    return jsonResponse(200, { todos: [{ id: 'a1', title: '买牛奶', done: false }] });
+    return jsonResponse(200, {
+      todos: [
+        { id: 'a1', title: '买牛奶', done: false },
+        { id: 'a2', title: '写周报', done: true },
+      ],
+    });
   }
   return jsonResponse(200, { todo: { id: 'a1', title: '买牛奶', done: true } });
 }
@@ -298,6 +306,33 @@ async function main() {
   toggleButton.dispatch('click', {});
   await settle();
   results.clickCalls = click.calls.map((c) => c.url + ' ' + c.method);
+
+  // 场景 5：空白标题 -> 服务端 400 拒绝，但页面必须保持可操作
+  const blank = await runScenario((url, options) => {
+    if (url === '/health') { return jsonResponse(200, { status: 'ok' }); }
+    if (url === '/api/todos' && options && options.method === 'POST') {
+      return jsonResponse(400, { error: '标题不能为空' });
+    }
+    return jsonResponse(200, { todos: [{ id: 'a1', title: '买牛奶', done: false }] });
+  });
+  blank.dom.title.value = '   ';
+  blank.dom.add.dispatch('click', {});
+  await settle();
+  results.blankTitle = snapshot(blank.dom);
+  results.blankTitleCalls = blank.calls.map((c) => c.url + ' ' + c.method);
+
+  // 场景 6：服务端拒绝非空标题（如 400）后页面仍可继续操作
+  const rejected = await runScenario((url, options) => {
+    if (url === '/health') { return jsonResponse(200, { status: 'ok' }); }
+    if (url === '/api/todos' && options && options.method === 'POST') {
+      return jsonResponse(400, { error: '标题不能为空' });
+    }
+    return jsonResponse(200, { todos: [{ id: 'a1', title: '买牛奶', done: false }] });
+  });
+  rejected.dom.title.value = '有效标题';
+  rejected.dom.add.dispatch('click', {});
+  await settle();
+  results.rejected = snapshot(rejected.dom);
 
   process.stdout.write(JSON.stringify(results));
 }
@@ -338,7 +373,7 @@ class PageMarkupTest(unittest.TestCase):
                 self.assertRegex(self.html, pattern, f"页面缺少选择器 {selector}")
 
     def test_nav_has_three_filter_buttons(self) -> None:
-        nav = re.search(r"<nav\b.*?</nav>", self.html, re.S)
+        nav = re.search(r"<nav\b.*?</nav>", self.html, re.DOTALL)
         self.assertIsNotNone(nav, "页面缺少 nav 筛选区")
         buttons = re.findall(r"<button\b[^>]*>", nav.group(0))
         self.assertEqual(len(buttons), 3, f"nav 内应有 3 个筛选按钮，实际：{buttons}")
@@ -346,7 +381,7 @@ class PageMarkupTest(unittest.TestCase):
         self.assertEqual(filters, ["all", "active", "done"])
 
     def test_default_filter_is_all(self) -> None:
-        nav = re.search(r"<nav\b.*?</nav>", self.html, re.S)
+        nav = re.search(r"<nav\b.*?</nav>", self.html, re.DOTALL)
         self.assertIsNotNone(nav)
         all_button = re.search(r"<button\b[^>]*data-filter=\"all\"[^>]*>", nav.group(0))
         self.assertIsNotNone(all_button)
@@ -404,13 +439,24 @@ class PageScriptBehaviourTest(unittest.TestCase):
         for control in snap["controls"]:
             with self.subTest(action=control["action"]):
                 self.assertFalse(control["disabled"], f"{control['action']} 在就绪后应可用")
-        self.assertEqual(len(snap["items"]), 1)
+        self.assertEqual(len(snap["items"]), 2)
         item = snap["items"][0]
         self.assertEqual(item["className"], "item")
         self.assertEqual(item["id"], "a1")
         for required in ("title", "state", "toggle", "edit", "delete"):
             self.assertIn(required, item["classes"])
         self.assertIn("/api/todos GET", self.results["healthyCalls"])
+
+    def test_state_text_matches_spec(self) -> None:
+        """已完成记录 .state 文本为 done，未完成记录为 active。"""
+        items = self.results["healthy"]["items"]
+        by_id = {item["id"]: item for item in items}
+        active_item = by_id["a1"]
+        done_item = by_id["a2"]
+        active_state = active_item["texts"][active_item["classes"].index("state")]
+        done_state = done_item["texts"][done_item["classes"].index("state")]
+        self.assertEqual(active_state, "active")
+        self.assertEqual(done_state, "done")
 
     def test_load_failure_falls_back_to_not_ready(self) -> None:
         snap = self.results["loadFail"]
@@ -422,6 +468,27 @@ class PageScriptBehaviourTest(unittest.TestCase):
 
     def test_dynamic_toggle_calls_server_api(self) -> None:
         self.assertIn("/api/todos/a1/toggle POST", self.results["clickCalls"])
+
+    def test_blank_title_keeps_page_operable(self) -> None:
+        """返工回归：空白标题被拒绝后页面必须保持可操作。"""
+        snap = self.results["blankTitle"]
+        self.assertEqual(snap["ready"], "true", "空白标题不应把页面置为不可操作")
+        for control in snap["controls"]:
+            with self.subTest(action=control["action"]):
+                self.assertFalse(control["disabled"], f"{control['action']} 应保持可用")
+        self.assertEqual(snap["statusState"], "error")
+        self.assertTrue(snap["status"], "空白标题应给出错误提示")
+        # 客户端先行拒绝，不应发出 POST
+        self.assertNotIn("/api/todos POST", self.results["blankTitleCalls"])
+
+    def test_server_rejection_keeps_page_operable(self) -> None:
+        """服务端 400 拒绝后页面仍可继续操作。"""
+        snap = self.results["rejected"]
+        self.assertEqual(snap["ready"], "true")
+        for control in snap["controls"]:
+            with self.subTest(action=control["action"]):
+                self.assertFalse(control["disabled"], f"{control['action']} 应保持可用")
+        self.assertEqual(snap["statusState"], "error")
 
 
 class PageServerTest(unittest.TestCase):
