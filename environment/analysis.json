@@ -1,0 +1,13 @@
+{
+  "source": "model",
+  "languages": [],
+  "summary": "项目包含Python源码（src/app.py、src/health.py等）、JavaScript前端代码（src/static/app.js、src/templates/index.html）和测试文件。但未发现明确的构建工具配置文件（如package.json、requirements.txt、go.mod等），也未提供明确的入口点或服务定义。由于缺乏具体依赖声明和运行时配置，无法确定确切的运行环境和启动方式。",
+  "blockers": [
+    "缺少明确的依赖声明文件（如 requirements.txt、package.json 等）",
+    "未提供明确的服务定义或入口点"
+  ],
+  "fingerprint": "33068700045e85febaf81eb7be7e41f23529a478b5ecd504cc95e0333b716f0a",
+  "config_digest": null,
+  "analyzed_at": "2026-12-21T10:12:40.621310+00:00",
+  "model_slot": "coder"
+}
