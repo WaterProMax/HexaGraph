@@ -6,6 +6,13 @@
  *
  * 所有业务操作都通过服务端接口完成，页面只渲染服务端返回的 todos 与 counts，
  * 保证刷新后计数与状态仍正确。
+ *
+ * 渲染约定（与真实浏览器行为一致）：
+ * - 复选框的完成状态同时写入 DOM 属性（attribute）与属性（property）。
+ *   真实浏览器中 ``input[type=checkbox]`` 首次插入文档后以 attribute 为准，
+ *   只设置 ``checked`` property 会导致视觉状态与 ``data-done`` 不一致。
+ * - 切换完成状态后按当前筛选重新拉取列表；若当前筛选会隐藏该记录
+ *   （例如在“未完成”里勾选完成），则回退到“全部”，避免记录从列表消失。
  */
 (function (global) {
   "use strict";
@@ -41,6 +48,22 @@
         node.textContent = String(text);
       }
       return node;
+    }
+
+    /**
+     * 同步设置复选框的完成状态：attribute 与 property 同时写入，
+     * 保证真实浏览器渲染出的视觉状态与 data-done 一致。
+     */
+    function setChecked(checkbox, done) {
+      var value = !!done;
+      checkbox.checked = value;
+      if (value) {
+        checkbox.setAttribute("checked", "checked");
+      } else if (typeof checkbox.removeAttribute === "function") {
+        checkbox.removeAttribute("checked");
+      } else {
+        checkbox.setAttribute("checked", "false");
+      }
     }
 
     function request(method, path, body) {
@@ -111,11 +134,12 @@
       }
       list.textContent = "";
       state.todos.forEach(function (todo) {
+        var done = !!todo.done;
         var item = el("li", {
           "data-testid": "todo-item",
           "data-id": todo.id,
-          "data-done": todo.done ? "true" : "false",
-          "class": todo.done ? "done" : ""
+          "data-done": done ? "true" : "false",
+          "class": done ? "done" : ""
         });
 
         var checkbox = el("input", {
@@ -123,7 +147,7 @@
           "data-testid": "toggle-" + todo.id,
           "aria-label": "切换完成状态"
         });
-        checkbox.checked = !!todo.done;
+        setChecked(checkbox, done);
         checkbox.disabled = !state.healthy;
         checkbox.addEventListener("change", function () {
           toggleTodo(todo.id, checkbox.checked);
@@ -211,6 +235,22 @@
       });
     }
 
+    /**
+     * 记录变更后刷新列表。若当前筛选会隐藏刚变更的记录（例如在“未完成”
+     * 里勾选完成、在“已完成”里取消完成），回退到“全部”，避免记录丢失。
+     */
+    function refreshAfterChange(todo) {
+      if (todo && state.filter !== "all") {
+        var visible =
+          state.filter === "done" ? !!todo.done : !todo.done;
+        if (!visible) {
+          state.filter = "all";
+          renderFilters();
+        }
+      }
+      return refresh();
+    }
+
     function addTodo(title) {
       if (!state.healthy) {
         return Promise.resolve(false);
@@ -264,7 +304,7 @@
           return false;
         }
         setError("");
-        return refresh().then(function () {
+        return refreshAfterChange(res.payload && res.payload.todo).then(function () {
           return true;
         });
       });
