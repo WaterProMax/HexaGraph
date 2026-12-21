@@ -6,38 +6,38 @@
   "tasks": [
     {
       "code": "T-01",
-      "state": "ready",
-      "revision": 2
+      "state": "running",
+      "revision": 5
     },
     {
       "code": "T-02",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "T-03",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "T-04",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "T-05",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "T-06",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     },
     {
       "code": "T-07",
       "state": "pending",
-      "revision": 1
+      "revision": 2
     }
   ]
 }
