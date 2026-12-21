@@ -6,8 +6,8 @@
   "tasks": [
     {
       "code": "T-01",
-      "state": "running",
-      "revision": 18
+      "state": "verifying",
+      "revision": 19
     },
     {
       "code": "T-02",
