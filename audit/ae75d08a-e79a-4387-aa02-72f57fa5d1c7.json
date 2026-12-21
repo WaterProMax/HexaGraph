@@ -26,13 +26,13 @@
     },
     {
       "code": "T-05",
-      "state": "stale",
-      "revision": 8
+      "state": "running",
+      "revision": 11
     },
     {
       "code": "T-06",
-      "state": "stale",
-      "revision": 13
+      "state": "running",
+      "revision": 16
     },
     {
       "code": "T-07",
