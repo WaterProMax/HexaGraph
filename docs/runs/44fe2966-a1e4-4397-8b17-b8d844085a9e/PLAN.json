@@ -278,7 +278,7 @@
         "M3",
         "M4"
       ],
-      "description": "编写端到端测试：添加、编辑、切换与筛选、删除、刷新恢复、同数据目录重启后新上下文读取。",
+      "description": "T-05 端到端验收测试。真实复查发现 src/static/app.js 的 T-04-R1 修复已通过契约测试；当前 tests/test_e2e.py 中 test_reload_restores_done_state 与 test_restart_preserves_done_state_and_counts 失败原因在于测试场景自身：_run_scenario 主流程在 after-toggle 后继续编辑并删除首项，随后 reload/restart 仍断言全量 2 项/1 done。请仅修复 tests/test_e2e.py，不修改产品源码、不削弱真实页面断言：1) 在 _run_scenario 主流程记录 after-toggle 后，支持 scenario==='toggle' 时立即保存 snapshot(doc) 并结束，不再编辑/删除；2) 将 test_reload_restores_done_state 与 test_restart_preserves_done_state_and_counts 的首次场景调用改为 scenario='toggle'（仍保留 after-toggle 计数断言、reload/restart 持久化计数与 done/undone 标题断言），保持其它全流程编辑/删除/重载/重启测试不变；3) 回归命令 python -m pytest -q tests/test_e2e.py 全部通过（需真实收集并执行）。",
       "inputs": [
         "C6",
         "C7",
