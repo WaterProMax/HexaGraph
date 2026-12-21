@@ -31,8 +31,8 @@
     },
     {
       "code": "T-06",
-      "state": "ready",
-      "revision": 3
+      "state": "running",
+      "revision": 5
     },
     {
       "code": "T-07",
