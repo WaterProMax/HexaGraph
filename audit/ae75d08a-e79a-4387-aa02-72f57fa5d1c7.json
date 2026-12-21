@@ -21,8 +21,8 @@
     },
     {
       "code": "T-04",
-      "state": "running",
-      "revision": 18
+      "state": "ready",
+      "revision": 21
     },
     {
       "code": "T-05",
