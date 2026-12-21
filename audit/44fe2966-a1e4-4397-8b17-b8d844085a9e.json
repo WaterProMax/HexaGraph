@@ -26,8 +26,8 @@
     },
     {
       "code": "T-05",
-      "state": "pending",
-      "revision": 18
+      "state": "running",
+      "revision": 21
     },
     {
       "code": "T-06",
@@ -36,8 +36,8 @@
     },
     {
       "code": "T-04-R1",
-      "state": "verifying",
-      "revision": 9
+      "state": "done",
+      "revision": 10
     }
   ]
 }
