@@ -8,6 +8,49 @@ from pathlib import Path
 _merge_lock = threading.Lock()
 
 
+def remove_unscoped_added_files(worktree: Path, integration_sha: str, write_set: list[str]) -> list[str]:
+    """Drop files added by an older failed attempt outside the current task write_set.
+
+    The task branch keeps in-scope work from previous attempts, but a stray
+    generated file committed outside the write_set must not keep poisoning every
+    retry.  The old commit remains in git history/evidence; the next attempt
+    commit records the deletion so the final merge is clean.
+    """
+    from app.tools.sandbox import in_write_set
+
+    code, output = _git_sync(
+        worktree,
+        "diff",
+        "--no-renames",
+        "--diff-filter=A",
+        "--name-only",
+        "-z",
+        integration_sha,
+        "HEAD",
+        "--",
+    )
+    if code != 0:
+        return []
+    removed: list[str] = []
+    for raw in output.split("\0"):
+        if not raw:
+            continue
+        relative = Path(raw)
+        if relative.is_absolute() or ".." in relative.parts:
+            continue
+        target = worktree / relative
+        if not target.exists() and not target.is_symlink():
+            continue
+        if not target.is_symlink() and in_write_set(target.resolve(), worktree, write_set):
+            continue
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        else:
+            target.unlink(missing_ok=True)
+        removed.append(relative.as_posix())
+    return sorted(removed)
+
+
 async def _git(cwd: Path, *args: str) -> tuple[int, str]:
     proc = await asyncio.create_subprocess_exec(
         "git",

@@ -14,6 +14,7 @@
 回应必须引用争议编号；涉及事实或假设要标注。流程由程序决定，不要改分流。
 ## 输出格式
 只输出 JSON，字段符合 CodeReview。verdict 只能是 pass 或 fail。
+只有存在至少一个 blocking=true 的 issue 时，verdict 才能为 fail；若没有任何阻塞问题，verdict 必须为 pass，并可将非阻塞观察放入 issues（blocking=false）。不得仅因存在非阻塞建议将 verdict 设为 fail。
 示例：{"verdict":"pass","issues":[]}
 
 ## 已有产物复用

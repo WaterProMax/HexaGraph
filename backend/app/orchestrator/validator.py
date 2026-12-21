@@ -52,7 +52,7 @@ def judge_command(argv: list[str], exit_code: int, output: str, patterns: dict |
         return result
     if pytest:
         last = output.strip().splitlines()[-1].strip("= ") if output.strip() else ""
-        count = r"\d+ (?:passed|failed|skipped|errors?|warnings?|deselected|xfailed|xpassed|rerun)"
+        count = r"\d+ (?:subtests? )?(?:passed|failed|skipped|errors?|warnings?|deselected|xfailed|xpassed|rerun)"
         summary = re.fullmatch(rf"{count}(?:, {count})*(?: in [\d.]+s(?: \([\d:]+\))?)?", last)
         pairs = re.findall(r"(\d+) (\w+)", last) if summary else []
         passed = sum(int(n) for n, key in pairs if key == "passed")

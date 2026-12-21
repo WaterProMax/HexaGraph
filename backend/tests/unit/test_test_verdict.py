@@ -12,6 +12,7 @@ from app.orchestrator import validator
     (["pytest"], 0, "1 passed, 1 failed", False),
     (["pytest"], 0, "1 passed, 2 errors", False),
     (["pytest"], 0, "1 passed, 1 skipped in 0.42s", True),
+    (["python", "-m", "pytest", "-q", "tests/test_api.py"], 0, "............... [100%]\n15 passed, 4 subtests passed in 1.09s", True),
     (["pytest"], 1, "1 passed", False),
     (["pytest"], 0, "log: 1 passed\nno summary", False),
     (["node", "--test"], 0, "# tests 2\n# pass 0\n# fail 0", False),

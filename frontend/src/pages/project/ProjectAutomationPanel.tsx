@@ -7,6 +7,7 @@ import { RunBudgetDialog } from "./RunBudgetDialog";
 import { NativePreview } from "./NativePreview";
 import type { LocalRunStatus } from "../../api/types";
 import { AUTOMATION_ACTIVE, type ExecutionTask } from "./automationFeedback";
+import { ProductVerificationPanel } from "./ProductVerificationPanel";
 
 const LABELS: Record<string, string> = {
   preparing: "准备执行环境", executing: "Bot 正在执行任务", accepting: "集成验收中",
@@ -69,8 +70,8 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
   const resumeAcceptance = recovering && finalStage && !launchBlocked && !deliveryGate;
   const needsRecoveryAck = !resumeAcceptance && Boolean(run?.reconciliation_tasks?.length || run?.recovery_pending
     || (recovering && run?.recoverable_tasks?.length) || ["TimeoutError", "LocalRunError", "AutomationError"].includes(state?.error_type));
-  const startLabel = resumeAcceptance ? "继续最终验收" : recovering ? "恢复执行" : state ? "重新确认并自动执行" : "批准并自动执行";
-  const hasOtherPendingGate = (run?.gates || []).some((item: any) => item.status === "pending" && item.id !== gate?.id);
+  const startLabel = resumeAcceptance ? "继续最终验收" : recovering ? "恢复执行" : state ? "重新确认并自动执行" : gate?.status === "approved" ? "授权并开始本机执行" : "批准并自动执行";
+  const hasOtherPendingGate = (run?.gates || []).some((item: any) => item.status === "pending" && item.id !== gate?.id && !(resumeAcceptance && item.kind === "验收确认"));
   const currentPlanExecuting = pending && state?.plan_hash === run?.plan_hash;
   const confirmationAlreadyEffective = currentPlanExecuting && !hasOtherPendingGate && !run?.recoverable_tasks?.length && !run?.reconciliation_tasks?.length;
   const waitingForNewConfirmation = waitingConfirmation && !confirmationAlreadyEffective;
@@ -146,6 +147,7 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
   }
 
   return <section className="notice project-automation" data-testid="project-automation" aria-label="项目自动执行">
+    {run?.id && <ProductVerificationPanel runId={run.id} />}
     {state && delivery && <NativePreview delivery={delivery} projectId={run.project_id} />}
     {state && !delivery && <div role="status">
       <strong>{deliveryApproved ? "局部返工已批准" : launchBlocked ? "应用启动受阻" : resumeAcceptance ? "开发任务已完成，最终验收受阻" : LABELS[state.status] || state.status}</strong>

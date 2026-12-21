@@ -144,8 +144,8 @@ def _contract_card(run: Any, graph: TaskGraph, card: TaskCard, spec: ContractRep
     """Keep integration/test consumers read-only. Repair the actual producer."""
     if not card.acceptance:
         raise ValueError("集成任务缺少可验证的验收条件")
-    if spec.path not in card.inputs or card.role not in {"tester", "coder"}:
-        raise ValueError("接口纠偏只能指定本任务已声明的直接输入")
+    if card.role not in {"tester", "coder"}:
+        raise ValueError("接口纠偏只能由直接消费验证任务或编程任务提出")
     owner = _owner(run, card, spec.path, direct=True)
     shared = set(card.sources) & set(owner.sources)
     interfaces = {i["code"] for i in run.artifacts["design"]["interfaces"]}

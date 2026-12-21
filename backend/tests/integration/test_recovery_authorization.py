@@ -429,3 +429,52 @@ def test_fresh_timeout_across_plan_revision_keeps_strict_provenance_guards(inval
     else:
         record["error_type"] = "PermissionError"
     assert not _confirmed_timeout(problem, run, True)
+
+
+@pytest.mark.parametrize("task_state", ["done", "stale"])
+async def test_start_allows_pending_acceptance_when_tasks_only_done_or_stale(tmp_path, monkeypatch, task_state):
+    bench, run, _project, gate, _provider = await setup(tmp_path)
+    try:
+        await bench.resolve_gate(run, gate["id"], "approve", {"reason": "reviewed"})
+        run.engine.current = "8"
+        run.tasks["T01"]["state"] = task_state
+        run.gates.append({
+            "id": "acceptance-pending", "kind": "验收确认", "status": "pending",
+            "payload": {"pass": True, "report": "pending independent browser verification"},
+        })
+        async def no_execution(_run):
+            return
+        monkeypatch.setattr(bench.automation, "_drive", no_execution)
+        app = create_app()
+        app.state.workbench = bench
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(f"/api/runs/{run.id}/automation/start", json=body(run, gate))
+        assert response.status_code == 200, response.text
+        await bench.automation.tasks[run.id]
+        assert any(g["id"] == "acceptance-pending" and g["status"] == "pending" for g in run.gates)
+    finally:
+        await bench.close()
+
+
+async def test_start_rejects_pending_acceptance_when_a_task_is_not_finished(tmp_path, monkeypatch):
+    bench, run, _project, gate, _provider = await setup(tmp_path)
+    try:
+        await bench.resolve_gate(run, gate["id"], "approve", {"reason": "reviewed"})
+        run.engine.current = "8"
+        run.tasks["T01"]["state"] = "ready"
+        run.gates.append({
+            "id": "acceptance-pending", "kind": "验收确认", "status": "pending",
+            "payload": {"pass": True, "report": "pending independent browser verification"},
+        })
+        async def must_not_drive(_run):
+            raise AssertionError("pending acceptance must not start while a task is unfinished")
+        monkeypatch.setattr(bench.automation, "_drive", must_not_drive)
+        app = create_app()
+        app.state.workbench = bench
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(f"/api/runs/{run.id}/automation/start", json=body(run, gate))
+        assert response.status_code == 409
+        assert "请先处理其他待确认事项" in response.text
+        assert not bench.automation.leases
+    finally:
+        await bench.close()

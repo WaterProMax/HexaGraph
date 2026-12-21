@@ -166,8 +166,23 @@ class ProjectAutomation:
             candidate = bench._candidate_gate_binding(run, gate)
             if candidate is not None and (gate["status"] != "approved" or candidate.get("status") != "adopted"):
                 raise AutomationError("请先完成候选基线的审批，再授权自动执行")
-            if any(g["status"] == "pending" and g["id"] != gate_id for g in run.gates):
-                raise AutomationError("请先处理其他待确认事项")
+            pending_others = [g for g in run.gates if g["status"] == "pending" and g["id"] != gate_id]
+            if pending_others:
+                all_done = bool(run.tasks) and all(task.get("state") == "done" for task in run.tasks.values())
+                # A pending passing acceptance gate may coexist with stale tasks
+                # from an approved rework round; those tasks must run again
+                # before the gate can be resolved.
+                all_finished = bool(run.tasks) and all(
+                    task.get("state") in {"done", "stale"} for task in run.tasks.values()
+                )
+                if not (
+                    len(pending_others) == 1
+                    and (all_done or all_finished)
+                    and str(run.engine.current) == "8"
+                    and pending_others[0].get("kind") == "验收确认"
+                    and bool((pending_others[0].get("payload") or {}).get("pass"))
+                ):
+                    raise AutomationError("请先处理其他待确认事项")
             if any(
                 other.project_id == run.project_id and other.id != run.id
                 and (other.artifacts.get("automation") or {}).get("status") in ACTIVE_STATES
@@ -180,6 +195,8 @@ class ProjectAutomation:
             if not names:
                 raise AutomationError("请先为项目添加可执行任务的 Bot")
             if gate["status"] == "pending":
+                if run.artifacts.get("design_input"):
+                    raise AutomationError("请先单独确认任务计划；批准计划与授权执行是两个操作")
                 await bench.resolve_gate(
                     run, gate_id, "approve",
                     {"reason": "批准当前计划并授权本机自动执行"},
@@ -418,10 +435,21 @@ class ProjectAutomation:
                         await asyncio.sleep(.2)
                         continue
                     if pending_gates:
-                        # No active rework problem owns this gate: the legacy
-                        # semantics remain "blocked, human must look", not an
-                        # indefinitely waiting automation worker.
-                        raise AutomationError("任务产生了需要人工确认的问题")
+                        # A pending passing acceptance gate may still be on the
+                        # board when approved rework left stale tasks to rerun.
+                        # Keep it pending while those tasks run; accepting will
+                        # reuse it after independent product verification.
+                        only_pending_acceptance = (
+                            len(pending_gates) == 1
+                            and pending_gates[0].get("kind") == "验收确认"
+                            and bool((pending_gates[0].get("payload") or {}).get("pass"))
+                            and str(run.engine.current) == "8"
+                        )
+                        if not only_pending_acceptance:
+                            # No active rework problem owns this gate: the legacy
+                            # semantics remain "blocked, human must look", not an
+                            # indefinitely waiting automation worker.
+                            raise AutomationError("任务产生了需要人工确认的问题")
                     blocked_by_rework = any(t.get("rework_blocked_by") for t in run.tasks.values())
                     if blocked_by_rework:
                         self.update(run, "waiting_rework")
@@ -455,6 +483,16 @@ class ProjectAutomation:
                     raise AutomationError("包含人工验收项，已完成自动检查，等待人工核实")
                 if not gate.get("payload", {}).get("pass"):
                     raise AutomationError("集成验收未通过，未自动批准或启动应用")
+                if run.artifacts.get("design_input") and getattr(bench, "simulated_executor", None) is None:
+                    from app.workflow.delivery import inspect_delivery
+
+                    integrated_root = bench.run_directory(run) / "repo"
+                    delivery_info = await asyncio.to_thread(inspect_delivery, integrated_root)
+                    if delivery_info.get("kind") == "service":
+                        product = await bench.verify_run_product(run)
+                        if product.get("status") != "passed":
+                            reason = "；".join((product.get("errors") or [])[:4]) or product.get("reason") or "业务验收未通过"
+                            raise AutomationError(f"产品真实验收未通过：{reason}")
                 self.check(run)
                 await bench.resolve_gate(run, gate["id"], "approve", {"reason": "已授权自动验收，真实验收通过"}, actor="automation")
                 await self._wait_unpaused(run, "starting")

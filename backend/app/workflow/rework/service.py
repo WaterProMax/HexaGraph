@@ -1119,11 +1119,20 @@ class ReworkService:
                     if problem_id not in task["rework_stale_by"]:
                         task["rework_stale_by"].append(problem_id)
             await self._apply_blockers(run, problem_id, blocker_codes)
+            rework_context = {
+                "problem_id": problem.problem_id,
+                "title": problem.title,
+                "detail": problem.detail[:4000],
+                "severity": problem.severity,
+                "decision_reason": str(decision.reason or "")[:2000],
+                "evidence_refs": list(problem.evidence_refs)[:20],
+            }
             for code in repair_codes:
                 task = run.tasks.get(code)
                 if task is None:
                     continue
                 task["rework_purpose"] = "repair"
+                task["rework_context"] = dict(rework_context)
                 if task["state"] == "done":
                     self.bench._set_state(run, task, "defect_found", reason=decision.reason or "rework", actor=actor)
                 if task["state"] in {"failed", "needs_human", "blocked", "stale"}:
@@ -1144,6 +1153,7 @@ class ReworkService:
                 results.append({"state": _task_state(run, code), "error": str(exc)})
             finally:
                 task.pop("rework_purpose", None)
+                task.pop("rework_context", None)
             # Only attempts started by this repair execution may prove it;
             # pre-existing history is not valid evidence for the current round.
             attempt_ids.extend(

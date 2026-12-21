@@ -176,7 +176,7 @@ export default function Workstation() {
     }, { replace: true });
   }
   const [autoAdvance, setAutoAdvance] = useState(false);
-  const [flowMode, setFlowMode] = useState<"idea" | "design">("idea");
+  const [flowMode, setFlowMode] = useState<"idea" | "design">(routeRunId === "new-design" ? "design" : "idea");
   const [designResult, setDesignResult] = useState<any>(null);
   const [sessionProjectId, setSessionProjectId] = useState<string | undefined>();
   const [openedPackage, setOpenedPackage] = useState<string | null>(null);
@@ -208,6 +208,7 @@ export default function Workstation() {
   );
 
   const activeRunId = useMemo(() => {
+    if (routeRunId === "new" || routeRunId === "new-design") return undefined;
     if (routeRunId) return routeRunId;
     if (!Array.isArray(availableRuns)) return undefined;
     // Default to a run this build can still operate. Retired DeepSeek snapshots stay
@@ -602,7 +603,7 @@ export default function Workstation() {
   const showDesignPreview = Boolean(
     activeRunId && (isDesignRun || designView || artifacts?.design_input_status),
   );
-  const designProjectId = run?.project_id || sessionProjectId;
+  const designProjectId = run?.project_id || sessionProjectId || searchParams.get("projectId") || undefined;
   const controlOpts = { importing: importingDesign, statusQueryFailed: runQueryFailed };
   const runPauseKind = legacyRetired ? null : pauseResumeKind(run);
   const runPauseEnabled = !legacyRetired && pauseResumeEnabled(run, controlOpts);
@@ -638,7 +639,7 @@ export default function Workstation() {
   const resolveGateMut = useMutation({
     mutationFn: async ({ decision, freezeAction }: { decision: "approve" | "reject"; freezeAction?: string }) => {
       if (!pendingGate) throw new Error("没有待确认关卡");
-      if (decision === "approve" && pendingGate.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id && pendingGate.payload?.planning_version !== 2) {
+      if (decision === "approve" && pendingGate.kind === "PLAN基线确认" && !pendingGate.payload?.candidate_id && pendingGate.payload?.planning_version !== 2 && !isDesignRun) {
         throw new Error("请使用“批准并自动执行”确认本次执行范围");
       }
       const payload: Record<string, any> = {};
@@ -1308,10 +1309,10 @@ export default function Workstation() {
                 onChange={(e) => setGateReason(e.target.value)}
               />
               <div className="gate-actions">
-                {pendingGate.kind === "重排提案" || pendingGate.payload?.local_revision_required || (localRevisionCandidate?.mode === "task_revision" && !pendingGate.payload?.delivery_repair) ? <Button type="primary" size="small" onClick={() => void openRevisionDialog()}>查看局部修订</Button> : !freezeConflict && (pendingGate.kind !== "PLAN基线确认" || pendingGate.payload?.candidate_id || isPlanningV2Gate) && <Button
+                {pendingGate.kind === "重排提案" || pendingGate.payload?.local_revision_required || (localRevisionCandidate?.mode === "task_revision" && !pendingGate.payload?.delivery_repair) ? <Button type="primary" size="small" onClick={() => void openRevisionDialog()}>查看局部修订</Button> : !freezeConflict && (pendingGate.kind !== "PLAN基线确认" || pendingGate.payload?.candidate_id || isPlanningV2Gate || isDesignRun) && <Button
                   type="primary"
                   size="small"
-                  aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : isPlanningV2Gate ? "确认计划" : "批准并推进"}
+                  aria-label={pendingGate.kind === "文档检查失败" ? "确认重试" : isPlanningV2Gate || (isDesignRun && pendingGate.kind === "PLAN基线确认") ? "确认计划" : "批准并推进"}
                   loading={resolveGateMut.isPending && resolveGateMut.variables?.decision === "approve"}
                   disabled={
                     gatesLocked ||
@@ -1319,7 +1320,7 @@ export default function Workstation() {
                   }
                   onClick={() => resolveGateMut.mutate({ decision: "approve" })}
                 >
-                  {pendingGate.kind === "文档检查失败" ? "确认重试" : isPlanningV2Gate ? "确认计划" : "批准并推进"}
+                  {pendingGate.kind === "文档检查失败" ? "确认重试" : isPlanningV2Gate || (isDesignRun && pendingGate.kind === "PLAN基线确认") ? "确认计划" : "批准并推进"}
                 </Button>}
                 <Button
                   size="small"

@@ -297,6 +297,34 @@ async def prepare(bench, run, root: Path, *, initial: bool = False) -> None:
     if not initial and cache.get(key) == environment.fingerprint() and environment.installed():
         return
     try:
+        if not initial and environment.configuration is None:
+            saved_configs = run.artifacts.get("environment_configurations") or {}
+            shared = saved_configs.get("repo")
+            if shared is None:
+                shared = next(
+                    (value for name, value in saved_configs.items() if str(name).endswith("/repo")),
+                    None,
+                )
+            if shared:
+                try:
+                    environment.select(dict(shared))
+                    await environment.install()
+                    await environment.verify()
+                    await environment.authorize()
+                    if (environment.verified_hash != environment.fingerprint()
+                            or not environment.installed()):
+                        raise LocalRunError("环境配置复用后验证未通过")
+                    cache[key] = environment.verified_hash
+                    bench.emit(run, "automation.environment_ready", run.id, {
+                        "workspace": environment.root.relative_to(environment.project_root).as_posix(),
+                        "dependency_hash": environment.verified_hash,
+                        "initial": initial,
+                    })
+                    return
+                except Exception:
+                    # Fall through to the real environment planner when the
+                    # shared plan cannot be installed or verified for this tree.
+                    pass
         async with asyncio.timeout(600):
             tools = EnvironmentToolset(environment)
             # Existing task scopes already account these calls.

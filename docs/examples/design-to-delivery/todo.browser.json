@@ -1,0 +1,264 @@
+{
+  "suite_version": 1,
+  "spec_hash": "4598da296a861a71b193dedfe99b4b3962a618b80a469326923686afc499c28d",
+  "contracts": [
+    "server-persisted-local: reload and restart keep records; browser-only requires explicit contract"
+  ],
+  "before_restart": [
+    {
+      "id": "blank",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#add"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 0
+      }
+    },
+    {
+      "id": "add-first",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#title",
+          "value": "甲"
+        },
+        {
+          "op": "click",
+          "selector": "#add"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 1
+      }
+    },
+    {
+      "id": "add-second",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#title",
+          "value": "乙"
+        },
+        {
+          "op": "click",
+          "selector": "#add"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 2
+      }
+    },
+    {
+      "id": "edit",
+      "actions": [
+        {
+          "op": "click",
+          "selector": ".item:first-child .edit"
+        },
+        {
+          "op": "fill",
+          "selector": ".edit-input",
+          "value": "甲改"
+        },
+        {
+          "op": "click",
+          "selector": ".save-edit"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": ".item:first-child .title",
+        "value": "甲改"
+      }
+    },
+    {
+      "id": "reload-edit",
+      "actions": [
+        {
+          "op": "reload"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 2
+      }
+    },
+    {
+      "id": "old-title-absent",
+      "actions": [],
+      "expected": {
+        "op": "absent",
+        "selector": ".title:text-is('甲')"
+      }
+    },
+    {
+      "id": "other-unchanged",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".item:last-child .title",
+        "value": "乙"
+      }
+    },
+    {
+      "id": "toggle",
+      "actions": [
+        {
+          "op": "click",
+          "selector": ".item:first-child .toggle"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": ".item:first-child .state",
+        "value": "done"
+      }
+    },
+    {
+      "id": "filter-all",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "nav button:nth-child(1)"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 2
+      }
+    },
+    {
+      "id": "filter-open",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "nav button:nth-child(2)"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 1
+      }
+    },
+    {
+      "id": "filter-open-content",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".item:first-child .title",
+        "value": "乙"
+      }
+    },
+    {
+      "id": "filter-done",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "nav button:nth-child(3)"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 1
+      }
+    },
+    {
+      "id": "filter-done-content",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".item:first-child .title",
+        "value": "甲改"
+      }
+    },
+    {
+      "id": "reload-state",
+      "actions": [
+        {
+          "op": "reload"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 2
+      }
+    },
+    {
+      "id": "delete-yi",
+      "actions": [
+        {
+          "op": "click",
+          "selector": ".item:has(.title:text-is('乙')) .delete"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 1
+      }
+    },
+    {
+      "id": "yi-absent",
+      "actions": [],
+      "expected": {
+        "op": "absent",
+        "selector": ".title:text-is('乙')"
+      }
+    }
+  ],
+  "after_restart": [
+    {
+      "id": "persisted",
+      "actions": [
+        {
+          "op": "reload"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".item",
+        "value": 1
+      }
+    },
+    {
+      "id": "persisted-title",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".item:first-child .title",
+        "value": "甲改"
+      }
+    },
+    {
+      "id": "persisted-done",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".item:first-child .state",
+        "value": "done"
+      }
+    },
+    {
+      "id": "deleted-absent",
+      "actions": [],
+      "expected": {
+        "op": "absent",
+        "selector": ".title:text-is('乙')"
+      }
+    }
+  ]
+}

@@ -406,6 +406,16 @@
         "422"
       ]
     },
+    "GET /api/runs/{run_id}/product-verification": {
+      "body": null,
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "GET /api/runs/{run_id}/reworks": {
       "body": null,
       "params": [
@@ -1149,6 +1159,16 @@
         "422"
       ]
     },
+    "POST /api/runs/{run_id}/product-verification": {
+      "body": "ProductVerifyStart",
+      "params": [
+        "path:run_id*"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
     "POST /api/runs/{run_id}/reconcile": {
       "body": null,
       "params": [
@@ -1411,6 +1431,15 @@
       "required": [
         "source_hash"
       ]
+    },
+    "ProductVerifyStart": {
+      "properties": {
+        "confirm_browser_verification": "boolean",
+        "output_root": "string",
+        "spec_hash": "string",
+        "suite_path": "string"
+      },
+      "required": []
     },
     "ProjectSync": {
       "properties": {

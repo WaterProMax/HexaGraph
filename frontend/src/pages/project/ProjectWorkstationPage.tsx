@@ -175,6 +175,13 @@ export function ProjectWorkstation({
           )}
         </div>
         <div className="ws-page-bar-actions">
+          <button
+            type="button"
+            className="chip"
+            onClick={() => (window.location.href = `/workstation/new-design?projectId=${encodeURIComponent(projectId)}`)}
+          >
+            导入设计规格
+          </button>
           {onShowDiscussion && onShowTasks && (
             <nav className="disc-project-nav" aria-label="项目工作区">
               <button type="button" aria-pressed={Boolean(discussionPanel)} onClick={onShowDiscussion}>项目讨论</button>

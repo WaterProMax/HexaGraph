@@ -221,6 +221,10 @@ export const api = {
   control: (taskId: string, action: string, expected_revision: number, reason: string, payload: object = {}) =>
     req(`/tasks/${taskId}/${action}`, { method: "POST", body: JSON.stringify({ expected_revision, reason, payload }) }),
   schedule: (id: string) => req(`/runs/${id}/schedule`, { method: "POST" }),
+  productVerification: (runId: string) =>
+    req(`/runs/${encodeURIComponent(runId)}/product-verification`),
+  verifyProduct: (runId: string, body: { suite_path?: string; spec_hash?: string; output_root?: string; confirm_browser_verification: boolean }) =>
+    req(`/runs/${encodeURIComponent(runId)}/product-verification`, { method: "POST", body: JSON.stringify(body) }),
   startAutomation: (id: string, body: {
     gate_id: string; plan_hash: string; expected_revision: number; confirm_local_execution: boolean;
     resume_failed_tasks?: boolean; additional_task_tokens?: Record<string, number>;

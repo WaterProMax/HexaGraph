@@ -1,0 +1,205 @@
+{
+  "suite_version": 1,
+  "spec_hash": "7133cf574d160d75e151fc203efe5bee3f0b0c0098f63d24a95aff6ada598352",
+  "contracts": [
+    "server-persisted-local: reload and restart keep records"
+  ],
+  "before_restart": [
+    {
+      "id": "blank-rejected",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#url",
+          "value": "https://example.com"
+        },
+        {
+          "op": "click",
+          "selector": "#add"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".bookmark",
+        "value": 0
+      }
+    },
+    {
+      "id": "invalid-url-rejected",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#title",
+          "value": "Bad"
+        },
+        {
+          "op": "fill",
+          "selector": "#url",
+          "value": "javascript:alert(1)"
+        },
+        {
+          "op": "click",
+          "selector": "#add"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".bookmark",
+        "value": 0
+      }
+    },
+    {
+      "id": "add-mdn",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#title",
+          "value": "MDN"
+        },
+        {
+          "op": "fill",
+          "selector": "#url",
+          "value": "https://developer.mozilla.org"
+        },
+        {
+          "op": "click",
+          "selector": "#add"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".bookmark",
+        "value": 1
+      }
+    },
+    {
+      "id": "add-example",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#title",
+          "value": "Example"
+        },
+        {
+          "op": "fill",
+          "selector": "#url",
+          "value": "https://example.com"
+        },
+        {
+          "op": "click",
+          "selector": "#add"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".bookmark",
+        "value": 2
+      }
+    },
+    {
+      "id": "search-mdn",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#search",
+          "value": "MDN"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".bookmark",
+        "value": 1
+      }
+    },
+    {
+      "id": "search-found",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".bookmark .title",
+        "value": "MDN"
+      }
+    },
+    {
+      "id": "unrelated-hidden",
+      "actions": [],
+      "expected": {
+        "op": "absent",
+        "selector": ".bookmark .title:text-is('Example')"
+      }
+    },
+    {
+      "id": "clear-search",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#search",
+          "value": ""
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".bookmark",
+        "value": 2
+      }
+    },
+    {
+      "id": "delete-mdn",
+      "actions": [
+        {
+          "op": "click",
+          "selector": ".bookmark:has(.title:text-is('MDN')) .delete"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".bookmark",
+        "value": 1
+      }
+    },
+    {
+      "id": "mdn-absent",
+      "actions": [
+        {
+          "op": "reload"
+        }
+      ],
+      "expected": {
+        "op": "absent",
+        "selector": ".bookmark .title:text-is('MDN')"
+      }
+    }
+  ],
+  "after_restart": [
+    {
+      "id": "persisted",
+      "actions": [
+        {
+          "op": "reload"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".bookmark",
+        "value": 1
+      }
+    },
+    {
+      "id": "persisted-content",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".bookmark .title",
+        "value": "Example"
+      }
+    },
+    {
+      "id": "deleted-stays-absent",
+      "actions": [],
+      "expected": {
+        "op": "absent",
+        "selector": ".bookmark .title:text-is('MDN')"
+      }
+    }
+  ]
+}

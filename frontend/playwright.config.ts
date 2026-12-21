@@ -5,7 +5,7 @@ const webOrigin = `http://127.0.0.1:${process.env.TEST3_E2E_WEB_PORT || "5173"}`
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: '**/*.pw.ts',
+  testMatch: ['**/*.pw.ts', '**/*.spec.ts'],
   testIgnore: '**/integration/**',
   fullyParallel: false,
   workers: 1,

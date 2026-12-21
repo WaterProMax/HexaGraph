@@ -466,7 +466,10 @@ class LocalRunManager:
                     process.kill()
                 except ProcessLookupError:
                     pass
-            await process.wait()
+            try:
+                await asyncio.wait_for(process.wait(), timeout=3)
+            except TimeoutError:
+                pass
         try:
             await asyncio.wait_for(asyncio.gather(*session.readers, return_exceptions=True), timeout=3)
         except TimeoutError:

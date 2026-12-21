@@ -18,5 +18,5 @@ export default defineConfig({
     fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/projects/**"] },
     watch: { ignored: ["**/projects/**"] },
   },
-  test: { environment: "jsdom", exclude: [...configDefaults.exclude, "projects/**"] },
+  test: { environment: "jsdom", exclude: [...configDefaults.exclude, "projects/**", "e2e/**"] },
 });

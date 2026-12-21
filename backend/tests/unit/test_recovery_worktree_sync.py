@@ -2,7 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from app.workspace.gitops import commit, create_worktree, head_sha, init_repo_sync, sync_worktree_with_integration
+from app.workspace.gitops import (
+    commit,
+    create_worktree,
+    head_sha,
+    init_repo_sync,
+    remove_unscoped_added_files,
+    sync_worktree_with_integration,
+)
 from app.workspace.projects import checked_git
 
 
@@ -37,3 +44,20 @@ def test_conflicting_old_files_are_preserved_instead_of_reset(tmp_path: Path, un
         sync_worktree_with_integration(wt, upstream)
     assert head_sha(wt) == old_head
     assert (wt / "business.js").read_text() == "old attempt\n"
+
+
+def test_retry_removes_previous_unscoped_added_files(tmp_path: Path) -> None:
+    repo, wt = tmp_path / "repo", tmp_path / "old-attempt"
+    init_repo_sync(repo, {"README.md": "base"})
+    create_worktree(repo, wt, "task/test")
+    (wt / "src").mkdir()
+    (wt / "src" / "api.js").write_text("in scope\n")
+    (wt / "data").mkdir()
+    (wt / "data" / "todos.json").write_text("[]\n")
+    commit(wt, "old attempt")
+
+    removed = remove_unscoped_added_files(wt, head_sha(repo), ["src/api.js"])
+
+    assert removed == ["data/todos.json"]
+    assert (wt / "src" / "api.js").read_text() == "in scope\n"
+    assert not (wt / "data" / "todos.json").exists()

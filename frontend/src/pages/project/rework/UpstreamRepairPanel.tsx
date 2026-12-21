@@ -50,7 +50,7 @@ export function upstreamChoices(card: Card, tasks: Task[], contracts: Contract[]
     const owner = owners[0];
     if (owners.length !== 1 || owner.role !== "coder" || owner.kind !== "impl" || byCode.has(owner.code + "-R1")
         || !/\.(js|mjs|cjs|py)$/.test(path)) continue;
-    if (["tester", "coder"].includes(card.role) && card.inputs.includes(path) && direct.length === 1
+    if (["tester", "coder"].includes(card.role) && direct.length === 1
         && owner.sources.some(s => card.sources.includes(s) && (s === owner.module || contracts.some(c => c.code === s)))) {
       const name = owner.code.toLowerCase().replace(/[^a-z0-9]/g, "_");
       const test = path.endsWith(".py") ? "tests/test_" + name + "_contract.py" : "tests/" + name + ".contract.test.js";

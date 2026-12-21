@@ -186,3 +186,38 @@ async def test_pure_ready_without_attempt_is_not_flagged(tmp_path) -> None:
     task = restored.runs[run_id].tasks["T-01"]
     assert task.get("needs_reconciliation") is not True
     assert restored._tasks_requiring_reconciliation(restored.runs[run_id], {}) == []
+
+
+@pytest.mark.asyncio
+async def test_stale_finished_attempt_is_known_result_not_reconciliation(tmp_path) -> None:
+    bench = _bench(tmp_path)
+    project = bench.create_project("stale-known")
+    run = bench.create_run(project["id"], "idea")
+    install_plan(bench, run, ["T-01"])
+    task = run.tasks["T-01"]
+    attempt = {
+        "attempt_id": "A-stale",
+        "intent": "execute",
+        "status": "finished_ok",
+        "baseline_hashes": {},
+        "task_code": "T-01",
+    }
+    task.update(state="stale", attempt=attempt, attempt_history=[dict(attempt)])
+    bench.emit(
+        run,
+        "task.state_changed",
+        "T-01",
+        {"code": "T-01", "from": "done", "to": "stale", "event": "change_impact", "reason": ""},
+    )
+    task["needs_reconciliation"] = True
+    task["paused"] = True
+    bench._persist_snapshot(run)
+    run_id = run.id
+    await bench.close()
+
+    restored = _bench(tmp_path)
+    task = restored.runs[run_id].tasks["T-01"]
+    assert task["state"] == "stale"
+    assert not task.get("needs_reconciliation")
+    assert not task.get("paused")
+    assert restored._tasks_requiring_reconciliation(restored.runs[run_id], {}) == []

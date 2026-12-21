@@ -329,6 +329,38 @@ async def start_automation(run_id: str, body: AutomationStart, request: Request)
         raise HTTPException(409, str(exc)) from exc
 
 
+class ProductVerifyStart(BaseModel):
+    suite_path: str = Field(default="", max_length=4096)
+    spec_hash: str = Field(default="", max_length=128)
+    output_root: str = Field(default="", max_length=4096)
+    confirm_browser_verification: bool = False
+
+
+@router.post("/runs/{run_id}/product-verification")
+async def verify_product_route(run_id: str, body: ProductVerifyStart, request: Request) -> dict[str, Any]:
+    _local_write(request)
+    if not body.confirm_browser_verification:
+        raise HTTPException(403, "需要明确确认在隔离副本上启动产品并执行真实浏览器业务验收")
+    bench = wb(request)
+    run = _run(request, run_id)
+    try:
+        return await bench.verify_run_product(
+            run, suite_path=body.suite_path, spec_hash=body.spec_hash,
+            output_root=body.output_root,
+        )
+    except ValidationFailed as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/runs/{run_id}/product-verification")
+async def product_verification_route(run_id: str, request: Request) -> dict[str, Any]:
+    return _run(request, run_id).artifacts.get("product_verification") or {
+        "status": "unrun",
+        "checks": {"build": "unrun", "start": "unrun", "probe": "unrun",
+                   "business": "unrun", "persistence": "unrun", "evidence": "unrun", "cleanup": "unrun"},
+    }
+
+
 @router.post("/runs/{run_id}/automation/stop")
 async def stop_automation(run_id: str, request: Request) -> dict[str, Any]:
     _local_write(request)

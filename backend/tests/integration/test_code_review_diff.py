@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.agents.runtime import RoleRegistry
+from app.errors import GrantRejected
 from app.execution.simulation import ExecutionPolicy
 from app.llm.gateway import Gateway
 from app.llm.providers import ScriptedProvider
@@ -156,3 +157,60 @@ async def test_unchanged_task_does_not_send_fabricated_diff_to_reviewer(review_e
     assert result["kind"] == "代码缺陷"
     assert "没有可证明的既有产物" in env.run.tasks[env.card.code]["last_error"]
     assert not env.provider.calls
+
+
+async def test_local_authorized_standalone_merge_accepts_stale_automation_artifact(review_env):
+    env = review_env
+    env.run.artifacts["automation"] = {"status": "blocked"}
+    (env.repo / "src").mkdir(exist_ok=True)
+    commit(env.repo, "seed standalone fixture")
+    wt = start_worktree(env)
+    (wt / "src/standalone.py").write_text("value = 1\n", encoding="utf-8")
+    env.provider.push({"verdict": "pass", "issues": []})
+
+    result = await env.bench._accept_review_merge(env.run, env.card.code, wt, None)
+
+    assert result["state"] == "done"
+
+
+async def test_default_policy_standalone_merge_still_requires_automation_lease(review_env):
+    env = review_env
+    env.bench.execution_policy = ExecutionPolicy()
+    env.run.artifacts["automation"] = {"status": "blocked"}
+    (env.repo / "src").mkdir(exist_ok=True)
+    commit(env.repo, "seed standalone fixture")
+    wt = start_worktree(env)
+    (wt / "src/standalone.py").write_text("value = 1\n", encoding="utf-8")
+
+    with pytest.raises(GrantRejected):
+        await env.bench._accept_review_merge(env.run, env.card.code, wt, None)
+
+
+async def test_rework_context_reaches_repair_coder_prompt(review_env):
+    env = review_env
+    task = env.run.tasks[env.card.code]
+    task["rework_context"] = {
+        "problem_id": "p-1",
+        "title": "页面缺陷",
+        "detail": "空白标题不得禁用全部控件；完成状态文本必须为 done",
+        "decision_reason": "按诊断修复页面任务",
+        "evidence_refs": ["file:///evidence.json"],
+    }
+    env.provider.queue = [
+        {"tool_calls": [{"name": "write_file", "arguments": {
+            "path": "src/fixed.py", "content": "value = 1\n",
+        }}]},
+        {"done": True, "summary": "fixed page defect", "files": ["src/fixed.py"]},
+        {"verdict": "pass", "issues": []},
+    ]
+
+    result = await env.bench.execute_task(env.run, env.card.code)
+
+    assert result["state"] == "done"
+    prompts = [
+        message["content"]
+        for call in env.provider.calls for message in call["messages"]
+        if message["role"] == "user"
+    ]
+    assert any("空白标题不得禁用全部控件" in text for text in prompts)
+    assert any("按诊断修复页面任务" in text for text in prompts)
