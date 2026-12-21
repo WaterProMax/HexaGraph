@@ -36,8 +36,8 @@
     },
     {
       "code": "T-07",
-      "state": "pending",
-      "revision": 16
+      "state": "running",
+      "revision": 19
     }
   ]
 }
