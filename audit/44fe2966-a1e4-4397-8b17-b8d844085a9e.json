@@ -1,8 +1,8 @@
 {
   "run_id": "44fe2966-a1e4-4397-8b17-b8d844085a9e",
   "project_id": "30237b95-71ce-4f0e-aab8-5fbe3450d8cd",
-  "status": "waiting",
-  "stage": "8",
+  "status": "done",
+  "stage": "done",
   "tasks": [
     {
       "code": "T-01",

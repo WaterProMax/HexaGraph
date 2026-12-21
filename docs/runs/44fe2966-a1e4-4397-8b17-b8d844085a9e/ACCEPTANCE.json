@@ -1,0 +1,483 @@
+{
+  "features": [
+    {
+      "code": "F1",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/private/var/folders/fg/psc92xjs28j29prpgc0zz2cr0000gn/T/opencode/hx-real-demo/zstys1-30237b95/runs/44fe2966-a1e4-4397-8b17-b8d844085a9e/repo/accept-T-04-R1.log",
+      "manual": false,
+      "tasks": [
+        "T-01",
+        "T-02",
+        "T-03",
+        "T-04",
+        "T-05",
+        "T-04-R1"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F2",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/private/var/folders/fg/psc92xjs28j29prpgc0zz2cr0000gn/T/opencode/hx-real-demo/zstys1-30237b95/runs/44fe2966-a1e4-4397-8b17-b8d844085a9e/repo/accept-T-04-R1.log",
+      "manual": false,
+      "tasks": [
+        "T-01",
+        "T-02",
+        "T-03",
+        "T-04",
+        "T-05",
+        "T-04-R1"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F3",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/private/var/folders/fg/psc92xjs28j29prpgc0zz2cr0000gn/T/opencode/hx-real-demo/zstys1-30237b95/runs/44fe2966-a1e4-4397-8b17-b8d844085a9e/repo/accept-T-04-R1.log",
+      "manual": false,
+      "tasks": [
+        "T-01",
+        "T-02",
+        "T-03",
+        "T-04",
+        "T-05",
+        "T-04-R1"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F4",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/private/var/folders/fg/psc92xjs28j29prpgc0zz2cr0000gn/T/opencode/hx-real-demo/zstys1-30237b95/runs/44fe2966-a1e4-4397-8b17-b8d844085a9e/repo/accept-T-04-R1.log",
+      "manual": false,
+      "tasks": [
+        "T-01",
+        "T-02",
+        "T-03",
+        "T-04",
+        "T-05",
+        "T-04-R1"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F5",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/private/var/folders/fg/psc92xjs28j29prpgc0zz2cr0000gn/T/opencode/hx-real-demo/zstys1-30237b95/runs/44fe2966-a1e4-4397-8b17-b8d844085a9e/repo/accept-T-04-R1.log",
+      "manual": false,
+      "tasks": [
+        "T-01",
+        "T-02",
+        "T-03",
+        "T-04",
+        "T-05",
+        "T-04-R1"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "F6",
+      "kind": "功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/private/var/folders/fg/psc92xjs28j29prpgc0zz2cr0000gn/T/opencode/hx-real-demo/zstys1-30237b95/runs/44fe2966-a1e4-4397-8b17-b8d844085a9e/repo/accept-T-06.log",
+      "manual": false,
+      "tasks": [
+        "T-01",
+        "T-02",
+        "T-05",
+        "T-06"
+      ],
+      "reason": ""
+    }
+  ],
+  "nonfunc": [
+    {
+      "code": "NF1",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/private/var/folders/fg/psc92xjs28j29prpgc0zz2cr0000gn/T/opencode/hx-real-demo/zstys1-30237b95/runs/44fe2966-a1e4-4397-8b17-b8d844085a9e/repo/accept-T-06.log",
+      "manual": false,
+      "tasks": [
+        "T-03",
+        "T-05",
+        "T-06"
+      ],
+      "reason": ""
+    },
+    {
+      "code": "NF2",
+      "kind": "非功能",
+      "priority": "P0",
+      "result": "通过",
+      "evidence_path": "/private/var/folders/fg/psc92xjs28j29prpgc0zz2cr0000gn/T/opencode/hx-real-demo/zstys1-30237b95/runs/44fe2966-a1e4-4397-8b17-b8d844085a9e/repo/accept-T-04-R1.log",
+      "manual": false,
+      "tasks": [
+        "T-04",
+        "T-05",
+        "T-04-R1"
+      ],
+      "reason": ""
+    }
+  ],
+  "open_questions": [],
+  "leftovers": [],
+  "matrix": [
+    {
+      "from": "F1",
+      "to": "T-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F2",
+      "to": "T-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F3",
+      "to": "T-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F4",
+      "to": "T-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F5",
+      "to": "T-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F6",
+      "to": "T-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "T-01",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F1",
+      "to": "T-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F2",
+      "to": "T-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F3",
+      "to": "T-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F4",
+      "to": "T-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F5",
+      "to": "T-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F6",
+      "to": "T-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M1",
+      "to": "T-02",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F1",
+      "to": "T-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F2",
+      "to": "T-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F3",
+      "to": "T-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F4",
+      "to": "T-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F5",
+      "to": "T-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "NF1",
+      "to": "T-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M2",
+      "to": "T-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "T-03",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F1",
+      "to": "T-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F2",
+      "to": "T-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F3",
+      "to": "T-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F4",
+      "to": "T-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F5",
+      "to": "T-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "NF2",
+      "to": "T-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "T-04",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F1",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F2",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F3",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F4",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F5",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F6",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "NF1",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "NF2",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "T-05",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F6",
+      "to": "T-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "NF1",
+      "to": "T-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M4",
+      "to": "T-06",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F1",
+      "to": "T-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F2",
+      "to": "T-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F3",
+      "to": "T-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F4",
+      "to": "T-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "F5",
+      "to": "T-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "NF2",
+      "to": "T-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    },
+    {
+      "from": "M3",
+      "to": "T-04-R1",
+      "kind": "spec_item → task",
+      "version": "1.0",
+      "content_hash": ""
+    }
+  ],
+  "cost": {},
+  "manual_passes": []
+}
