@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>待办清单</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "PingFang SC", sans-serif; margin: 2rem auto; max-width: 40rem; padding: 0 1rem; }
+    h1 { font-size: 1.4rem; }
+    form.add-form { display: flex; gap: .5rem; margin-bottom: 1rem; }
+    form.add-form input[type="text"] { flex: 1; padding: .4rem .6rem; }
+    .filters { display: flex; gap: .5rem; margin-bottom: 1rem; }
+    .filters button[aria-pressed="true"] { font-weight: bold; }
+    ul.todo-list { list-style: none; padding: 0; }
+    ul.todo-list li { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid #eee; }
+    ul.todo-list li.done .title { text-decoration: line-through; color: #888; }
+    ul.todo-list li .title { flex: 1; }
+    .status { min-height: 1.2rem; color: #b00; }
+    .counts { color: #555; margin-bottom: .5rem; }
+    [disabled] { opacity: .5; }
+  </style>
+</head>
+<body>
+  <h1>待办清单</h1>
+  <p id="status" class="status" role="status"></p>
+
+  <form id="add-form" class="add-form" data-testid="add-form">
+    <input id="new-title" name="title" type="text" placeholder="输入待办标题" data-testid="new-title" disabled />
+    <button id="add-button" type="submit" data-testid="add-button" disabled>添加</button>
+  </form>
+
+  <div class="filters" data-testid="filters">
+    <button type="button" data-filter="all" data-testid="filter-all" aria-pressed="true" disabled>全部</button>
+    <button type="button" data-filter="undone" data-testid="filter-undone" aria-pressed="false" disabled>未完成</button>
+    <button type="button" data-filter="done" data-testid="filter-done" aria-pressed="false" disabled>已完成</button>
+  </div>
+
+  <p class="counts" data-testid="counts">
+    全部 <span data-testid="count-all">0</span> ·
+    未完成 <span data-testid="count-undone">0</span> ·
+    已完成 <span data-testid="count-done">0</span>
+  </p>
+
+  <ul id="todo-list" class="todo-list" data-testid="todo-list"></ul>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
