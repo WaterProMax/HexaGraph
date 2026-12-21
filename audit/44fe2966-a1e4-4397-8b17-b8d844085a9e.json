@@ -2,6 +2,37 @@
   "run_id": "44fe2966-a1e4-4397-8b17-b8d844085a9e",
   "project_id": "30237b95-71ce-4f0e-aab8-5fbe3450d8cd",
   "status": "waiting",
-  "stage": "6",
-  "tasks": []
+  "stage": "7",
+  "tasks": [
+    {
+      "code": "T-01",
+      "state": "ready",
+      "revision": 2
+    },
+    {
+      "code": "T-02",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T-03",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T-04",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T-05",
+      "state": "pending",
+      "revision": 1
+    },
+    {
+      "code": "T-06",
+      "state": "pending",
+      "revision": 1
+    }
+  ]
 }
