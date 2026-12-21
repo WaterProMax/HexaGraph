@@ -1,5 +1,8 @@
 {
   "id": "3ab8be11-0fe5-4d39-b2a3-fc87e488c016",
   "name": "真实 Todo Web 演示 1221",
-  "profile": "python-pytest"
+  "profile": "python-pytest",
+  "abbreviation": "zstwys1",
+  "slug": "zstwys1-3ab8be11",
+  "git_branch": "project/zstwys1-3ab8be11"
 }
