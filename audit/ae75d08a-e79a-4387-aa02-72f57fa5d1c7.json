@@ -31,13 +31,13 @@
     },
     {
       "code": "T-06",
-      "state": "verifying",
-      "revision": 11
+      "state": "done",
+      "revision": 12
     },
     {
       "code": "T-07",
-      "state": "pending",
-      "revision": 4
+      "state": "running",
+      "revision": 7
     }
   ]
 }
