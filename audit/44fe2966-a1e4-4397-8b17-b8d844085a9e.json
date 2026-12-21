@@ -27,12 +27,12 @@
     {
       "code": "T-05",
       "state": "running",
-      "revision": 5
+      "revision": 12
     },
     {
       "code": "T-06",
-      "state": "failed",
-      "revision": 6
+      "state": "running",
+      "revision": 10
     }
   ]
 }
