@@ -11,77 +11,155 @@
   "modules": [
     {
       "code": "M1",
-      "name": "本地存储与数据模型模块",
-      "responsibility": "定义账目与回收站记录的本地数据结构（含 version 字段与删除时间），负责 localStorage 的读取、写入、旧版本兼容处理，以及备份文件的序列化导出与导入解析校验（version/exportedAt/records/trash 四项结构、5MB 上限、失败不写入）。备份仅由用户手动触发，导入为整体覆盖。",
+      "name": "应用骨架与导航",
+      "responsibility": "承载三页面（收支明细、账目编辑、月度统计）的页面切换与常驻导航，当前页高亮，提供 360px/1280px 视口下无关键内容横向溢出的响应式布局；作为单页小工具的宿主，负责页面初始化与各功能模块的装配。",
       "sources": [
-        "F-08",
-        "F-10",
-        "N-01",
-        "N-03",
-        "N-07",
-        "R-009",
-        "R-011"
+        "F-01",
+        "R-001",
+        "R-010",
+        "N-04"
       ],
       "provides": [
-        "C1",
-        "C2"
+        "C1"
       ],
       "depends_on": [],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "账目编辑与校验",
+      "responsibility": "提供新增与编辑共用的五字段表单（日期、收支类型、金额、分类、备注），收支类型固定为收入/支出，分类从预设只读字典选择；保存前校验必填与金额大于零，校验失败在金额框旁提示且不丢失已填内容；保存后新增或原地更新账目。",
+      "sources": [
+        "F-02",
+        "F-03",
+        "R-002",
+        "R-003",
+        "R-007",
+        "Q-01"
+      ],
+      "provides": [
+        "C2"
+      ],
+      "depends_on": [
+        "M1",
+        "M3"
+      ],
       "data": [
         "D1",
         "D2"
       ]
     },
     {
-      "code": "M2",
-      "name": "账目业务与校验模块",
-      "responsibility": "实现账目的新增、编辑、删除（删除前二次确认后移入回收站）、回收站恢复与永久清除（永久清除需再次确认），以及保存前的必填与金额大于零校验；维护预设只读分类字典与固定收支类型；提供按月份、分类、收支类型的组合筛选与按日期倒序排序；提供当月总收入、总支出、结余与各分类支出占比（文字百分比、独立四舍五入两位小数）的计算。",
+      "code": "M3",
+      "name": "本地存储与数据版本",
+      "responsibility": "以 localStorage 读写账目与回收站数据，页面加载时读取、增删改后写回，不发起网络请求；数据结构带 version 字段，读取旧版本数据做兼容处理而非丢弃；回收站记录与账目同库存储、字段一致并附删除时间。",
       "sources": [
-        "F-02",
-        "F-03",
-        "F-04",
-        "F-05",
-        "F-06",
-        "F-07",
-        "F-11",
-        "R-002",
-        "R-003",
-        "R-004",
-        "R-005",
-        "R-006",
-        "R-007",
-        "R-012"
+        "F-08",
+        "R-009",
+        "N-01",
+        "N-07"
       ],
       "provides": [
         "C3"
       ],
-      "depends_on": [
-        "M1"
-      ],
+      "depends_on": [],
       "data": [
-        "D1",
-        "D2",
-        "D3"
+        "D1"
       ]
     },
     {
-      "code": "M3",
-      "name": "页面骨架与导航模块",
-      "responsibility": "提供收支明细、账目编辑、月度统计三个页面与常驻导航入口（一步到达、当前页高亮），实现随视口自适应的响应式布局（360px 与 1280px 无关键内容横向溢出），并承载空数据引导与“无匹配账目”提示的展示位置。",
+      "code": "M4",
+      "name": "明细列表与筛选",
+      "responsibility": "按日期倒序展示账目，支持按月份、分类、收支类型组合筛选与清除，组合筛选仅显示同时满足全部条件的账目；提供单条账目的编辑入口与删除入口（删除前二次确认），并承载回收站面板的入口与空数据/无匹配引导。",
       "sources": [
-        "F-01",
+        "F-04",
+        "F-05",
         "F-09",
-        "R-001",
+        "R-004",
+        "R-005",
         "R-008",
-        "R-010"
+        "R-012"
       ],
       "provides": [
         "C4"
       ],
       "depends_on": [
-        "M2"
+        "M1",
+        "M3"
       ],
-      "data": []
+      "data": [
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "code": "M5",
+      "name": "删除确认与回收站",
+      "responsibility": "处理删除的二次确认：取消则账目保留、条数与统计不变；确认后从明细移除、不计入统计并移入回收站（附删除时间）；回收站面板列出已删除账目，支持恢复（回到明细并重新计入统计）与永久清除（再次确认后不可恢复）。不新增第四个页面，不做定期自动清理。",
+      "sources": [
+        "F-05",
+        "F-11",
+        "R-005",
+        "R-012",
+        "X-08"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "data": [
+        "D1"
+      ]
+    },
+    {
+      "code": "M6",
+      "name": "月度统计与分类占比",
+      "responsibility": "默认统计当前自然月，计算总收入、总支出与结余（结余＝总收入−总支出），当月无账目时三项显示 0.00；按分类汇总当月支出，以文字百分比展示各分类金额及占比（该分类支出÷当月总支出×100%，各分类独立四舍五入保留两位小数、不强制凑整），当月无支出时显示“当月暂无支出”且无除零错误；不做图表、跨月趋势或自定义区间。",
+      "sources": [
+        "F-06",
+        "F-07",
+        "R-006",
+        "Q-02",
+        "X-02",
+        "X-03"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M1",
+        "M3"
+      ],
+      "data": [
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "code": "M7",
+      "name": "备份导出与导入恢复",
+      "responsibility": "在明细页工具栏提供“导出备份”与“导入备份”：导出把全部账目与回收站记录写成含 version、exportedAt、records、trash 四项的 JSON 文件，文件名含日期（account-backup-YYYY-MM-DD.json）；导入选择文件后二次确认并提示“将整体覆盖当前数据”，确认后整体覆盖本地账目与回收站并重新加载页面；解析失败、结构校验不通过或 version 无法识别时提示错误且不改动现有数据。不做自动备份、加密、合并去重。",
+      "sources": [
+        "F-10",
+        "R-011",
+        "N-03",
+        "X-06",
+        "X-07"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "data": [
+        "D1",
+        "D3"
+      ]
     }
   ],
   "interfaces": [
@@ -89,263 +167,532 @@
       "code": "C1",
       "provider": "M1",
       "consumers": [
-        "M2"
+        "M2",
+        "M4",
+        "M6"
       ],
-      "inputs": [],
-      "outputs": [
+      "inputs": [
         {
-          "name": "records",
-          "type": "array",
-          "required": true,
-          "description": "账目列表，每条含 id、date、type、amount、category、note"
-        },
-        {
-          "name": "trash",
-          "type": "array",
-          "required": true,
-          "description": "回收站记录列表，字段与账目一致并附 deletedAt"
-        },
-        {
-          "name": "version",
+          "name": "route",
           "type": "string",
           "required": true,
-          "description": "本地数据结构版本号，读取旧版本时做兼容处理"
+          "description": "目标页面标识：detail（收支明细）/edit（账目编辑）/stats（月度统计）"
+        },
+        {
+          "name": "edit_target_id",
+          "type": "string",
+          "required": false,
+          "description": "进入编辑页时携带的账目 id，缺省表示新增"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "active_route",
+          "type": "string",
+          "required": true,
+          "description": "当前激活页面标识，用于导航高亮"
+        },
+        {
+          "name": "viewport_class",
+          "type": "string",
+          "required": true,
+          "description": "响应式布局档位（mobile/desktop），供各页适配"
         }
       ],
       "errors": [
-        "storage_unavailable",
-        "parse_failed"
+        "unknown_route"
       ]
     },
     {
       "code": "C2",
-      "provider": "M1",
+      "provider": "M2",
       "consumers": [
-        "M2"
+        "M1",
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "mode",
+          "type": "string",
+          "required": true,
+          "description": "表单模式：create（新增）/edit（编辑）"
+        },
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": false,
+          "description": "编辑模式下的账目 id"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "日期，YYYY-MM-DD"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "收支类型，固定为 income 或 expense"
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "required": true,
+          "description": "金额，人民币元，必须大于零"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "分类，取自预设只读字典"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "required": false,
+          "description": "备注"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "saved",
+          "type": "boolean",
+          "required": true,
+          "description": "是否保存成功"
+        },
+        {
+          "name": "record",
+          "type": "object",
+          "required": false,
+          "description": "保存成功后的账目对象（含 id）"
+        },
+        {
+          "name": "field_errors",
+          "type": "object",
+          "required": false,
+          "description": "字段级错误，如 amount 的提示文案"
+        }
+      ],
+      "errors": [
+        "required_missing",
+        "amount_not_positive",
+        "amount_not_number",
+        "category_not_in_dict"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M3",
+      "consumers": [
+        "M2",
+        "M4",
+        "M5",
+        "M6",
+        "M7"
+      ],
+      "inputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": false,
+          "description": "待写入的账目列表"
+        },
+        {
+          "name": "trash",
+          "type": "array",
+          "required": false,
+          "description": "待写入的回收站列表"
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "required": false,
+          "description": "数据结构版本号"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "读取到的账目列表"
+        },
+        {
+          "name": "trash",
+          "type": "array",
+          "required": true,
+          "description": "读取到的回收站列表"
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "required": true,
+          "description": "当前数据结构版本号"
+        },
+        {
+          "name": "migrated",
+          "type": "boolean",
+          "required": true,
+          "description": "是否发生旧版本兼容迁移"
+        }
+      ],
+      "errors": [
+        "storage_unavailable",
+        "corrupted_data"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M4",
+      "consumers": [
+        "M1"
       ],
       "inputs": [
         {
           "name": "records",
           "type": "array",
           "required": true,
-          "description": "待持久化的账目列表"
+          "description": "全量账目"
+        },
+        {
+          "name": "filter_month",
+          "type": "string",
+          "required": false,
+          "description": "月份筛选，YYYY-MM"
+        },
+        {
+          "name": "filter_category",
+          "type": "string",
+          "required": false,
+          "description": "分类筛选"
+        },
+        {
+          "name": "filter_type",
+          "type": "string",
+          "required": false,
+          "description": "收支类型筛选"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "visible_records",
+          "type": "array",
+          "required": true,
+          "description": "按日期倒序、满足全部筛选条件的账目"
+        },
+        {
+          "name": "empty_state",
+          "type": "string",
+          "required": true,
+          "description": "空态标识：no_data（无任何账目）/no_match（无匹配账目）/none"
+        },
+        {
+          "name": "delete_request",
+          "type": "object",
+          "required": false,
+          "description": "用户点击删除的账目 id，交由 M5 二次确认"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C5",
+      "provider": "M5",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "record_id",
+          "type": "string",
+          "required": true,
+          "description": "待删除或待恢复/清除的账目 id"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "操作：delete / restore / purge"
+        },
+        {
+          "name": "confirmed",
+          "type": "boolean",
+          "required": true,
+          "description": "二次确认结果"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "array",
+          "required": true,
+          "description": "操作后的账目列表"
         },
         {
           "name": "trash",
           "type": "array",
           "required": true,
-          "description": "待持久化的回收站列表"
+          "description": "操作后的回收站列表"
         },
         {
-          "name": "backup_file",
-          "type": "object",
-          "required": true,
-          "description": "导入时选中的备份文件内容，含 version、exportedAt、records、trash"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "success",
+          "name": "changed",
           "type": "boolean",
           "required": true,
-          "description": "写入或导入是否成功"
-        },
-        {
-          "name": "backup_json",
-          "type": "object",
-          "required": true,
-          "description": "导出生成的备份对象，含 version、exportedAt、records、trash"
-        },
-        {
-          "name": "file_name",
-          "type": "string",
-          "required": true,
-          "description": "导出文件名 account-backup-YYYY-MM-DD.json"
+          "description": "数据是否发生变化"
         }
       ],
       "errors": [
-        "invalid_structure",
-        "unknown_version",
-        "file_too_large",
-        "quota_exceeded"
+        "record_not_found",
+        "not_confirmed"
       ]
     },
     {
-      "code": "C3",
-      "provider": "M2",
+      "code": "C6",
+      "provider": "M6",
       "consumers": [
-        "M3"
+        "M1"
       ],
       "inputs": [
         {
-          "name": "record_input",
-          "type": "object",
+          "name": "records",
+          "type": "array",
           "required": true,
-          "description": "表单提交的五字段：date、type、amount、category、note"
-        },
-        {
-          "name": "record_id",
-          "type": "string",
-          "required": true,
-          "description": "编辑、删除、恢复、永久清除的目标账目 id"
-        },
-        {
-          "name": "filter",
-          "type": "object",
-          "required": true,
-          "description": "筛选条件：month、category、type，均可为空表示不限制"
+          "description": "全量账目"
         },
         {
           "name": "month",
           "type": "string",
           "required": true,
-          "description": "统计目标自然月，默认当前月"
+          "description": "统计月份，默认当前自然月，YYYY-MM"
         }
       ],
       "outputs": [
         {
-          "name": "validation_result",
-          "type": "object",
+          "name": "total_income",
+          "type": "number",
           "required": true,
-          "description": "校验结果，含 valid 与金额错误提示文案"
+          "description": "当月总收入，两位小数"
         },
         {
-          "name": "record_list",
+          "name": "total_expense",
+          "type": "number",
+          "required": true,
+          "description": "当月总支出，两位小数"
+        },
+        {
+          "name": "balance",
+          "type": "number",
+          "required": true,
+          "description": "结余＝总收入−总支出，两位小数"
+        },
+        {
+          "name": "category_shares",
           "type": "array",
           "required": true,
-          "description": "按日期倒序且满足筛选条件的账目列表"
+          "description": "各支出分类的金额与文字百分比（独立四舍五入两位小数）"
         },
         {
-          "name": "trash_list",
-          "type": "array",
-          "required": true,
-          "description": "回收站账目列表"
-        },
-        {
-          "name": "monthly_summary",
-          "type": "object",
-          "required": true,
-          "description": "当月总收入、总支出、结余，无数据时为 0.00"
-        },
-        {
-          "name": "category_breakdown",
-          "type": "array",
-          "required": true,
-          "description": "各分类金额与文字百分比，无支出时返回空并标记暂无支出"
-        },
-        {
-          "name": "category_options",
-          "type": "object",
-          "required": true,
-          "description": "预设只读分类字典，按收入与支出分组"
-        }
-      ],
-      "errors": [
-        "invalid_amount",
-        "required_field_missing",
-        "record_not_found"
-      ]
-    },
-    {
-      "code": "C4",
-      "provider": "M3",
-      "consumers": [
-        "M2"
-      ],
-      "inputs": [
-        {
-          "name": "page",
-          "type": "string",
-          "required": true,
-          "description": "当前页面标识：明细、编辑、统计"
-        },
-        {
-          "name": "empty_state",
+          "name": "no_expense",
           "type": "boolean",
           "required": true,
-          "description": "是否处于无任何账目的空数据状态"
-        },
-        {
-          "name": "no_match",
-          "type": "boolean",
-          "required": true,
-          "description": "筛选是否无匹配结果"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "navigate_to",
-          "type": "string",
-          "required": true,
-          "description": "用户点击导航或“新增账目”入口后要到达的页面"
-        },
-        {
-          "name": "active_page",
-          "type": "string",
-          "required": true,
-          "description": "当前高亮页面标识"
+          "description": "当月无支出时为 true，展示“当月暂无支出”"
         }
       ],
       "errors": []
+    },
+    {
+      "code": "C7",
+      "provider": "M7",
+      "consumers": [
+        "M4"
+      ],
+      "inputs": [
+        {
+          "name": "file",
+          "type": "object",
+          "required": false,
+          "description": "导入时选择的备份文件"
+        },
+        {
+          "name": "confirmed",
+          "type": "boolean",
+          "required": false,
+          "description": "导入覆盖的二次确认结果"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "export_payload",
+          "type": "object",
+          "required": false,
+          "description": "导出内容：version、exportedAt、records、trash"
+        },
+        {
+          "name": "file_name",
+          "type": "string",
+          "required": false,
+          "description": "导出文件名 account-backup-YYYY-MM-DD.json"
+        },
+        {
+          "name": "import_success",
+          "type": "boolean",
+          "required": false,
+          "description": "导入是否成功并已整体覆盖"
+        },
+        {
+          "name": "reload_required",
+          "type": "boolean",
+          "required": false,
+          "description": "导入成功后需重新加载页面"
+        }
+      ],
+      "errors": [
+        "parse_failed",
+        "schema_invalid",
+        "version_unsupported",
+        "file_too_large",
+        "not_confirmed"
+      ]
     }
   ],
   "data": [
     {
       "name": "D1",
-      "description": "账目记录：id、date（YYYY-MM-DD）、type（收入/支出）、amount（人民币元，两位小数）、category（预设清单内）、note；单条序列化不超过 300 字节。"
+      "description": "本地存储结构：localStorage 中保存 {version, records, trash}；records 为账目数组，trash 为回收站数组（字段与账目一致并附 deletedAt）；读取旧版本时做兼容迁移。",
+      "fields": [
+        {
+          "name": "version",
+          "type": "integer",
+          "description": "数据结构版本号"
+        },
+        {
+          "name": "records",
+          "type": "array",
+          "description": "账目列表"
+        },
+        {
+          "name": "trash",
+          "type": "array",
+          "description": "回收站列表"
+        }
+      ]
     },
     {
       "name": "D2",
-      "description": "回收站记录：字段与账目一致并附 deletedAt（删除时间），与账目同库存储并计入容量。"
+      "description": "账目对象字段（回收站记录字段一致并附 deletedAt）。",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "账目唯一标识"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "description": "日期 YYYY-MM-DD"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "description": "income 或 expense"
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "description": "金额，人民币元，大于零"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "description": "分类，取自预设只读字典"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "description": "备注"
+        },
+        {
+          "name": "deletedAt",
+          "type": "string",
+          "description": "仅回收站记录：删除时间"
+        }
+      ]
     },
     {
       "name": "D3",
-      "description": "预设只读分类字典：收入为工资、奖金、其他收入；支出为餐饮、交通、购物、居住、娱乐、医疗、其他支出（Q-01 待确认项）。"
+      "description": "备份文件结构（JSON，单文件不超过 5MB）。",
+      "fields": [
+        {
+          "name": "version",
+          "type": "integer",
+          "description": "备份数据结构版本"
+        },
+        {
+          "name": "exportedAt",
+          "type": "string",
+          "description": "导出时间"
+        },
+        {
+          "name": "records",
+          "type": "array",
+          "description": "全部账目"
+        },
+        {
+          "name": "trash",
+          "type": "array",
+          "description": "全部回收站记录"
+        }
+      ]
+    },
+    {
+      "name": "D4",
+      "description": "预设只读分类字典（Q-01 待确认项，调整仅改字典、不改筛选与统计结构）。",
+      "fields": [
+        {
+          "name": "income_categories",
+          "type": "array",
+          "description": "工资、奖金、其他收入"
+        },
+        {
+          "name": "expense_categories",
+          "type": "array",
+          "description": "餐饮、交通、购物、居住、娱乐、医疗、其他支出"
+        }
+      ]
     }
   ],
   "decisions": [
     {
       "id": "DEC-1",
-      "text": "采用纯前端静态站点，数据仅存 localStorage，不发起网络请求（A-001、N-05）。"
+      "text": "采用纯前端单页小工具形态，三页面由 M1 统一装配与切换，各功能模块在同一交付内协作，不引入后端与网络请求（A-001、N-05）。"
     },
     {
       "id": "DEC-2",
-      "text": "新增与编辑共用账目编辑页表单，保存前做必填与金额大于零校验（A-004、F-03）。"
+      "text": "删除采用二次确认后移入回收站的可恢复机制，回收站以明细页面板形式存在，不新增第四个页面（R-012、A-013、X-08）。"
     },
     {
       "id": "DEC-3",
-      "text": "删除采用二次确认后移入回收站，永久清除需再次确认（A-013、F-05、F-11）。"
+      "text": "备份为手动触发的 JSON 导出/导入，导入整体覆盖并二次确认，不做合并去重、自动备份与加密（R-011、A-012、X-06、X-07）。"
     },
     {
       "id": "DEC-4",
-      "text": "备份为 JSON 文件，含 version、exportedAt、records、trash 四项，导入二次确认后整体覆盖并重新加载（A-012、F-10）。"
+      "text": "分类占比各分类独立四舍五入保留两位小数、不强制凑整，接受合计 99.99%~100.01% 的显示误差（Q-02、A-011）。"
     },
     {
       "id": "DEC-5",
-      "text": "分类占比按各分类独立四舍五入保留两位小数、不强制凑整，合计允许 99.99%~100.01%（A-011、F-07）。"
-    },
-    {
-      "id": "DEC-6",
-      "text": "金额以人民币元展示两位小数并四舍五入（A-006、N-08）。"
-    },
-    {
-      "id": "DEC-7",
-      "text": "统计页默认统计当前自然月，不提供跨月趋势与自定义区间（A-003）。"
-    },
-    {
-      "id": "DEC-8",
-      "text": "收支类型固定为收入与支出，分类清单由预设字典提供，用户不可编辑（A-002、A-009）。"
+      "text": "本地数据结构带 version 字段，读取旧版本数据做兼容迁移而非丢弃（N-07）。"
     }
   ],
   "contingencies": [
     {
       "code": "Q-01",
-      "plan": "预设分类清单按 F-02 所列固化在分类字典 D3 中；若后续调整，仅改字典内容，筛选与统计结构不变。"
+      "plan": "预设分类清单按 SPEC 所列固化在分类字典 D4 中；若后续确认调整，仅改字典内容，筛选与统计结构不变，不影响 M4/M6 接口。"
     },
     {
       "code": "Q-02",
-      "plan": "占比按各分类独立四舍五入两位小数展示，不强制凑整；验收以合计落在 99.99%~100.01% 区间为通过，若需改为最大余数法凑整，仅调整占比计算函数。"
+      "plan": "占比按各分类独立四舍五入两位小数实现；若后续确认改为最大余数法等凑整口径，仅调整 M6 内部计算，C6 输出字段不变。"
     }
   ],
-  "appendix": "模块依赖方向：M3（页面骨架）依赖 M2（业务与校验），M2 依赖 M1（本地存储与数据模型），无环。接口 C1/C2 由 M1 提供、M2 调用；C3 由 M2 提供、M3 调用；C4 由 M3 提供、M2 调用以完成导航与空数据引导跳转。浏览器兼容范围（N-04、X-11）属边界说明，不在模块职责与接口字段中实现。"
+  "appendix": "需求覆盖：F-01→M1；F-02/F-03→M2；F-04/F-05/F-09→M4；F-05/F-11→M5；F-06/F-07→M6；F-08→M3；F-10→M7。排除项核对：X-01 分类只读（M2 仅从字典选择，无管理能力）；X-02/X-03 统计仅文字百分比、仅当前自然月（M6 无图表与区间）；X-04 收支类型固定两项（M2 无转账借贷字段）；X-05 无账号与云同步（M3 仅 localStorage）；X-06/X-07 备份仅手动、整体覆盖（M7）；X-08 无自动清理（M5）；X-09 无搜索/批量/手势（各模块均未提供）；X-10 仅响应式网页（M1）；X-11 兼容范围见 N-04。依赖方向：M1←M2/M4/M6，M3←M2/M4/M5/M6/M7，无环。"
 }
