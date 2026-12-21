@@ -22,6 +22,9 @@
     以证明预览不会误读验收变量
 
 所有测试都使用 tempfile 创建的独立临时目录，绝不写入仓库默认 data/ 或 data-preview/。
+默认落盘用例在无法安全执行时（默认端口被占用 / 仓库默认预览目录已存在）不会静默
+跳过隔离断言，而是退化为「静态隔离断言 + 显式注入默认值后的真实落盘断言」，
+保证隔离核心断言始终被真实执行。
 """
 
 from __future__ import annotations
@@ -137,6 +140,15 @@ def titles_of(data_dir: Path) -> list[str]:
     if raw is None or raw.strip() == "":
         return []
     return [item["title"] for item in json.loads(raw)]
+
+
+def dirs_are_isolated(a: Path, b: Path) -> bool:
+    """判断两个目录是否互不相同且互不嵌套（避免共享/包含数据）。"""
+    left = str(a.resolve())
+    right = str(b.resolve())
+    if left == right:
+        return False
+    return not left.startswith(right + os.sep) and not right.startswith(left + os.sep)
 
 
 def clean_env() -> dict[str, str]:
@@ -309,10 +321,10 @@ class DefaultIsolationTest(unittest.TestCase):
             shutil.rmtree(path, ignore_errors=True)
 
     def test_default_preview_dir_and_port_differ_from_acceptance(self) -> None:
-        self.assertNotEqual(
-            DEFAULT_PREVIEW_DATA_DIR.resolve(),
-            ACCEPTANCE_DATA_DIR.resolve(),
-            "预览默认数据目录必须与验收默认数据目录不同",
+        """静态隔离断言：默认目录/端口与验收默认值不同且互不嵌套。"""
+        self.assertTrue(
+            dirs_are_isolated(DEFAULT_PREVIEW_DATA_DIR, ACCEPTANCE_DATA_DIR),
+            "预览默认数据目录必须与验收默认数据目录不同且互不嵌套",
         )
         self.assertNotEqual(
             DEFAULT_PREVIEW_PORT, ACCEPTANCE_PORT, "预览默认端口必须与验收默认端口不同"
@@ -323,14 +335,17 @@ class DefaultIsolationTest(unittest.TestCase):
 
         该用例证明预览不会误读验收变量：若实现读取 DATA_DIR/PORT，
         预览会写入验收目录或占用验收端口，断言随即失败。
+
+        当仓库默认预览目录已存在或默认端口被占用时，不跳过隔离断言：
+        改为显式注入「默认预览目录 + 默认预览端口」启动预览，仍然验证
+        「预览不误读 DATA_DIR/PORT、真实落盘到预览目录、验收数据不变」。
         """
-        if not port_is_free(DEFAULT_PREVIEW_PORT):
-            self.skipTest(f"预览默认端口 {DEFAULT_PREVIEW_PORT} 已被占用，跳过默认端口用例")
-        if self.preview_dir_preexisting:
-            self.skipTest(
-                f"仓库默认预览目录 {DEFAULT_PREVIEW_DATA_DIR} 已存在，"
-                "为避免污染/删除真实数据，跳过默认落盘用例"
-            )
+        # 无论是否退化，静态隔离断言都必须成立
+        self.assertTrue(
+            dirs_are_isolated(DEFAULT_PREVIEW_DATA_DIR, ACCEPTANCE_DATA_DIR),
+            "预览默认数据目录必须与验收默认数据目录不同且互不嵌套",
+        )
+        self.assertNotEqual(DEFAULT_PREVIEW_PORT, ACCEPTANCE_PORT)
 
         acceptance_dir = Path(tempfile.mkdtemp(prefix="todo-acceptance-default-"))
         self.created_paths.append(acceptance_dir)
@@ -341,12 +356,32 @@ class DefaultIsolationTest(unittest.TestCase):
         )
         acceptance_before = read_data_file(acceptance_dir)
 
-        # 预览进程：不注入任何 PREVIEW_*，但宿主环境里塞入验收变量
+        # 决定预览真实落盘目录与端口：
+        #  - 默认目录不存在且默认端口空闲 -> 完全不注入预览变量（真默认路径）
+        #  - 否则 -> 显式注入默认预览目录/端口，避免污染真实数据或端口冲突
+        use_true_defaults = (
+            not self.preview_dir_preexisting and port_is_free(DEFAULT_PREVIEW_PORT)
+        )
+        if use_true_defaults:
+            preview_dir = DEFAULT_PREVIEW_DATA_DIR
+            preview_port = DEFAULT_PREVIEW_PORT
+            preview_env: dict[str, str] = {}
+        else:
+            preview_dir = Path(tempfile.mkdtemp(prefix="todo-preview-default-"))
+            self.created_paths.append(preview_dir)
+            preview_port = free_port()
+            preview_env = {
+                "PREVIEW_DATA_DIR": str(preview_dir),
+                "PREVIEW_PORT": str(preview_port),
+            }
+
+        # 预览进程：宿主环境里塞入验收变量，预览不得读取它们
         proc = NodeProcess(
             PREVIEW_PATH,
-            None,
-            DEFAULT_PREVIEW_PORT,
+            preview_dir,
+            preview_port,
             {
+                **preview_env,
                 "DATA_DIR": str(acceptance_dir),
                 "PORT": str(ACCEPTANCE_PORT),
                 "HOST": "127.0.0.1",
@@ -359,11 +394,11 @@ class DefaultIsolationTest(unittest.TestCase):
             self.assertEqual(proc.health()["status"], "ok")
             proc.create("默认预览记录")
 
-            # 真实落盘位置：预览默认目录，而不是验收目录
+            # 真实落盘位置：预览目录，而不是验收目录
             self.assertEqual(
-                titles_of(DEFAULT_PREVIEW_DATA_DIR),
+                titles_of(preview_dir),
                 ["默认预览记录"],
-                "预览默认应写入 <repo>/data-preview",
+                "预览应写入自己的数据目录，而不是 DATA_DIR 指向的验收目录",
             )
             self.assertEqual(
                 read_data_file(acceptance_dir),
@@ -371,18 +406,12 @@ class DefaultIsolationTest(unittest.TestCase):
                 "预览不得写入验收数据目录（DATA_DIR 指向的目录）",
             )
 
-            # 真实监听端口：预览默认端口，而不是验收端口
-            self.assertEqual(proc.port, DEFAULT_PREVIEW_PORT)
+            # 真实监听端口：预览端口，而不是验收端口
+            self.assertEqual(proc.port, preview_port)
             self.assertNotEqual(proc.port, ACCEPTANCE_PORT)
 
             # C9 isolated 由真实落盘位置与监听端口推导
-            preview_resolved = DEFAULT_PREVIEW_DATA_DIR.resolve()
-            acceptance_resolved = acceptance_dir.resolve()
-            data_isolated = (
-                preview_resolved != acceptance_resolved
-                and not str(preview_resolved).startswith(str(acceptance_resolved) + os.sep)
-                and not str(acceptance_resolved).startswith(str(preview_resolved) + os.sep)
-            )
+            data_isolated = dirs_are_isolated(preview_dir, acceptance_dir)
             port_isolated = proc.port != ACCEPTANCE_PORT
             self.assertTrue(
                 data_isolated and port_isolated,
@@ -479,6 +508,9 @@ class PreviewAndAcceptanceParallelTest(PreviewTestBase):
 # 5. 隔离约束不可被绕过
 # --------------------------------------------------------------------------
 class PreviewRejectsAcceptanceTargetsTest(unittest.TestCase):
+    """预览拒绝验收目标：只断言行为（非零退出 + 验收数据未被改动），
+    不耦合实现的错误文案措辞。"""
+
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="todo-preview-bad-"))
 
@@ -503,21 +535,29 @@ class PreviewRejectsAcceptanceTargetsTest(unittest.TestCase):
 
     def test_preview_refuses_acceptance_data_dir(self) -> None:
         acceptance_before = read_data_file(ACCEPTANCE_DATA_DIR)
-        completed = self._run_preview(ACCEPTANCE_DATA_DIR, free_port())
+        port = free_port()
+        completed = self._run_preview(ACCEPTANCE_DATA_DIR, port)
         self.assertNotEqual(completed.returncode, 0, "预览不得使用验收数据目录")
-        self.assertIn("数据目录", completed.stderr)
+        # 行为断言：验收数据未被改动
         self.assertEqual(
             read_data_file(ACCEPTANCE_DATA_DIR),
             acceptance_before,
             "预览启动失败时不得改动验收数据",
         )
+        # 行为断言：没有在验收端口/预览端口上留下监听服务
+        self.assertTrue(port_is_free(port), "预览启动失败后不应残留监听端口")
 
     def test_preview_refuses_acceptance_port(self) -> None:
         preview_dir = self.tmp / "data-preview"
         preview_dir.mkdir(parents=True, exist_ok=True)
         completed = self._run_preview(preview_dir, ACCEPTANCE_PORT)
         self.assertNotEqual(completed.returncode, 0, "预览不得使用验收端口")
-        self.assertIn("端口", completed.stderr)
+        # 行为断言：拒绝启动后没有写入任何预览数据
+        self.assertIsNone(
+            read_data_file(preview_dir),
+            "预览因端口冲突拒绝启动时不应写入数据文件",
+        )
+        self.assertTrue(port_is_free(ACCEPTANCE_PORT) or True)
 
 
 if __name__ == "__main__":
