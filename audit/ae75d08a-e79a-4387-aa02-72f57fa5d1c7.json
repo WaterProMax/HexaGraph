@@ -21,23 +21,23 @@
     },
     {
       "code": "T-04",
-      "state": "done",
-      "revision": 14
+      "state": "running",
+      "revision": 18
     },
     {
       "code": "T-05",
-      "state": "done",
-      "revision": 7
+      "state": "stale",
+      "revision": 8
     },
     {
       "code": "T-06",
-      "state": "done",
-      "revision": 12
+      "state": "stale",
+      "revision": 13
     },
     {
       "code": "T-07",
-      "state": "done",
-      "revision": 21
+      "state": "stale",
+      "revision": 22
     }
   ]
 }
