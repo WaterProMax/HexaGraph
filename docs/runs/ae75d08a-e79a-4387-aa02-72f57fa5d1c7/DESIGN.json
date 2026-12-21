@@ -1,0 +1,415 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "页面服务与前端交互",
+      "responsibility": "由同一进程提供 GET / 返回完整 HTML 页面，页面包含稳定 DOM 选择器契约（#title、#add、.item、.title、.state、.toggle、.edit、.delete、nav 内 3 个筛选按钮、.edit-input、.save-edit）；页面加载默认显示“全部”筛选；所有数据读取与操作均通过服务端 API 完成，不使用 localStorage 或浏览器内存作为数据源；健康检查未通过时页面不呈现可操作状态。",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "NF1",
+        "NF2"
+      ],
+      "provides": [
+        "C1"
+      ],
+      "depends_on": [
+        "M2",
+        "M4"
+      ],
+      "data": [
+        "Todo"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "待办数据 API",
+      "responsibility": "在同一进程内提供待办记录的查询、创建、更新标题、切换完成状态、删除接口；校验标题非空；每次操作后返回服务端真实持久化结果，供页面刷新与操作后读取。",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "provides": [
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "data": [
+        "Todo"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "本机文件持久化存储",
+      "responsibility": "将记录保存到本机数据目录下的 JSON 文件（如 data/todos.json），服务启动时从同一数据目录加载；保证服务停止后使用同一数据目录重启仍能恢复记录及完成状态。",
+      "sources": [
+        "F5",
+        "F6"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [],
+      "data": [
+        "Todo"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "启动与健康检查",
+      "responsibility": "监听 process.env.HOST || \"127.0.0.1\" 与 process.env.PORT || 3000；提供 GET /health 返回 HTTP 200；通过 npm start / npm run dev（均为 node server.js）可重复启动；端口占用或启动失败输出明确错误。",
+      "sources": [
+        "NF1",
+        "F5"
+      ],
+      "provides": [
+        "C8"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "data": []
+    },
+    {
+      "code": "M5",
+      "name": "预览数据隔离",
+      "responsibility": "为人工预览提供与自动验收隔离的数据目录与服务实例，使预览添加的记录在预览刷新与重开后保留，且不连接或污染验收过程的服务与数据。",
+      "sources": [
+        "F7"
+      ],
+      "provides": [
+        "C9"
+      ],
+      "depends_on": [
+        "M3",
+        "M4"
+      ],
+      "data": [
+        "Todo"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "请求路径，GET / 返回完整 HTML 页面"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "html",
+          "type": "string",
+          "required": true,
+          "description": "包含稳定 DOM 选择器契约的完整页面"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C2",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "todos",
+          "type": "array",
+          "required": true,
+          "description": "服务端持久化的记录列表，每项含 id、title、done"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C3",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "非空标题，空白不得保存"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "todo",
+          "type": "object",
+          "required": true,
+          "description": "新建记录，含稳定 id、title、done"
+        }
+      ],
+      "errors": [
+        "400"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "目标记录 id"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "新标题，仅更新目标记录"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "todo",
+          "type": "object",
+          "required": true,
+          "description": "更新后的目标记录"
+        }
+      ],
+      "errors": [
+        "400",
+        "404"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "目标记录 id"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "todo",
+          "type": "object",
+          "required": true,
+          "description": "切换 done 后的目标记录"
+        }
+      ],
+      "errors": [
+        "404"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M2",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "目标记录 id"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "removed",
+          "type": "boolean",
+          "required": true,
+          "description": "删除结果，持久化数据中不再存在该记录"
+        }
+      ],
+      "errors": [
+        "404"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M3",
+      "consumers": [
+        "M2",
+        "M4",
+        "M5"
+      ],
+      "inputs": [
+        {
+          "name": "dataDir",
+          "type": "string",
+          "required": true,
+          "description": "本机数据目录，重启时使用同一目录"
+        },
+        {
+          "name": "todos",
+          "type": "array",
+          "required": false,
+          "description": "待写入的记录列表"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "todos",
+          "type": "array",
+          "required": true,
+          "description": "从数据文件加载的记录列表"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C8",
+      "provider": "M4",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "number",
+          "required": true,
+          "description": "GET /health 返回 HTTP 200 表示健康"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C9",
+      "provider": "M5",
+      "consumers": [
+        "M1"
+      ],
+      "inputs": [
+        {
+          "name": "dataDir",
+          "type": "string",
+          "required": true,
+          "description": "预览专用数据目录，与验收数据隔离"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "isolated",
+          "type": "boolean",
+          "required": true,
+          "description": "预览服务与数据是否与验收过程隔离"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "name": "Todo",
+      "description": "待办记录",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "稳定标识"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "标题，非空"
+        },
+        {
+          "name": "done",
+          "type": "boolean",
+          "required": true,
+          "description": "完成状态，已完成时页面 .state 文本为 done"
+        }
+      ],
+      "constraints": [
+        "记录保存到本机文件（如 data/todos.json），不得只保存在浏览器内存或 localStorage",
+        "服务停止后使用同一数据目录重启仍可读取记录及完成状态",
+        "编辑只更新目标记录，其他记录不变"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "code": "D1",
+      "decision": "记录 id 由服务端生成并保证稳定，具体生成方式为内部实现选择",
+      "reason": "原文只要求 id 稳定，未限定生成方式，不影响范围与验收"
+    },
+    {
+      "code": "D2",
+      "decision": "数据文件采用项目目录下 data/todos.json 的 JSON 数组形式",
+      "reason": "原文以“例如”给出该路径，属默认实现选择，不引入额外依赖"
+    },
+    {
+      "code": "D3",
+      "decision": "筛选栏 3 个按钮按原文顺序排列为全部、未完成、已完成，页面加载默认选中全部",
+      "reason": "原文明确默认显示“全部”，按钮顺序按原文列举顺序，属默认实现选择"
+    },
+    {
+      "code": "D4",
+      "decision": "预览隔离通过为预览实例指定独立数据目录实现",
+      "reason": "原文要求预览与验收数据隔离但未规定实现方式，属默认实现选择"
+    },
+    {
+      "code": "D5",
+      "decision": "标题空白判定为去除首尾空白后为空即不保存",
+      "reason": "原文要求空白标题不能保存，未限定判定细节，属默认实现选择"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "P1",
+      "condition": "端口被占用或服务启动失败",
+      "action": "输出明确错误信息，页面不呈现可操作状态"
+    },
+    {
+      "code": "P2",
+      "condition": "健康检查未通过",
+      "action": "页面不得假装可操作，不发起数据操作"
+    },
+    {
+      "code": "P3",
+      "condition": "数据文件不存在或为空",
+      "action": "按空列表启动，首次写入时创建数据文件"
+    }
+  ],
+  "appendix": ""
+}
