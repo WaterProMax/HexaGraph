@@ -6,13 +6,13 @@
   "tasks": [
     {
       "code": "T-01",
-      "state": "verifying",
-      "revision": 17
+      "state": "done",
+      "revision": 18
     },
     {
       "code": "T-02",
-      "state": "pending",
-      "revision": 6
+      "state": "running",
+      "revision": 9
     },
     {
       "code": "T-03",
