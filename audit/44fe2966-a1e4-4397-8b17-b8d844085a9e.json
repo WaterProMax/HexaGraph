@@ -26,8 +26,8 @@
     },
     {
       "code": "T-05",
-      "state": "running",
-      "revision": 21
+      "state": "needs_human",
+      "revision": 22
     },
     {
       "code": "T-06",
