@@ -11,7 +11,7 @@
  *   nav 内 3 个筛选按钮（data-filter = all / active / done）
  *   .item             单条记录容器（data-id 为记录 id）
  *   .title            记录标题文本
- *   .state            记录完成状态文本
+ *   .state            记录完成状态文本（已完成时为 done，未完成时为 active）
  *   .toggle           切换完成状态按钮
  *   .edit             进入编辑按钮
  *   .delete           删除按钮
@@ -24,6 +24,8 @@
  *    不使用 localStorage / sessionStorage / IndexedDB 作为数据源
  *  - 健康检查（/health）未通过时页面不呈现可操作状态；
  *    健康检查通过后若数据加载失败，同样回退为不可操作状态
+ *  - 单次操作失败（如空白标题被服务端拒绝）只提示错误，
+ *    不改变页面就绪状态，页面保持可继续操作
  */
 
 /**
@@ -170,7 +172,8 @@ const PAGE_SCRIPT = `
 
     var stateText = document.createElement('span');
     stateText.className = 'state';
-    stateText.textContent = todo.done ? '已完成' : '未完成';
+    // 规格要求：已完成记录 .state 文本为 done，未完成记录为 active。
+    stateText.textContent = todo.done ? 'done' : 'active';
 
     var toggle = makeButton('toggle', todo.done ? '标记未完成' : '标记完成', 'toggle', function () {
       toggleTodo(todo.id);
@@ -210,8 +213,8 @@ const PAGE_SCRIPT = `
   }
 
   function fail(err) {
-    // 任何读写失败都回退为不可操作状态，避免在服务不可用时继续操作。
-    setReady(false);
+    // 单次操作失败（如空白标题被服务端拒绝）只提示错误，
+    // 不改变就绪状态，页面保持可继续操作。
     setStatus(err && err.message ? err.message : '操作失败', true);
   }
 
@@ -221,6 +224,11 @@ const PAGE_SCRIPT = `
       return Promise.resolve();
     }
     var title = input.value;
+    // 客户端先行拒绝空白标题，避免无意义的请求；页面保持可操作。
+    if (typeof title !== 'string' || title.trim() === '') {
+      setStatus('标题不能为空', true);
+      return Promise.resolve();
+    }
     return request('POST', API_BASE, { title: title }).then(function () {
       input.value = '';
       setStatus('已添加', false);
@@ -229,6 +237,10 @@ const PAGE_SCRIPT = `
   }
 
   function saveEdit(id, title) {
+    if (typeof title !== 'string' || title.trim() === '') {
+      setStatus('标题不能为空', true);
+      return Promise.resolve();
+    }
     return request('PATCH', API_BASE + '/' + encodeURIComponent(id), { title: title }).then(function () {
       state.editingId = null;
       setStatus('已保存', false);
@@ -292,6 +304,7 @@ const PAGE_SCRIPT = `
       setStatus('', false);
       return loadTodos();
     }).catch(function (err) {
+      // 只有健康检查失败（或首次数据加载失败）才回退为不可操作状态。
       setReady(false);
       setStatus('服务不可用：' + (err && err.message ? err.message : '未知错误'), true);
     });
