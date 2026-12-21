@@ -9,37 +9,42 @@
       "sources": [
         "NF1",
         "NF2",
+        "NF3",
         "M1"
       ],
-      "description": "创建 package.json（start/dev 均为 node server.js）与 server.js 骨架，仅用 Node 标准库。",
-      "inputs": [],
+      "description": "创建 package.json（start/dev 均为 node server.js）与 server.js 骨架，监听 HOST/PORT，提供 /health 与 / 占位。",
+      "inputs": [
+        "C1"
+      ],
       "write_set": [
         "package.json",
-        "server.js"
+        "server.js",
+        "tests/scaffold.test.js"
       ],
       "outputs": [
         "package.json",
-        "server.js"
+        "server.js",
+        "tests/scaffold.test.js"
       ],
       "acceptance": [
         {
           "cmd": [
             "node",
             "--test",
-            "tests/test_scaffold.test.js"
+            "tests/scaffold.test.js"
           ],
-          "pass_criteria": "退出码为 0，校验 package.json 脚本与文件存在",
-          "from_criterion": "NF2 项目结构与启动脚本契约"
+          "pass_criteria": "退出码为 0，校验 package.json 脚本与 server.js 存在",
+          "from_criterion": "NF2"
         }
       ],
       "depends_on": [],
-      "points": 2,
+      "points": 3,
       "priority": "P0",
       "role": "coder",
       "budget": {
-        "max_tool_steps": 20,
-        "max_tokens": 800000,
-        "max_seconds": 300
+        "max_tool_steps": 30,
+        "max_tokens": 1500000,
+        "max_seconds": 600
       }
     },
     {
@@ -51,41 +56,44 @@
       "sources": [
         "F4",
         "M3",
-        "C4"
+        "C4",
+        "D3",
+        "P1",
+        "P2"
       ],
-      "description": "实现 data/bookmarks.json 读写，目录不存在时创建，损坏按空集合，单进程串行写。",
+      "description": "实现 data/bookmarks.json 读写：目录不存在时创建，文件缺失或损坏按空集合，单进程串行写。",
       "inputs": [
         "C4"
       ],
       "write_set": [
         "lib/store.js",
-        "tests/test_store.test.js"
+        "tests/store.test.js"
       ],
       "outputs": [
         "lib/store.js",
-        "tests/test_store.test.js"
+        "tests/store.test.js"
       ],
       "acceptance": [
         {
           "cmd": [
             "node",
             "--test",
-            "tests/test_store.test.js"
+            "tests/store.test.js"
           ],
-          "pass_criteria": "退出码为 0，写入后重新读取集合一致",
-          "from_criterion": "F4 重启持久化"
+          "pass_criteria": "退出码为 0，覆盖读写、缺失初始化与损坏容错",
+          "from_criterion": "F4"
         }
       ],
       "depends_on": [
         "T1"
       ],
-      "points": 3,
+      "points": 5,
       "priority": "P0",
       "role": "coder",
       "budget": {
-        "max_tool_steps": 30,
-        "max_tokens": 1200000,
-        "max_seconds": 600
+        "max_tool_steps": 40,
+        "max_tokens": 1500000,
+        "max_seconds": 900
       }
     },
     {
@@ -99,30 +107,33 @@
         "F2",
         "F3",
         "M2",
-        "C3"
+        "C3",
+        "D1",
+        "D2",
+        "D4"
       ],
-      "description": "实现校验（空白标题、非 http/https 拒绝）、添加、标题子串搜索、删除与稳定 id。",
+      "description": "实现校验（标题非空白、URL http/https）、添加、按标题子串搜索、删除与稳定 id 生成。",
       "inputs": [
         "C3",
         "C4"
       ],
       "write_set": [
         "lib/bookmarks.js",
-        "tests/test_bookmarks.test.js"
+        "tests/bookmarks.test.js"
       ],
       "outputs": [
         "lib/bookmarks.js",
-        "tests/test_bookmarks.test.js"
+        "tests/bookmarks.test.js"
       ],
       "acceptance": [
         {
           "cmd": [
             "node",
             "--test",
-            "tests/test_bookmarks.test.js"
+            "tests/bookmarks.test.js"
           ],
-          "pass_criteria": "退出码为 0，覆盖校验、搜索、删除用例",
-          "from_criterion": "F1 添加书签"
+          "pass_criteria": "退出码为 0，覆盖校验拒绝、添加、搜索、删除",
+          "from_criterion": "F1"
         }
       ],
       "depends_on": [
@@ -139,21 +150,22 @@
     },
     {
       "code": "T4",
-      "title": "HTTP 服务与数据 API",
+      "title": "HTTP 服务与数据 API 集成",
       "parent": "",
-      "kind": "impl",
+      "kind": "integration",
       "module": "M1",
       "sources": [
-        "NF3",
         "F1",
         "F2",
         "F3",
         "F4",
+        "NF3",
         "M1",
         "C1",
-        "C2"
+        "C2",
+        "D5"
       ],
-      "description": "监听 HOST/PORT，GET /health 返回 200，GET / 返回 HTML，挂载书签列表/添加/删除 API。",
+      "description": "在 server.js 挂载书签数据 API（列表/添加/删除），/health 返回 200，/ 返回 HTML，校验失败返回 400。",
       "inputs": [
         "C1",
         "C2",
@@ -161,21 +173,21 @@
       ],
       "write_set": [
         "server.js",
-        "tests/test_server.test.js"
+        "tests/api.test.js"
       ],
       "outputs": [
         "server.js",
-        "tests/test_server.test.js"
+        "tests/api.test.js"
       ],
       "acceptance": [
         {
           "cmd": [
             "node",
             "--test",
-            "tests/test_server.test.js"
+            "tests/api.test.js"
           ],
-          "pass_criteria": "退出码为 0，health、页面与 API 行为符合契约",
-          "from_criterion": "NF3 监听地址与 HTTP 端点契约"
+          "pass_criteria": "退出码为 0，覆盖 /health、/、增删查与 400",
+          "from_criterion": "NF3"
         }
       ],
       "depends_on": [
@@ -192,7 +204,7 @@
     },
     {
       "code": "T5",
-      "title": "页面交互与 DOM 契约",
+      "title": "页面 DOM 契约与交互",
       "parent": "",
       "kind": "impl",
       "module": "M4",
@@ -202,9 +214,11 @@
         "F3",
         "F4",
         "NF4",
-        "M4"
+        "M4",
+        "C1",
+        "C2"
       ],
-      "description": "渲染 #title/#url/#add/#search 与 .bookmark/.title/.delete，加载显示全部，搜索即时过滤，操作后读服务端。",
+      "description": "实现 HTML 页面：#title/#url/#add/#search 与 .bookmark/.title/.delete，加载显示全部，搜索即时过滤，操作后从服务端刷新。",
       "inputs": [
         "C1",
         "C2"
@@ -212,22 +226,22 @@
       "write_set": [
         "public/index.html",
         "public/app.js",
-        "tests/test_page.test.js"
+        "tests/page.test.js"
       ],
       "outputs": [
         "public/index.html",
         "public/app.js",
-        "tests/test_page.test.js"
+        "tests/page.test.js"
       ],
       "acceptance": [
         {
           "cmd": [
             "node",
             "--test",
-            "tests/test_page.test.js"
+            "tests/page.test.js"
           ],
-          "pass_criteria": "退出码为 0，页面含稳定选择器与交互逻辑",
-          "from_criterion": "NF4 稳定 DOM 选择器契约"
+          "pass_criteria": "退出码为 0，校验选择器与页面脚本存在",
+          "from_criterion": "NF4"
         }
       ],
       "depends_on": [
@@ -253,29 +267,31 @@
         "F2",
         "F3",
         "F4",
-        "S1",
-        "S2"
-      ],
-      "description": "以隔离数据目录启动服务，覆盖添加、搜索、删除、重启后持久化读取的端到端断言。",
-      "inputs": [
-        "C1",
+        "NF3",
+        "M1",
+        "M4",
         "C2"
       ],
+      "description": "以隔离数据目录启动服务，覆盖添加/搜索/删除与重启后持久化读取的端到端流程。",
+      "inputs": [
+        "C2",
+        "C4"
+      ],
       "write_set": [
-        "tests/test_e2e.test.js"
+        "tests/e2e.test.js"
       ],
       "outputs": [
-        "tests/test_e2e.test.js"
+        "tests/e2e.test.js"
       ],
       "acceptance": [
         {
           "cmd": [
             "node",
             "--test",
-            "tests/test_e2e.test.js"
+            "tests/e2e.test.js"
           ],
-          "pass_criteria": "退出码为 0，覆盖 F1–F4 验收场景",
-          "from_criterion": "F4 重启持久化"
+          "pass_criteria": "退出码为 0，覆盖 S1 与 S2 流程",
+          "from_criterion": "F4"
         }
       ],
       "depends_on": [
@@ -292,6 +308,6 @@
     }
   ],
   "work_packages": [],
-  "notes": "6 个任务串行覆盖 M1–M4；所有断言写入测试文件，用 node --test 执行，无内联脚本与 shell 元字符。",
+  "notes": "按契约先行：脚手架→存储→业务→API→页面→端到端；仅用 node --test 验证，不引入第三方依赖。",
   "capacity": 40
 }
