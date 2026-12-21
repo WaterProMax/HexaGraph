@@ -1,39 +1,40 @@
 {
   "tasks": [
     {
-      "code": "T1",
-      "title": "脚手架与持久化存储",
+      "code": "T-01",
+      "title": "脚手架与接口桩",
       "parent": "",
       "kind": "scaffold",
-      "module": "M3",
+      "module": "M4",
       "sources": [
-        "F5",
-        "F6",
-        "M3",
-        "C7"
+        "NF1",
+        "M4",
+        "C8"
       ],
-      "description": "建立 package.json（start/dev 均为 node server.js）与 data 目录；实现 JSON 文件读写模块，按 dataDir 加载/保存 Todo 列表，文件缺失按空列表。",
+      "description": "建立 package.json（start/dev 均为 node server.js）、server.js 骨架、/health 返回 200、端口占用明确报错，并放置 M1/M2/M3/M5 空桩。",
       "inputs": [
-        "C7"
+        "C8"
       ],
       "write_set": [
         "package.json",
+        "server.js",
         "src/store.js",
-        "data/.gitkeep"
+        "src/api.js",
+        "src/page.js"
       ],
       "outputs": [
         "package.json",
-        "src/store.js"
+        "server.js"
       ],
       "acceptance": [
         {
           "cmd": [
             "node",
             "-e",
-            "require('./src/store.js')"
+            "require('./server.js')"
           ],
-          "pass_criteria": "模块可被加载且无异常退出",
-          "from_criterion": "F6 重启持久化"
+          "pass_criteria": "模块可加载且无语法错误",
+          "from_criterion": "NF1"
         }
       ],
       "depends_on": [],
@@ -47,48 +48,43 @@
       }
     },
     {
-      "code": "T2",
-      "title": "数据 API 与健康检查桩",
+      "code": "T-02",
+      "title": "文件持久化存储实现",
       "parent": "",
-      "kind": "stub",
-      "module": "M2",
+      "kind": "impl",
+      "module": "M3",
       "sources": [
-        "F1",
-        "F2",
-        "F3",
-        "F4",
-        "M2",
-        "M4",
-        "C2",
-        "C3",
-        "C4",
-        "C5",
-        "C6",
-        "C8"
+        "F5",
+        "F6",
+        "M3",
+        "C7"
       ],
-      "description": "在 server.js 中定义 GET /health、GET/POST/PUT/PATCH/DELETE 待办路由骨架，绑定 HOST/PORT，端口占用输出明确错误；处理逻辑暂返回占位。",
+      "description": "实现按 dataDir 读写 data/todos.json 的加载与保存；文件缺失或为空按空列表启动，首次写入创建文件。",
       "inputs": [
         "C7"
       ],
       "write_set": [
-        "server.js"
+        "src/store.js",
+        "tests/test_store.py"
       ],
       "outputs": [
-        "server.js"
+        "src/store.js"
       ],
       "acceptance": [
         {
           "cmd": [
-            "node",
-            "-e",
-            "require('./server.js')"
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_store.py"
           ],
-          "pass_criteria": "服务可启动且路由已注册",
-          "from_criterion": "NF1 稳定性与可启动性"
+          "pass_criteria": "退出码 0，覆盖空目录加载与同目录重载",
+          "from_criterion": "F6"
         }
       ],
       "depends_on": [
-        "T1"
+        "T-01"
       ],
       "points": 3,
       "priority": "P0",
@@ -100,8 +96,67 @@
       }
     },
     {
-      "code": "T3",
-      "title": "页面与前端交互",
+      "code": "T-03",
+      "title": "待办数据 API 实现",
+      "parent": "",
+      "kind": "impl",
+      "module": "M2",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "M2",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "description": "实现查询/创建/改标题/切换/删除接口，标题去空白后为空返回 400，目标不存在返回 404，操作后返回持久化结果。",
+      "inputs": [
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7"
+      ],
+      "write_set": [
+        "src/api.js",
+        "tests/test_api.py"
+      ],
+      "outputs": [
+        "src/api.js"
+      ],
+      "acceptance": [
+        {
+          "cmd": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_api.py"
+          ],
+          "pass_criteria": "退出码 0，覆盖空白标题 400 与增改切删",
+          "from_criterion": "F1"
+        }
+      ],
+      "depends_on": [
+        "T-02"
+      ],
+      "points": 5,
+      "priority": "P0",
+      "role": "coder",
+      "budget": {
+        "max_tool_steps": 40,
+        "max_tokens": 1500000,
+        "max_seconds": 900
+      }
+    },
+    {
+      "code": "T-04",
+      "title": "页面与前端交互实现",
       "parent": "",
       "kind": "impl",
       "module": "M1",
@@ -116,7 +171,7 @@
         "M1",
         "C1"
       ],
-      "description": "GET / 返回完整 HTML，含 #title、#add、.item、.title、.state、.toggle、.edit、.delete、nav 三筛选按钮、.edit-input、.save-edit；默认全部；数据全部走 API，不用 localStorage；健康检查未通过不呈现可操作状态。",
+      "description": "GET / 返回含稳定选择器契约的完整页面，默认全部筛选，所有读写走服务端 API，健康检查未通过不呈现可操作状态。",
       "inputs": [
         "C1",
         "C2",
@@ -127,28 +182,28 @@
         "C8"
       ],
       "write_set": [
+        "src/page.js",
         "server.js",
-        "public/index.html",
-        "public/app.js"
+        "tests/test_page.py"
       ],
       "outputs": [
-        "public/index.html",
-        "public/app.js"
+        "src/page.js"
       ],
       "acceptance": [
         {
           "cmd": [
-            "grep",
+            "python",
+            "-m",
+            "pytest",
             "-q",
-            "id=\"add\"",
-            "public/index.html"
+            "tests/test_page.py"
           ],
-          "pass_criteria": "页面包含稳定 DOM 选择器契约",
-          "from_criterion": "F1 添加待办"
+          "pass_criteria": "退出码 0，页面含全部约定选择器且无 localStorage 数据源",
+          "from_criterion": "F5"
         }
       ],
       "depends_on": [
-        "T2"
+        "T-03"
       ],
       "points": 5,
       "priority": "P0",
@@ -160,61 +215,8 @@
       }
     },
     {
-      "code": "T4",
-      "title": "数据 API 实现",
-      "parent": "",
-      "kind": "impl",
-      "module": "M2",
-      "sources": [
-        "F1",
-        "F2",
-        "F3",
-        "F4",
-        "F5",
-        "M2",
-        "C2",
-        "C3",
-        "C4",
-        "C5",
-        "C6"
-      ],
-      "description": "实现查询、创建（空白标题 400）、更新标题（仅目标记录，400/404）、切换 done（404）、删除（404），每次操作后返回服务端真实持久化结果。",
-      "inputs": [
-        "C7"
-      ],
-      "write_set": [
-        "server.js",
-        "src/api.js"
-      ],
-      "outputs": [
-        "src/api.js"
-      ],
-      "acceptance": [
-        {
-          "cmd": [
-            "node",
-            "-e",
-            "require('./src/api.js')"
-          ],
-          "pass_criteria": "API 模块可加载且导出处理函数",
-          "from_criterion": "F5 刷新从服务端恢复"
-        }
-      ],
-      "depends_on": [
-        "T3"
-      ],
-      "points": 5,
-      "priority": "P0",
-      "role": "coder",
-      "budget": {
-        "max_tool_steps": 40,
-        "max_tokens": 1500000,
-        "max_seconds": 900
-      }
-    },
-    {
-      "code": "T5",
-      "title": "功能与持久化测试",
+      "code": "T-05",
+      "title": "端到端持久化与重启测试",
       "parent": "",
       "kind": "test",
       "module": "M2",
@@ -229,7 +231,7 @@
         "M2",
         "M3"
       ],
-      "description": "编写 pytest 用例：通过真实服务进程与页面控件验证添加、编辑、切换筛选、删除、刷新恢复；停止服务后用同一数据目录重启并新上下文验证恢复。",
+      "description": "以真实服务进程与独立数据目录验证增改切删、刷新读取、停服后同目录重启恢复，断言基于真实持久化结果。",
       "inputs": [
         "C2",
         "C3",
@@ -239,12 +241,10 @@
         "C7"
       ],
       "write_set": [
-        "tests/test_todo.py",
-        "tests/conftest.py"
+        "tests/test_e2e.py"
       ],
       "outputs": [
-        "tests/test_todo.py",
-        "tests/conftest.py"
+        "tests/test_e2e.py"
       ],
       "acceptance": [
         {
@@ -253,14 +253,14 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_todo.py"
+            "tests/test_e2e.py"
           ],
-          "pass_criteria": "退出码为 0 且实际收集并执行测试",
-          "from_criterion": "F1–F6 的验收条件"
+          "pass_criteria": "退出码 0，含重启后仅剩“甲改”且已完成",
+          "from_criterion": "F6"
         }
       ],
       "depends_on": [
-        "T4"
+        "T-04"
       ],
       "points": 5,
       "priority": "P0",
@@ -272,41 +272,42 @@
       }
     },
     {
-      "code": "T6",
-      "title": "预览数据隔离",
+      "code": "T-06",
+      "title": "预览数据隔离实现",
       "parent": "",
-      "kind": "integration",
+      "kind": "impl",
       "module": "M5",
       "sources": [
         "F7",
         "M5",
         "C9"
       ],
-      "description": "为预览实例指定独立数据目录与服务端口，使预览添加记录在刷新与重开后保留，且不连接或污染验收服务与数据。",
+      "description": "提供预览启动入口，使用独立数据目录与独立端口，与验收服务及数据互不连接。",
       "inputs": [
+        "C9",
         "C7",
         "C8"
       ],
       "write_set": [
-        "scripts/preview.js",
+        "src/preview.js",
         "package.json"
       ],
       "outputs": [
-        "scripts/preview.js"
+        "src/preview.js"
       ],
       "acceptance": [
         {
           "cmd": [
             "node",
             "-e",
-            "require('./scripts/preview.js')"
+            "require('./src/preview.js')"
           ],
-          "pass_criteria": "预览脚本可加载且使用独立数据目录",
-          "from_criterion": "F7 人工预览与自动验收隔离"
+          "pass_criteria": "模块可加载且默认数据目录不同于验收目录",
+          "from_criterion": "F7"
         }
       ],
       "depends_on": [
-        "T4"
+        "T-04"
       ],
       "points": 3,
       "priority": "P1",
@@ -318,7 +319,7 @@
       }
     },
     {
-      "code": "T7",
+      "code": "T-07",
       "title": "预览隔离测试",
       "parent": "",
       "kind": "test",
@@ -328,7 +329,7 @@
         "M5",
         "C9"
       ],
-      "description": "编写 pytest 用例：启动预览实例，添加“丙”并刷新、停止重开预览仍保留，且验收数据目录未被写入。",
+      "description": "验证预览实例使用独立数据目录：预览写入不影响验收数据，预览重启后记录保留。",
       "inputs": [
         "C9"
       ],
@@ -347,12 +348,12 @@
             "-q",
             "tests/test_preview.py"
           ],
-          "pass_criteria": "退出码为 0 且实际收集并执行测试",
-          "from_criterion": "F7 的验收条件"
+          "pass_criteria": "退出码 0，预览数据目录与验收目录互不影响",
+          "from_criterion": "F7"
         }
       ],
       "depends_on": [
-        "T6"
+        "T-06"
       ],
       "points": 3,
       "priority": "P1",
@@ -365,6 +366,6 @@
     }
   ],
   "work_packages": [],
-  "notes": "契约先行：存储→API桩→页面→API实现→测试；F1–F6 由 T5 覆盖，F7 由 T7 覆盖；浏览器级验证受工作区限制，测试以真实服务进程与页面控件为准。",
+  "notes": "按契约先行串行化写集；浏览器级断言受执行白名单限制，以真实服务进程与持久化文件验证，页面契约用选择器存在性检查。",
   "capacity": 40
 }
