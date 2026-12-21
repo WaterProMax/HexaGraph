@@ -11,7 +11,7 @@
         "M4",
         "C8"
       ],
-      "description": "建立 package.json（start/dev 均为 node server.js）、server.js 骨架、/health 返回 200、端口占用明确报错，并放置 M1/M2/M3/M5 空桩。",
+      "description": "实现项目脚手架与启动健康检查：根目录 package.json 的 scripts.start 和 scripts.dev 均为 \"node server.js\"（仅使用 Node.js 标准库，无第三方依赖）；根目录 server.js 监听 process.env.HOST || \"127.0.0.1\" 与 process.env.PORT || 3000，GET /health 返回 HTTP 200 （JSON 含 status/ok），默认端口可正常启动，端口被占用时向 stderr 输出明确错误并以非零退出码退出；保留 src/store.js、src/api.js、src/page.js 供后续任务实现。必须新增 tests/test_server.test.js，使用真实启动子进程和 HTTP 请求验证 GET /health 返回 200、默认监听成功、端口占用时明确报错并以非零退出；运行 node --test tests/test_server.test.js 全部通过。",
       "inputs": [
         "C8"
       ],
@@ -20,7 +20,8 @@
         "server.js",
         "src/store.js",
         "src/api.js",
-        "src/page.js"
+        "src/page.js",
+        "tests/test_server.test.js"
       ],
       "outputs": [
         "package.json",
@@ -30,10 +31,10 @@
         {
           "cmd": [
             "node",
-            "-e",
-            "require('./server.js')"
+            "--test",
+            "tests/test_server.test.js"
           ],
-          "pass_criteria": "模块可加载且无语法错误",
+          "pass_criteria": "退出码为 0，真实 node:test 用例验证 GET /health 返回 200、默认监听成功、端口占用时输出明确错误并以非零退出",
           "from_criterion": "NF1"
         }
       ],
