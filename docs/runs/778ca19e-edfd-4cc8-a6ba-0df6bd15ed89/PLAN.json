@@ -13,13 +13,14 @@
         "M1",
         "C1"
       ],
-      "description": "创建 package.json（start/dev 均为 node server.js）与 server.js 骨架，监听 HOST/PORT，GET /health 返回 200。",
+      "description": "创建 package.json（scripts.start 与 scripts.dev 均为 \"node server.js\"）与 server.js 骨架：使用 Node.js 标准库 http 单进程服务，监听 process.env.HOST || \"127.0.0.1\" 与 process.env.PORT || 3000，GET /health 返回 HTTP 200，其余路径返回 404；不引入任何第三方依赖。同时新增 tests/scaffold.test.js（node:test + node:assert），断言：1) package.json 存在且可解析，scripts.start === \"node server.js\" 且 scripts.dev === \"node server.js\"；2) server.js 文件存在；3) 通过 require(\"../server.js\") 的 createServer 在临时端口启动后，GET /health 返回 200。验收命令：node --test tests/scaffold.test.js，退出码为 0。write_set 需包含 tests/scaffold.test.js。",
       "inputs": [
         "C1"
       ],
       "write_set": [
         "package.json",
-        "server.js"
+        "server.js",
+        "tests/scaffold.test.js"
       ],
       "outputs": [
         "package.json",
