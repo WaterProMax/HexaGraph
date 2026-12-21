@@ -16,13 +16,13 @@
     },
     {
       "code": "T-03",
-      "state": "verifying",
-      "revision": 20
+      "state": "done",
+      "revision": 21
     },
     {
       "code": "T-04",
-      "state": "pending",
-      "revision": 2
+      "state": "running",
+      "revision": 5
     },
     {
       "code": "T-05",
@@ -31,8 +31,8 @@
     },
     {
       "code": "T-06",
-      "state": "pending",
-      "revision": 2
+      "state": "running",
+      "revision": 5
     }
   ]
 }
