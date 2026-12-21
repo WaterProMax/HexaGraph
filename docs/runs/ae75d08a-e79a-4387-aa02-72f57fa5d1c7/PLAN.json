@@ -283,7 +283,7 @@
         "M5",
         "C9"
       ],
-      "description": "提供预览启动入口，使用独立数据目录与独立端口，与验收服务及数据互不连接。",
+      "description": "提供真实预览启动入口，使用独立的数据目录和独立监听端口，与验收服务及数据互不连接；预览写入不改动验收数据，预览重启后保留预览自己的记录。必须通过真实行为测试验证上述隔离与持久化，不得仅验证模块加载。",
       "inputs": [
         "C9",
         "C7",
@@ -291,7 +291,8 @@
       ],
       "write_set": [
         "src/preview.js",
-        "package.json"
+        "package.json",
+        "tests/test_preview_isolation.test.js"
       ],
       "outputs": [
         "src/preview.js"
@@ -300,10 +301,10 @@
         {
           "cmd": [
             "node",
-            "-e",
-            "require('./src/preview.js')"
+            "--test",
+            "tests/test_preview_isolation.test.js"
           ],
-          "pass_criteria": "模块可加载且默认数据目录不同于验收目录",
+          "pass_criteria": "退出码 0，验证预览使用独立数据目录与端口、预览写入不影响验收数据且重启后预览记录保留",
           "from_criterion": "F7"
         }
       ],
