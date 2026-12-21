@@ -1,0 +1,349 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "待办记录存储",
+      "responsibility": "在本机数据目录中持久化待办记录（id、title、done），提供读取全部记录、新增、更新标题、切换完成状态、删除的能力；服务重启后从同一数据目录恢复记录。",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6"
+      ],
+      "provides": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5"
+      ],
+      "depends_on": [],
+      "data": [
+        "Todo"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "待办服务端接口",
+      "responsibility": "对外提供待办记录的查询与增删改接口，调用 M1 完成持久化，并返回当前记录集合供页面渲染。",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "provides": [
+        "C6"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "data": [
+        "Todo"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "待办页面",
+      "responsibility": "渲染待办列表与“全部/未完成/已完成”筛选及计数，提供添加、编辑标题、切换完成状态、删除的页面控件；页面加载时从服务端恢复记录。",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "provides": [],
+      "depends_on": [
+        "M2"
+      ],
+      "data": [
+        "Todo"
+      ]
+    },
+    {
+      "code": "M4",
+      "name": "启动与健康检查",
+      "responsibility": "支持可重复本地启动，提供健康检查，健康检查通过后才允许页面交互；使用指定数据目录启动服务。",
+      "sources": [
+        "F6",
+        "NF1"
+      ],
+      "provides": [
+        "C7"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": []
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "todos",
+          "type": "array",
+          "required": true,
+          "description": "当前全部待办记录，每条含 id、title、done"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "待办标题，空白不允许保存"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "todo",
+          "type": "object",
+          "required": true,
+          "description": "新增的待办记录，含 id、title、done"
+        }
+      ],
+      "errors": [
+        "400"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "记录稳定标识"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "新标题"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "todo",
+          "type": "object",
+          "required": true,
+          "description": "更新后的记录，仅该记录标题变化"
+        }
+      ],
+      "errors": [
+        "404"
+      ]
+    },
+    {
+      "code": "C4",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "记录稳定标识"
+        },
+        {
+          "name": "done",
+          "type": "boolean",
+          "required": true,
+          "description": "目标完成状态"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "todo",
+          "type": "object",
+          "required": true,
+          "description": "更新后的记录"
+        }
+      ],
+      "errors": [
+        "404"
+      ]
+    },
+    {
+      "code": "C5",
+      "provider": "M1",
+      "consumers": [
+        "M2"
+      ],
+      "inputs": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "记录稳定标识"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "removed",
+          "type": "boolean",
+          "required": true,
+          "description": "是否已从持久化数据中删除"
+        }
+      ],
+      "errors": [
+        "404"
+      ]
+    },
+    {
+      "code": "C6",
+      "provider": "M2",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "筛选条件：全部/未完成/已完成"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "todos",
+          "type": "array",
+          "required": true,
+          "description": "按筛选返回的记录集合"
+        },
+        {
+          "name": "counts",
+          "type": "object",
+          "required": true,
+          "description": "全部、未完成、已完成的数量"
+        }
+      ],
+      "errors": [
+        "400",
+        "404"
+      ]
+    },
+    {
+      "code": "C7",
+      "provider": "M4",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "healthy",
+          "type": "boolean",
+          "required": true,
+          "description": "健康检查是否通过，通过后才允许交互"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "data": [
+    {
+      "name": "Todo",
+      "description": "待办记录",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "稳定标识"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "标题，空白不允许保存"
+        },
+        {
+          "name": "done",
+          "type": "boolean",
+          "required": true,
+          "description": "完成状态"
+        }
+      ],
+      "constraints": [
+        "记录保存在本机数据目录，服务重启后仍可读取",
+        "删除后列表与持久化数据中都不存在该记录"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "code": "D1",
+      "decision": "列表按记录创建顺序返回",
+      "reason": "原文未限定排序，不影响范围与验收"
+    },
+    {
+      "code": "D2",
+      "decision": "id 由服务端内部生成，页面不感知生成方式",
+      "reason": "原文只要求稳定 id，未限定生成方式"
+    },
+    {
+      "code": "D3",
+      "decision": "筛选与计数由服务端接口按 filter 返回，页面仅渲染",
+      "reason": "原文要求刷新后计数和状态仍正确，服务端返回可保证一致性"
+    },
+    {
+      "code": "D4",
+      "decision": "本机数据目录的具体路径与存储文件格式由实现选择，启动时以参数或配置指定",
+      "reason": "原文只要求同一数据目录重启后数据仍在，未限定格式"
+    },
+    {
+      "code": "D5",
+      "decision": "空白标题校验在服务端与页面均执行，服务端返回 400",
+      "reason": "原文要求空白不能保存且列表数量不变"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "P1",
+      "condition": "若服务启动时数据目录不可写",
+      "action": "健康检查不通过，页面不允许交互，提示启动失败"
+    },
+    {
+      "code": "P2",
+      "condition": "若请求的记录 id 不存在",
+      "action": "返回 404，页面保持当前列表不变"
+    }
+  ],
+  "appendix": ""
+}

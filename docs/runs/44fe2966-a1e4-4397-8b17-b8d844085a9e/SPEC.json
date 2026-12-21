@@ -1,0 +1,175 @@
+{
+  "users": [],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "单用户在本机 Web 待办应用中维护待办记录",
+      "description": "单用户通过 Web 页面添加、编辑、切换完成状态、筛选、删除待办，并在刷新或重启服务后仍能读取之前的记录。"
+    }
+  ],
+  "features": [
+    {
+      "code": "F1",
+      "kind": "功能",
+      "title": "添加待办",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "提供待办记录创建入口，是核心记录产生的前提。",
+      "acceptance": [
+        "输入标题点击“添加”后保存。",
+        "空白标题不能保存，列表数量不变。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F1 添加待办",
+        "验收脚本/1",
+        "验收脚本/2"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F2",
+      "kind": "功能",
+      "title": "编辑标题",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "支持修改已有记录标题，保证记录内容可维护。",
+      "acceptance": [
+        "修改现有记录标题后，列表只显示新标题。",
+        "编辑某条记录时其他记录不变。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F2 编辑标题",
+        "验收脚本/3"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F3",
+      "kind": "功能",
+      "title": "切换完成状态及筛选",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "支持标记完成状态并按状态筛选，是核心使用行为之一。",
+      "acceptance": [
+        "可切换记录 done。",
+        "“全部 / 未完成 / 已完成”三个筛选显示对应内容和数量。",
+        "刷新后计数和状态仍正确。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F3 切换完成状态及筛选",
+        "验收脚本/4"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F4",
+      "kind": "功能",
+      "title": "删除记录",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "支持移除记录，保证列表与持久化数据一致。",
+      "acceptance": [
+        "删除后列表与持久化数据中都不存在该记录。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F4 删除记录",
+        "验收脚本/5"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F5",
+      "kind": "功能",
+      "title": "列表刷新恢复",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "保证浏览器重新加载后从服务端恢复当前记录，体现本机持久化。",
+      "acceptance": [
+        "浏览器重新加载后从服务端恢复当前记录。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F5 列表刷新恢复",
+        "验收脚本/3",
+        "验收脚本/4",
+        "验收脚本/5"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F6",
+      "kind": "功能",
+      "title": "重启持久化",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "保证停止服务后用同一数据目录重启，新的浏览器上下文仍能读取之前的记录，是持久化核心目标。",
+      "acceptance": [
+        "停止服务后用同一数据目录重启，新的浏览器上下文仍能读取之前的记录。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F6 重启持久化",
+        "验收脚本/6"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [],
+  "nonfunc": [
+    {
+      "code": "NF1",
+      "kind": "非功能",
+      "title": "稳定性",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": null,
+      "acceptance": [
+        "可重复本地启动。",
+        "健康检查通过后才允许交互。"
+      ],
+      "manual": [],
+      "sources": [
+        "非功能/NF1 稳定性"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "NF2",
+      "kind": "非功能",
+      "title": "可观测断言",
+      "story": null,
+      "scenario": null,
+      "priority": "P0",
+      "impact": null,
+      "acceptance": [
+        "所有业务断言基于真实页面控件与可见结果。",
+        "不以 HTTP 200 或源码自报代替业务断言。"
+      ],
+      "manual": [],
+      "sources": [
+        "非功能/NF2 可观测断言"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "open_questions": [],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
