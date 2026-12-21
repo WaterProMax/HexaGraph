@@ -265,12 +265,17 @@
         "M1",
         "C1"
       ],
-      "description": "运行全部 node --test 用例，核对无第三方依赖、启动脚本与端点契约一致。",
+      "description": "运行全部 node --test 用例，核对无第三方依赖、启动脚本与端点契约一致。 在 Node.js v24 下使用显式测试文件参数（不使用目录参数），覆盖 scaffold/store/bookmarks/http/e2e/contract 全部 node:test 测试，且无第三方依赖、启动脚本与端点契约一致。",
       "inputs": [
         "C1"
       ],
       "write_set": [
-        "tests/contract.test.js"
+        "tests/contract.test.js",
+        "tests/scaffold.test.js",
+        "tests/store.test.js",
+        "tests/bookmarks.test.js",
+        "tests/http.test.js",
+        "tests/e2e.test.js"
       ],
       "outputs": [
         "tests/contract.test.js"
@@ -280,14 +285,23 @@
           "cmd": [
             "node",
             "--test",
-            "tests"
+            "tests/scaffold.test.js",
+            "tests/store.test.js",
+            "tests/bookmarks.test.js",
+            "tests/http.test.js",
+            "tests/e2e.test.js",
+            "tests/contract.test.js"
           ],
           "pass_criteria": "退出码为 0，全部测试通过",
           "from_criterion": "NF1"
         }
       ],
       "depends_on": [
-        "T-05"
+        "T-05",
+        "T-03",
+        "T-04",
+        "T-01",
+        "T-02"
       ],
       "points": 2,
       "priority": "P1",
