@@ -1,0 +1,281 @@
+{
+  "chapters": [
+    "概述",
+    "模块",
+    "接口",
+    "数据",
+    "决策",
+    "预案",
+    "附录"
+  ],
+  "modules": [
+    {
+      "code": "M1",
+      "name": "书签存储模块",
+      "responsibility": "维护书签集合（id、title、url），提供新增、删除、全量读取能力，并将数据持久化到本机数据目录，保证服务重启后仍可读取。",
+      "sources": [
+        "F1",
+        "F3",
+        "F4"
+      ],
+      "provides": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "depends_on": [],
+      "data": [
+        "Bookmark"
+      ]
+    },
+    {
+      "code": "M2",
+      "name": "书签校验模块",
+      "responsibility": "校验新增书签的标题非空白、URL 为 http/https 合法地址；校验失败时拒绝保存且不改变已有数据。",
+      "sources": [
+        "F1"
+      ],
+      "provides": [
+        "C4"
+      ],
+      "depends_on": [],
+      "data": [
+        "Bookmark"
+      ]
+    },
+    {
+      "code": "M3",
+      "name": "书签 Web 界面与接口模块",
+      "responsibility": "提供添加、列表展示、按标题搜索过滤、删除的 Web 界面与服务端接口；调用校验与存储模块，返回当前书签列表。",
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "provides": [
+        "C5"
+      ],
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "data": [
+        "Bookmark"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "code": "C1",
+      "provider": "M1",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "书签标题，非空白"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": "http/https 书签地址"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bookmark",
+          "type": "object",
+          "required": true,
+          "description": "含 id、title、url 的新增书签记录"
+        }
+      ],
+      "errors": [
+        "400"
+      ]
+    },
+    {
+      "code": "C2",
+      "provider": "M1",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "要删除的书签稳定 id"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "deleted",
+          "type": "boolean",
+          "required": true,
+          "description": "是否已从列表与持久化存储中移除"
+        }
+      ],
+      "errors": [
+        "404"
+      ]
+    },
+    {
+      "code": "C3",
+      "provider": "M1",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "bookmarks",
+          "type": "array",
+          "required": true,
+          "description": "当前全部书签记录（含 id、title、url）"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C4",
+      "provider": "M2",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "待校验标题"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": "待校验 URL"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "valid",
+          "type": "boolean",
+          "required": true,
+          "description": "标题非空白且 URL 为 http/https 时为 true"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "code": "C5",
+      "provider": "M3",
+      "consumers": [
+        "M3"
+      ],
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "新增时的标题；搜索时为标题关键词"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": false,
+          "description": "新增时的 URL"
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "required": false,
+          "description": "删除时的书签 id"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bookmarks",
+          "type": "array",
+          "required": true,
+          "description": "当前应展示的书签列表；搜索时仅含标题命中记录"
+        }
+      ],
+      "errors": [
+        "400",
+        "404"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "Bookmark",
+      "description": "书签记录",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "稳定唯一标识"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "标题，非空白"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": "http/https 地址"
+        }
+      ],
+      "constraints": [
+        "标题与 URL 必填",
+        "URL 仅接受 http/https",
+        "记录持久化于本机数据目录，服务重启后仍可读取"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "code": "D1",
+      "decision": "id 由服务端生成并保持稳定，具体生成方式为内部实现选择",
+      "reason": "原文仅要求稳定 id，未限定生成方式，不影响范围与验收"
+    },
+    {
+      "code": "D2",
+      "decision": "列表按原文示例顺序（添加顺序）返回",
+      "reason": "原文未限定排序，不影响范围与验收"
+    },
+    {
+      "code": "D3",
+      "decision": "搜索为标题关键词即时过滤，大小写与匹配细节采用最简单实现",
+      "reason": "原文仅要求命中显示、不相关隐藏、清空恢复，未限定匹配细节"
+    },
+    {
+      "code": "D4",
+      "decision": "持久化采用本机数据目录内的文件存储，不引入外部数据库或第三方服务",
+      "reason": "原文要求服务端本机持久化与同一数据目录重启可读，未指定存储技术"
+    },
+    {
+      "code": "D5",
+      "decision": "校验失败返回 400 且不改变已有数据；删除不存在 id 返回 404",
+      "reason": "原文要求拒绝保存且列表不变，错误码为默认实现选择"
+    }
+  ],
+  "contingencies": [
+    {
+      "code": "R1",
+      "condition": "数据目录不可写或持久化文件损坏",
+      "action": "拒绝写入并保持内存中已有列表不变，返回错误提示；不引入额外恢复机制",
+      "reason": "原文未规定故障恢复策略，保持最小实现"
+    }
+  ],
+  "appendix": ""
+}

@@ -1,0 +1,102 @@
+{
+  "users": [],
+  "scenarios": [
+    {
+      "code": "S1",
+      "title": "单用户在本机 Web 界面添加、搜索、删除书签，并在服务重启后继续读取剩余书签"
+    }
+  ],
+  "features": [
+    {
+      "code": "F1",
+      "kind": "功能",
+      "title": "添加书签",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "提供书签数据入口，是搜索、删除与持久化的前提。",
+      "acceptance": [
+        "标题和 URL 必填。",
+        "空白标题拒绝保存且列表不变。",
+        "非法 URL（非 http/https）拒绝保存且列表不变。",
+        "输入空标题或 javascript:alert(1) 点击添加后，记录数为 0。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F1 添加书签",
+        "验收脚本/1"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F2",
+      "kind": "功能",
+      "title": "按标题搜索",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "实现按标题快速定位书签的核心使用方式。",
+      "acceptance": [
+        "输入关键词立即过滤。",
+        "命中记录显示，不相关记录隐藏。",
+        "清空搜索恢复全部记录。",
+        "搜索 MDN 时仅 MDN 可见、Example 隐藏；清空搜索恢复 2 条。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F2 按标题搜索",
+        "验收脚本/3"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F3",
+      "kind": "功能",
+      "title": "删除书签",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "保证用户可移除不再需要的书签，并使删除结果持久生效。",
+      "acceptance": [
+        "删除后该记录从列表与持久化存储消失。",
+        "删除 MDN 并刷新后仅剩 Example。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F3 删除书签",
+        "验收脚本/4"
+      ],
+      "out_of_scope": false
+    },
+    {
+      "code": "F4",
+      "kind": "功能",
+      "title": "重启持久化",
+      "story": null,
+      "scenario": "S1",
+      "priority": "P0",
+      "impact": "保证书签在服务重启后仍可读取，是数据可靠性的核心目标。",
+      "acceptance": [
+        "停止服务后使用同一数据目录重启，新的浏览器上下文仍可读取剩余书签。",
+        "停止并重启同一隔离数据目录，在新浏览器上下文打开：Example 仍在，MDN 不存在。"
+      ],
+      "manual": [],
+      "sources": [
+        "功能/F4 重启持久化",
+        "验收脚本/5"
+      ],
+      "out_of_scope": false
+    }
+  ],
+  "out_of_scope": [],
+  "nonfunc": [],
+  "open_questions": [],
+  "review_followup": [],
+  "chapters": [
+    "用户与场景",
+    "功能",
+    "非功能需求",
+    "还没定的问题",
+    "附录"
+  ]
+}
