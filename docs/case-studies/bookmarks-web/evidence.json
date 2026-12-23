@@ -1,0 +1,265 @@
+{
+  "run_id": "778ca19e-edfd-4cc8-a6ba-0df6bd15ed89",
+  "spec_hash": "7133cf574d160d75e151fc203efe5bee3f0b0c0098f63d24a95aff6ada598352",
+  "plan_version": 3,
+  "candidate_digest": "f373f8df00f56fc79294e0967992d46d842ebe08ba4a7567be077ae58af5df3c",
+  "suite_digest": "f5e23267c4e93774ee0eee69a5edf5d6a612ed10f086d9a654180b75707d27c7",
+  "verifier_digest": "a1efbdead9cab20b0eaa47af1c1fbba11ca1eab1533a381bded25a912e97136a",
+  "phases": {
+    "before_restart": {
+      "status": "passed",
+      "phase": "before_restart",
+      "origin": "http://127.0.0.1:54768",
+      "observations": [
+        {
+          "id": "blank-rejected",
+          "actual": 0,
+          "expected": 0,
+          "screenshot": "01-blank-rejected.png",
+          "screenshot_sha256": "114f8c65873abb31176e1fc00a8fb1f4b1743ec94195b7bfad5de699db93a966",
+          "url": "http://127.0.0.1:54768/"
+        },
+        {
+          "id": "invalid-url-rejected",
+          "actual": 0,
+          "expected": 0,
+          "screenshot": "02-invalid-url-rejected.png",
+          "screenshot_sha256": "a4cbeb9448a2c4559c061756998f9095c769d9aeb1a3fa068bc9dd6a220ce4d9",
+          "url": "http://127.0.0.1:54768/"
+        },
+        {
+          "id": "add-mdn",
+          "actual": 1,
+          "expected": 1,
+          "screenshot": "03-add-mdn.png",
+          "screenshot_sha256": "60cd06d5acdade98856f4147f4a23d62e6294cda3b0e3e2cb092f8273fe9e0b5",
+          "url": "http://127.0.0.1:54768/"
+        },
+        {
+          "id": "add-example",
+          "actual": 2,
+          "expected": 2,
+          "screenshot": "04-add-example.png",
+          "screenshot_sha256": "40853adc4b3746e70cb8044a015d63f9e293b70259a6740f984950ece4fb8be3",
+          "url": "http://127.0.0.1:54768/"
+        },
+        {
+          "id": "search-mdn",
+          "actual": 1,
+          "expected": 1,
+          "screenshot": "05-search-mdn.png",
+          "screenshot_sha256": "9214314c017263339b5cfd1b3ec2f6e3a6f68362b1d3f208dcb7cf4d416a351c",
+          "url": "http://127.0.0.1:54768/"
+        },
+        {
+          "id": "search-found",
+          "actual": "MDN",
+          "expected": "MDN",
+          "screenshot": "06-search-found.png",
+          "screenshot_sha256": "9214314c017263339b5cfd1b3ec2f6e3a6f68362b1d3f208dcb7cf4d416a351c",
+          "url": "http://127.0.0.1:54768/"
+        },
+        {
+          "id": "unrelated-hidden",
+          "actual": 0,
+          "expected": true,
+          "screenshot": "07-unrelated-hidden.png",
+          "screenshot_sha256": "9214314c017263339b5cfd1b3ec2f6e3a6f68362b1d3f208dcb7cf4d416a351c",
+          "url": "http://127.0.0.1:54768/"
+        },
+        {
+          "id": "clear-search",
+          "actual": 2,
+          "expected": 2,
+          "screenshot": "08-clear-search.png",
+          "screenshot_sha256": "d7f428f0dfe75f7a72c660fac7faad31d3e147b8146a83e537dab2beff6bd0bd",
+          "url": "http://127.0.0.1:54768/"
+        },
+        {
+          "id": "delete-mdn",
+          "actual": 1,
+          "expected": 1,
+          "screenshot": "09-delete-mdn.png",
+          "screenshot_sha256": "a1271d442019a7c25f073a9856d70a130afa44884e82f46f379f54bbff1a94f4",
+          "url": "http://127.0.0.1:54768/"
+        },
+        {
+          "id": "mdn-absent",
+          "actual": 0,
+          "expected": true,
+          "screenshot": "10-mdn-absent.png",
+          "screenshot_sha256": "a1271d442019a7c25f073a9856d70a130afa44884e82f46f379f54bbff1a94f4",
+          "url": "http://127.0.0.1:54768/"
+        }
+      ],
+      "errors": [],
+      "screenshots": [
+        "01-blank-rejected.png",
+        "02-invalid-url-rejected.png",
+        "03-add-mdn.png",
+        "04-add-example.png",
+        "05-search-mdn.png",
+        "06-search-found.png",
+        "07-unrelated-hidden.png",
+        "08-clear-search.png",
+        "09-delete-mdn.png",
+        "10-mdn-absent.png"
+      ],
+      "duration_ms": 1691,
+      "command": [
+        "node",
+        "<REPO>/frontend/scripts/verify_browser.cjs"
+      ],
+      "exit_code": 0
+    },
+    "after_restart": {
+      "status": "passed",
+      "phase": "after_restart",
+      "origin": "http://127.0.0.1:54782",
+      "observations": [
+        {
+          "id": "persisted",
+          "actual": 1,
+          "expected": 1,
+          "screenshot": "01-persisted.png",
+          "screenshot_sha256": "a1271d442019a7c25f073a9856d70a130afa44884e82f46f379f54bbff1a94f4",
+          "url": "http://127.0.0.1:54782/"
+        },
+        {
+          "id": "persisted-content",
+          "actual": "Example",
+          "expected": "Example",
+          "screenshot": "02-persisted-content.png",
+          "screenshot_sha256": "a1271d442019a7c25f073a9856d70a130afa44884e82f46f379f54bbff1a94f4",
+          "url": "http://127.0.0.1:54782/"
+        },
+        {
+          "id": "deleted-stays-absent",
+          "actual": 0,
+          "expected": true,
+          "screenshot": "03-deleted-stays-absent.png",
+          "screenshot_sha256": "a1271d442019a7c25f073a9856d70a130afa44884e82f46f379f54bbff1a94f4",
+          "url": "http://127.0.0.1:54782/"
+        }
+      ],
+      "errors": [],
+      "screenshots": [
+        "01-persisted.png",
+        "02-persisted-content.png",
+        "03-deleted-stays-absent.png"
+      ],
+      "duration_ms": 372,
+      "command": [
+        "node",
+        "<REPO>/frontend/scripts/verify_browser.cjs"
+      ],
+      "exit_code": 0
+    }
+  },
+  "logs": [
+    {
+      "time": "2026-12-21T12:34:00.162313+00:00",
+      "service": "web",
+      "text": "准备运行环境"
+    },
+    {
+      "time": "2026-12-21T12:34:00.321505+00:00",
+      "service": "web",
+      "text": ""
+    },
+    {
+      "time": "2026-12-21T12:34:00.322157+00:00",
+      "service": "web",
+      "text": "up to date in 110ms"
+    },
+    {
+      "time": "2026-12-21T12:34:00.393616+00:00",
+      "service": "web",
+      "text": ""
+    },
+    {
+      "time": "2026-12-21T12:34:00.394228+00:00",
+      "service": "web",
+      "text": "> bookmarks-app@1.0.0 dev"
+    },
+    {
+      "time": "2026-12-21T12:34:00.394630+00:00",
+      "service": "web",
+      "text": "> node server.js"
+    },
+    {
+      "time": "2026-12-21T12:34:00.395038+00:00",
+      "service": "web",
+      "text": ""
+    },
+    {
+      "time": "2026-12-21T12:34:00.427144+00:00",
+      "service": "web",
+      "text": "Bookmark server listening on http://127.0.0.1:54768"
+    },
+    {
+      "time": "2026-12-21T12:34:00.552030+00:00",
+      "service": "web",
+      "text": "健康检查通过：http://127.0.0.1:54768"
+    },
+    {
+      "time": "2026-12-21T12:34:02.285894+00:00",
+      "service": "web",
+      "text": "准备运行环境"
+    },
+    {
+      "time": "2026-12-21T12:34:02.430986+00:00",
+      "service": "web",
+      "text": ""
+    },
+    {
+      "time": "2026-12-21T12:34:02.431749+00:00",
+      "service": "web",
+      "text": "up to date in 97ms"
+    },
+    {
+      "time": "2026-12-21T12:34:02.504217+00:00",
+      "service": "web",
+      "text": ""
+    },
+    {
+      "time": "2026-12-21T12:34:02.505237+00:00",
+      "service": "web",
+      "text": "> bookmarks-app@1.0.0 dev"
+    },
+    {
+      "time": "2026-12-21T12:34:02.505869+00:00",
+      "service": "web",
+      "text": "> node server.js"
+    },
+    {
+      "time": "2026-12-21T12:34:02.506422+00:00",
+      "service": "web",
+      "text": ""
+    },
+    {
+      "time": "2026-12-21T12:34:02.538026+00:00",
+      "service": "web",
+      "text": "Bookmark server listening on http://127.0.0.1:54782"
+    },
+    {
+      "time": "2026-12-21T12:34:02.660716+00:00",
+      "service": "web",
+      "text": "健康检查通过：http://127.0.0.1:54782"
+    }
+  ],
+  "commands": [
+    {
+      "argv": [
+        "node",
+        "<REPO>/frontend/scripts/verify_browser.cjs"
+      ],
+      "cwd": "<REPO>/data/verification/778ca19e-edfd-4cc8-a6ba-0df6bd15ed89/working/e0da8b05754741ac804c607e6d6cbdb9",
+      "exit_codes": {
+        "before_restart": 0,
+        "after_restart": 0
+      }
+    }
+  ],
+  "conclusion": "passed"
+}

@@ -1,0 +1,354 @@
+{
+  "files": {
+    "evidence.json": "75ef03c23eb44c0333858700abfc7c36fe96e7d855adf6b68dad956a6a4be646",
+    "screenshots/after_restart/01-persisted.png": "51ce7c03633a3bdfb2406b96ab6597e200a8ebb6236e81eabb8d82cc2572f747",
+    "screenshots/after_restart/02-persisted-title.png": "51ce7c03633a3bdfb2406b96ab6597e200a8ebb6236e81eabb8d82cc2572f747",
+    "screenshots/after_restart/03-persisted-done.png": "51ce7c03633a3bdfb2406b96ab6597e200a8ebb6236e81eabb8d82cc2572f747",
+    "screenshots/after_restart/04-deleted-absent.png": "51ce7c03633a3bdfb2406b96ab6597e200a8ebb6236e81eabb8d82cc2572f747",
+    "screenshots/before_restart/01-blank.png": "8ed226ccb86fb5e2e2b51a2e39cf1d61d8f4f6e62c0d33dd521c26662baf9e08",
+    "screenshots/before_restart/02-add-first.png": "fbc6319e61b6071f14463928134afadf00101b893f932bba889bc76fb767f916",
+    "screenshots/before_restart/03-add-second.png": "a61a5c844daf3ebd83b734ee544cf2da4ef3bab0e0686df283a5886e46add08e",
+    "screenshots/before_restart/04-edit.png": "2ef23f789dc46e926b89628cbc8215a82d39904171775db7904ba027bae321e2",
+    "screenshots/before_restart/05-reload-edit.png": "5ecf6a138cf0da819667dabbcabe79aeb61f3265a33c04d154abd9c998fec79f",
+    "screenshots/before_restart/06-old-title-absent.png": "5ecf6a138cf0da819667dabbcabe79aeb61f3265a33c04d154abd9c998fec79f",
+    "screenshots/before_restart/07-other-unchanged.png": "5ecf6a138cf0da819667dabbcabe79aeb61f3265a33c04d154abd9c998fec79f",
+    "screenshots/before_restart/08-toggle.png": "b894122ab470e96795cafa15b3aec228b1668c24baa0c98bca241c9243b57c3d",
+    "screenshots/before_restart/09-filter-all.png": "f3a9d65309a93b9f42efe9b53b968f4fc7833d326962e2c95051a4ae0bbc0d42",
+    "screenshots/before_restart/10-filter-open.png": "a44417160ef18d1e88edbc45ab747db412dad8477fe5ab811710831180e5487e",
+    "screenshots/before_restart/11-filter-open-content.png": "a44417160ef18d1e88edbc45ab747db412dad8477fe5ab811710831180e5487e",
+    "screenshots/before_restart/12-filter-done.png": "f4a6e355bd0eb7b4d23c045e2d1cf4e93b9c1baf333c692182f8cd0644c0cb13",
+    "screenshots/before_restart/13-filter-done-content.png": "f4a6e355bd0eb7b4d23c045e2d1cf4e93b9c1baf333c692182f8cd0644c0cb13",
+    "screenshots/before_restart/14-reload-state.png": "1202676412d172af3deeef5b94a5c9ed68ac5dd421de0305a3268e435a5a2872",
+    "screenshots/before_restart/15-delete-yi.png": "a674422756501244c8f58cbc0ae4c7243ccb9b34c1271e1abcefaeca6e8a8635",
+    "screenshots/before_restart/16-yi-absent.png": "a674422756501244c8f58cbc0ae4c7243ccb9b34c1271e1abcefaeca6e8a8635",
+    "suite.json": "f95da64578d891070d401a5975ef719d61ea457c68c00aee400e3ff9868ad545"
+  },
+  "evidence": {
+    "run_id": "ae75d08a-e79a-4387-aa02-72f57fa5d1c7",
+    "spec_hash": "4598da296a861a71b193dedfe99b4b3962a618b80a469326923686afc499c28d",
+    "plan_version": 4,
+    "candidate_digest": "d939dfaf832683ad12fc16a35cf7765a32f0bf9099eb44e8791fd618b4890b8c",
+    "suite_digest": "f95da64578d891070d401a5975ef719d61ea457c68c00aee400e3ff9868ad545",
+    "verifier_digest": "a1efbdead9cab20b0eaa47af1c1fbba11ca1eab1533a381bded25a912e97136a",
+    "phases": {
+      "before_restart": {
+        "status": "passed",
+        "phase": "before_restart",
+        "origin": "http://127.0.0.1:49788",
+        "observations": [
+          {
+            "id": "blank",
+            "actual": 0,
+            "expected": 0,
+            "screenshot": "01-blank.png",
+            "screenshot_sha256": "8ed226ccb86fb5e2e2b51a2e39cf1d61d8f4f6e62c0d33dd521c26662baf9e08",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "add-first",
+            "actual": 1,
+            "expected": 1,
+            "screenshot": "02-add-first.png",
+            "screenshot_sha256": "fbc6319e61b6071f14463928134afadf00101b893f932bba889bc76fb767f916",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "add-second",
+            "actual": 2,
+            "expected": 2,
+            "screenshot": "03-add-second.png",
+            "screenshot_sha256": "a61a5c844daf3ebd83b734ee544cf2da4ef3bab0e0686df283a5886e46add08e",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "edit",
+            "actual": "甲改",
+            "expected": "甲改",
+            "screenshot": "04-edit.png",
+            "screenshot_sha256": "2ef23f789dc46e926b89628cbc8215a82d39904171775db7904ba027bae321e2",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "reload-edit",
+            "actual": 2,
+            "expected": 2,
+            "screenshot": "05-reload-edit.png",
+            "screenshot_sha256": "5ecf6a138cf0da819667dabbcabe79aeb61f3265a33c04d154abd9c998fec79f",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "old-title-absent",
+            "actual": 0,
+            "expected": true,
+            "screenshot": "06-old-title-absent.png",
+            "screenshot_sha256": "5ecf6a138cf0da819667dabbcabe79aeb61f3265a33c04d154abd9c998fec79f",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "other-unchanged",
+            "actual": "乙",
+            "expected": "乙",
+            "screenshot": "07-other-unchanged.png",
+            "screenshot_sha256": "5ecf6a138cf0da819667dabbcabe79aeb61f3265a33c04d154abd9c998fec79f",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "toggle",
+            "actual": "done",
+            "expected": "done",
+            "screenshot": "08-toggle.png",
+            "screenshot_sha256": "b894122ab470e96795cafa15b3aec228b1668c24baa0c98bca241c9243b57c3d",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "filter-all",
+            "actual": 2,
+            "expected": 2,
+            "screenshot": "09-filter-all.png",
+            "screenshot_sha256": "f3a9d65309a93b9f42efe9b53b968f4fc7833d326962e2c95051a4ae0bbc0d42",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "filter-open",
+            "actual": 1,
+            "expected": 1,
+            "screenshot": "10-filter-open.png",
+            "screenshot_sha256": "a44417160ef18d1e88edbc45ab747db412dad8477fe5ab811710831180e5487e",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "filter-open-content",
+            "actual": "乙",
+            "expected": "乙",
+            "screenshot": "11-filter-open-content.png",
+            "screenshot_sha256": "a44417160ef18d1e88edbc45ab747db412dad8477fe5ab811710831180e5487e",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "filter-done",
+            "actual": 1,
+            "expected": 1,
+            "screenshot": "12-filter-done.png",
+            "screenshot_sha256": "f4a6e355bd0eb7b4d23c045e2d1cf4e93b9c1baf333c692182f8cd0644c0cb13",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "filter-done-content",
+            "actual": "甲改",
+            "expected": "甲改",
+            "screenshot": "13-filter-done-content.png",
+            "screenshot_sha256": "f4a6e355bd0eb7b4d23c045e2d1cf4e93b9c1baf333c692182f8cd0644c0cb13",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "reload-state",
+            "actual": 2,
+            "expected": 2,
+            "screenshot": "14-reload-state.png",
+            "screenshot_sha256": "1202676412d172af3deeef5b94a5c9ed68ac5dd421de0305a3268e435a5a2872",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "delete-yi",
+            "actual": 1,
+            "expected": 1,
+            "screenshot": "15-delete-yi.png",
+            "screenshot_sha256": "a674422756501244c8f58cbc0ae4c7243ccb9b34c1271e1abcefaeca6e8a8635",
+            "url": "http://127.0.0.1:49788/"
+          },
+          {
+            "id": "yi-absent",
+            "actual": 0,
+            "expected": true,
+            "screenshot": "16-yi-absent.png",
+            "screenshot_sha256": "a674422756501244c8f58cbc0ae4c7243ccb9b34c1271e1abcefaeca6e8a8635",
+            "url": "http://127.0.0.1:49788/"
+          }
+        ],
+        "errors": [],
+        "screenshots": [
+          "01-blank.png",
+          "02-add-first.png",
+          "03-add-second.png",
+          "04-edit.png",
+          "05-reload-edit.png",
+          "06-old-title-absent.png",
+          "07-other-unchanged.png",
+          "08-toggle.png",
+          "09-filter-all.png",
+          "10-filter-open.png",
+          "11-filter-open-content.png",
+          "12-filter-done.png",
+          "13-filter-done-content.png",
+          "14-reload-state.png",
+          "15-delete-yi.png",
+          "16-yi-absent.png"
+        ],
+        "duration_ms": 2153,
+        "command": [
+          "node",
+          "<REPO>/frontend/scripts/verify_browser.cjs"
+        ],
+        "exit_code": 0
+      },
+      "after_restart": {
+        "status": "passed",
+        "phase": "after_restart",
+        "origin": "http://127.0.0.1:49800",
+        "observations": [
+          {
+            "id": "persisted",
+            "actual": 1,
+            "expected": 1,
+            "screenshot": "01-persisted.png",
+            "screenshot_sha256": "51ce7c03633a3bdfb2406b96ab6597e200a8ebb6236e81eabb8d82cc2572f747",
+            "url": "http://127.0.0.1:49800/"
+          },
+          {
+            "id": "persisted-title",
+            "actual": "甲改",
+            "expected": "甲改",
+            "screenshot": "02-persisted-title.png",
+            "screenshot_sha256": "51ce7c03633a3bdfb2406b96ab6597e200a8ebb6236e81eabb8d82cc2572f747",
+            "url": "http://127.0.0.1:49800/"
+          },
+          {
+            "id": "persisted-done",
+            "actual": "done",
+            "expected": "done",
+            "screenshot": "03-persisted-done.png",
+            "screenshot_sha256": "51ce7c03633a3bdfb2406b96ab6597e200a8ebb6236e81eabb8d82cc2572f747",
+            "url": "http://127.0.0.1:49800/"
+          },
+          {
+            "id": "deleted-absent",
+            "actual": 0,
+            "expected": true,
+            "screenshot": "04-deleted-absent.png",
+            "screenshot_sha256": "51ce7c03633a3bdfb2406b96ab6597e200a8ebb6236e81eabb8d82cc2572f747",
+            "url": "http://127.0.0.1:49800/"
+          }
+        ],
+        "errors": [],
+        "screenshots": [
+          "01-persisted.png",
+          "02-persisted-title.png",
+          "03-persisted-done.png",
+          "04-deleted-absent.png"
+        ],
+        "duration_ms": 595,
+        "command": [
+          "node",
+          "<REPO>/frontend/scripts/verify_browser.cjs"
+        ],
+        "exit_code": 0
+      }
+    },
+    "logs": [
+      {
+        "time": "2026-12-21T12:00:39.202364+00:00",
+        "service": "web",
+        "text": "准备运行环境"
+      },
+      {
+        "time": "2026-12-21T12:00:39.498313+00:00",
+        "service": "web",
+        "text": ""
+      },
+      {
+        "time": "2026-12-21T12:00:39.498908+00:00",
+        "service": "web",
+        "text": "up to date in 225ms"
+      },
+      {
+        "time": "2026-12-21T12:00:39.568861+00:00",
+        "service": "web",
+        "text": ""
+      },
+      {
+        "time": "2026-12-21T12:00:39.569507+00:00",
+        "service": "web",
+        "text": "> todo-local@0.1.0 dev"
+      },
+      {
+        "time": "2026-12-21T12:00:39.570033+00:00",
+        "service": "web",
+        "text": "> node server.js"
+      },
+      {
+        "time": "2026-12-21T12:00:39.570577+00:00",
+        "service": "web",
+        "text": ""
+      },
+      {
+        "time": "2026-12-21T12:00:39.605383+00:00",
+        "service": "web",
+        "text": "待办服务已启动：http://127.0.0.1:49788/ （健康检查 /health）"
+      },
+      {
+        "time": "2026-12-21T12:00:39.728583+00:00",
+        "service": "web",
+        "text": "健康检查通过：http://127.0.0.1:49788"
+      },
+      {
+        "time": "2026-12-21T12:00:41.991130+00:00",
+        "service": "web",
+        "text": "准备运行环境"
+      },
+      {
+        "time": "2026-12-21T12:00:42.140935+00:00",
+        "service": "web",
+        "text": ""
+      },
+      {
+        "time": "2026-12-21T12:00:42.141816+00:00",
+        "service": "web",
+        "text": "up to date in 99ms"
+      },
+      {
+        "time": "2026-12-21T12:00:42.215878+00:00",
+        "service": "web",
+        "text": ""
+      },
+      {
+        "time": "2026-12-21T12:00:42.216699+00:00",
+        "service": "web",
+        "text": "> todo-local@0.1.0 dev"
+      },
+      {
+        "time": "2026-12-21T12:00:42.217318+00:00",
+        "service": "web",
+        "text": "> node server.js"
+      },
+      {
+        "time": "2026-12-21T12:00:42.217834+00:00",
+        "service": "web",
+        "text": ""
+      },
+      {
+        "time": "2026-12-21T12:00:42.250357+00:00",
+        "service": "web",
+        "text": "待办服务已启动：http://127.0.0.1:49800/ （健康检查 /health）"
+      },
+      {
+        "time": "2026-12-21T12:00:42.371387+00:00",
+        "service": "web",
+        "text": "健康检查通过：http://127.0.0.1:49800"
+      }
+    ],
+    "commands": [
+      {
+        "argv": [
+          "node",
+          "<REPO>/frontend/scripts/verify_browser.cjs"
+        ],
+        "cwd": "<REPO>/data/verification/ae75d08a-e79a-4387-aa02-72f57fa5d1c7/working/15413fefb7664f36826398b116c426f3",
+        "exit_codes": {
+          "before_restart": 0,
+          "after_restart": 0
+        }
+      }
+    ],
+    "conclusion": "passed"
+  }
+}
