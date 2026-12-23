@@ -55,6 +55,8 @@ class CreateProject(BaseModel):
 
 class CreateRun(BaseModel):
     idea: str
+    review_repair_enabled: bool = False
+    review_budget: dict[str, Any] | None = None
 
 
 class GateResolve(BaseModel):
@@ -269,7 +271,7 @@ async def create_run(project_id: str, body: CreateRun, request: Request) -> dict
     bench = wb(request)
     if project_id not in bench.projects:
         raise HTTPException(404, "project not found")
-    run = bench.create_run(project_id, body.idea)
+    run = bench.create_run(project_id, body.idea, review_repair_enabled=body.review_repair_enabled)
     try:
         started = await bench.start_idea(run)
     except (AgentOutputError, RuntimeError) as exc:
@@ -344,21 +346,22 @@ async def verify_product_route(run_id: str, body: ProductVerifyStart, request: R
     bench = wb(request)
     run = _run(request, run_id)
     try:
-        return await bench.verify_run_product(
+        await bench.verify_run_product(
             run, suite_path=body.suite_path, spec_hash=body.spec_hash,
             output_root=body.output_root,
         )
     except ValidationFailed as exc:
         raise HTTPException(409, str(exc)) from exc
+    # Reading the view re-walks the delivered repository for freshness; keep
+    # that bounded synchronous traversal off the event loop.
+    return await asyncio.to_thread(bench.product_verification_view, run)
 
 
 @router.get("/runs/{run_id}/product-verification")
 async def product_verification_route(run_id: str, request: Request) -> dict[str, Any]:
-    return _run(request, run_id).artifacts.get("product_verification") or {
-        "status": "unrun",
-        "checks": {"build": "unrun", "start": "unrun", "probe": "unrun",
-                   "business": "unrun", "persistence": "unrun", "evidence": "unrun", "cleanup": "unrun"},
-    }
+    bench = wb(request)
+    run = _run(request, run_id)
+    return await asyncio.to_thread(bench.product_verification_view, run)
 
 
 @router.post("/runs/{run_id}/automation/stop")
@@ -990,15 +993,14 @@ def _run(request: Request, run_id: str):
 
 
 def _task_budget_view(run, code: str, task: dict[str, Any]) -> dict[str, Any]:
-    from app.execution.baseline import hash_artifact
+    from app.orchestrator.budget import task_budget_policy
 
-    base = int(task["card"].get("points") or 1) * int((run.limits.get("orchestrator") or {}).get("tokens_per_point") or 1_500_000)
-    plan_hash = hash_artifact(run.artifacts.get("plan") or {})
-    extra = sum(int(item.get("additional_tokens") or 0) for item in run.artifacts.get("task_budget_extensions", [])
-                if item.get("task_code") == code and item.get("plan_hash") == plan_hash)
+    policy = task_budget_policy(run, task)
     return {"task_code": code, "title": task["card"].get("title", ""), "state": task.get("state"),
-            "used": int(task.get("tokens_used") or 0), "base_limit": base,
-            "approved_extra": extra, "effective_limit": base + extra}
+            "used": policy.used, "base_limit": policy.base_limit,
+            "approved_extra": policy.approved_extra, "policy_limit": policy.policy_limit,
+            "authorization_limit": policy.authorization_limit,
+            "effective_limit": policy.effective_limit, "remaining": policy.remaining}
 
 
 def _run_view(run) -> dict[str, Any]:

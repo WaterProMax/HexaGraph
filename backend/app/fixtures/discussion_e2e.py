@@ -324,7 +324,7 @@ def _plan(*, revised: bool, scope: dict[str, Any] | None = None) -> dict[str, An
             "write_set": [TASK_FILES[f"T{index}"][0]], "outputs": [TASK_FILES[f"T{index}"][0]],
             "acceptance": [{
                 "cmd": ["python", "-m", "pytest"],
-                "pass_criteria": "全部通过", "from_criterion": "座位查询及上报",
+                "pass_criteria": "全部通过", "from_criterion": "F-01",
             }],
             "depends_on": dependencies, "points": 2,
             "priority": "P0", "role": "tester" if kind == "test" else "coder",

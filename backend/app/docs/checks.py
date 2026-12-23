@@ -1001,6 +1001,183 @@ def check_task_acceptance(task: TaskCard) -> list[str]:
     return errors
 
 
+def _preflight_command_paths(cmd: list[str]) -> list[str]:
+    paths: list[str] = []
+    skip = {"python", "python3", "node", "nodejs", "npm", "npx", "pnpm", "yarn", "pytest",
+            "-m", "run", "test", "--test", "-q", "-v", "--", "--runInBand"}
+    for raw in cmd:
+        arg = str(raw)
+        if not arg or arg in skip or arg.startswith("-"):
+            continue
+        token = arg.split("::", 1)[0].strip()
+        if not token or token in skip:
+            continue
+        if token.startswith(("./", "../", "/")) or "/" in token or re.search(r"\.[A-Za-z0-9]{1,8}$", token):
+            paths.append(token)
+    return paths
+
+
+def _scan_repo_baseline(root: Any) -> tuple[set[str], set[str], str | None]:
+    """Read a trusted existing baseline without confusing unreadable with empty."""
+    import os
+    from pathlib import Path
+
+    if root is None:
+        # No repository baseline is available yet (for example before a run
+        # worktree exists): declarations are still checked against empty.
+        return set(), set(), None
+    path = Path(root)
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        return set(), set(), None
+    except OSError as exc:
+        return set(), set(), f"无法读取已有仓库基线 {path}: {exc}"
+    if not os.path.isdir(path):
+        return set(), set(), f"已有仓库基线不是可读目录: {path}"
+    existing: set[str] = set()
+    existing_dirs: set[str] = set()
+
+    def walk(directory: Path, prefix: str) -> None:
+        with os.scandir(directory) as iterator:
+            for entry in iterator:
+                if entry.name in {".git", "node_modules"}:
+                    continue
+                rel = f"{prefix}/{entry.name}" if prefix else entry.name
+                if entry.is_dir(follow_symlinks=False):
+                    existing_dirs.add(rel)
+                    walk(Path(entry.path), rel)
+                elif entry.is_file(follow_symlinks=True):
+                    existing.add(rel)
+
+    try:
+        walk(path, "")
+    except OSError as exc:
+        return set(), set(), f"无法读取已有仓库基线 {path}: {exc}"
+    return existing, existing_dirs, None
+
+
+def plan_preflight_diagnostics(graph: TaskGraph, repo_root: Any) -> list[dict[str, Any]]:
+    """Static plan-stage preflight; never executes acceptance commands."""
+    from pathlib import Path
+
+    existing, existing_dirs, baseline_error = _scan_repo_baseline(repo_root)
+    tasks = {task.code: task for task in graph.tasks}
+
+    def ancestors(code: str) -> set[str]:
+        seen: set[str] = set()
+        stack = list((tasks.get(code).depends_on if tasks.get(code) else []) or [])
+        while stack:
+            item = stack.pop()
+            if item in seen or item not in tasks:
+                continue
+            seen.add(item)
+            stack.extend(tasks[item].depends_on)
+        return seen
+
+    def outputs_of(codes: Iterable[str]) -> set[str]:
+        result: set[str] = set()
+        for code in codes:
+            task = tasks.get(code)
+            if task:
+                result.update(str(item).replace("\\", "/").lstrip("./") for item in task.outputs)
+        return result
+
+    findings: list[dict[str, Any]] = []
+    if baseline_error:
+        findings.append({
+            "severity": "error", "code": "plan_baseline_unreadable",
+            "task": "", "command": [], "path": str(repo_root),
+            "reason": baseline_error,
+            "allowed_fix": "确认项目仓库基线可读后重试；不能把暂时不可读的已有仓库当作空仓库跳过路径声明检查",
+        })
+    for task in graph.tasks:
+        own = {str(item).replace("\\", "/").lstrip("./") for item in task.outputs}
+        own_writes = {str(item).replace("\\", "/").lstrip("./") for item in task.write_set}
+        pred_outputs = outputs_of(ancestors(task.code))
+        pred_writes: set[str] = set()
+        for code in ancestors(task.code):
+            pred = tasks.get(code)
+            if pred:
+                pred_writes.update(str(item).replace("\\", "/").lstrip("./") for item in pred.write_set)
+        for item in task.acceptance:
+            command = list(item.cmd)
+            bad = _acceptance_cmd_error(command)
+            if bad:
+                findings.append({
+                    "severity": "error", "code": "acceptance_command_invalid",
+                    "task": task.code, "command": command, "path": "", "reason": bad,
+                    "allowed_fix": "改为白名单内的直接 argv 命令（如 python -m pytest 测试文件 或 node --test 测试文件），不要使用 shell、内联代码或不存在的工具",
+                })
+                continue
+            for raw_path in _preflight_command_paths(command):
+                path = raw_path.replace("\\", "/")
+                if "'" in path or '"' in path:
+                    findings.append({
+                        "severity": "error", "code": "acceptance_command_invalid",
+                        "task": task.code, "command": command, "path": path,
+                        "reason": "参数不能包含引号；命令按 argv 直接执行",
+                        "allowed_fix": "去掉引号并直接传入相对路径参数",
+                    })
+                    continue
+                if path.startswith("/") or ".." in Path(path).parts:
+                    findings.append({
+                        "severity": "error", "code": "invalid_path",
+                        "task": task.code, "command": command, "path": path,
+                        "reason": "验收路径必须是工作目录内的相对路径且不能越界",
+                        "allowed_fix": "改为仓库工作目录内的相对路径（不要使用绝对路径或 ..）",
+                    })
+                    continue
+                clean = path.lstrip("./").rstrip("/")
+                if clean in existing or clean in existing_dirs:
+                    continue
+                def covered(candidates: set[str]) -> bool:
+                    return any(clean == cand or clean.startswith(cand.rstrip("/") + "/")
+                               or cand.startswith(clean.rstrip("/") + "/") for cand in candidates)
+                if covered(own) or covered(own_writes):
+                    continue
+                if covered(pred_outputs) or covered(pred_writes):
+                    continue
+                owners = [
+                    other.code for other in graph.tasks
+                    if covered({str(p).replace("\\", "/").lstrip("./") for p in other.outputs})
+                    or covered({str(p).replace("\\", "/").lstrip("./") for p in other.write_set})
+                ]
+                if not owners:
+                    reason = "仓库中不存在该文件，且没有任何任务承诺产出它"
+                    fix = f"将 {clean} 加入本任务或前置任务的 outputs/write_set，或修改验收命令指向已承诺产出/已存在的文件"
+                else:
+                    reason = (
+                        f"该路径只由 {', '.join(owners)} 声明；它们属于后继或无关任务，"
+                        "不是当前任务的可传递前置（successor/非前置）"
+                    )
+                    fix = f"为本任务添加对 {owners[0]} 的显式 depends_on（形成可传递前置），或把 {clean} 纳入本任务 outputs/write_set"
+                findings.append({
+                    "severity": "error", "code": "missing_plan_output",
+                    "task": task.code, "command": command, "path": clean,
+                    "reason": reason, "allowed_fix": fix,
+                })
+        for path in sorted(own_writes):
+            if not path or any(ch in path for ch in "*?[]"):
+                continue
+            if path.startswith("/") or ".." in Path(path).parts:
+                continue
+            if path in own or path in existing:
+                continue
+            if any(other.outputs and any(
+                str(o).lstrip("./") == path or str(o).lstrip("./").startswith(path.rstrip("/") + "/")
+                for o in other.outputs
+            ) for other in graph.tasks):
+                continue
+            findings.append({
+                "severity": "suggestion", "code": "write_set_without_output",
+                "task": task.code, "command": [], "path": path,
+                "reason": f"写集允许修改 {path}，但没有任务明确承诺产出该文件",
+                "allowed_fix": f"若要生成 {path}，把它加入本任务 outputs；否则缩小 write_set 仅保留实际产出/修改路径",
+            })
+    return findings
+
+
 def check_task_graph(
     graph: TaskGraph,
     spec: SpecDoc,
@@ -1008,6 +1185,7 @@ def check_task_graph(
     capacity: int,
     *,
     extra_sources: Iterable[str] = (),
+    repo_root: Any = None,
 ) -> list[str]:
     errors: list[str] = []
     if not graph.tasks:
@@ -1065,6 +1243,18 @@ def check_task_graph(
     if total > capacity:
         errors.append(f"总点数 {total} 超过容量 {capacity}")
     errors.extend(_write_set_overlap_errors(graph))
+    from app.execution.task_contract import check_graph_contract
+
+    errors.extend(check_graph_contract(graph, spec, design, extra_sources=extra_sources))
+    for finding in plan_preflight_diagnostics(graph, repo_root):
+        if finding.get("severity") != "error":
+            continue
+        prefix = f"{finding['task']} " if finding.get("task") else ""
+        errors.append(
+            f"{prefix}计划预检失败 [{finding['code']}] "
+            f"path={finding['path'] or '-'} cmd={finding['command']}: {finding['reason']}；"
+            f"修复建议：{finding['allowed_fix']}"
+        )
     return errors
 
 

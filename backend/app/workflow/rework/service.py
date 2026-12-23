@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -33,11 +34,15 @@ from app.schemas.rework import (
     ImpactSet,
     ProblemCreate,
     ProblemRecord,
+    ReverifyAuthorizationSubmit,
     ReverifySubmit,
     ReworkDecision,
     ReworkExecution,
     Route,
     RoutePreviewRequest,
+    SingleTaskAuthorizationSubmit,
+    SingleTaskExecutionSubmit,
+    SingleTaskRevokeSubmit,
     TaskBlocker,
     VerificationRecord,
     VerificationSubmit,
@@ -246,7 +251,7 @@ class ReworkService:
 
     async def _authorization_valid(self, run: Any, task_codes: set[str]) -> bool:
         try:
-            await self.bench._require_execution_authorization(run, "execute")
+            await self.bench._require_execution_authorization(run, "execute", task_codes=task_codes or None)
             from app.execution.run_profile import PROFILE_LEGACY, run_execution_profile
 
             if run_execution_profile(run) != PROFILE_LEGACY:
@@ -605,10 +610,19 @@ class ReworkService:
                 )
         from app.workflow.rework.task_revision import current_issue
 
+        revision_options = None
+        if plan.route == "plan_rework" and run.artifacts.get("plan"):
+            from app.workflow.rework.task_revision import revision_options as build_revision_options
+
+            try:
+                revision_options = build_revision_options(self.bench, run, problem)
+            except ValueError:
+                revision_options = None
         return {
             "current_revision_source": bool(problem.task_code and problem.task_code in run.tasks
                                             and current_issue(run, problem, problem.task_code)),
             "plan_changes": changes,
+            "revision_options": revision_options,
             "generation_request": getattr(self.bench, "_rework_decision_queue", None).preview(run.id, problem.problem_id)
                 if getattr(self.bench, "_rework_decision_queue", None) else None,
             "candidate": {
@@ -629,6 +643,9 @@ class ReworkService:
         problem: ProblemRecord,
         plan: Any,
         reason: str = "",
+        *,
+        patches: list[Any] | None = None,
+        selected_gap_tasks: list[str] | None = None,
     ) -> str:
         """Create the CR/candidate that a baseline route must adopt first.
 
@@ -645,6 +662,16 @@ class ReworkService:
             existing = (run.artifacts.get("workflow_candidates") or {}).get(linked) or {}
             if existing.get("status") in {"pending", "adopted"}:
                 return str(existing["candidate_id"])
+            if patches is not None:
+                from app.execution.baseline import hash_artifact
+                from app.workflow.rework.task_revision import TaskRevisionProposal, propose_revision
+
+                result = await propose_revision(self.bench, run, TaskRevisionProposal(
+                    expected_revision=run.revision, expected_plan_hash=hash_artifact(run.artifacts["plan"]),
+                    problem_ids=[problem.problem_id], patches=patches,
+                    selected_gap_tasks=list(selected_gap_tasks or []), reason=description[:4000],
+                ), actor="owner")
+                return result["candidate_id"]
             requests = [task["revision_request"] for task in source_tasks if task.get("revision_request")]
             if requests:
                 from app.execution.baseline import hash_artifact
@@ -748,6 +775,70 @@ class ReworkService:
                 raise ReworkConflict(
                     f"revision mismatch: expected {data.expected_revision}, actual {problem.revision}"
                 )
+            adjudications = list(getattr(data, "finding_adjudications", None) or [])
+            adjudication_audit: list[dict[str, Any]] = []
+            if adjudications:
+                from app.workflow.rework.review_gate import policy_enabled, policy_invalid
+
+                if policy_invalid(run) or not policy_enabled(run):
+                    raise ReworkConflict("review_repair_disabled: finding_adjudications require an explicitly enabled valid policy")
+                task_code = str(problem.task_code or "")
+                task = run.tasks.get(task_code) if task_code else None
+                if not isinstance(task, dict):
+                    raise ReworkInvalid("problem is not bound to a task with pending findings")
+                ledger = task.get("review_ledger") if isinstance(task.get("review_ledger"), dict) else {}
+                findings = [item for item in (ledger.get("findings") or []) if isinstance(item, dict)]
+                pending = {str(item.get("finding_id")): item for item in findings
+                           if item.get("status") in {"open", "reopened"}}
+                seen: set[str] = set()
+                for raw in adjudications:
+                    adj = raw.model_dump(mode="json") if hasattr(raw, "model_dump") else dict(raw or {})
+                    fid = str(adj.get("finding_id") or "")
+                    action = str(adj.get("action") or "")
+                    reason = str(adj.get("reason") or "").strip()
+                    if not fid or fid not in pending:
+                        raise ReworkInvalid(f"finding is not pending: {fid}")
+                    if fid in seen:
+                        raise ReworkInvalid(f"duplicate finding adjudication: {fid}")
+                    seen.add(fid)
+                    if not reason:
+                        raise ReworkInvalid("finding adjudication reason is required")
+                    if action not in {"accept_risk", "dismiss", "supply_evidence", "request_contract_change", "retry"}:
+                        raise ReworkInvalid(f"illegal finding adjudication action: {action}")
+                    evidence_items = [dict(item) for item in (adj.get("evidence_items") or [])]
+                    if any(str(item.get("kind") or "") == "http_observation" for item in evidence_items):
+                        raise ReworkInvalid("http_observation evidence is unsupported in this phase")
+                    finding = pending[fid]
+                    history = list(finding.get("history") or [])
+                    history.append({
+                        "round": int(ledger.get("last_review_round") or 0),
+                        "action": action, "reason": reason,
+                        "actor": actor, "at": datetime.now(timezone.utc).isoformat(),
+                    })
+                    finding["history"] = history
+                    if action in {"accept_risk", "dismiss"}:
+                        finding["status"] = "accepted_risk" if action == "accept_risk" else "dismissed"
+                        finding["resolution"] = action
+                        finding["resolution_note"] = reason
+                        finding["adjudicated_by"] = actor
+                        finding["adjudicated_at"] = datetime.now(timezone.utc).isoformat()
+                    elif action == "supply_evidence":
+                        if not evidence_items:
+                            raise ReworkInvalid("supply_evidence requires structured evidence_items")
+                        finding["evidence_items"] = list(finding.get("evidence_items") or []) + evidence_items
+                        finding["verification_status"] = "needs_evidence"
+                        finding["status"] = "open"
+                    elif action == "request_contract_change":
+                        finding["status"] = "open"
+                        finding["contract_change_requested"] = True
+                    else:
+                        finding["status"] = "open"
+                    adjudication_audit.append({
+                        "finding_id": fid, "action": action, "reason": reason,
+                        "actor": actor, "expected_revision": data.expected_revision,
+                        "evidence_items": evidence_items,
+                    })
+                task["review_ledger"] = {**ledger, "findings": findings}
             diagnosis = await self._latest_diagnosis(session, problem)
             authorization = await self._authorization_valid(
                 run, {ref.id for ref in diagnosis.target_candidates if ref.kind == "task"}
@@ -761,6 +852,20 @@ class ReworkService:
             illegal = [f"{ref.kind}:{ref.id}" for ref in requested_refs if (ref.kind, ref.id) not in legal_targets]
             if illegal:
                 raise ReworkInvalid(f"targets are not part of the current plan: {', '.join(illegal)}")
+            override_patches = None
+            if data.task_revision_patches is not None:
+                if plan.route != "plan_rework":
+                    raise ReworkInvalid("只有计划返修路线可以提交人工修订任务卡")
+                if not data.task_revision_patches:
+                    raise ReworkInvalid("人工修订任务卡不能为空")
+                from app.workflow.rework.task_revision import TaskRevisionPatch
+
+                try:
+                    override_patches = [TaskRevisionPatch.model_validate(item) for item in data.task_revision_patches]
+                except Exception as exc:  # noqa: BLE001
+                    raise ReworkInvalid(f"任务修订项结构无效：{exc}") from exc
+            if data.selected_gap_tasks and override_patches is None:
+                raise ReworkInvalid("显式选择待开始缺口任务时必须同时提交修订任务卡")
             prepared_candidate_id = ""
             if data.decision == "approve":
                 required = set(plan.required_approvals)
@@ -784,7 +889,8 @@ class ReworkService:
                     raise ReworkForbidden(f"missing approvals: {', '.join(missing)}")
                 if plan.route in {"spec_change", "design_change", "plan_rework"}:
                     prepared_candidate_id = await self._prepare_baseline_candidate(
-                        run, problem, plan, reason=data.reason
+                        run, problem, plan, reason=data.reason, patches=override_patches,
+                        selected_gap_tasks=list(data.selected_gap_tasks),
                     )
                 event = "decision_approved"
                 if problem.workflow_state == "diagnosing":
@@ -797,6 +903,18 @@ class ReworkService:
                 )
             elif data.decision == "reject":
                 problem = await repo_transition(session, problem, "reject")
+                # Rejecting a problem releases only blockers owned by this
+                # problem; human pauses and other problems remain untouched.
+                # Rejection is not test verification and never marks tasks done.
+                await BlockerRepository(session).release(problem_id)
+                row = await session.get(DefectRow, problem_id)
+                if row is not None:
+                    patch = dict(row.payload or {})
+                    patch.update(status="rejected", workflow_state="rejected",
+                                 rejected_at=datetime.now(timezone.utc).isoformat(),
+                                 rejected_by=actor, reject_reason=data.reason)
+                    row.payload = patch
+                    row.workflow_state = "rejected"
             elif data.decision == "defer":
                 problem = await repo_transition(session, problem, "defer")
             else:
@@ -816,11 +934,23 @@ class ReworkService:
                     else set()
                 ),
                 candidate_id=data.candidate_id or prepared_candidate_id,
+                finding_adjudications=list(getattr(data, "finding_adjudications", None) or []),
             )
             decision = await DecisionRepository(session).add(decision, run_id=run.id)
             problem = await ProblemRepository(session).update_fields(
                 problem_id, latest_decision_id=decision.decision_id
             )
+            if data.decision == "reject":
+                row = await session.get(DefectRow, problem_id)
+                if row is not None:
+                    rejected_payload = dict(row.payload or {})
+                    rejected_payload.update(
+                        status="rejected", workflow_state="rejected",
+                        rejected_at=datetime.now(timezone.utc).isoformat(),
+                        rejected_by=actor, reject_reason=data.reason,
+                    )
+                    row.payload = rejected_payload
+                    row.workflow_state = "rejected"
             await EventOutbox(session).enqueue(
                 run.id,
                 self._event_key("problem.decided", problem_id, problem.revision),
@@ -835,19 +965,114 @@ class ReworkService:
             )
             await session.commit()
         await self._commit_and_deliver(run, "", "", "", {}, actor)
-        if data.decision == "approve" and plan.route in {
+        if adjudications:
+            await self._persist(run)
+        if data.decision == "reject":
+            await self._release_blockers(run, problem_id)
+            await self._reconcile_projection(run, problem_id, trigger="problem_rejected", actor=actor,
+                                              basis=f"decision:{decision.decision_id}")
+            await self._persist(run)
+        elif data.decision == "approve" and plan.route in {
             "spec_change",
             "design_change",
             "plan_rework",
         }:
             # The candidate/CR gate and frozen documents live in the run
             # snapshot, not only in the rework tables.
+            await self._reconcile_projection(run, problem_id, trigger="decision_approved", actor=actor,
+                                              basis=f"decision:{decision.decision_id}")
             await self._persist(run)
         return {
             "problem": problem.model_dump(mode="json"),
             "decision": decision.model_dump(mode="json"),
             "plan": plan.model_dump(mode="json"),
         }
+
+    async def _reconcile_projection(
+        self, run: Any, problem_id: str, *, trigger: str, actor: str, basis: str
+    ) -> None:
+        """Make pending gates/automation projection consistent with problem facts.
+
+        Only pending gates explicitly bound to this problem/candidate are
+        superseded; approved/rejected history is preserved.  GET endpoints stay
+        read-only because reconciliation runs on committed commands/startup.
+        """
+        from app.workflow.rework.repository import ProblemRepository
+
+        before = {
+            "gates": [
+                {"id": gate.get("id"), "status": gate.get("status")}
+                for gate in run.gates
+                if isinstance(gate, dict)
+            ],
+            "automation": dict(run.artifacts.get("automation") or {}) if run.artifacts.get("automation") else None,
+        }
+        superseded: list[str] = []
+        candidates = run.artifacts.get("workflow_candidates") or {}
+        for gate in run.gates:
+            if gate.get("status") != "pending":
+                continue
+            payload = gate.get("payload") or {}
+            candidate_id = str(payload.get("candidate_id") or "")
+            candidate = candidates.get(candidate_id) if candidate_id else None
+            if isinstance(candidate, dict) and candidate.get("status") == "pending":
+                # A frozen candidate/gate is an independent review unit owned
+                # by the candidate lifecycle. It is superseded only when a
+                # newer candidate genuinely replaces it (or the owner rejects
+                # it), never merely because its linked problem changed.
+                continue
+            linked = {str(payload.get("problem_id") or "")}
+            linked.update(str(item) for item in (payload.get("related_problem_ids") or []))
+            if problem_id and problem_id not in linked:
+                continue
+            gate["status"] = "superseded"
+            gate["decision"] = {
+                "superseded_by": problem_id or "problem_disposition",
+                "reason": "关联问题状态已更新，原待确认事项失效；不自动视为通过",
+                "trigger": trigger,
+                "actor": actor,
+                "basis": basis,
+            }
+            superseded.append(str(gate.get("id") or ""))
+        if superseded or run.artifacts.get("automation"):
+            async with self.bench.db_session() as session:
+                problems = await ProblemRepository(session).list(run.id, include_closed=True)
+            pending_gates = [g.get("id") for g in run.gates if g.get("status") == "pending"]
+            projected_problems = [
+                {"problem_id": item.problem_id, "state": item.workflow_state}
+                for item in problems
+            ]
+            record = run.artifacts.get("automation")
+            changed = bool(superseded)
+            if isinstance(record, dict):
+                if (record.get("problems") != projected_problems
+                        or record.get("gates") != pending_gates):
+                    changed = True
+                record["problems"] = projected_problems
+                record["gates"] = pending_gates
+                if changed:
+                    record["reconciled"] = {
+                        "trigger": trigger, "actor": actor, "basis": basis,
+                        "at": datetime.now(timezone.utc).isoformat(),
+                    }
+            if changed:
+                after = {
+                    "gates": [
+                        {"id": gate.get("id"), "status": gate.get("status")}
+                        for gate in run.gates
+                        if isinstance(gate, dict)
+                    ],
+                    "automation": dict(record) if isinstance(record, dict) else None,
+                }
+                self.bench.emit(
+                    run,
+                    "rework.projection_reconciled",
+                    problem_id,
+                    {"trigger": trigger, "actor": actor, "basis": basis,
+                     "superseded_gates": superseded, "before": before, "after": after},
+                    actor=actor,
+                )
+                run.pending_human = any(g.get("status") == "pending" for g in run.gates)
 
     def _adopted_baseline_candidate(
         self,
@@ -891,6 +1116,453 @@ class ReworkService:
                 continue
             return candidate
         return None
+
+    async def approve_single_task_authorization(
+        self,
+        problem_id: str,
+        data: SingleTaskAuthorizationSubmit,
+        *,
+        actor: str,
+        actor_kind: str = "human",
+    ) -> dict[str, Any]:
+        """Approve one narrow, operator-bound task-repair authorization.
+
+        This reuses the normal rework decision record and transition, but an
+        explicit owner confirmation is required.  It never starts execution.
+        """
+        from app.execution.baseline import hash_artifact
+        from app.orchestrator.budget import task_budget_policy
+
+        if actor_kind != "human":
+            raise ReworkForbidden("only a human owner may approve a single-task execution authorization")
+        if not data.confirm_single_task_execution:
+            raise ReworkInvalid("需要明确确认单任务执行授权")
+        if not data.reason.strip():
+            raise ReworkInvalid("authorization reason is required")
+        if int(data.expires_seconds) <= 0 or int(data.expires_seconds) > 3600:
+            raise ReworkInvalid("authorization expiry must be between 1 and 3600 seconds")
+        if int(data.task_budget_limit) <= 0:
+            raise ReworkInvalid("task_budget_limit must be a positive integer")
+        if data.purpose != "task_repair":
+            raise ReworkInvalid("single-task execution only supports task_repair")
+        now = time.time()
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            self._bind(problem, run)
+            if getattr(run, "paused", False):
+                raise ReworkConflict("run is paused; resume it before approving single-task execution")
+            if getattr(run, "status", "") == "terminated":
+                raise ReworkConflict("run is terminated")
+            if ((getattr(run, "artifacts", None) or {}).get("rework") or {}).get("projection_pending"):
+                raise ReworkConflict("rework projection is pending; retry after it is repaired")
+            if problem.revision != data.expected_revision:
+                raise ReworkConflict(
+                    f"revision mismatch: expected {data.expected_revision}, actual {problem.revision}"
+                )
+            if problem.workflow_state not in {"planned", "needs_decision"}:
+                raise ReworkConflict(f"problem is not executable in state {problem.workflow_state}")
+            if problem.legacy_unbound:
+                raise ReworkConflict("legacy_unbound problem must be located before execution")
+            if data.problem_id and data.problem_id != problem_id:
+                raise ReworkInvalid("authorization problem does not match the selected problem")
+            plan_hash = hash_artifact((getattr(run, "artifacts", None) or {}).get("plan") or {})
+            if data.plan_hash and data.plan_hash != plan_hash:
+                raise ReworkConflict("plan changed; refresh and confirm single-task authorization again")
+            diagnosis = await self._latest_diagnosis(session, problem)
+            if not diagnosis.model_dump(mode="json").get("evidence_complete", True):
+                raise ReworkConflict("diagnosis evidence is incomplete")
+            context = await self._policy_context(run, problem, authorization_valid=True)
+            plan = self._plan_for(run, problem, diagnosis, context)
+            if plan.route != "task_repair":
+                raise ReworkConflict(f"single-task execution only supports task_repair, not {plan.route}")
+            targets = [ref for ref in plan.target_refs if ref.kind == "task"]
+            if len(targets) != 1 or len({ref.id for ref in targets}) != 1:
+                raise ReworkConflict("single-task execution requires exactly one unique task target")
+            code = targets[0].id
+            if data.task_code and data.task_code != code:
+                raise ReworkInvalid("submitted task does not match the current diagnosis target")
+            task = (getattr(run, "tasks", None) or {}).get(code)
+            if task is None:
+                raise ReworkInvalid(f"task not found in approved plan: {code}")
+            if task.get("needs_reconciliation"):
+                raise ReworkConflict(f"task {code} needs reconciliation before a new attempt")
+            if task.get("paused"):
+                raise ReworkConflict(f"task {code} is manually paused")
+            state = str(task.get("state") or "")
+            if state not in {"done", "failed", "needs_human", "blocked", "ready"}:
+                raise ReworkConflict(f"task {code} has not produced a repairable result (state={state})")
+            attempt_ids = _task_attempt_ids(task)
+            source_attempt = str(problem.source_attempt or "")
+            if source_attempt and source_attempt not in attempt_ids:
+                raise ReworkConflict("problem source attempt no longer matches the task history")
+            candidate_attempt_id = source_attempt or (attempt_ids[0] if attempt_ids else "")
+            policy = task_budget_policy(run, task, authorization_limit=int(data.task_budget_limit))
+            if policy.remaining <= 0:
+                raise ReworkConflict(f"task {code} has exhausted its token budget under this authorization cap")
+            executions = ExecutionRepository(session)
+            if await executions.active_for(problem_id) is not None:
+                raise ReworkConflict("another rework execution is already active for this problem")
+            max_rounds = int(((getattr(run, "limits", None) or {}).get("orchestrator") or {}).get("max_repair_rounds") or 6)
+            if len(await executions.list(problem_id)) >= max_rounds:
+                raise ReworkConflict("repair round limit reached; escalate to human triage")
+            for existing_blocker in await BlockerRepository(session).list(run.id, active_only=True):
+                if existing_blocker.task_code not in {"", code}:
+                    continue
+                if existing_blocker.owner_kind == "problem" and existing_blocker.owner_id == problem_id:
+                    continue
+                raise ReworkConflict(
+                    f"task is blocked by {existing_blocker.owner_kind}:{existing_blocker.owner_id}"
+                )
+            problem = await repo_transition(session, problem, "decision_approved")
+            decision = ReworkDecision(
+                problem_id=problem_id,
+                route=plan.route,
+                target_refs=list(plan.target_refs),
+                actor=actor,
+                actor_kind="human",
+                reason=data.reason,
+                decision="approve",
+                expected_revision=data.expected_revision,
+                approvals=sorted(set(plan.required_approvals)),
+                candidate_id="",
+            )
+            decision = await DecisionRepository(session).add(decision, run_id=run.id)
+            problem = await ProblemRepository(session).update_fields(
+                problem_id, latest_decision_id=decision.decision_id
+            )
+            await EventOutbox(session).enqueue(
+                run.id,
+                self._event_key("problem.decided", problem_id, problem.revision),
+                "rework.problem_decided",
+                subject=problem_id,
+                payload={
+                    "problem": problem.model_dump(mode="json"),
+                    "decision": decision.model_dump(mode="json"),
+                    "plan": plan.model_dump(mode="json"),
+                },
+                actor=actor,
+            )
+            await session.commit()
+        await self._commit_and_deliver(run, "", "", "", {}, actor)
+        authorization_id = str(uuid.uuid4())
+        record = {
+            "authorization_id": authorization_id,
+            "status": "approved",
+            "operator": actor,
+            "actor_kind": "human",
+            "project_id": run.project_id,
+            "run_id": run.id,
+            "run_revision": int(getattr(run, "revision", 0) or 0),
+            "plan_hash": plan_hash,
+            "baseline_hashes": dict(_baselines(run)),
+            "problem_id": problem_id,
+            "problem_revision": int(data.expected_revision),
+            "approved_problem_revision": int(problem.revision),
+            "diagnosis_id": diagnosis.diagnosis_id,
+            "route_policy_version": str(plan.policy_version or POLICY_VERSION),
+            "route_fingerprint": request_fingerprint({
+                "problem_id": problem_id,
+                "problem_revision": int(data.expected_revision),
+                "diagnosis_id": diagnosis.diagnosis_id,
+                "source_attempt": source_attempt,
+                "targets": [ref.model_dump(mode="json") for ref in plan.target_refs],
+                "baseline_hashes": dict(_baselines(run)),
+                "plan_hash": plan_hash,
+            }),
+            "source_attempt": source_attempt,
+            "candidate_attempt_id": candidate_attempt_id,
+            "task_code": code,
+            "task_revision": int(task.get("revision") or 1),
+            "task_state": state,
+            "task_attempt_ids": attempt_ids,
+            "latest_execution_id": str(problem.latest_execution_id or ""),
+            "purpose": data.purpose,
+            "decision_id": decision.decision_id,
+            "task_budget_limit": int(data.task_budget_limit),
+            "policy_limit": policy.policy_limit,
+            "approval_effective_limit": policy.effective_limit,
+            "approval_used": policy.used,
+            "approval_remaining": policy.remaining,
+            "reason": str(data.reason)[:1000],
+            "created_at": now,
+            "expires_at": now + int(data.expires_seconds),
+            "profile": "legacy",
+        }
+        records = run.artifacts.setdefault("single_task_execution_authorizations", {})
+        if not isinstance(records, dict):
+            records = {}
+            run.artifacts["single_task_execution_authorizations"] = records
+        records[authorization_id] = record
+        self.bench.emit(
+            run, "rework.single_task_authorization_approved", problem_id,
+            {
+                "authorization_id": authorization_id, "decision_id": decision.decision_id,
+                "task_code": code, "task_budget_limit": record["task_budget_limit"],
+                "effective_limit": record["approval_effective_limit"],
+                "remaining": record["approval_remaining"], "expires_at": record["expires_at"],
+                "actor": actor,
+            }, actor,
+        )
+        await self._persist(run)
+        if ((getattr(run, "artifacts", None) or {}).get("rework") or {}).get("projection_pending"):
+            record["status"] = "persistence_failed"
+            raise ReworkConflict("authorization could not be persisted; no execution was started")
+        return {
+            "problem": problem.model_dump(mode="json"),
+            "decision": decision.model_dump(mode="json"),
+            "plan": plan.model_dump(mode="json"),
+            "authorization": self._single_task_view(run, record),
+        }
+
+    def _single_task_view(self, run: Any, record: dict[str, Any]) -> dict[str, Any]:
+        from app.orchestrator.budget import task_budget_policy
+
+        out = dict(record)
+        task = (getattr(run, "tasks", None) or {}).get(str(record.get("task_code") or ""))
+        if task is not None:
+            try:
+                policy = task_budget_policy(run, task, authorization_limit=int(record.get("task_budget_limit") or 0) or None)
+                out["budget"] = policy.as_dict()
+            except Exception:  # noqa: BLE001
+                out["budget"] = None
+        return out
+
+    def _single_task_lock(self, key: str) -> asyncio.Lock:
+        locks = getattr(self.bench, "_single_task_start_locks", None)
+        if locks is None:
+            locks = {}
+            self.bench._single_task_start_locks = locks
+        lock = locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            locks[key] = lock
+        return lock
+
+    async def start_single_task_execution(
+        self,
+        problem_id: str,
+        data: SingleTaskExecutionSubmit,
+        *,
+        actor: str,
+        actor_kind: str = "human",
+    ) -> dict[str, Any]:
+        """Start the one coding attempt allowed by a bound authorization."""
+        from app.execution.authorization import (
+            activate_single_task_execution,
+            reset_single_task_execution,
+        )
+        from app.execution.baseline import hash_artifact
+        from app.orchestrator.budget import task_budget_policy
+
+        if actor_kind != "human":
+            raise ReworkForbidden("only a human owner may start a single-task execution")
+        if not data.idempotency_key:
+            raise ReworkInvalid("idempotency_key is required")
+        authorization_id = str(data.authorization_id or "")
+        lock_key = f"{problem_id}:{authorization_id or 'latest'}"
+        async with self._single_task_lock(lock_key):
+            async with self.bench.db_session() as session:
+                problem = await self._problem(session, problem_id)
+                run = self._run(problem.run_id)
+                self._bind(problem, run)
+                if getattr(run, "paused", False):
+                    raise ReworkConflict("run is paused by a human; resume it before executing")
+                if getattr(run, "status", "") == "terminated":
+                    raise ReworkConflict("run is terminated")
+                records = ((getattr(run, "artifacts", None) or {}).get("single_task_execution_authorizations") or {})
+                if not isinstance(records, dict):
+                    records = {}
+                if authorization_id:
+                    record = records.get(authorization_id)
+                else:
+                    candidates = [
+                        item for item in records.values()
+                        if isinstance(item, dict) and item.get("problem_id") == problem_id
+                    ]
+                    candidates.sort(key=lambda item: float(item.get("created_at") or 0), reverse=True)
+                    record = candidates[0] if candidates else None
+                if not isinstance(record, dict):
+                    raise ReworkForbidden("single-task execution authorization is missing")
+                grant_id = str(record.get("authorization_id") or "")
+                fingerprint = request_fingerprint({
+                    "problem_id": problem_id,
+                    "expected_revision": int(data.expected_revision),
+                    "decision_id": str(record.get("decision_id") or ""),
+                })
+                status = str(record.get("status") or "")
+                receipts = ReceiptRepository(session)
+                if status == "consumed":
+                    if record.get("start_idempotency_key") != data.idempotency_key:
+                        raise ReworkConflict("single-task authorization was already consumed")
+                    existing = await receipts.find(run.id, "rework.execute", data.idempotency_key)
+                    if existing is None:
+                        raise ReworkConflict("single-task authorization was already consumed and receipt is missing")
+                    if existing.request_hash != fingerprint:
+                        raise ReworkConflict("same idempotency key was used for a different request")
+                    return {**existing.result, "idempotent_replay": True}
+                if status in {"active", "revoked", "expired", "failed", "persistence_failed", "cancelled"}:
+                    if status == "active":
+                        raise ReworkConflict("single-task authorization is already active")
+                    raise ReworkForbidden(f"single-task authorization is {status}")
+                if status != "approved":
+                    raise ReworkForbidden("single-task authorization is not approved")
+                now = time.time()
+                if float(record.get("expires_at") or 0) <= now:
+                    record["status"] = "expired"
+                    await self._persist(run)
+                    raise ReworkForbidden("single-task execution authorization has expired")
+                if str(record.get("operator") or "") != actor:
+                    raise ReworkForbidden("single-task execution authorization belongs to another operator")
+                if record.get("run_id") != run.id or record.get("project_id") != run.project_id:
+                    raise ReworkConflict("single-task authorization does not match this run")
+                if int(record.get("run_revision") or 0) != int(getattr(run, "revision", 0) or 0):
+                    raise ReworkConflict("run changed since single-task authorization was approved")
+                if int(record.get("approved_problem_revision") or 0) != int(problem.revision):
+                    raise ReworkConflict("problem changed since single-task authorization was approved")
+                if problem.workflow_state not in {"planned", "needs_decision"}:
+                    raise ReworkConflict(f"problem is not executable in state {problem.workflow_state}")
+                if problem.latest_decision_id != record.get("decision_id"):
+                    raise ReworkConflict("decision changed since single-task authorization was approved")
+                decisions = await DecisionRepository(session).list(problem_id)
+                decision = next((item for item in decisions if item.decision_id == record.get("decision_id")), None)
+                if decision is None or decision.decision != "approve":
+                    raise ReworkForbidden("approved decision is missing for single-task authorization")
+                plan_hash = hash_artifact((getattr(run, "artifacts", None) or {}).get("plan") or {})
+                if record.get("plan_hash") != plan_hash:
+                    raise ReworkConflict("plan changed since single-task authorization was approved")
+                if record.get("baseline_hashes") != dict(_baselines(run)):
+                    raise ReworkConflict("baseline changed since single-task authorization was approved")
+                diagnosis = await self._latest_diagnosis(session, problem)
+                if diagnosis.diagnosis_id != record.get("diagnosis_id"):
+                    raise ReworkConflict("diagnosis changed since single-task authorization was approved")
+                if str(problem.source_attempt or "") != str(record.get("source_attempt") or ""):
+                    raise ReworkConflict("problem source attempt changed since authorization")
+                if str(problem.latest_execution_id or "") != str(record.get("latest_execution_id") or ""):
+                    raise ReworkConflict("problem execution history changed since authorization")
+                if problem.revision != int(data.expected_revision):
+                    raise ReworkConflict(
+                        f"revision mismatch: expected {data.expected_revision}, actual {problem.revision}"
+                    )
+                code = str(record.get("task_code") or "")
+                task = (getattr(run, "tasks", None) or {}).get(code)
+                if task is None:
+                    raise ReworkConflict("target task no longer exists")
+                if int(task.get("revision") or 1) != int(record.get("task_revision") or 1):
+                    raise ReworkConflict("task revision changed since authorization")
+                if str(task.get("state") or "") != str(record.get("task_state") or ""):
+                    raise ReworkConflict("task state changed since authorization")
+                if _task_attempt_ids(task) != list(record.get("task_attempt_ids") or []):
+                    raise ReworkConflict("task attempt history changed since authorization")
+                policy = task_budget_policy(run, task, authorization_limit=int(record.get("task_budget_limit") or 0))
+                if policy.effective_limit != int(record.get("approval_effective_limit") or 0):
+                    raise ReworkConflict("task budget policy changed since authorization")
+                if policy.remaining <= 0:
+                    raise ReworkConflict(f"task {code} has exhausted its token budget under this authorization cap")
+                for existing_blocker in await BlockerRepository(session).list(run.id, active_only=True):
+                    if existing_blocker.task_code not in {"", code}:
+                        continue
+                    if existing_blocker.owner_kind == "problem" and existing_blocker.owner_id == problem_id:
+                        continue
+                    raise ReworkConflict(
+                        f"task is blocked by {existing_blocker.owner_kind}:{existing_blocker.owner_id}"
+                    )
+                record.update(
+                    status="active",
+                    started_at=now,
+                    start_idempotency_key=data.idempotency_key,
+                    start_request_hash=fingerprint,
+                )
+            await self._persist(run)
+            if ((getattr(run, "artifacts", None) or {}).get("rework") or {}).get("projection_pending"):
+                record["status"] = "persistence_failed"
+                raise ReworkConflict("single-task authorization could not be persisted; execution not started")
+            self.bench.emit(
+                run, "rework.single_task_execution_started", problem_id,
+                {
+                    "authorization_id": grant_id, "task_code": record["task_code"],
+                    "idempotency_key": data.idempotency_key, "actor": actor,
+                }, actor,
+            )
+            token = activate_single_task_execution(grant_id, run.id, problem_id, actor)
+            try:
+                result = await self.execute(
+                    problem_id,
+                    ExecuteSubmit(
+                        expected_revision=int(data.expected_revision),
+                        idempotency_key=data.idempotency_key,
+                        decision_id=str(record.get("decision_id") or ""),
+                    ),
+                    actor=actor,
+                    actor_kind="human",
+                )
+            except Exception as exc:  # noqa: BLE001
+                record.update(
+                    status="failed", finished_at=time.time(), error=str(exc)[:500],
+                )
+                self.bench.emit(
+                    run, "rework.single_task_execution_finished", problem_id,
+                    {
+                        "authorization_id": grant_id, "task_code": record.get("task_code"),
+                        "outcome": "failed", "error": str(exc)[:500], "actor": actor,
+                    }, actor,
+                )
+                await self._persist(run)
+                raise
+            finally:
+                reset_single_task_execution(token)
+            execution = result.get("execution") or {}
+            record.update(
+                status="consumed",
+                execution_id=str(execution.get("execution_id") or ""),
+                outcome=str(execution.get("status") or ""),
+                finished_at=time.time(),
+            )
+            self.bench.emit(
+                run, "rework.single_task_execution_finished", problem_id,
+                {
+                    "authorization_id": grant_id, "task_code": record.get("task_code"),
+                    "execution_id": record.get("execution_id"),
+                    "outcome": record.get("outcome"), "actor": actor,
+                }, actor,
+            )
+            await self._persist(run)
+            result["single_task_authorization"] = self._single_task_view(run, record)
+            return result
+
+    async def revoke_single_task_authorization(
+        self,
+        problem_id: str,
+        authorization_id: str,
+        data: SingleTaskRevokeSubmit,
+        *,
+        actor: str,
+        actor_kind: str = "human",
+    ) -> dict[str, Any]:
+        if actor_kind != "human":
+            raise ReworkForbidden("only a human owner may revoke a single-task authorization")
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            self._bind(problem, run)
+            records = ((getattr(run, "artifacts", None) or {}).get("single_task_execution_authorizations") or {})
+            record = records.get(authorization_id) if isinstance(records, dict) else None
+            if not isinstance(record, dict) or record.get("problem_id") != problem_id:
+                raise ReworkNotFound(authorization_id)
+            if str(record.get("operator") or "") != actor:
+                raise ReworkForbidden("only the approving operator may revoke this authorization")
+            if record.get("status") not in {"approved", "active"}:
+                raise ReworkConflict(f"single-task authorization is already {record.get('status')}")
+            record.update(
+                status="revoked", revoked_at=time.time(), revoked_by=actor,
+                revoke_reason=str(data.reason or "")[:500],
+            )
+            self.bench.emit(
+                run, "rework.single_task_authorization_revoked", problem_id,
+                {"authorization_id": authorization_id, "actor": actor, "reason": record["revoke_reason"]}, actor,
+            )
+            await self._persist(run)
+            return {"authorization": self._single_task_view(run, record)}
 
     async def execute(
         self,
@@ -1172,6 +1844,495 @@ class ReworkService:
             )
             await session.commit()
         return {**result, "results": results, "idempotent_replay": False}
+
+    async def retry_verification(self, problem_id: str, *, actor: str) -> dict[str, Any]:
+        """Explicitly retry a failed/unknown independent check without replaying repairs."""
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            self._bind(problem, run)
+            if problem.workflow_state != "diagnosing":
+                raise ReworkConflict(
+                    f"verification retry is only available after a failed check, not {problem.workflow_state}"
+                )
+            if not problem.latest_execution_id:
+                raise ReworkConflict("no completed repair execution to verify")
+            execution = next(
+                (item for item in await ExecutionRepository(session).list(problem_id)
+                 if item.execution_id == problem.latest_execution_id),
+                None,
+            )
+            if execution is None or execution.status != "succeeded":
+                raise ReworkConflict("repair execution has not succeeded")
+            verifications = await VerificationRepository(session).list(problem_id)
+            if not verifications or verifications[-1].result == "passed":
+                raise ReworkConflict("no failed verification requires retry")
+            problem = await repo_transition(session, problem, "verification_retry")
+            await EventOutbox(session).enqueue(
+                run.id,
+                self._event_key("problem.verification_retry", problem_id, problem.revision),
+                "rework.problem_verification_retry",
+                subject=problem_id,
+                payload={"problem": problem.model_dump(mode="json"), "execution_id": execution.execution_id},
+                actor=actor,
+            )
+            await session.commit()
+        await self._commit_and_deliver(run, "", "", "", {}, actor)
+        await self._persist(run)
+        return {"problem": problem.model_dump(mode="json")}
+
+    async def reverify_scope(self, problem_id: str) -> dict[str, Any]:
+        """Server-derived, narrow scope shown to the owner before confirming reverify."""
+        from app.execution.baseline import hash_artifact
+        from app.execution.run_profile import run_execution_profile
+
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            self._bind(problem, run)
+            execution = None
+            if problem.latest_execution_id:
+                execution = next(
+                    (item for item in await ExecutionRepository(session).list(problem_id)
+                     if item.execution_id == problem.latest_execution_id),
+                    None,
+                )
+            diagnosis = await self._latest_diagnosis(session, problem)
+        target_refs = list(diagnosis.target_candidates) or list(problem.source_refs)
+        source_refs = list(problem.source_refs)
+        codes = sorted(
+            _ref_task_codes(target_refs, getattr(run, "tasks", None) or {})
+            | _ref_task_codes(source_refs, getattr(run, "tasks", None) or {})
+            | set(execution.repair_task_codes if execution is not None else [])
+        )
+        budget = self.bench.budget(run)
+        limit = int(budget.get("limit") or 0)
+        used = int(budget.get("used") or 0)
+        return {
+            "problem_id": problem_id,
+            "run_id": run.id,
+            "project_id": run.project_id,
+            "problem_revision": problem.revision,
+            "run_revision": run.revision,
+            "problem_state": problem.workflow_state,
+            "latest_execution_id": problem.latest_execution_id or "",
+            "plan_hash": hash_artifact(run.artifacts.get("plan") or {}),
+            "baseline_hashes": _baselines(run),
+            "task_codes": codes,
+            "check_ids": sorted(f"{code}:acceptance" for code in codes),
+            "profile": run_execution_profile(run),
+            "budget_limit": max(limit - used, 0) if limit else 0,
+            "budget_used": used,
+            "budget_total": limit,
+        }
+
+    async def authorize_and_verify_reverify(
+        self,
+        problem_id: str,
+        data: ReverifyAuthorizationSubmit,
+        *,
+        actor: str,
+    ) -> dict[str, Any]:
+        """Separately authorize and immediately run one problem-scoped reverify.
+
+        The authorization is short-lived, persisted before execution, tied to
+        the current plan/baselines/problem/execution/tasks/checks/budget and is
+        consumed even if the check fails.  It never becomes a run-wide lease.
+        """
+        from app.execution.authorization import activate_scoped_reverify, reset_scoped_reverify
+
+        if not data.confirm_reverify:
+            raise ReworkInvalid("需要明确确认限定范围复验授权")
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            run = self._run(problem.run_id)
+            self._bind(problem, run)
+            if getattr(run, "paused", False):
+                raise ReworkConflict("run is paused; resume it before confirming reverify authorization")
+            if getattr(run, "status", "") == "terminated":
+                raise ReworkConflict("run is terminated")
+            cache = (getattr(self.bench, "rework_blockers", {}) or {}).get(run.id, {}) or {}
+            if cache.get(""):
+                raise ReworkConflict("run has an active human/global blocker; reverify cannot bypass it")
+            if ((run.artifacts.get("rework") or {}).get("projection_pending")):
+                raise ReworkConflict("rework projection is pending; retry after it is repaired")
+        scope = await self.reverify_scope(problem_id)
+        if scope["problem_state"] not in {"fixing", "reverifying"}:
+            raise ReworkConflict(f"problem is not awaiting independent verification: {scope['problem_state']}")
+        if scope["profile"] != "legacy":
+            raise ReworkConflict("problem-scoped reverify authorization is only for legacy runs; use the run execution grant")
+        if not scope["task_codes"]:
+            raise ReworkConflict("problem has no approved task/check scope to reverify")
+        if not scope["latest_execution_id"] and scope["problem_id"]:
+            async with self.bench.db_session() as session:
+                listed = await self._problem(session, problem_id)
+                if listed.kind != "plan_gap" or self._adopted_baseline_candidate(
+                    run, problem_id, "plan_rework"
+                ) is None:
+                    raise ReworkConflict("problem has no succeeded repair execution and no adopted PLAN revision")
+        for code in scope["task_codes"]:
+            task = (run.tasks or {}).get(code)
+            if task is None:
+                raise ReworkInvalid(f"task not found in approved scope: {code}")
+            if task.get("paused"):
+                raise ReworkConflict(f"task {code} is manually paused; resume it before reverify")
+        if data.problem_id and data.problem_id != problem_id:
+            raise ReworkInvalid("authorization problem does not match the selected problem")
+        if data.plan_hash != scope["plan_hash"]:
+            raise ReworkConflict("plan changed; refresh and confirm reverify again")
+        if int(data.expected_revision or 0) != int(scope["run_revision"]):
+            raise ReworkConflict("run revision changed; refresh and confirm reverify again")
+        if data.task_codes and sorted(set(data.task_codes)) != scope["task_codes"]:
+            raise ReworkInvalid("submitted task scope does not match the current approved problem scope")
+        if data.check_ids and sorted(set(data.check_ids)) != scope["check_ids"]:
+            raise ReworkInvalid("submitted check scope does not match the current approved problem scope")
+        if data.budget_limit is not None and int(data.budget_limit) != int(scope["budget_limit"]):
+            raise ReworkConflict("remaining budget changed; refresh and confirm reverify again")
+        if scope["budget_total"] and scope["budget_limit"] <= 0:
+            raise ReworkConflict("run token budget is exhausted; additional budget needs separate approval")
+        authorization_id = str(uuid.uuid4())
+        now = time.time()
+        record = {
+            "authorization_id": authorization_id,
+            "status": "active",
+            "problem_id": problem_id,
+            "run_id": run.id,
+            "project_id": run.project_id,
+            "execution_id": scope["latest_execution_id"],
+            "plan_hash": scope["plan_hash"],
+            "baseline_hashes": dict(scope["baseline_hashes"]),
+            "task_codes": list(scope["task_codes"]),
+            "check_ids": list(scope["check_ids"]),
+            "budget_limit": scope["budget_limit"],
+            "profile": scope["profile"],
+            "actor": actor,
+            "reason": str(data.reason or "")[:1000],
+            "created_at": now,
+            "expires_at": now + 300,
+        }
+        records = run.artifacts.setdefault("reverify_authorizations", {})
+        if not isinstance(records, dict):
+            records = {}
+            run.artifacts["reverify_authorizations"] = records
+        records[authorization_id] = record
+        self.bench.emit(
+            run, "rework.reverify_authorized", problem_id,
+            {"authorization_id": authorization_id, "scope": scope, "actor": actor,
+             "basis": f"owner-confirmed:reverify:{problem_id}"}, actor,
+        )
+        await self._persist(run)
+        if ((run.artifacts.get("rework") or {}).get("projection_pending")):
+            record["status"] = "persistence_failed"
+            raise ReworkConflict("authorization could not be persisted; no check was started")
+        token = activate_scoped_reverify(authorization_id, run.id, problem_id)
+        results: list[dict[str, Any]] = []
+        error = ""
+        try:
+            results = await self.process_pending_verifications(
+                run, problem_ids={problem_id}, actor=actor
+            )
+        except Exception as exc:  # noqa: BLE001 - always consume the scoped grant
+            error = str(exc)
+            raise
+        finally:
+            reset_scoped_reverify(token)
+            record["status"] = "consumed"
+            record["consumed_at"] = time.time()
+            record["result"] = (
+                "failed_to_start" if error else
+                ("passed" if any(item.get("status") == "passed" for item in results) else
+                 (results[0].get("status") if results else "noop"))
+            )
+            self.bench.emit(
+                run, "rework.reverify_authorization_consumed", problem_id,
+                {"authorization_id": authorization_id, "status": record["status"],
+                 "result": record["result"], "results": results}, actor,
+            )
+            await self._persist(run)
+        detail = await self.get(problem_id)
+        requires_authorization = any(
+            item.get("problem_id") == problem_id and item.get("status") == "pending_authorization"
+            for item in results
+        )
+        return {
+            "authorization": record,
+            "scope": scope,
+            "results": results,
+            "detail": detail,
+            "requires_authorization": requires_authorization,
+        }
+
+    async def process_pending_verifications(
+        self,
+        run: Any,
+        *,
+        actor: str = "automation",
+        problem_ids: set[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Run independent checks for repairs whose execution already succeeded.
+
+        Execution success only proves a repair attempt finished.  This driver
+        entry executes the approved acceptance checks against the current
+        integration candidate and submits *evidence* through ``verify()``.
+        It never fabricates a passed result and never releases blockers on its
+        own.  One lock per run plus the state check after each step makes
+        concurrent clicks/restarts idempotent.  ``problem_ids`` narrows a manual
+        user action to the explicitly selected problem; the automation driver
+        passes ``None`` to process the authorized run batch.
+        """
+        locks = getattr(self.bench, "_rework_verification_locks", None)
+        if locks is None:
+            locks = {}
+            self.bench._rework_verification_locks = locks
+        lock = locks.setdefault(run.id, asyncio.Lock())
+        results: list[dict[str, Any]] = []
+        async with lock:
+            async with self.bench.db_session() as session:
+                problems = await ProblemRepository(session).list(run.id)
+            for listed in problems:
+                if problem_ids is not None and listed.problem_id not in problem_ids:
+                    continue
+                if listed.workflow_state not in {"fixing", "reverifying"}:
+                    continue
+                if not listed.latest_execution_id and listed.kind != "plan_gap":
+                    continue
+                result = await self._verify_problem_once(run, listed.problem_id, actor=actor)
+                if result is not None:
+                    results.append(result)
+            if results:
+                await self._persist(run)
+        return results
+
+    async def _verify_problem_once(
+        self, run: Any, problem_id: str, *, actor: str
+    ) -> dict[str, Any] | None:
+        if getattr(run, "paused", False):
+            return None
+        cache = (getattr(self.bench, "rework_blockers", {}) or {}).get(run.id, {}) or {}
+        if cache.get(""):
+            return None
+        if ((run.artifacts.get("rework") or {}).get("projection_pending")):
+            return None
+        async with self.bench.db_session() as session:
+            problem = await self._problem(session, problem_id)
+            if problem.workflow_state not in {"fixing", "reverifying"}:
+                return None
+            execution = None
+            if problem.latest_execution_id:
+                execution = next(
+                    (item for item in await ExecutionRepository(session).list(problem_id)
+                     if item.execution_id == problem.latest_execution_id),
+                    None,
+                )
+                if execution is None or execution.status != "succeeded":
+                    return None
+            elif problem.kind != "plan_gap":
+                return None
+            diagnosis = await self._latest_diagnosis(session, problem)
+        target_refs = list(diagnosis.target_candidates) or list(problem.source_refs)
+        source_refs = list(problem.source_refs)
+        target_codes = sorted(
+            _ref_task_codes(target_refs, getattr(run, "tasks", None) or {})
+            | set(execution.repair_task_codes if execution is not None else [])
+        )
+        source_codes = sorted(_ref_task_codes(source_refs, getattr(run, "tasks", None) or {}))
+        all_codes = set(target_codes) | set(source_codes)
+        if not all_codes:
+            return None
+        if execution is None:
+            # A plan_gap problem has no repair execution: only a formally
+            # adopted revision linked to this problem may reopen the original
+            # check on the new baseline, via fresh reverify attempts.
+            candidate = self._adopted_baseline_candidate(run, problem_id, "plan_rework")
+            if candidate is None:
+                return {"problem_id": problem_id, "status": "blocked",
+                        "detail": "计划修订候选尚未批准生效，需先批准新计划"}
+        if not await self._authorization_valid(run, all_codes):
+            return {"problem_id": problem_id, "status": "pending_authorization"}
+        repo = self.bench.run_directory(run) / "repo"
+        before = self._verification_snapshot(run, repo)
+        baselines = _baselines(run)
+        head = before["integration_sha"]
+        if execution is None:
+            for code in [*target_codes, *[c for c in source_codes if c not in target_codes]]:
+                task = (run.tasks or {}).get(code)
+                if task is None:
+                    continue
+                attempt = task.get("attempt") or {}
+                fresh = (
+                    task.get("state") == "done"
+                    and attempt.get("purpose") == "reverify"
+                    and str(attempt.get("rework_reverify_problem_id") or "") == problem_id
+                    and dict(attempt.get("baseline_hashes") or {}) == baselines
+                )
+                if fresh:
+                    continue
+                try:
+                    await self.reverify(
+                        problem_id,
+                        ReverifySubmit(task_code=code, reason="plan revision recheck"),
+                        actor=actor,
+                    )
+                except (ReworkConflict, ReworkForbidden, ReworkInvalid) as exc:
+                    return {"problem_id": problem_id, "status": "blocked", "check": code,
+                            "detail": str(exc)}
+                # The fresh reverify attempt just merged its own approved
+                # candidate.  The independent check below must compare against
+                # the candidate it is checking, not the pre-reverify snapshot.
+                before = self._verification_snapshot(run, repo)
+                head = before["integration_sha"]
+        for code in target_codes:
+            outcome = await self._run_independent_check(
+                run, problem_id, execution, code, repo=repo, before=before,
+                baselines=baselines, head=head, actor=actor,
+                target=True, source=code in source_codes,
+            )
+            outcome["check"] = code
+            if outcome.get("status") == "failed":
+                return outcome
+            async with self.bench.db_session() as session:
+                current = await self._problem(session, problem_id)
+            if current.workflow_state == "resolved":
+                return outcome
+        for code in source_codes:
+            if code in target_codes:
+                continue
+            if execution is not None:
+                try:
+                    task = (run.tasks or {}).get(code)
+                    if task is None:
+                        continue
+                    await self.reverify(
+                        problem_id,
+                        ReverifySubmit(task_code=code, reason="independent rework verification"),
+                        actor=actor,
+                    )
+                except (ReworkConflict, ReworkForbidden, ReworkInvalid) as exc:
+                    return {"problem_id": problem_id, "status": "blocked", "check": code, "detail": str(exc)}
+                before = self._verification_snapshot(run, repo)
+                head = before["integration_sha"]
+            outcome = await self._run_independent_check(
+                run, problem_id, execution, code, repo=repo, before=before,
+                baselines=baselines, head=head, actor=actor,
+                target=False, source=True,
+            )
+            outcome["check"] = code
+            if outcome.get("status") == "failed":
+                return outcome
+            async with self.bench.db_session() as session:
+                current = await self._problem(session, problem_id)
+            if current.workflow_state == "resolved":
+                return outcome
+        async with self.bench.db_session() as session:
+            current = await self._problem(session, problem_id)
+        return {"problem_id": problem_id, "status": current.workflow_state}
+
+    def _verification_snapshot(self, run: Any, repo: Any) -> dict[str, Any]:
+        head = ""
+        if (repo / ".git").exists():
+            from app.workspace.gitops import _git_sync
+
+            code_sha, out_sha = _git_sync(repo, "rev-parse", "--verify", "HEAD")
+            if code_sha == 0:
+                head = out_sha.strip()
+        return {
+            "baselines": _baselines(run),
+            "integration_sha": head or "simulated-no-repo",
+        }
+
+    async def _run_independent_check(
+        self,
+        run: Any,
+        problem_id: str,
+        execution: ReworkExecution | None,
+        code: str,
+        *,
+        repo: Any,
+        before: dict[str, Any],
+        baselines: dict[str, str],
+        head: str,
+        actor: str,
+        target: bool,
+        source: bool,
+    ) -> dict[str, Any]:
+        from app.execution.baseline import hash_artifact
+
+        task = (run.tasks or {}).get(code)
+        if task is None:
+            return {"problem_id": problem_id, "status": "failed", "detail": f"task not found: {code}"}
+        if task.get("state") not in {"done", "verifying"}:
+            return {"problem_id": problem_id, "status": "failed", "detail": f"task {code} is not done"}
+        attempt = task.get("attempt") or {}
+        attempt_id = str(attempt.get("attempt_id") or "")
+        bound_ids = set(execution.attempt_ids or []) if execution is not None else set()
+        if execution is None:
+            if attempt.get("purpose") != "reverify" or str(
+                attempt.get("rework_reverify_problem_id") or ""
+            ) != problem_id:
+                return {"problem_id": problem_id, "status": "failed", "detail": "missing fresh independent attempt"}
+            attempt_id = attempt_id or str(attempt.get("attempt_id") or "")
+        elif target:
+            if attempt_id not in bound_ids:
+                attempt_id = next(
+                    (
+                        str(item.get("attempt_id") or "")
+                        for item in reversed(task.get("attempt_history") or [])
+                        if isinstance(item, dict) and item.get("attempt_id") in bound_ids
+                    ),
+                    "",
+                )
+            if not attempt_id:
+                return {"problem_id": problem_id, "status": "failed", "detail": "missing successful repair attempt"}
+        else:
+            if attempt.get("purpose") != "reverify" or str(
+                attempt.get("rework_reverify_problem_id") or ""
+            ) != problem_id:
+                return {"problem_id": problem_id, "status": "failed", "detail": "missing independent source attempt"}
+            attempt_id = attempt_id or str(attempt.get("attempt_id") or "")
+        folder = repo.parent / "evidence" / "reverification" / uuid.uuid4().hex
+        if (repo / ".git").exists():
+            folder.mkdir(parents=True, exist_ok=True)
+        passed, evidence, reason = await self.bench._verify_spec_item(
+            repo, [task], evidence_dir=folder if (repo / ".git").exists() else None
+        )
+        after = self._verification_snapshot(run, repo)
+        stale = after != before
+        missing_evidence = passed and not evidence
+        ok = bool(passed and not stale and not missing_evidence)
+        check_id = f"{code}:acceptance"
+        covers = [name for name, applies in (("target", target), ("source", source)) if applies]
+        submit = VerificationSubmit(
+            check_id=check_id,
+            task_code=code,
+            attempt_id=attempt_id,
+            baseline_hashes=baselines,
+            input_fingerprint=hash_artifact(task.get("card") or {}),
+            integration_sha=head,
+            evidence_refs=[evidence] if evidence else [],
+            result="passed" if ok else "failed",
+            reviewer=f"{actor}-independent-checks",
+            reviewer_kind="automation",
+            covers=covers,
+            detail=(
+                "independent check passed on current candidate"
+                if ok
+                else (
+                    "candidate or baseline changed while checking"
+                    if stale
+                    else ("acceptance evidence missing" if missing_evidence else (reason or "acceptance failed"))
+                )
+            ),
+        )
+        try:
+            result = await self.verify(problem_id, submit, actor=actor, actor_kind="automation")
+        except (ReworkConflict, ReworkForbidden, ReworkInvalid) as exc:
+            return {"problem_id": problem_id, "status": "failed", "detail": str(exc)}
+        return {
+            "problem_id": problem_id,
+            "status": "passed" if ok else "failed",
+            "verification_id": result["verification"]["verification_id"],
+            "problem_state": result["problem"]["workflow_state"],
+        }
 
     async def reverify(
         self,
@@ -1619,6 +2780,10 @@ class ReworkService:
         await self._commit_and_deliver(run, "", "", "", {}, actor)
         if problem.workflow_state == "resolved":
             await self._release_blockers(run, problem_id)
+            await self._reconcile_projection(
+                run, problem_id, trigger="verification_passed", actor=actor,
+                basis=f"verification:{record.verification_id}",
+            )
         await self._persist(run)
         return {"problem": problem.model_dump(mode="json"), "verification": record.model_dump(mode="json")}
 
@@ -1704,13 +2869,41 @@ class ReworkService:
                 for item in await BlockerRepository(session).list(problem.run_id)
                 if item.problem_id == problem_id
             ]
+            run = self._run(problem.run_id)
+            authorization_records = ((getattr(run, "artifacts", None) or {}).get("single_task_execution_authorizations") or {})
+            single_task_authorizations = [
+                self._single_task_view(run, item)
+                for item in (authorization_records.values() if isinstance(authorization_records, dict) else [])
+                if isinstance(item, dict) and item.get("problem_id") == problem_id
+            ]
+            single_task_authorizations.sort(key=lambda item: float(item.get("created_at") or 0), reverse=True)
+            pending_findings: list[dict[str, Any]] = []
+            task_code = str(problem.task_code or "")
+            task = run.tasks.get(task_code) if task_code else None
+            if isinstance(task, dict):
+                ledger = task.get("review_ledger") if isinstance(task.get("review_ledger"), dict) else {}
+                for item in ledger.get("findings") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    if item.get("status") in {"open", "reopened"}:
+                        pending_findings.append({
+                            key: item.get(key)
+                            for key in (
+                                "finding_id", "status", "disposition", "verification_status",
+                                "blocking", "kind", "text", "contract_ref", "relative_path",
+                                "location", "expected", "actual", "evidence_items", "evidence_refs",
+                                "first_seen_round", "last_seen_round",
+                            )
+                        })
             return {
                 "problem": problem.model_dump(mode="json"),
+                "pending_findings": pending_findings,
                 "diagnoses": [item.model_dump(mode="json") for item in diagnoses],
                 "decisions": [item.model_dump(mode="json") for item in decisions],
                 "executions": [item.model_dump(mode="json") for item in executions],
                 "verifications": [item.model_dump(mode="json") for item in verifications],
                 "blockers": [item.model_dump(mode="json") for item in blockers],
+                "single_task_authorizations": single_task_authorizations,
             }
 
     async def list_for_run(self, run_id: str, *, include_closed: bool = True) -> dict[str, Any]:
@@ -1805,18 +2998,27 @@ async def recover_rework_state(bench: Any) -> None:
         except Exception:  # noqa: BLE001 - pending outbox retries on the next boot/command
             await session.rollback()
     bench.rework_blockers = blockers
+    service = ReworkService(bench)
     for run in bench.runs.values():
+        async with bench.db_session() as session:
+            problems = await ProblemRepository(session).list(run.id, include_closed=True)
+        for problem in problems:
+            if problem.workflow_state in _TERMINAL_PROBLEM_STATES:
+                await service._reconcile_projection(
+                    run, problem.problem_id, trigger="startup_reconcile",
+                    actor="system", basis="sqlite_problem_state",
+                )
         record = (getattr(run, "artifacts", None) or {}).get("rework") or {}
-        if record.get("projection_pending"):
-            # Clear the projection gate first so _refresh_ready can restore the
-            # tasks; re-freeze immediately if the snapshot write fails.
-            record["projection_pending"] = False
+        # SQLite (problem/blocker facts) is authoritative after a crash.  A
+        # snapshot may predate a committed verification, so always rebuild the
+        # task projection from active blockers before any dispatch.
+        record["projection_pending"] = False
+        bench._refresh_ready(run)
+        try:
+            bench._persist_snapshot(run)
+        except Exception:  # noqa: BLE001 - retry next boot
+            record["projection_pending"] = True
             bench._refresh_ready(run)
-            try:
-                bench._persist_snapshot(run)
-            except Exception:  # noqa: BLE001 - retry next boot
-                record["projection_pending"] = True
-                bench._refresh_ready(run)
 
 
 __all__ = [

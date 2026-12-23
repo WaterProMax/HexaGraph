@@ -77,20 +77,57 @@ class RecordingProvider(ScriptedProvider):
         return await super().complete(slot, messages, **kwargs)
 
 
-async def setup(tmp_path: Path, *, bad_test=False, two_tasks=False):
+class SequencedRepairProvider(RecordingProvider):
+    """Deterministic coder responses by write count, independent of queue order."""
+
+    def __init__(self, initial_files: dict[str, str], contents: list[str]):
+        super().__init__([])
+        self.initial_files = initial_files
+        self.contents = list(contents)
+        self.write_index = 0
+
+    def next_item(self, slot: str, messages: list[dict[str, Any]], **kwargs: Any) -> Any:
+        role = kwargs.get("role")
+        last = messages[-1] if messages else {}
+        if role in {"code_reviewer", "reviewer"} or (
+            isinstance(last, dict) and "verdict" in str(last.get("content") or "")[:200]
+        ):
+            return {"verdict": "pass", "issues": []}
+        if isinstance(last, dict) and last.get("role") == "tool":
+            return {"done": True, "summary": f"write {self.write_index}", "files": list(self.initial_files)}
+        if self.write_index == 0:
+            self.write_index += 1
+            return {"tool_calls": [
+                {"name": "write_file", "arguments": {"path": path, "content": content}}
+                for path, content in self.initial_files.items()
+            ]}
+        content = self.contents[min(self.write_index - 1, len(self.contents) - 1)]
+        self.write_index += 1
+        return {"tool_calls": [{"name": "write_file", "arguments": {
+            "path": "server.test.js", "content": content,
+        }}]}
+
+
+async def setup(tmp_path: Path, *, bad_test=False, two_tasks=False, provider_factory=None, files_override=None):
     files = {**FILES}
+    if files_override:
+        files.update(files_override)
     if bad_test:
         files["server.test.js"] = "const {test}=require('node:test'); test('fails',()=>{throw Error('real failure')});\n"
-    provider = RecordingProvider([
-        {"tool_calls": [
-            {"name": "write_file", "arguments": {"path": path, "content": content}}
-            for path, content in files.items()
-        ]},
-        {"done": True, "summary": "HTTP service", "files": list(files)},
-        {"verdict": "pass", "issues": []},
-        {"languages": ["JavaScript"], "summary": "Node HTTP application", "blockers": [],
-         "config": {"services": [{"name": "web", "runtime": "node", "script": "dev"}]}},
-    ])
+    provider = (
+        provider_factory(files)
+        if provider_factory else
+        RecordingProvider([
+            {"tool_calls": [
+                {"name": "write_file", "arguments": {"path": path, "content": content}}
+                for path, content in files.items()
+            ]},
+            {"done": True, "summary": "HTTP service", "files": list(files)},
+            {"verdict": "pass", "issues": []},
+            {"languages": ["JavaScript"], "summary": "Node HTTP application", "blockers": [],
+             "config": {"services": [{"name": "web", "runtime": "node", "script": "dev"}]}},
+        ])
+    )
     data = tmp_path / "data"
     bench = Workbench(
         Gateway(load_models(), provider, data_dir=data), RoleRegistry(load_roles()), data,
@@ -159,6 +196,53 @@ def body(run, gate):
 async def finish(bench, run, *, timeout=90):
     await asyncio.wait_for(asyncio.shield(bench.automation.tasks[run.id]), timeout=timeout)
     return bench.automation.state(run)
+
+
+async def test_plan_approval_alone_never_dispatches(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path)
+    assert create_app().state.execution_policy is None
+    await bench.resolve_gate(
+        run, gate["id"], "approve", {"reason": "批准任务计划"},
+        actor="owner", expected_revision=run.revision,
+    )
+    assert run.tasks, "approving PLAN should materialize tasks without executing them"
+    calls_before = len(provider.calls)
+    from app.errors import GrantRejected
+
+    for _ in range(2):
+        with pytest.raises(GrantRejected):
+            await bench.schedule_once(run)
+    # Simulate a restart from persisted state: approval alone is still not execution auth.
+    bench._persist_snapshot(run)
+    restored = Workbench(
+        Gateway(load_models(), provider, data_dir=tmp_path / "data"),
+        RoleRegistry(load_roles()), tmp_path / "data",
+        projects_root=tmp_path / "projects", project_auto_push=False,
+    )
+    await restored._ensure_db()
+    try:
+        restored.restore_runs()
+        restored_run = restored.runs[run.id]
+        with pytest.raises(GrantRejected):
+            await restored.schedule_once(restored_run)
+    finally:
+        await restored.close()
+    assert len(provider.calls) == calls_before, "planning approval must not call coder models"
+    assert all(not task.get("attempt_history") for task in run.tasks.values())
+    assert all(not task.get("evidence") for task in run.tasks.values())
+    repo = bench.run_directory(run) / "repo"
+    assert not repo.exists() or not any(
+        path.is_file() and ".git" not in path.parts for path in repo.rglob("*")
+    ), "no product files may be written before explicit execution authorization"
+
+    # Explicit authorization dispatches the task exactly once.
+    await bench.automation.start(
+        run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"}
+    )
+    state = await finish(bench, run)
+    assert state["status"] == "completed"
+    attempts = run.tasks["T01"].get("attempt_history") or []
+    assert len([a for a in attempts if a.get("status") == "finished_ok"]) == 1
 
 
 async def test_single_approval_runs_every_stage_and_uses_assigned_bot(tmp_path):
@@ -296,6 +380,161 @@ async def test_failed_test_is_repaired_without_another_approval(tmp_path):
         assert state["status"] == "completed", (state, run.tasks)
         assert run.tasks["T01"]["repair_rounds"] == 1
         assert len([g for g in run.gates if g["kind"] == "PLAN基线确认"]) == 1
+    finally:
+        await bench.close()
+
+
+async def test_auto_rework_enabled_runs_runtime_chain_and_resumes(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path, bad_test=True, two_tasks=True)
+    run.limits["workflow_rework"]["auto_same_baseline_repair"] = True
+    # Insert the T01 auto-repair response before T02's scripted response.
+    provider.queue[3:3] = [
+        {"tool_calls": [{"name": "write_file", "arguments": {
+            "path": "server.test.js", "content": FILES["server.test.js"],
+        }}]},
+        {"done": True, "summary": "Auto repair T01", "files": ["server.test.js"]},
+        {"verdict": "pass", "issues": []},
+    ]
+    try:
+        await bench.automation.start(run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"})
+        state = await finish(bench, run)
+        assert state["status"] == "completed", (state, run.tasks)
+        assert run.tasks["T01"]["state"] == "done"
+        assert run.tasks["T02"]["state"] == "done"
+        events = [event["kind"] for event in run.events]
+        assert "rework.auto_rework_selected" in events
+        assert "rework.auto_rework_verified" in events
+        assert "rework.projection_reconciled" in events
+        from app.workflow.rework.repository import ProblemRepository
+        async with bench.db_session() as session:
+            problems = await ProblemRepository(session).list(run.id, include_closed=False)
+        assert problems == []
+        assert not bench.rework_blockers.get(run.id)
+        assert run.tasks["T01"]["auto_rework"]["count"] == 1
+    finally:
+        await bench.close()
+
+
+async def test_auto_rework_disabled_does_not_execute_closed_loop(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path, bad_test=True)
+    run.limits["orchestrator"]["max_repair_rounds"] = 1
+    try:
+        await bench.automation.start(run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"})
+        state = await finish(bench, run)
+        assert state["status"] == "waiting_decision"
+        assert not any(event["kind"] == "rework.auto_rework_selected" for event in run.events)
+        assert not any(event["kind"] == "rework.auto_rework_verified" for event in run.events)
+        assert run.tasks["T01"]["state"] != "done"
+    finally:
+        await bench.close()
+
+
+async def test_auto_rework_requires_valid_execution_authorization(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path, bad_test=True)
+    run.limits["workflow_rework"]["auto_same_baseline_repair"] = True
+    try:
+        # Seed the stopped failure without an automation lease; actual runtime
+        # entry must deny and emit a real decision event, never execute.
+        await bench.resolve_gate(
+            run, gate["id"], "approve", {"reason": "test plan"}, actor="owner",
+            expected_revision=run.revision,
+        )
+        bench._materialize_tasks(run)
+        run.tasks["T01"].update(state="needs_human", last_error="real failure", attempt={"attempt_id": "a-failed"})
+        from app.workflow.rework.failures import record_failure
+        problem = await record_failure(bench, run, run.tasks["T01"], "代码缺陷", "real failure")
+        # Simulate a planned route that would be auto-executable if authorized.
+        from app.workflow.rework.repository import ProblemRepository
+        async with bench.db_session() as session:
+            current = await ProblemRepository(session).get(problem["problem_id"])
+            route_plan = dict(current.route_plan or {})
+            route_plan["auto_executable"] = True
+            await ProblemRepository(session).update_fields(
+                problem["problem_id"], workflow_state="planned", route_plan=route_plan,
+            )
+            await session.commit()
+        outcomes = await bench.process_auto_rework(run)
+        assert outcomes and outcomes[0]["status"] == "denied"
+        assert outcomes[0]["reason"] == "authorization_required"
+        detail = await __import__("app.workflow.rework.service", fromlist=["ReworkService"]).ReworkService(bench).get(problem["problem_id"])
+        assert detail["executions"] == []
+        assert any(event["kind"] == "rework.auto_rework_denied" for event in run.events)
+    finally:
+        await bench.close()
+
+
+async def test_auto_rework_repair_failure_limits_to_two_and_stops(tmp_path):
+    failing_v1 = "const {test}=require('node:test'); test('fails',()=>{throw Error('first repair still bad')});\n"
+    failing_v2 = "const {test}=require('node:test'); test('fails',()=>{throw Error('second repair still bad')});\n"
+    bench, run, project, gate, provider = await setup(
+        tmp_path, bad_test=True,
+        provider_factory=lambda files: SequencedRepairProvider(files, [failing_v1, failing_v2]),
+    )
+    run.limits["workflow_rework"]["auto_same_baseline_repair"] = True
+    try:
+        await bench.automation.start(run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"})
+        state = await finish(bench, run)
+        assert state["status"] == "waiting_decision", state
+        assert run.tasks["T01"]["auto_rework"]["count"] == 2
+        denied = [event for event in run.events if event["kind"] == "rework.auto_rework_denied"]
+        assert denied and denied[-1]["payload"]["reason"] == "auto_rework_limit"
+        from app.workflow.rework.repository import ExecutionRepository
+        async with bench.db_session() as session:
+            executions = await ExecutionRepository(session).list_for_run(run.id)
+        assert len(executions) == 2
+        assert all(item.status == "failed" for item in executions)
+        assert run.tasks["T01"]["state"] != "done"
+    finally:
+        await bench.close()
+
+
+async def test_auto_rework_repeated_identical_failure_stops_early(tmp_path):
+    bad_test = "const {test}=require('node:test'); test('fails',()=>{throw Error('real failure')});\n"
+    bench, run, project, gate, provider = await setup(
+        tmp_path, bad_test=True,
+        provider_factory=lambda files: SequencedRepairProvider(files, [bad_test]),
+    )
+    run.limits["workflow_rework"]["auto_same_baseline_repair"] = True
+    try:
+        await bench.automation.start(run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"})
+        state = await finish(bench, run)
+        assert state["status"] == "waiting_decision", state
+        assert run.tasks["T01"]["auto_rework"]["count"] == 1
+        denied = [event for event in run.events if event["kind"] == "rework.auto_rework_denied"]
+        assert denied and denied[-1]["payload"]["reason"] == "repeated_failure"
+        from app.workflow.rework.repository import ExecutionRepository
+        async with bench.db_session() as session:
+            executions = await ExecutionRepository(session).list_for_run(run.id)
+        assert len(executions) == 1
+    finally:
+        await bench.close()
+
+
+async def test_auto_rework_budget_exhausted_denies_before_repair(tmp_path):
+    bench, run, project, gate, provider = await setup(tmp_path, bad_test=True)
+    run.limits["workflow_rework"]["auto_same_baseline_repair"] = True
+    original_record = bench._record_execution_failure
+    burned = {"done": False}
+
+    async def record_and_burn(*args, **kwargs):
+        result = await original_record(*args, **kwargs)
+        if result and not burned["done"]:
+            # Remaining budget drops to zero while the run is not paused (the
+            # equivalent of simultaneous consumption by another approved call).
+            run.tokens_used = max(int(run.tokens_used or 0), 1)
+            run.limits["orchestrator"]["run_token_budget"] = int(run.tokens_used)
+            burned["done"] = True
+        return result
+
+    bench._record_execution_failure = record_and_burn
+    try:
+        await bench.automation.start(run, **{key: value for key, value in body(run, gate).items() if key != "confirm_local_execution"})
+        state = await finish(bench, run)
+        assert state["status"] in {"waiting_decision", "blocked"}, state
+        denied = [event for event in run.events if event["kind"] == "rework.auto_rework_denied"]
+        assert denied and denied[-1]["payload"]["reason"] == "budget_exhausted"
+        assert not any(event["kind"] == "rework.auto_rework_selected" for event in run.events)
+        assert run.tasks["T01"]["state"] != "done"
     finally:
         await bench.close()
 

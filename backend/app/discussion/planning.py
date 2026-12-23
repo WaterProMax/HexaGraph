@@ -221,6 +221,9 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
     )
     initial = spec is None
     capacity = int(bench.limits["plan"]["capacity_points"])
+    existing_run = (getattr(bench, "runs", {}) or {}).get(run_id_for(record.session_id))
+    preflight = getattr(bench, "plan_preflight_root", None)
+    repo_root = preflight(existing_run) if existing_run is not None and preflight else None
     bot, memory, files = await _load_bot_context(bench, record, record.leader_bot_id)
     outline_instructions = _system_for(bot, memory, files, "leader_planning.md")
     task_instructions = _system_for(bot, memory, files, "leader_tasks.md")
@@ -381,7 +384,7 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
             if task.module not in modules or not task.sources
         ]
         errors += check_task_graph(
-            graph, spec, design, capacity, extra_sources=extra_sources
+            graph, spec, design, capacity, extra_sources=extra_sources, repo_root=repo_root
         )
         if errors:
             raise ValidationFailed("Leader 的任务计划未通过校验：" + "、".join(errors[:5]))
@@ -400,7 +403,9 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
     if rewrite:
         task_material["rewrite"] = rewrite
     errors = []
-    for _ in range(2):
+    validation_retries = min(3, int((bench.limits.get("plan") or {}).get("validation_retries") or 2))
+    previous_errors: list[str] | None = None
+    for attempt in range(validation_retries + 1):
         result = await _call(
             bench,
             record.session_id,
@@ -422,6 +427,9 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
             batch = TaskBatch.model_validate(parsed)
         except ValidationError as exc:
             errors = _schema_errors(exc)
+            if previous_errors == errors:
+                break
+            previous_errors = list(errors)
             continue
         graph = TaskGraph(tasks=batch.tasks, work_packages=packages, capacity=capacity)
         modules = {module.code for module in design.modules}
@@ -431,12 +439,15 @@ async def generate(bench, record: DiscussionSession, *, spec=None, design=None, 
             if task.module not in modules or not task.sources
         ]
         errors += check_task_graph(
-            graph, spec, design, capacity, extra_sources=extra_sources
+            graph, spec, design, capacity, extra_sources=extra_sources, repo_root=repo_root
         )
         if not errors:
             if initial:
                 return LeaderPlan(spec=spec, design=design, plan=graph)
             return graph
+        if previous_errors == errors:
+            break
+        previous_errors = list(errors)
     raise ValidationFailed("Leader 的任务计划未通过校验：" + "、".join(errors[:5]))
 
 

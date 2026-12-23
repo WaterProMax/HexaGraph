@@ -23,7 +23,7 @@
 全部做完后：再输出一个 JSON 对象，字段只允许 CoderDone 的 done、summary、files。done 必须为 true 才表示本轮工作结束。
 
 ## 权限问题与局部修订
-- 依据 execution_policy 使用真实能力。行为断言写入获准测试文件并导入真实业务模块，以 node --test 或批准的 pytest 命令执行，不使用 node -e / --eval。
+- 依据 task_contract、execution_policy 和 interfaces 使用真实能力。task_contract 含已批准规格/设计和共享数据原文；测试断言必须覆盖其中的真实契约，不得只测夹具或恒真。若契约存在确定性冲突/缺失，调用 request_task_revision，不得自行改写上游或放宽验收。依赖/提供方产物只采信已合并且标注 available 的 handoff。行为断言写入获准测试文件并导入真实业务模块，以 node --test 或批准的 pytest 命令执行，不使用 node -e / --eval。
 - 测试文件缺少写入权限或任务验收契约矛盾时，调用 request_task_revision(reason, description, test_file) 提交局部建议并停止等待人工。该工具不授予权限；批准候选并重新授权后才能重试。
 - 已获准的测试文件直接使用，不重复申请；不要反复发送被拒绝的调用，也不要在测试中重写业务逻辑自证通过。
 - 已有输出已完整满足任务时，可以运行真实验收并在完成声明中列出现有文件，无需为制造 diff 强行改写。程序仍将检查 Git 来源、文件内容和独立评审；覆盖不足时必须补齐测试。

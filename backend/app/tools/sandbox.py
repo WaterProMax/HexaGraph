@@ -136,12 +136,15 @@ async def run_command(
     env_allow: list[str],
     truncate: int = 8000,
     forbidden: list[str] | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     cmd = split_simple_command(cmd)
     if not command_allowed(cmd, whitelist, forbidden):
         raise CommandDenied(f"命令不在白名单: {cmd}")
     cmd = _resolve_node_cli(cmd)
     env = {k: os.environ[k] for k in env_allow if k in os.environ}
+    if extra_env:
+        env.update({str(key): str(value) for key, value in extra_env.items()})
     if os.name == "nt":
         # Windows/Python require these OS paths even for a minimal allowlist.
         for name in ("SYSTEMROOT", "WINDIR"):
@@ -227,5 +230,63 @@ async def run_command(
     text = raw.decode("utf-8", errors="replace")
     truncated = len(text) > truncate
     if truncated:
-        text = text[:truncate] + "\n...[truncated]"
+        if proc.returncode not in (0,):
+            text = _truncate_command_failure(text, truncate, proc.returncode)
+        else:
+            text = truncate_output(
+                text,
+                truncate,
+                hint="完整输出已归档；可缩小命令范围或读取相关文件继续。",
+            )
     return {"exit_code": proc.returncode, "output": text, "timeout": False, "truncated": truncated}
+
+
+def truncate_output(text: str, max_chars: int, hint: str = "") -> str:
+    """B3-style bounded output with an explicit omission marker and next hint."""
+    text = str(text or "")
+    if max_chars <= 0 or len(text) <= max_chars:
+        return text
+    head = text[:max_chars]
+    omitted = len(text) - max_chars
+    marker = f"\n\n[TRUNCATED: {omitted} chars omitted. total_chars={len(text)}."
+    if hint:
+        marker += f" {hint}"
+    marker += "]"
+    return head + marker
+
+
+def _truncate_command_failure(text: str, max_chars: int, exit_code: int) -> str:
+    """Keep exit/failing-test/assertion/error location evidence ahead of noise."""
+    lines = text.splitlines()
+    diagnostic_indices = [
+        index for index, line in enumerate(lines)
+        if any(marker in line.lower() for marker in (
+            "failed", "failure", "assert", "error", "traceback", "✖", "not ok",
+            "tests:", "test result", "exception", "expected", "actual", "exit code",
+        ))
+    ]
+    diag_lines: list[str] = []
+    used = 0
+    diag_budget = max(int(max_chars * 0.55), 200)
+    for index in diagnostic_indices:
+        line = lines[index][:500]
+        if used + len(line) + 1 > diag_budget:
+            break
+        diag_lines.append(line)
+        used += len(line) + 1
+    # Include nearby line context for the first assertion/error location.
+    if diagnostic_indices and used + 500 < diag_budget:
+        first = diagnostic_indices[0]
+        for index in range(max(first - 2, 0), min(first + 4, len(lines))):
+            line = lines[index][:500]
+            if line not in diag_lines and used + len(line) + 1 <= diag_budget:
+                diag_lines.append(line)
+                used += len(line) + 1
+    prefix = "failure evidence (exit={}):\n{}\n\n".format(exit_code, "\n".join(diag_lines)) if diag_lines else ""
+    remaining = max(max_chars - len(prefix), 200)
+    head = text[:remaining]
+    omitted = max(len(text) - len(prefix) - len(head), 0)
+    return (
+        f"{prefix}{head}\n\n[TRUNCATED: {omitted} chars omitted. total_chars={len(text)}; "
+        f"preserved exit_code={exit_code} and failure diagnostics first. Rerun a targeted test or inspect full archived evidence.]"
+    )

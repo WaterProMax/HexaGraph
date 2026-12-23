@@ -372,6 +372,15 @@ async def test_design_import_approval_real_bot_browser_delivery_chain(tmp_path, 
             assert product["status"] == "passed", product
             assert product["checks"]["business"] == "passed" and product["checks"]["persistence"] == "passed"
             assert read_round(Path(product["round_dir"]))["evidence"]["conclusion"] == "passed"
+            acceptance_gate = next(g for g in reversed(run.gates) if g["kind"] == "验收确认")
+            assert acceptance_gate["payload"]["binding"] == {
+                "plan_version": product["plan_version"], "spec_hash": product["spec_hash"],
+            }
+            view = bench.product_verification_view(run)
+            assert view["signoff"]["state"] == "signed" and view["signoff"]["automatic"] is True
+            assert view["signoff"]["source"] == "automation" and view["signoff"]["linked"] is True
+            assert view["freshness"] == "current"
+            assert view["history"] and view["history"][0]["round"] == Path(product["round_dir"]).name
             assert all(task["state"] == "done" for task in run.tasks.values())
             assert state["services"] and state["services"][0]["url"].startswith("http://127.0.0.1:")
             async with httpx.AsyncClient(trust_env=False) as http:

@@ -7,7 +7,14 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-from app.errors import ConfigError, ReplayMissing, classified_llm_error, classify_llm_error
+from app.errors import AgentOutputError, BudgetExceeded, ConfigError, GrantRejected, ReplayMissing, classified_llm_error, classify_llm_error
+from app.execution.call_budget import (
+    BUDGET_CONTEXT,
+    mark_request_uncertain,
+    release_request,
+    reserve_request,
+    settle_request,
+)
 from app.llm.providers import DashScopeProvider, ReplayProvider, ScriptedProvider
 from app.llm.types import LLMResult
 from app.settings import ModelsFile, get_settings
@@ -72,13 +79,16 @@ class Gateway:
         *,
         model: str | None = None,
         provider_ref: str | None = None,
+        request_id_sink: Any = None,
+        strict_provider_once: bool = False,
         **kwargs: Any,
     ) -> LLMResult:
         async with self.sema:
             while not self.bucket.take():
                 await asyncio.sleep(0.01)
             return await self._complete_with_retry(
-                slot, messages, model=model, provider_ref=provider_ref, **kwargs
+                slot, messages, model=model, provider_ref=provider_ref,
+                request_id_sink=request_id_sink, strict_provider_once=strict_provider_once, **kwargs
             )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
@@ -91,6 +101,8 @@ class Gateway:
         *,
         model: str | None = None,
         provider_ref: str | None = None,
+        request_id_sink: Any = None,
+        strict_provider_once: bool = False,
         **kwargs: Any,
     ) -> LLMResult:
         cfg = self.models.slots[slot]
@@ -99,9 +111,61 @@ class Gateway:
         # provider_ref is descriptive here: the concrete provider is constructed
         # once by the caller, and providers never receive an unknown keyword.
         self.last_provider_ref = provider_ref or ""
+        ctx = BUDGET_CONTEXT.get()
+        tools = kwargs.get("tools")
+        if tools and cfg.tool_calls is False:
+            raise AgentOutputError(
+                f"模型配置能力冲突，请求未发出：slot={slot} model={chosen_model} 未启用 tool_calls，"
+                "但当前调用需要工具协议。请调整角色/模型能力配置，不会静默切换模型。",
+                category="model_capability",
+            )
+        max_tokens = int(kwargs.get("max_tokens") or cfg.max_tokens or 0)
+
+        attempt_request_ids: list[str] = []
+
+        async def invoke(chosen: str) -> LLMResult:
+            nonlocal last_error
+            request_id = ""
+            if ctx is not None:
+                if ctx.authorized_callback is not None:
+                    await ctx.authorized_callback()
+                request_id, _reserved, _input_upper = reserve_request(
+                    ctx,
+                    slot=slot,
+                    model=chosen,
+                    messages=messages,
+                    tools=tools,
+                    schema=kwargs.get("schema"),
+                    max_tokens=max_tokens,
+                    role=str(kwargs.get("role") or ""),
+                )
+                attempt_request_ids.append(request_id)
+                if callable(request_id_sink):
+                    try:
+                        request_id_sink(request_id)
+                    except BaseException:
+                        release_request(ctx, request_id, reason="request_persistence_failed_before_provider")
+                        raise
+            try:
+                result = await self.provider.complete(slot, messages, model=chosen, **kwargs)
+            except Exception as exc:  # noqa: BLE001
+                if ctx is not None and request_id:
+                    mark_request_uncertain(ctx, request_id, reason=type(exc).__name__)
+                raise
+            if ctx is not None and request_id:
+                settle_request(
+                    ctx,
+                    request_id,
+                    tokens_in=result.tokens_in,
+                    tokens_out=result.tokens_out,
+                    usage_known=bool(result.usage_known),
+                    model=str(getattr(result, "model", "") or chosen),
+                )
+            return result
+
         for attempt in range(3):
             try:
-                result = await self.provider.complete(slot, messages, model=chosen_model, **kwargs)
+                result = await invoke(chosen_model)
                 self.stats["tokens_in"] += result.tokens_in
                 self.stats["tokens_out"] += result.tokens_out
                 self.stats["calls"] += 1
@@ -109,9 +173,14 @@ class Gateway:
                     self.stats["unknown_usage_calls"] += 1
                 record_usage(result.tokens_in, result.tokens_out)
                 self._persist(slot, messages, result)
+                result.request_ids = list(attempt_request_ids)
                 return result
+            except (BudgetExceeded, GrantRejected):
+                raise
             except Exception as exc:  # noqa: BLE001
                 last_error = exc
+                if strict_provider_once:
+                    break
                 if not _retryable(exc) or attempt == 2:
                     break
                 await asyncio.sleep(0.01 * (2**attempt))
@@ -119,11 +188,11 @@ class Gateway:
         # Fallback models belong to the configured provider; a bot on another
         # provider's endpoint must not be silently re-routed to them.
         foreign_endpoint = isinstance(endpoint, dict) and endpoint.get("base_url") != self.models.base_url
-        if cfg.fallback and not foreign_endpoint:
+        if cfg.fallback and not foreign_endpoint and not strict_provider_once:
             self.stats["fallbacks"] += 1
             self.events.append({"kind": "llm.fallback", "slot": slot, "fallback": cfg.fallback})
             try:
-                result = await self.provider.complete(slot, messages, model=cfg.fallback, **kwargs)
+                result = await invoke(cfg.fallback)
                 self.stats["tokens_in"] += result.tokens_in
                 self.stats["tokens_out"] += result.tokens_out
                 self.stats["calls"] += 1
@@ -131,7 +200,10 @@ class Gateway:
                     self.stats["unknown_usage_calls"] += 1
                 record_usage(result.tokens_in, result.tokens_out)
                 self._persist(slot, messages, result)
+                result.request_ids = list(attempt_request_ids)
                 return result
+            except (BudgetExceeded, GrantRejected):
+                raise
             except Exception as exc:  # noqa: BLE001
                 last_error = exc
         raise classified_llm_error(last_error) from last_error

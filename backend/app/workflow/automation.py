@@ -411,15 +411,34 @@ class ProjectAutomation:
                         from app.workflow.rework.failures import verify_recovered_run
 
                         await verify_recovered_run(bench, run, partial=True)
+                    process_auto_rework = getattr(bench, "process_auto_rework", None)
+                    auto_outcomes = await process_auto_rework(run) if process_auto_rework else []
                     if run.paused:
                         await self._wait_unpaused(run, "executing")
                         continue
+                    if auto_outcomes:
+                        self.check(run)
+                        if any(
+                            item.get("status") in {"resolved", "verification_pending", "execution_failed"}
+                            for item in auto_outcomes
+                        ):
+                            continue
                     waiting = await self._rework_waiting(run)
                     pending_gates = [g for g in run.gates if g["status"] == "pending"]
                     wait_state = automation_wait_state(
                         [str(item["state"]) for item in waiting["problems"]],
                         task_states=[str(t["state"]) for t in run.tasks.values()],
                     )
+                    if wait_state == "waiting_rework":
+                        from app.workflow.rework.service import ReworkService
+
+                        await ReworkService(bench).process_pending_verifications(run, actor="automation")
+                        self.check(run)
+                        waiting = await self._rework_waiting(run)
+                        wait_state = automation_wait_state(
+                            [str(item["state"]) for item in waiting["problems"]],
+                            task_states=[str(t["state"]) for t in run.tasks.values()],
+                        )
                     if wait_state:
                         self.update(
                             run,
@@ -560,7 +579,10 @@ class ProjectAutomation:
                 from app.workflow.rework.failures import record_automation_failure
 
                 try:
-                    await record_automation_failure(bench, run, phase=phase, error_type=type(exc).__name__, evidence=diagnostic_path)
+                    await record_automation_failure(
+                        bench, run, phase=phase, error_type=type(exc).__name__,
+                        evidence=diagnostic_path, error=exc,
+                    )
                 except Exception:
                     # Do not use logger.exception: the chained original error may still
                     # contain project secrets that the diagnostic above already redacted.

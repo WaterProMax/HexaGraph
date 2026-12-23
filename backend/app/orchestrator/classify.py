@@ -12,7 +12,8 @@ _NOISE = re.compile(
     r"[\w./\\]+:\d+|"
     r"(?:[A-Za-z]:)?[\\/]?(?:[\w.\-]+[\\/])+[\w.\-]+|"
     r"0x[0-9a-fA-F]+|"
-    r"\b\d+ms\b|"
+    r"\b\d+(?:\.\d+)?ms\b|"
+    r"duration_ms[=: ]+\d+(?:\.\d+)?|"
     r"line \d+"
     r")"
 )

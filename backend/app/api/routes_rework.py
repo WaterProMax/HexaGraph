@@ -16,8 +16,12 @@ from app.schemas.rework import (
     ExecuteSubmit,
     ExecutionReconcileSubmit,
     ProblemCreate,
+    ReverifyAuthorizationSubmit,
     ReverifySubmit,
     RoutePreviewRequest,
+    SingleTaskAuthorizationSubmit,
+    SingleTaskExecutionSubmit,
+    SingleTaskRevokeSubmit,
     VerificationSubmit,
 )
 from app.storage.models import ProjectMembershipRow
@@ -60,7 +64,23 @@ class ReverifyBody(ReverifySubmit):
     pass
 
 
+class ReverifyAuthorizationBody(ReverifyAuthorizationSubmit):
+    pass
+
+
 class VerificationBody(VerificationSubmit):
+    pass
+
+
+class SingleTaskAuthorizationBody(SingleTaskAuthorizationSubmit):
+    pass
+
+
+class SingleTaskExecutionBody(SingleTaskExecutionSubmit):
+    pass
+
+
+class SingleTaskRevokeBody(SingleTaskRevokeSubmit):
     pass
 
 
@@ -327,6 +347,92 @@ async def execute(problem_id: str, request: Request) -> Any:
     return JSONResponse(status_code=202, content=result)
 
 
+@router.post("/problems/{problem_id}/single-task-authorizations", status_code=201)
+async def approve_single_task_authorization(problem_id: str, request: Request) -> Any:
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor header is required")
+    actor, actor_kind = identity
+    if actor_kind != "human":
+        return _error(403, "forbidden", "only a human owner may approve single-task execution")
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = SingleTaskAuthorizationBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        service = _service(request)
+        detail = await service.get(problem_id)
+        bench = request.app.state.workbench
+        try:
+            async with bench._run_locks.write_scope(detail["problem"]["run_id"], busy_timeout=.5):
+                result = await service.approve_single_task_authorization(
+                    problem_id, body, actor=actor, actor_kind="human"
+                )
+        except Exception as exc:  # noqa: BLE001
+            from app.execution.run_lock import RunLockBusy
+
+            if isinstance(exc, RunLockBusy):
+                raise ReworkConflict("run is busy; retry single-task authorization") from exc
+            raise
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    return JSONResponse(status_code=201, content=result)
+
+
+@router.post("/problems/{problem_id}/single-task-authorizations/{authorization_id}/revoke", status_code=200)
+async def revoke_single_task_authorization(
+    problem_id: str, authorization_id: str, request: Request
+) -> Any:
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor header is required")
+    actor, actor_kind = identity
+    if actor_kind != "human":
+        return _error(403, "forbidden", "only a human owner may revoke single-task execution")
+    payload = await _body(request)
+    payload = payload if payload is not None else {}
+    try:
+        body = SingleTaskRevokeBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        return await _service(request).revoke_single_task_authorization(
+            problem_id, authorization_id, body, actor=actor, actor_kind="human"
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+
+
+@router.post("/problems/{problem_id}/single-task-executions", status_code=202)
+async def start_single_task_execution(problem_id: str, request: Request) -> Any:
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor header is required")
+    actor, actor_kind = identity
+    if actor_kind != "human":
+        return _error(403, "forbidden", "only a human owner may start single-task execution")
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    header_key = (request.headers.get("Idempotency-Key") or "").strip()
+    if header_key and not payload.get("idempotency_key"):
+        payload["idempotency_key"] = header_key
+    try:
+        body = SingleTaskExecutionBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        result = await _service(request).start_single_task_execution(
+            problem_id, body, actor=actor, actor_kind="human"
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    return JSONResponse(status_code=202, content=result)
+
+
 @router.post("/problems/{problem_id}/reconcile", status_code=200)
 async def reconcile_execution(problem_id: str, request: Request) -> Any:
     identity = _actor(request)
@@ -365,6 +471,68 @@ async def reverify(problem_id: str, request: Request) -> Any:
         return _error(400, "validation_error", str(exc))
     try:
         return await _service(request).reverify(problem_id, body, actor=actor)
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+
+
+@router.post("/problems/{problem_id}/independent-verification", status_code=202)
+async def independent_verification(problem_id: str, request: Request) -> Any:
+    """Submit intent to run the approved independent check on the current candidate."""
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor header is required")
+    actor, actor_kind = identity
+    if actor_kind != "human":
+        return _error(403, "forbidden", "only a human owner may request independent verification")
+    payload = await _body(request)
+    payload = payload if payload is not None else {}
+    retry = bool(payload.get("retry"))
+    bench = request.app.state.workbench
+    service = _service(request)
+    try:
+        detail = await service.get(problem_id)
+        run = bench.runs.get(str(detail["problem"]["run_id"]))
+        if run is None:
+            return _error(404, "run_not_found", str(detail["problem"]["run_id"]))
+        if retry:
+            await service.retry_verification(problem_id, actor=actor)
+        results = await service.process_pending_verifications(
+            run, actor=actor, problem_ids={problem_id}
+        )
+        current = await service.get(problem_id)
+        scope = await service.reverify_scope(problem_id)
+    except Exception as exc:  # noqa: BLE001
+        return _map_error(exc)
+    requires_authorization = any(
+        item.get("problem_id") == problem_id and item.get("status") == "pending_authorization"
+        for item in results
+    )
+    return {
+        "results": results,
+        "detail": current,
+        "requires_authorization": requires_authorization,
+        "authorization_scope": scope,
+    }
+
+
+@router.post("/problems/{problem_id}/reverify-authorization", status_code=202)
+async def authorize_reverify(problem_id: str, request: Request) -> Any:
+    """Owner confirms a narrow problem/plan/tasks/checks/budget reverify scope."""
+    identity = _actor(request)
+    if identity is None:
+        return _error(400, "validation_error", "X-Actor header is required")
+    actor, actor_kind = identity
+    if actor_kind != "human":
+        return _error(403, "forbidden", "only a human owner may confirm reverify authorization")
+    payload = await _body(request)
+    if payload is None:
+        return _error(400, "validation_error", "request body must be a JSON object")
+    try:
+        body = ReverifyAuthorizationBody.model_validate(payload)
+    except ValidationError as exc:
+        return _error(400, "validation_error", str(exc))
+    try:
+        return await _service(request).authorize_and_verify_reverify(problem_id, body, actor=actor)
     except Exception as exc:  # noqa: BLE001
         return _map_error(exc)
 

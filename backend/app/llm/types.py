@@ -18,6 +18,7 @@ class LLMResult:
     model: str = ""
     finish_reason: str = ""
     raw: Any = None
+    request_ids: list[str] = field(default_factory=list)
 
 
 class LLMProvider(Protocol):

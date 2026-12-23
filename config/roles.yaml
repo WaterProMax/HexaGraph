@@ -36,6 +36,22 @@ visible_types:
   - rework_evidence
   - approved_specification
   - approved_scope
+  - task_contract
+  - test_results
+  - review_worklist
+  - review_history
+  - review_round
+  - incremental_review
+  - resolved_findings
+  - recheck_results
+  - review_diff
+  - cumulative_diff
+  - review_diff_base
+  - review_diff_head
+  - review_diff_kind
+  - review_diff_note
+  - cumulative_diff_base
+  - cumulative_diff_head
 
 roles:
   environment_planner:
@@ -246,21 +262,21 @@ roles:
     temperature: 0.2
     prompt: prompts/execute/coder.md
     output_schema: CoderDone
-    visible: [task_card, interfaces, dependency_outputs, provider_outputs, prev_output, review_issues, execution_policy]
+    visible: [task_card, task_contract, interfaces, dependency_outputs, provider_outputs, prev_output, review_issues, review_worklist, execution_policy]
     tools: [read_file, write_file, list_dir, search, run_command]
   tester:
     slot: design_author
     temperature: 0.2
     prompt: prompts/execute/tester.md
     output_schema: CoderDone
-    visible: [task_card, interfaces, dependency_outputs, provider_outputs, prev_output, review_issues, execution_policy]
+    visible: [task_card, task_contract, interfaces, dependency_outputs, provider_outputs, prev_output, review_issues, review_worklist, execution_policy]
     tools: [read_file, write_file, list_dir, search, run_command]
   code_reviewer:
     slot: design_author
     temperature: 0.1
     prompt: prompts/execute/reviewer.md
     output_schema: CodeReview
-    visible: [task_card, interfaces, diff, command_output, reused_artifacts]
+    visible: [task_card, task_contract, interfaces, diff, command_output, test_results, reused_artifacts, review_worklist, review_history, review_round, incremental_review, resolved_findings, recheck_results, review_diff, cumulative_diff, review_diff_base, review_diff_head, review_diff_kind, review_diff_note, cumulative_diff_base, cumulative_diff_head]
     tools: []
   acceptor:
     slot: flagship

@@ -29,6 +29,8 @@ async def test_group_proposal_is_read_only_until_owner_adopts_and_preserves_hist
     try:
         run = bench.create_run(bench.create_project("local proposal")["id"], "accounting")
         graph, _ = repair_plan_dependencies(recovery_graph(), recovery_design())
+        for card in graph.tasks:
+            card.acceptance[0].cmd = ["node", "--check", card.outputs[0]]
         run.artifacts.update(plan=graph.model_dump(), design=recovery_design().model_dump(), spec=SpecDoc(features=[{
             "code": "F1", "kind": "功能", "title": "accounting", "acceptance": ["works"], "sources": ["S1"], "priority": "P0",
         }]).model_dump())
@@ -99,6 +101,161 @@ async def test_group_proposal_is_read_only_until_owner_adopts_and_preserves_hist
         assert run.tasks["FIXTURE"]["tokens_used"] == 789
         assert bench.task_token_limit(run, run.tasks["FIXTURE"]) == 2_000_000
         assert not any(g["status"] == "pending" and g["kind"] == "重排提案" for g in run.gates)
+        assert not bench.automation.tasks
+    finally:
+        await bench.close()
+
+
+async def test_selected_pending_gap_cards_are_explicit_bounded_and_atomic(tmp_path):
+    from app.schemas.common import AcceptanceCheck
+    from app.settings import validate_config
+
+    validate_config()
+    bench = Workbench(Gateway(load_models(), ScriptedProvider([])), RoleRegistry(load_roles()), tmp_path,
+                      execution_policy=ExecutionPolicy(local_execution_authorized=True), project_auto_push=False)
+    try:
+        run = bench.create_run(bench.create_project("multi gap")["id"], "accounting")
+        graph, _ = repair_plan_dependencies(recovery_graph(), recovery_design())
+        by_code = {card.code: card for card in graph.tasks}
+        for card in graph.tasks:
+            card.acceptance[0].cmd = ["node", "--check", card.outputs[0]]
+        by_code["CORE"].acceptance = [AcceptanceCheck(cmd=["node", "--test", "tests/core.test.js"],
+                                                      pass_criteria="behavior", from_criterion="F1")]
+        by_code["BUSINESS"].acceptance = [AcceptanceCheck(cmd=["node", "--test", "tests/business.test.js"],
+                                                          pass_criteria="behavior", from_criterion="F1")]
+        by_code["BUSINESS"].depends_on = ["FIXTURE"]
+        run.artifacts.update(plan=graph.model_dump(), design=recovery_design().model_dump(), spec=SpecDoc(features=[{
+            "code": "F1", "kind": "功能", "title": "accounting", "acceptance": ["works"], "sources": ["S1"], "priority": "P0",
+        }]).model_dump())
+        for key in ("SPEC", "DESIGN", "PLAN"):
+            bench._record_approved_baseline(run, key, run.artifacts[key.lower()])
+        bench._materialize_tasks(run)
+        original = copy.deepcopy(run.artifacts["plan"])
+        plan_hash = hash_artifact(original)
+        run.tasks["CORE"].update(state="needs_human", tokens_used=55, attempt_history=[{"attempt_id": "core-old"}])
+        service = ReworkService(bench)
+        problem = (await service.report(run.id, ProblemCreate(
+            kind="plan_gap", title="test scope missing", detail="missing behavioral test scope", task_code="CORE",
+            source_refs=[{"kind": "task", "id": "CORE"}]), actor="execution"))["problem"]
+        pid = problem["problem_id"]
+        await service.submit_diagnosis(pid, {"candidate_kind": "plan_gap", "facts": ["missing test scope"],
+            "target_candidates": [{"kind": "task", "id": "CORE"}]}, actor="planner")
+        preview = await service.preview(pid)
+        assert preview["plan"]["route"] == "plan_rework"
+        options = preview["revision_options"]
+        assert options["cards"]["CORE"]["expected_card_hash"] == hash_artifact(run.tasks["CORE"]["card"])
+        gaps = {item["task_code"]: item for item in options["pending_gap_candidates"]}
+        assert gaps["BUSINESS"]["missing_paths"] == ["tests/business.test.js"]
+        assert gaps["BUSINESS"]["expected_card_hash"] == hash_artifact(run.tasks["BUSINESS"]["card"])
+        assert "CORE" not in gaps
+        core_patch = {"task_code": "CORE", "expected_card_hash": hash_artifact(run.tasks["CORE"]["card"]),
+                      "description": "明确输入输出与数据目录契约，创建 tests/core.test.js 验证真实行为。",
+                      "write_set": [*run.tasks["CORE"]["card"]["write_set"], "tests/core.test.js"]}
+        business_patch = {"task_code": "BUSINESS", "expected_card_hash": hash_artifact(run.tasks["BUSINESS"]["card"]),
+                          "description": "明确业务行为并创建 tests/business.test.js 验证页面契约。",
+                          "write_set": [*run.tasks["BUSINESS"]["card"]["write_set"], "tests/business.test.js"]}
+        base = {"expected_revision": run.revision, "expected_plan_hash": plan_hash, "problem_ids": [pid],
+                "reason": "补齐两项同一类行为测试缺口"}
+        app = create_app()
+        app.state.workbench = bench
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            url = f"/api/runs/{run.id}/task-revisions"
+            # A pending card is never auto-added: it must be explicitly selected.
+            missing_selection = await client.post(url, headers={"X-Actor": "owner"},
+                json={**base, "patches": [core_patch, business_patch]})
+            assert missing_selection.status_code == 422, missing_selection.text
+            # Fixing only the main task still reports the remaining whole-plan gap.
+            main_only = await client.post(url, headers={"X-Actor": "owner"},
+                json={**base, "patches": [core_patch]})
+            assert main_only.status_code == 422, main_only.text
+            assert "BUSINESS" in main_only.json()["detail"]
+            # A pending card cannot be revised without a linked failed/needs_human main patch.
+            gap_only = await client.post(url, headers={"X-Actor": "owner"},
+                json={**base, "selected_gap_tasks": ["BUSINESS"], "patches": [business_patch]})
+            assert gap_only.status_code == 422, gap_only.text
+            # Unrelated pending cards, broad paths, acceptance rewrites and stale hashes reject the whole batch.
+            unrelated_hash = hash_artifact(run.tasks["FIXTURE"]["card"])
+            unrelated = {"task_code": "FIXTURE", "expected_card_hash": unrelated_hash,
+                         "description": "无关的说明", "write_set": [*run.tasks["FIXTURE"]["card"]["write_set"], "tests/fixture-extra.test.js"]}
+            rejected = await client.post(url, headers={"X-Actor": "owner"},
+                json={**base, "selected_gap_tasks": ["BUSINESS", "FIXTURE"], "patches": [core_patch, business_patch, unrelated]})
+            assert rejected.status_code == 422, rejected.text
+            for bad_patch in [
+                {**business_patch, "write_set": [*run.tasks["BUSINESS"]["card"]["write_set"], "tests/**"]},
+                {**business_patch, "write_set": [*run.tasks["BUSINESS"]["card"]["write_set"], "src/escape.js"]},
+                {**business_patch, "acceptance": [{"cmd": ["node", "--test", "tests/business.test.js"],
+                                                    "pass_criteria": "x", "from_criterion": "F1"}]},
+            ]:
+                bad = await client.post(url, headers={"X-Actor": "owner"},
+                    json={**base, "selected_gap_tasks": ["BUSINESS"], "patches": [core_patch, bad_patch]})
+                assert bad.status_code == 422, bad.text
+            stale = {**business_patch, "expected_card_hash": "0" * 64}
+            stale_res = await client.post(url, headers={"X-Actor": "owner"},
+                json={**base, "selected_gap_tasks": ["BUSINESS"], "patches": [core_patch, stale]})
+            assert stale_res.status_code == 422, stale_res.text
+            # A pending card that has already started cannot be added.
+            run.tasks["BUSINESS"]["attempt_history"] = [{"attempt_id": "started"}]
+            started = await client.post(url, headers={"X-Actor": "owner"},
+                json={**base, "selected_gap_tasks": ["BUSINESS"], "patches": [core_patch, business_patch]})
+            assert started.status_code == 422, started.text
+            run.tasks["BUSINESS"]["attempt_history"] = []
+            assert run.artifacts["plan"] == original
+            original_by_code = {card["code"]: card for card in original["tasks"]}
+            assert run.tasks["CORE"]["card"] == original_by_code["CORE"]
+            assert run.tasks["BUSINESS"]["card"] == original_by_code["BUSINESS"]
+            assert not run.artifacts.get("workflow_candidates")
+            # Explicitly selecting both same-class gaps creates one reviewable combined candidate.
+            combined = await client.post(url, headers={"X-Actor": "owner"},
+                json={**base, "selected_gap_tasks": ["BUSINESS"], "patches": [core_patch, business_patch]})
+            assert combined.status_code == 201, combined.text
+            assert combined.json()["adopted"] is False and combined.json()["executed"] is False
+            assert {item["task_code"] for item in combined.json()["changes"]} == {"CORE", "BUSINESS"}
+            assert run.artifacts["plan"] == original
+            pending_preview = await service.preview(pid)
+            assert len(pending_preview["plan_changes"]) == 2
+            gate_info = pending_preview["candidate"]
+            assert gate_info["status"] == "pending"
+            gate = next(g for g in run.gates if g["id"] == gate_info["gate_id"])
+            assert set(gate["payload"]["revision_tasks"]) == {"CORE", "BUSINESS"}
+            # Rejecting the whole candidate leaves all cards and the live PLAN unchanged.
+            rejected_candidate = await bench.resolve_gate(run, gate["id"], "reject", {"reason": "重新选择"}, expected_revision=run.revision)
+            assert rejected_candidate["status"] == "rejected"
+            assert run.tasks["CORE"]["card"]["description"] == original_by_code["CORE"]["description"]
+            assert run.tasks["BUSINESS"]["card"]["description"] == original_by_code["BUSINESS"]["description"]
+            assert any(c.get("status") == "rejected" for c in run.artifacts["workflow_candidates"].values())
+            # The owner can submit a corrected explicit proposal through the decision endpoint.
+            current_problem = await service.get(pid)
+            decision = await client.post(f"/api/problems/{pid}/decisions", headers={"X-Actor": "owner"}, json={
+                "decision": "approve", "reason": "人工核对并提交修正后的两项修订",
+                "expected_revision": current_problem["problem"]["revision"],
+                "task_revision_patches": [core_patch, business_patch],
+                "selected_gap_tasks": ["BUSINESS"],
+            })
+            assert decision.status_code == 201, decision.text
+            corrected = (await service.preview(pid))["candidate"]
+            assert corrected["status"] == "pending"
+            assert len((await service.preview(pid))["plan_changes"]) == 2
+            adopted = await bench.resolve_gate(run, corrected["gate_id"], "approve", {"reason": "确认两项差异"},
+                                                expected_revision=run.revision)
+            assert adopted["status"] == "adopted"
+        assert run.tasks["CORE"]["card"]["description"] == core_patch["description"]
+        assert run.tasks["CORE"]["card"]["acceptance"] == original_by_code["CORE"]["acceptance"]
+        assert "tests/core.test.js" in run.tasks["CORE"]["card"]["write_set"]
+        assert run.tasks["CORE"]["tokens_used"] == 55
+        assert run.tasks["CORE"]["attempt_history"] == [{"attempt_id": "core-old"}]
+        assert run.tasks["BUSINESS"]["card"]["description"] == business_patch["description"]
+        assert run.tasks["BUSINESS"]["card"]["acceptance"] == original_by_code["BUSINESS"]["acceptance"]
+        assert "tests/business.test.js" in run.tasks["BUSINESS"]["card"]["write_set"]
+        assert run.tasks["BUSINESS"]["state"] == "pending"
+        adopted_by_code = {card["code"]: card for card in run.artifacts["plan"]["tasks"]}
+        assert set(adopted_by_code) == set(original_by_code)
+        for code in set(original_by_code) - {"CORE", "BUSINESS"}:
+            assert adopted_by_code[code] == original_by_code[code]
+        for code in {"CORE", "BUSINESS"}:
+            for unchanged_key in ("title", "outputs", "budget", "points", "priority", "depends_on", "acceptance"):
+                assert adopted_by_code[code][unchanged_key] == original_by_code[code][unchanged_key]
+        from app.schemas.docs import TaskGraph
+        assert bench._check_plan_doc(run, TaskGraph.model_validate(run.artifacts["plan"])) == []
         assert not bench.automation.tasks
     finally:
         await bench.close()
@@ -229,6 +386,85 @@ def test_prior_timeout_confirmation_survives_only_related_plan_revision(changed_
                                       "parent_approved_baseline_hashes": {} if wrong_parent else prior}},
     })
     assert _confirmed_timeout(problem, run, False) is expected
+
+@pytest.mark.parametrize("case,expected", [
+    ("approved_lineage", True),
+    ("unadopted_candidate", False),
+    ("other_baseline_changed", False),
+    ("broken_chain", False),
+    ("forged_record_hash", False),
+    ("cross_run_record", False),
+])
+def test_environment_plan_timeout_evidence_accepts_only_approved_plan_lineage(
+    tmp_path, monkeypatch, case, expected,
+):
+    import hashlib
+    import json
+    import uuid
+    from types import SimpleNamespace
+
+    from app.execution.baseline import hash_artifact
+    from app.workspace.execution_environment import ENVIRONMENT_PLAN_TIMEOUT_SECONDS
+
+    from app.workflow.rework import failures
+
+    old_plan = {"tasks": [{"code": "T1", "description": "old"}], "capacity": 20}
+    new_plan = {"tasks": [{"code": "T1", "description": "revised"}], "capacity": 20}
+    old_hash, new_hash = hash_artifact(old_plan), hash_artifact(new_plan)
+    source = {"SPEC": "s" * 64, "DESIGN": "d" * 64, "PLAN": old_hash}
+    current = {**source, "PLAN": new_hash}
+    if case == "other_baseline_changed":
+        current["SPEC"] = "x" * 64
+    candidate = {
+        "mode": "task_revision", "status": "pending" if case == "unadopted_candidate" else "adopted",
+        "changed_keys": ["PLAN"], "hashes": {"PLAN": new_hash},
+        "parent_approved_baseline_hashes": {} if case == "broken_chain" else source,
+        "documents": {"plan": new_plan}, "affected": ["T1"],
+    }
+    record_run_id = "other-run" if case == "cross_run_record" else "run-1"
+    frozen = tmp_path / "evidence" / "failures"
+    frozen.mkdir(parents=True)
+    digest_name_hash = old_hash
+    record = {
+        "schema_version": 1, "run_id": record_run_id, "project_id": "project-1",
+        "plan_hash": old_hash, "baseline_hashes": source,
+        "phase": "preparing_environment", "error_type": "LocalRunError",
+        "failure_kind": "environment_plan_timeout",
+        "recorded_by": "platform-environment-planner", "stage": "environment_planning",
+        "workspace": "runs/run-1/repo", "timeout_s": float(ENVIRONMENT_PLAN_TIMEOUT_SECONDS),
+        "failure_id": str(uuid.uuid4()),
+    }
+    raw = json.dumps(record, ensure_ascii=False, sort_keys=True)
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    if case == "forged_record_hash":
+        digest = "f" * 64
+    path = frozen / f"environment-plan-timeout-{digest}.json"
+    path.write_text(raw, encoding="utf-8")
+    problem = SimpleNamespace(
+        kind="unknown", problem_id="p1", latest_decision_id="decision-1",
+        workflow_state="fixing", latest_execution_id="",
+        signature=f"automatic-session:preparing_environment:LocalRunError:{old_hash}",
+        baseline_hashes=source,
+        source_refs=[SimpleNamespace(kind="check", id="automation:preparing_environment")],
+        evidence_refs=[str(path)],
+    )
+    run = SimpleNamespace(
+        id="run-1", project_id="project-1", approved_baseline_hashes=current,
+        provenance={"mode": "local"},
+        artifacts={
+            "plan": new_plan, "plan_old": old_plan,
+            "workflow_candidates": {"c1": candidate},
+            "recovery_session": {
+                "problem_ids": ["p1"], "baseline_hashes": source,
+                "resume_checks": {"p1": True},
+            },
+        },
+    )
+    bench = SimpleNamespace(run_directory=lambda _run: tmp_path, data_dir=tmp_path)
+    monkeypatch.setattr(failures, "_plan_timeout_event_binding", lambda *a, **k: (1, {}, 10.0))
+    monkeypatch.setattr(failures, "_plan_timeout_new_event_binding", lambda *a, **k: True)
+    assert failures._environment_plan_timeout_evidence(bench, run, problem) is expected
+
 
 @pytest.mark.parametrize("mode", ["input", "provider"])
 async def test_agent_can_propose_scoped_followup_without_human_authorship(tmp_path, mode):

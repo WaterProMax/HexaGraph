@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import tomllib
+import uuid
 import venv
 from contextlib import nullcontext
 from pathlib import Path
@@ -20,6 +21,17 @@ from app.workspace.environment_plan import _SKIP, project_secrets, safe_text, so
 from app.workspace.environment_selection import MANIFEST_NAMES, target_evidence, validate_selection
 from app.workspace.local_run import LocalRunError, Session, inside, npm_command
 from app.workspace.managed import python_in
+from app.workspace.local_wheels import (
+    LocalWheelsError,
+    installed_version_check,
+    materialize_bundle,
+    offline_environment,
+    offline_install_argv,
+    resolve_trusted_source,
+    validate_source,
+)
+
+ENVIRONMENT_PLAN_TIMEOUT_SECONDS = 600.0
 
 
 class ExecutionEnvironment:
@@ -36,6 +48,7 @@ class ExecutionEnvironment:
         self.attempts = 0
         self.installed_hash: str | None = None
         self.verified_hash: str | None = None
+        self.last_environment_timeout: dict | None = None
         self.workspace = self.root.relative_to(self.project_root).as_posix()
         saved = run.artifacts.get("environment_configurations", {}).get(self.workspace)
         self.configuration = DevelopmentEnvironmentPlan.model_validate(saved) if saved else None
@@ -60,8 +73,17 @@ class ExecutionEnvironment:
         )
         self.check()
 
+    def _single_task_authorized(self) -> bool:
+        if not isinstance(self.task, dict):
+            return False
+        from app.execution.authorization import current_single_task_authorization
+
+        code = str(self.task.get("code") or "")
+        return bool(code) and current_single_task_authorization(self.run, code) is not None
+
     def check(self):
-        self.bench.automation.check(self.run)
+        if not self._single_task_authorized():
+            self.bench.automation.check(self.run)
         repo = (self.bench.run_directory(self.run) / "repo").resolve()
         if (
             not self.root.is_relative_to(self.project_root)
@@ -78,7 +100,8 @@ class ExecutionEnvironment:
                 raise LocalRunError("依赖缓存不能通过链接指向项目外")
 
     async def authorize(self):
-        await self.bench.automation._wait_unpaused(self.run, "preparing" if self.initial else "executing")
+        if not self._single_task_authorized():
+            await self.bench.automation._wait_unpaused(self.run, "preparing" if self.initial else "executing")
         self.check()
         budget = self.bench.budget(self.run)
         pending = sum((USAGE_ACCUMULATOR.get() or {}).values())
@@ -153,14 +176,25 @@ class ExecutionEnvironment:
             target.runtime == "python" for target in (self.configuration.targets if self.configuration else [])
         )
 
+    def local_wheels_source(self):
+        return resolve_trusted_source(
+            self.run.project_id,
+            config_path=getattr(self.bench, "local_wheels_file", None),
+            project_root=self.project_root,
+        )
+
     def fingerprint(self):
         digest = hashlib.sha256()
         for manifest in self.manifests():
             digest.update(manifest.relative_to(self.root).as_posix().encode() + b"\0" + manifest.read_bytes())
-        digest.update(json.dumps({
+        source = self.local_wheels_source()
+        payload = {
             "version": 2, "commands": self.commands(), "planned_files": self.planned_files(),
             "files": sorted(self.evidence()["files"]),
-        }, sort_keys=True).encode())
+        }
+        if source is not None:
+            payload["local_wheels"] = source.identity()
+        digest.update(json.dumps(payload, sort_keys=True).encode())
         return digest.hexdigest()
 
     def installed(self):
@@ -181,11 +215,32 @@ class ExecutionEnvironment:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         return any(data.get(key) for key in ("dependencies", "devDependencies", "optionalDependencies"))
 
-    async def command(self, argv, cwd):
+    def note_failure(self, exc):
+        if isinstance(exc, LocalRunError) and exc.failure_kind == "environment_install_timeout":
+            exc.install_attempt = self.attempts
+            exc.workspace = self.workspace
+            metadata = exc.failure_metadata() or {}
+            self.last_environment_timeout = {
+                **metadata,
+                "error_type": type(exc).__name__,
+                "phase": "preparing_environment",
+                "recorded_by": "platform-environment-installer",
+            }
+        else:
+            self.last_environment_timeout = None
+
+    async def command(self, argv, cwd, *, env=None):
         await self.authorize()
         if not (cwd / "node_modules").resolve().is_relative_to(self.root):
             raise LocalRunError("依赖目录不能通过链接指向工作区外")
-        await self.bench.local_runner._install(self.session, argv, cwd, self.env, "environment")
+        try:
+            await self.bench.local_runner._install(
+                self.session, argv, cwd, self.env if env is None else env, "environment"
+            )
+        except LocalRunError as exc:
+            self.note_failure(exc)
+            raise
+        self.last_environment_timeout = None
         await self.authorize()
 
     async def install(self):
@@ -199,8 +254,11 @@ class ExecutionEnvironment:
         self.installed_hash = None
         self.verified_hash = None
         self.bench._automation_environment_cache.pop(str(self.root), None)
-        before = self.fingerprint()
         manifests = self.manifests()
+        source = self.local_wheels_source()
+        if source is not None:
+            source = validate_source(source, manifests)
+        before = self.fingerprint()
         if any(cmd and cmd[0] in {"npm", "node", "npx"} for cmd in self.commands()):
             npm_command()
         if self.needs_python(manifests):
@@ -215,25 +273,38 @@ class ExecutionEnvironment:
                     raise
             await self.authorize()
             uv = shutil.which("uv")
-            if uv:
-                argv = [uv, "pip", "install", "--python", str(python)]
+            if source is not None:
+                # Locked offline mode: only validated wheels in a private snapshot,
+                # no index, no dependency resolution outside the lock set, no cache.
+                locked_env = offline_environment(self.env)
+                with materialize_bundle(source, manifests) as snapshot:
+                    if uv:
+                        argv = offline_install_argv(uv, python, snapshot)
+                    else:
+                        await self.command([str(python), "-m", "ensurepip"], self.root, env=locked_env)
+                        argv = offline_install_argv(None, python, snapshot)
+                    await self.command(argv, self.root, env=locked_env)
+                    snapshot.verify()
             else:
-                await self.command([str(python), "-m", "ensurepip"], self.root)
-                argv = [str(python), "-m", "pip", "install"]
-            options = len(argv)
-            for requirement in manifests:
-                if requirement.name.startswith("requirements"):
-                    argv.extend(["-r", str(requirement)])
-                elif requirement.name == "pyproject.toml":
-                    dependencies = (tomllib.loads(requirement.read_text(encoding="utf-8")).get("project") or {}).get("dependencies") or []
-                    if not isinstance(dependencies, list) or any(
-                        not isinstance(item, str) or not item or item.startswith("-") or "\n" in item or "\r" in item
-                        for item in dependencies
-                    ):
-                        raise LocalRunError("Python 依赖声明无效")
-                    argv.extend(dependencies)
-            if len(argv) > options:
-                await self.command(argv, self.root)
+                if uv:
+                    argv = [uv, "pip", "install", "--python", str(python)]
+                else:
+                    await self.command([str(python), "-m", "ensurepip"], self.root)
+                    argv = [str(python), "-m", "pip", "install"]
+                options = len(argv)
+                for requirement in manifests:
+                    if requirement.name.startswith("requirements"):
+                        argv.extend(["-r", str(requirement)])
+                    elif requirement.name == "pyproject.toml":
+                        dependencies = (tomllib.loads(requirement.read_text(encoding="utf-8")).get("project") or {}).get("dependencies") or []
+                        if not isinstance(dependencies, list) or any(
+                            not isinstance(item, str) or not item or item.startswith("-") or "\n" in item or "\r" in item
+                            for item in dependencies
+                        ):
+                            raise LocalRunError("Python 依赖声明无效")
+                        argv.extend(dependencies)
+                if len(argv) > options:
+                    await self.command(argv, self.root)
         for manifest in manifests:
             if manifest.name != "package.json":
                 continue
@@ -253,11 +324,14 @@ class ExecutionEnvironment:
     async def verify(self):
         await self.authorize()
         self.verified_hash = None
+        manifests = self.manifests()
+        source = self.local_wheels_source()
+        if source is not None:
+            source = validate_source(source, manifests)
         before = self.fingerprint()
         cached_hash = self.bench._automation_environment_cache.pop(str(self.root), None)
         if before not in {self.installed_hash, cached_hash}:
             raise LocalRunError("当前依赖尚未成功准备，请先调用 prepare_environment")
-        manifests = self.manifests()
         if not self.installed():
             raise LocalRunError("工作区依赖尚未安装完整")
         if self.needs_python(manifests):
@@ -271,6 +345,8 @@ class ExecutionEnvironment:
                 [uv, "pip", "check", "--python", str(python)] if uv else [str(python), "-m", "pip", "check"],
                 self.root,
             )
+            if source is not None:
+                await self.command(installed_version_check(python, source.packages), self.root)
             if any(cmd and cmd[0] in {"pytest", "ruff", "python", "python3"} for cmd in self.commands()):
                 await self.command([str(python), "-c", "import pytest; import ruff"], self.root)
         if any(target.runtime == "node" for target in self.configuration.targets):
@@ -321,11 +397,14 @@ async def prepare(bench, run, root: Path, *, initial: bool = False) -> None:
                         "initial": initial,
                     })
                     return
+                except LocalWheelsError:
+                    raise
                 except Exception:
                     # Fall through to the real environment planner when the
                     # shared plan cannot be installed or verified for this tree.
                     pass
-        async with asyncio.timeout(600):
+        timeout_scope = asyncio.timeout(ENVIRONMENT_PLAN_TIMEOUT_SECONDS)
+        async with timeout_scope:
             tools = EnvironmentToolset(environment)
             # Existing task scopes already account these calls.
             scope = nullcontext() if USAGE_ACCUMULATOR.get() is not None else bench._usage_scope(run)
@@ -343,6 +422,16 @@ async def prepare(bench, run, root: Path, *, initial: bool = False) -> None:
                 await environment.authorize()
             if not result.get("done") or environment.verified_hash != environment.fingerprint() or not environment.installed():
                 summary = safe_text(str(result.get("summary") or ""), environment.session.secrets)[:1200]
+                if environment.last_environment_timeout:
+                    timeout = environment.last_environment_timeout
+                    raise LocalRunError(
+                        f"环境规划 Agent 未完成真实环境验证：{summary}",
+                        failure_kind="environment_install_timeout",
+                        stage=str(timeout.get("stage") or ""),
+                        timeout_s=float(timeout.get("timeout_s") or 0),
+                        install_attempt=int(timeout.get("install_attempt") or 0),
+                        workspace=str(timeout.get("workspace") or ""),
+                    )
                 raise LocalRunError(f"环境规划 Agent 未完成真实环境验证：{summary}")
             await environment.authorize()
             cache[key] = environment.verified_hash
@@ -351,6 +440,31 @@ async def prepare(bench, run, root: Path, *, initial: bool = False) -> None:
                 "dependency_hash": environment.verified_hash, "initial": initial,
             })
     except TimeoutError:
-        raise LocalRunError("环境配置超过十分钟时限，已停止") from None
+        if timeout_scope.expired():
+            from app.execution.run_profile import run_approved_baseline_hashes
+
+            failure_id = uuid.uuid4().hex
+            workspace = environment.workspace
+            hashes = dict(run_approved_baseline_hashes(run))
+            timeout_s = float(ENVIRONMENT_PLAN_TIMEOUT_SECONDS)
+            bench.emit(run, "automation.environment_plan_timeout", run.id, {
+                "failure_id": failure_id,
+                "workspace": workspace,
+                "timeout_s": timeout_s,
+                "phase": "preparing_environment",
+                "plan_hash": hashes.get("PLAN", ""),
+                "baseline_hashes": hashes,
+            })
+            raise LocalRunError(
+                "环境配置超过十分钟时限，已停止",
+                failure_kind="environment_plan_timeout",
+                stage="environment_planning",
+                timeout_s=timeout_s,
+                workspace=workspace,
+                failure_id=failure_id,
+            ) from None
+        # An inner TimeoutError that did not exhaust the outer planning budget
+        # must not be reported as the 600s total timeout or as an installer timeout.
+        raise LocalRunError("环境规划阶段发生内部超时，已停止") from None
     finally:
         await bench.local_runner._cleanup(environment.session)

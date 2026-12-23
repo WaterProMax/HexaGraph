@@ -50,6 +50,7 @@ PROBLEM_TRANSITIONS: dict[ProblemState, dict[str, ProblemState]] = {
         "diagnosis_accepted": "planned",
         "diagnosis_inconclusive": "needs_triage",
         "decision_required": "needs_decision",
+        "verification_retry": "reverifying",
         "reject": "rejected",
         "defer": "deferred",
     },

@@ -573,6 +573,7 @@ async def test_package_acceptance_errors_reach_automatic_retry(app, monkeypatch,
         card["code"] = "L1"
         card["depends_on"] = []
         card["acceptance"][0]["cmd"] = ["node", "--test", "tests/record.test.js"]
+        card["write_set"] = [*card["write_set"], "tests/record.test.js"]
         batches[package["code"]] = {"tasks": [card], "depends_on_packages": []}
     bad = copy.deepcopy(batches["W1"])
     bad["tasks"][0]["acceptance"][0]["cmd"] = [

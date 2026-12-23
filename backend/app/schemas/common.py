@@ -3,7 +3,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.schemas.review_repair import EvidenceItem, FindingDecision, IssueResult
 
 Role = Literal["产品经理", "用户代表", "付费方代表", "开发", "测试", "主持人"]
 ROLE_ALIASES = {"后勤代表": "付费方代表", "主要用户代表": "用户代表"}
@@ -140,17 +142,71 @@ class CodeIssue(BaseModel):
     text: str
     blocking: bool = False
     kind: Literal["缺陷", "任务描述问题", "越权"] = "缺陷"
+    rule_id: str = ""
+    contract_ref: str = ""
+    requirement_ref: str = ""
+    source_ref_alias: str = ""
+    expected: str = ""
+    actual: str = ""
+    location: str = ""
+    relative_path: str = ""
+    approved_check_id: str = ""
+    repro_command: str | list[str] | None = None
+    repro_status: str = ""
+    evidence_refs: list[str] = Field(default_factory=list)
+    evidence_insufficient: bool = False
+    evidence_suggestion: str = ""
+    evidence_items: list[EvidenceItem] = Field(default_factory=list)
+    # Platform-owned fields (model output may include them but platform rewrites).
+    finding_id: str = ""
+    disposition: str = ""
+    verification_status: str = ""
+    first_seen_round: int = 0
+    last_seen_round: int = 0
+    status: str = ""
+    resolved_round: int = 0
+    resolution: str = ""
+    contract_fingerprint: str = ""
+    candidate_commit: str = ""
+    integration_sha: str = ""
+    review_base: str = ""
+    verification_id: str = ""
+    legacy: bool = False
+    possible_duplicate_of: str = ""
+
+    @model_validator(mode="after")
+    def _compat_contract_ref(self):
+        if not self.contract_ref and self.requirement_ref:
+            self.contract_ref = self.requirement_ref
+        if not self.source_ref_alias and self.requirement_ref:
+            self.source_ref_alias = self.requirement_ref
+        return self
 
 
 class CodeReview(BaseModel):
     verdict: Literal["pass", "fail"]
     issues: list[CodeIssue] = Field(default_factory=list)
+    finding_decisions: list[FindingDecision] = Field(default_factory=list)
+    summary: str = ""
+
+
+class ReviewFinding(CodeIssue):
+    """Portable structured review finding (B3 ReviewFinding adapted locally)."""
+
+
+class ReviewVerdict(BaseModel):
+    """Portable review verdict (B3 ReviewVerdict adapted locally)."""
+
+    verdict: Literal["pass", "fail"]
+    issues: list[ReviewFinding] = Field(default_factory=list)
+    summary: str = ""
 
 
 class CoderDone(BaseModel):
     done: bool = True
     summary: str = ""
     files: list[str] = Field(default_factory=list)
+    issue_results: list[IssueResult] = Field(default_factory=list)
 
 
 class CRScore(BaseModel):

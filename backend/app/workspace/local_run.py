@@ -33,7 +33,37 @@ ACTIVE = {"analyzing", "preparing", "starting", "running", "stopping"}
 
 
 class LocalRunError(ValueError):
-    pass
+    def __init__(self, message: str = "", *, failure_kind: str | None = None,
+                 stage: str | None = None, timeout_s: float | None = None,
+                 install_attempt: int | None = None, workspace: str | None = None,
+                 failure_id: str | None = None):
+        super().__init__(message)
+        self.failure_kind = failure_kind
+        self.stage = stage
+        self.timeout_s = timeout_s
+        self.install_attempt = install_attempt
+        self.workspace = workspace
+        self.failure_id = failure_id
+
+    def failure_metadata(self) -> dict[str, Any] | None:
+        if self.failure_kind == "environment_install_timeout":
+            return {
+                "failure_kind": self.failure_kind,
+                "stage": self.stage or "",
+                "timeout_s": float(self.timeout_s or 0),
+                "install_attempt": int(self.install_attempt or 0),
+                "workspace": self.workspace or "",
+            }
+        if self.failure_kind == "environment_plan_timeout":
+            return {
+                "failure_kind": self.failure_kind,
+                "stage": self.stage or "",
+                "timeout_s": float(self.timeout_s or 0),
+                "workspace": self.workspace or "",
+                "failure_id": self.failure_id or "",
+            }
+        return None
+
 
 
 class ServiceConfig(BaseModel):
@@ -258,6 +288,7 @@ class Session:
     identities: dict[int, psutil.Process] = field(default_factory=dict)
     jobs: list[Any] = field(default_factory=list)
     readers: list[asyncio.Task] = field(default_factory=list)
+    process_readers: dict[int, asyncio.Task] = field(default_factory=dict)
     task: asyncio.Task | None = None
     secrets: set[str] = field(default_factory=set)
     mode: str = "run"
@@ -283,6 +314,10 @@ class LocalRunManager:
         self.sessions: dict[str, Session] = {}
         self.locks: dict[str, asyncio.Lock] = {}
         self.closed = False
+        # One installation command's hard timeout. Keep the production default;
+        # tests may shorten it to exercise process-tree cleanup deterministically.
+        self.install_timeout_s = 240.0
+        self.local_wheels_file: Path | None = None
 
     def snapshot(self, project_id: str, root: Path | None = None) -> dict[str, Any]:
         session = self.sessions.get(project_id)
@@ -400,7 +435,9 @@ class LocalRunManager:
                         pending = ""
             if pending:
                 session.log(name, pending + decoder.decode(b"", final=True))
-        session.readers.append(asyncio.create_task(read()))
+        reader = asyncio.create_task(read())
+        session.readers.append(reader)
+        session.process_readers[process.pid] = reader
         if os.name == "nt" and process.returncode is None:
             from app.tools.process_job import WindowsJob
 
@@ -478,15 +515,109 @@ class LocalRunManager:
         session.processes.clear()
         session.identities.clear()
         session.readers.clear()
+        session.process_readers.clear()
+
+    async def _terminate_install_process(self, session: Session, process: Any) -> None:
+        """Stop only the process tree spawned for this installation command.
+
+        The installer runs in its own session/process group.  A timed-out uv/npm
+        process can otherwise keep downloading or hold the project cache lock and
+        collide with the agent's immediate retry, so terminate the owned group
+        and wait for it to exit before propagating the error.
+        """
+        pid = process.pid
+        owned: list[psutil.Process] = []
+        root = session.identities.get(pid)
+        if root is not None:
+            try:
+                owned.append(root)
+                owned.extend(root.children(recursive=True))
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        if os.name != "nt":
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+        for child in reversed(owned):
+            try:
+                child.terminate()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        if owned:
+            _, alive = await asyncio.to_thread(psutil.wait_procs, owned, timeout=2)
+            for child in alive:
+                try:
+                    child.kill()
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+            if alive:
+                await asyncio.to_thread(psutil.wait_procs, alive, timeout=2)
+        if os.name != "nt" and process.returncode is None:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        if process.returncode is None:
+            try:
+                process.terminate()
+            except ProcessLookupError:
+                pass
+            try:
+                await asyncio.wait_for(process.wait(), timeout=3)
+            except TimeoutError:
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+                try:
+                    await asyncio.wait_for(process.wait(), timeout=3)
+                except TimeoutError:
+                    pass
+        for item in owned:
+            session.identities.pop(item.pid, None)
+
+    async def _reap_install_process(self, session: Session, process: Any) -> None:
+        """Drain this command's output reader and remove its bookkeeping."""
+        pid = process.pid
+        reader = session.process_readers.pop(pid, None)
+        if reader is not None:
+            if not reader.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(reader), timeout=2)
+                except (TimeoutError, asyncio.CancelledError):
+                    reader.cancel()
+                    try:
+                        await asyncio.wait_for(asyncio.gather(reader, return_exceptions=True), timeout=1)
+                    except (TimeoutError, asyncio.CancelledError):
+                        pass
+            if reader in session.readers:
+                session.readers.remove(reader)
+        if process in session.processes:
+            session.processes.remove(process)
+        session.identities.pop(pid, None)
 
     async def _install(self, session: Session, argv: list[str], cwd: Path, env: dict[str, str], name: str):
         process = await self._spawn(session, argv, cwd, env, name)
+        timeout = float(getattr(self, "install_timeout_s", 240.0) or 240.0)
         try:
-            result = await asyncio.wait_for(process.wait(), timeout=240)
-        except TimeoutError:
-            raise LocalRunError(f"{name} 依赖安装超时，请检查网络和依赖源") from None
-        if result:
-            raise LocalRunError(f"{name} 依赖安装失败，请查看运行日志")
+            try:
+                result = await asyncio.wait_for(process.wait(), timeout=timeout)
+            except TimeoutError:
+                await asyncio.shield(self._terminate_install_process(session, process))
+                raise LocalRunError(
+                    f"{name} 依赖安装超时（阶段={name}，时限={timeout:g}s），请检查网络和依赖源",
+                    failure_kind="environment_install_timeout", stage=name, timeout_s=timeout,
+                ) from None
+            except asyncio.CancelledError:
+                await asyncio.shield(self._terminate_install_process(session, process))
+                raise
+            if result:
+                raise LocalRunError(f"{name} 依赖安装失败（阶段={name}），请查看运行日志")
+        finally:
+            if process.returncode is None:
+                await asyncio.shield(self._terminate_install_process(session, process))
+            await asyncio.shield(self._reap_install_process(session, process))
 
     async def prepare_python(self, project: dict[str, Any], cwd: Path, session: Session, service: ServiceConfig) -> None:
         python = python_in(session.root / ".venv")
@@ -497,6 +628,28 @@ class LocalRunManager:
         installer = shutil.which("uv")
         env = {key: value for key, value in os.environ.items() if key.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}}
         env.update(PIP_CACHE_DIR=str(session.root / ".hexagraph/pip-cache"), UV_CACHE_DIR=str(session.root / ".hexagraph/uv-cache"))
+        from app.workspace.local_wheels import (
+            materialize_bundle, offline_environment, offline_install_argv,
+            resolve_trusted_source, validate_preview_requirements,
+        )
+
+        source = resolve_trusted_source(
+            str(project.get("id") or ""),
+            config_path=self.local_wheels_file,
+            project_root=Path(project["directory"]).resolve(),
+        )
+        if source is not None:
+            source = validate_preview_requirements(source, requirements, dependencies)
+            locked_env = offline_environment(env)
+            with materialize_bundle(source) as snapshot:
+                if installer:
+                    argv = offline_install_argv(installer, python, snapshot)
+                else:
+                    await self._install(session, [str(python), "-m", "ensurepip"], session.root, locked_env, "environment")
+                    argv = offline_install_argv(None, python, snapshot)
+                await self._install(session, argv, cwd, locked_env, "environment")
+                snapshot.verify()
+            return
         if installer:
             argv = [installer, "pip", "install", "--python", str(python)]
         else:
@@ -547,6 +700,9 @@ class LocalRunManager:
                 ports.add(port)
                 url = f"http://127.0.0.1:{port}"
                 env.update(PORT=str(port), HOST="127.0.0.1", BROWSER="none", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1")
+                app_data = session.root / ".hexagraph" / "app-data"
+                app_data.mkdir(parents=True, exist_ok=True)
+                env["HEXAGRAPH_DATA_DIR"] = str(app_data)
                 if api_url:
                     env.setdefault("VITE_API_URL", api_url)
                     env.setdefault("NEXT_PUBLIC_API_URL", api_url)

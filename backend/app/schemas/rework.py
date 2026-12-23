@@ -17,6 +17,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.review_repair import FindingAdjudication
+
 SCHEMA_VERSION = 1
 
 ProblemKind = Literal[
@@ -187,6 +189,7 @@ class ReworkDecision(BaseModel):
     approvals: list[str] = Field(default_factory=list)
     candidate_id: str = ""
     revision: int = 0
+    finding_adjudications: list[FindingAdjudication] = Field(default_factory=list)
     created_at: str = Field(default_factory=_utcnow)
 
 
@@ -291,6 +294,9 @@ class DecisionSubmit(BaseModel):
     reason: str = ""
     expected_revision: int = 0
     candidate_id: str = ""
+    task_revision_patches: list[dict[str, Any]] | None = None
+    selected_gap_tasks: list[str] = Field(default_factory=list)
+    finding_adjudications: list[FindingAdjudication] = Field(default_factory=list)
 
 
 class ExecuteSubmit(BaseModel):
@@ -325,6 +331,44 @@ class VerificationSubmit(BaseModel):
     detail: str = ""
 
 
+class ReverifyAuthorizationSubmit(BaseModel):
+    """Explicit human confirmation for one problem-scoped reverify check."""
+
+    confirm_reverify: bool = False
+    expected_revision: int = 0
+    plan_hash: str = ""
+    problem_id: str = ""
+    task_codes: list[str] = Field(default_factory=list)
+    check_ids: list[str] = Field(default_factory=list)
+    budget_limit: int | None = None
+    reason: str = ""
+
+
+class SingleTaskAuthorizationSubmit(BaseModel):
+    """Explicit owner approval for one bounded task-repair execution."""
+
+    confirm_single_task_execution: bool = False
+    expected_revision: int = 0
+    plan_hash: str = ""
+    problem_id: str = ""
+    task_code: str = ""
+    purpose: str = "task_repair"
+    task_budget_limit: int = 0
+    expires_seconds: int = 900
+    reason: str = ""
+
+
+class SingleTaskExecutionSubmit(BaseModel):
+    expected_revision: int = 0
+    idempotency_key: str = ""
+    authorization_id: str = ""
+
+
+class SingleTaskRevokeSubmit(BaseModel):
+    expected_revision: int = 0
+    reason: str = ""
+
+
 class RoutePreviewRequest(BaseModel):
     route: Route | None = None
     target_refs: list[ArtifactRef] = Field(default_factory=list)
@@ -344,6 +388,7 @@ __all__ = [
     "DiagnosisSubmit",
     "ExecuteSubmit",
     "ExecutionReconcileSubmit",
+    "ReverifyAuthorizationSubmit",
     "ReverifySubmit",
     "ExecutionStatus",
     "ImpactSet",
@@ -354,6 +399,9 @@ __all__ = [
     "Route",
     "RoutePlan",
     "RoutePreviewRequest",
+    "SingleTaskAuthorizationSubmit",
+    "SingleTaskExecutionSubmit",
+    "SingleTaskRevokeSubmit",
     "ReworkDecision",
     "ReworkExecution",
     "SCHEMA_VERSION",

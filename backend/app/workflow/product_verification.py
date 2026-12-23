@@ -37,25 +37,60 @@ IGNORED = {
     "test-results",
 }
 
+# Version of the selected-file snapshot rule. Bump whenever selection or
+# hashing semantics change so legacy reports/receipts are never trusted by
+# accident.
+CANDIDATE_DIGEST_VERSION = "candidate-files-v2"
 
-def candidate_digest(root: Path) -> str:
+
+def _snapshot(root: Path) -> tuple[str, list[Path], list[Path]]:
+    """Walk one explicit selection rule shared by digest and isolated copy.
+
+    Ignored names are excluded for both files and directories. Selected
+    symlinks or special files are rejected before any content is read/copied.
+    Unreadable selected files raise OSError and are never silently skipped.
+    """
     root = Path(root).resolve()
-    files: dict[str, str] = {}
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        directory = Path(dirpath)
-        dirnames[:] = sorted(name for name in dirnames if name not in IGNORED)
-        for name in list(dirnames):
-            if (directory / name).is_symlink():
-                raise BrowserEvidenceError(f"候选快照不允许符号链接: {(directory / name).relative_to(root)}")
-        for name in sorted(filenames):
-            path = directory / name
-            if path.is_symlink():
-                raise BrowserEvidenceError(f"候选快照不允许符号链接: {path.relative_to(root)}")
-            if path.is_file():
-                files[path.relative_to(root).as_posix()] = sha256_file(path)
+    if not root.is_dir():
+        raise BrowserEvidenceError("候选快照为空")
+    dirs: list[Path] = []
+    files: list[Path] = []
+
+    def visit(directory: Path) -> None:
+        with os.scandir(directory) as iterator:
+            entries = sorted(iterator, key=lambda entry: entry.name)
+        for entry in entries:
+            if entry.name in IGNORED:
+                continue
+            path = Path(entry.path)
+            if entry.is_symlink():
+                raise BrowserEvidenceError(f"候选快照不允许符号链接: {path.relative_to(root).as_posix()}")
+            if entry.is_dir(follow_symlinks=False):
+                dirs.append(path)
+                visit(path)
+            elif entry.is_file(follow_symlinks=False):
+                files.append(path)
+            else:
+                raise BrowserEvidenceError(f"候选快照包含不支持的文件类型: {path.relative_to(root).as_posix()}")
+
+    try:
+        visit(root)
+    except OSError:
+        raise
+    files.sort(key=lambda path: path.relative_to(root).as_posix())
+    dirs.sort(key=lambda path: path.relative_to(root).as_posix())
     if not files:
         raise BrowserEvidenceError("候选快照为空")
-    return hashlib.sha256(json.dumps(sorted(files.items())).encode()).hexdigest()
+    mapping: dict[str, str] = {}
+    for path in files:
+        mapping[path.relative_to(root).as_posix()] = sha256_file(path)
+    digest = hashlib.sha256(json.dumps(sorted(mapping.items())).encode()).hexdigest()
+    return digest, dirs, files
+
+
+def candidate_digest(root: Path) -> str:
+    digest, _dirs, _files = _snapshot(root)
+    return digest
 
 
 def prepare_isolated_copy(candidate: Path, target: Path) -> str:
@@ -64,17 +99,26 @@ def prepare_isolated_copy(candidate: Path, target: Path) -> str:
     if target.exists():
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(
-        candidate, target,
-        symlinks=False,
-        ignore=shutil.ignore_patterns(*sorted(IGNORED)),
-        ignore_dangling_symlinks=False,
-    )
-    # Refuse any link that survived copy.
-    for path in target.rglob("*"):
-        if path.is_symlink():
-            raise BrowserEvidenceError(f"隔离副本出现符号链接: {path.relative_to(target)}")
-    return candidate_digest(candidate)
+    try:
+        source_before, dirs, files = _snapshot(candidate)
+        target.mkdir(parents=True, exist_ok=True)
+        for directory in dirs:
+            (target / directory.relative_to(candidate)).mkdir(parents=True, exist_ok=True)
+        for path in files:
+            destination = target / path.relative_to(candidate)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+        for path in target.rglob("*"):
+            if path.is_symlink():
+                raise BrowserEvidenceError(f"隔离副本出现符号链接: {path.relative_to(target).as_posix()}")
+        copy_digest, _copy_dirs, _copy_files = _snapshot(target)
+        source_after = candidate_digest(candidate)
+        if copy_digest != source_before or source_after != source_before:
+            raise BrowserEvidenceError("交付代码在准备隔离副本期间发生变化或副本内容不一致，请重新准备候选后再验收")
+        return copy_digest
+    except Exception:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
 
 
 async def _wait_running(manager: LocalRunManager, key: str, deadline: float) -> dict[str, Any]:
@@ -110,6 +154,10 @@ async def verify_product(
 ) -> dict[str, Any]:
     output_root = Path(output_root)
     output_root.mkdir(parents=True, exist_ok=True)
+    try:
+        verifier_digest = sha256_file(RUNNER) if RUNNER.is_file() else ""
+    except OSError:
+        verifier_digest = ""
     result: dict[str, Any] = {
         "run_id": run_id, "spec_hash": spec_hash, "plan_version": plan_version,
         "status": "unverified",
@@ -118,6 +166,8 @@ async def verify_product(
             "business": "unrun", "persistence": "unrun", "evidence": "unrun", "cleanup": "unrun",
         },
         "errors": [], "round_dir": "", "candidate_digest": "", "suite_digest": "",
+        "candidate_digest_version": CANDIDATE_DIGEST_VERSION,
+        "verifier_digest": verifier_digest,
     }
     try:
         suite, suite_digest = load_suite(suite_path, workspace=workspace, spec_hash=spec_hash)
@@ -134,18 +184,59 @@ async def verify_product(
     if receipt_path and receipt_path.is_file():
         try:
             receipt = json.loads(receipt_path.read_text("utf-8"))
+            checks = receipt.get("checks") if isinstance(receipt.get("checks"), dict) else {}
+            round_value = str(receipt.get("round_dir") or "")
+            allowed_rounds = (output_root / "rounds").resolve()
+            round_dir = Path(round_value).resolve() if round_value else None
+            valid_round = bool(
+                round_value
+                and round_dir is not None
+                and not Path(round_value).is_symlink()
+                and round_dir.is_relative_to(allowed_rounds)
+                and round_dir.parent == allowed_rounds
+                and round_dir.name.startswith(f"{run_id}-")
+            )
             if (
-                receipt.get("status") == "passed"
+                verifier_digest
+                and receipt.get("status") == "passed"
+                and receipt.get("run_id") == run_id
                 and receipt.get("candidate_digest") == digest
+                and receipt.get("candidate_digest_version") == CANDIDATE_DIGEST_VERSION
                 and receipt.get("suite_digest") == suite_digest
                 and receipt.get("spec_hash") == spec_hash
                 and int(receipt.get("plan_version") or 0) == plan_version
-                and receipt.get("round_dir")
+                and receipt.get("verifier_digest") == verifier_digest
+                and checks.get("build") == "passed" and checks.get("start") == "passed"
+                and checks.get("probe") == "passed" and checks.get("business") == "passed"
+                and checks.get("persistence") in {"passed", "unverified"}
+                and checks.get("evidence") == "passed" and checks.get("cleanup") == "passed"
+                and valid_round
             ):
-                read_round(Path(receipt["round_dir"]))
-                result.update(receipt)
-                return result
-        except (OSError, ValueError, BrowserEvidenceError):
+                manifest = read_round(round_dir)
+                evidence = manifest.get("evidence") or {}
+                phases = evidence.get("phases") or {}
+                before = phases.get("before_restart") or {}
+                after = phases.get("after_restart") or {}
+                after_status = after.get("status")
+                evidence_ok = (
+                    evidence.get("run_id") == run_id
+                    and evidence.get("candidate_digest") == digest
+                    and evidence.get("candidate_digest_version") == CANDIDATE_DIGEST_VERSION
+                    and evidence.get("suite_digest") == suite_digest
+                    and evidence.get("spec_hash") == spec_hash
+                    and int(evidence.get("plan_version") or 0) == plan_version
+                    and evidence.get("verifier_digest") == verifier_digest
+                    and before.get("status") == "passed"
+                    and (
+                        (evidence.get("conclusion") == "passed" and after_status == "passed")
+                        or (after_status in {"unrun", None} and checks.get("persistence") == "unverified")
+                    )
+                )
+                if evidence_ok:
+                    result.update(receipt)
+                    result["verifier_digest"] = verifier_digest
+                    return result
+        except (OSError, ValueError, TypeError, BrowserEvidenceError):
             pass
 
     work = output_root / "working" / uuid.uuid4().hex
@@ -249,8 +340,9 @@ async def verify_product(
                     archive_round(
                         current_run_dir,
                         run_id=run_id, spec_hash=spec_hash, plan_version=plan_version,
-                        candidate_digest=digest, suite_source=suite_path,
-                        suite_digest=suite_digest, verifier_digest=verifier_digest,
+                        candidate_digest=digest, candidate_digest_version=CANDIDATE_DIGEST_VERSION,
+                        suite_source=suite_path, suite_digest=suite_digest,
+                        verifier_digest=verifier_digest,
                         phases=phases, logs=logs, commands=commands,
                     )
                     read_round(current_run_dir)
@@ -283,4 +375,4 @@ async def verify_product(
     return result
 
 
-__all__ = ["candidate_digest", "prepare_isolated_copy", "verify_product"]
+__all__ = ["CANDIDATE_DIGEST_VERSION", "candidate_digest", "prepare_isolated_copy", "verify_product"]

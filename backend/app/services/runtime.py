@@ -106,7 +106,7 @@ from app.listening.known import match_known
 from app.listening.mask import hash_author, mask_text
 from app.listening.route import route as route_feedback
 from app.llm.gateway import USAGE_ACCUMULATOR, Gateway
-from app.orchestrator.budget import check_budget, tokens_budget
+from app.orchestrator.budget import check_budget
 from app.orchestrator.classify import classify, failure_signature
 from app.orchestrator.control import require_control
 from app.orchestrator.recovery import recover_tasks
@@ -382,6 +382,7 @@ class Workbench:
         execution_policy: Any | None = None,
         projects_root: Path | None = None,
         project_auto_push: bool = False,
+        local_wheels_file: Path | None = None,
     ) -> None:
         from app.execution.simulation import DEFAULT_POLICY, SimulatedExecutor
 
@@ -396,10 +397,12 @@ class Workbench:
         # frontend/projects explicitly, so production never uses the legacy layout.
         self.projects_root = projects_root.resolve() if projects_root is not None else None
         self.project_auto_push = project_auto_push
+        self.local_wheels_file = Path(local_wheels_file) if local_wheels_file else None
         self._project_sync_task: asyncio.Task[None] | None = None
         self._project_sync_locks: dict[str, asyncio.Lock] = {}
         self._environment_locks: dict[str, asyncio.Lock] = {}
         self.local_runner = LocalRunManager()
+        self.local_runner.local_wheels_file = self.local_wheels_file
         self._project_sync_revisions: dict[str, int] = {}
         self.projects: dict[str, dict[str, Any]] = {}
         self.runs: dict[str, RunState] = {}
@@ -1509,27 +1512,57 @@ class Workbench:
 
     @contextmanager
     def _usage_scope(self, run: RunState, task: dict[str, Any] | None = None):
+        from app.execution.call_budget import BUDGET_CONTEXT, BudgetContext
+        from app.execution.run_profile import PROFILE_GRANTED, run_execution_profile
+
         acc = {"tokens_in": 0, "tokens_out": 0}
-        stats = getattr(getattr(self, "gateway", None), "stats", None) or {}
-        calls_before = int(stats.get("calls") or 0)
+        ctx = BudgetContext(runtime=self, run=run, task=task, run_dir=self.run_directory(run))
+
+        async def authorize_request() -> None:
+            if task is None:
+                # Planning/design occur before execution authorization; their
+                # admission is checked at the workflow entry points.
+                return
+            code = str(task.get("code") or "")
+            await self._require_execution_authorization(run, "execute", task_codes={code})
+            if run_execution_profile(run) == PROFILE_GRANTED:
+                await self._authorize_granted_execution(run, code)
+
+        ctx.authorized_callback = authorize_request
         token = USAGE_ACCUMULATOR.set(acc)
+        ctx_token = BUDGET_CONTEXT.set(ctx)
         try:
             yield acc
         finally:
+            BUDGET_CONTEXT.reset(ctx_token)
             USAGE_ACCUMULATOR.reset(token)
-            self._apply_usage(run, task, acc)
-            calls_after = int(stats.get("calls") or 0)
-            if calls_after > calls_before:
-                run.artifacts["model_calls"] = int(run.artifacts.get("model_calls") or 0) + (
-                    calls_after - calls_before
+            self._apply_usage(run, task, acc, ctx=ctx)
+            if len(ctx.completed_request_ids):
+                run.artifacts["model_calls"] = int(run.artifacts.get("model_calls") or 0) + len(
+                    ctx.completed_request_ids
                 )
 
-    def _apply_usage(self, run: RunState, task: dict[str, Any] | None, acc: dict[str, int]) -> None:
+    def _apply_usage(
+        self,
+        run: RunState,
+        task: dict[str, Any] | None,
+        acc: dict[str, int],
+        *,
+        ctx: Any = None,
+    ) -> None:
         delta = int(acc.get("tokens_in") or 0) + int(acc.get("tokens_out") or 0)
         if delta:
             run.tokens_used += delta
             if task is not None:
                 task["tokens_used"] = int(task.get("tokens_used") or 0) + delta
+        if ctx is not None:
+            from app.execution.call_budget import mark_scope_applied
+
+            try:
+                if mark_scope_applied(ctx):
+                    self._persist_snapshot(run)
+            except OSError:
+                pass
         self._drain_gateway(run)
         self._emit_budget(run, task)
 
@@ -1565,6 +1598,25 @@ class Workbench:
         if self.projects_root and run.project_id in self.projects:
             return self._project_repo(run.project_id) / "runs" / run.id
         return self.data_dir / "runs" / run.id
+
+    def plan_preflight_root(self, run: RunState) -> Path:
+        """Trusted baseline used by plan preflight before/after run worktree exists.
+
+        An existing run worktree is authoritative even if unreadable (the
+        checker fails closed). Before it exists, planning sees the project
+        repository it will be cloned from.
+        """
+        repo = self.run_directory(run) / "repo"
+        try:
+            repo.lstat()
+            return repo
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return repo
+        if run.project_id in self.projects:
+            return self._project_repo(run.project_id)
+        return repo
 
     def _queue_project_sync(self, project_id: str) -> None:
         if not self.projects_root or not self.project_auto_push:
@@ -1881,7 +1933,10 @@ class Workbench:
         _atomic_write(self.data_dir / "projects.json", json.dumps(self.projects, ensure_ascii=False))
         return project
 
-    def create_run(self, project_id: str, idea: str) -> RunState:
+    def create_run(
+        self, project_id: str, idea: str, *, review_repair_enabled: bool = False,
+        review_budget: dict[str, Any] | None = None,
+    ) -> RunState:
         self._prepare_scripted()
         rid = str(uuid.uuid4())
         run = RunState(id=rid, project_id=project_id, idea=idea, limits=copy.deepcopy(self.limits))
@@ -1890,6 +1945,20 @@ class Workbench:
         run.execution_profile = PROFILE_LEGACY
         self.runs[rid] = run
         run.artifacts["idea_raw"] = idea
+        from app.workflow.rework.review_gate import bind_review_policy
+
+        policy = bind_review_policy(run, bool(review_repair_enabled))
+        if review_budget is not None and bool(review_repair_enabled):
+            from app.workflow.rework.review_budget import POLICY_VERSION as BUDGET_POLICY_VERSION
+            budget = dict(review_budget)
+            budget.update({
+                "schema": 1,
+                "policy_version": str(budget.get("policy_version") or BUDGET_POLICY_VERSION),
+                "bound_run_id": run.id,
+                "enabled": True,
+            })
+            policy["budget"] = budget
+            run.artifacts["review_repair_policy"] = policy
         self.emit(run, "stage.started", "0", {"idea": idea})
         return run
 
@@ -2785,7 +2854,9 @@ class Workbench:
             "execution_safety_ready": self.execution_safety_ready,
         }
 
-    async def _require_execution_authorization(self, run: RunState, action: str) -> None:
+    async def _require_execution_authorization(
+        self, run: RunState, action: str, *, task_codes: set[str] | None = None
+    ) -> None:
         """Unified decision shared by schedule/execute/task control/accept."""
         from app.execution.authorization import decide_execution
 
@@ -2801,7 +2872,7 @@ class Workbench:
                         "run is linked to a discussion session that does not exist",
                         status_code=409,
                     ) from None
-        decision = decide_execution(self, run, action, discussion=discussion)
+        decision = decide_execution(self, run, action, discussion=discussion, task_codes=task_codes)
         if not decision.allowed:
             raise GrantRejected(
                 decision.error_category or "execution_not_authorized",
@@ -3929,6 +4000,7 @@ class Workbench:
         hashes = {key: value for key, value in hashes.items() if value}
         if set(hashes) != {kind_for[key] for key in documents}:
             raise ValidationFailed("candidate_hashes_incomplete")
+        previous_hashes = dict(run_approved_baseline_hashes(run))
         backup = self._mutation_backup(run)
         at = datetime.now(timezone.utc).isoformat()
         try:
@@ -4028,12 +4100,88 @@ class Workbench:
                     and approved_plan_version > 0
                 ):
                     run.artifacts["plan_approval_version"] = approved_plan_version
+                self._rebind_recovery_after_plan_adoption(
+                    run, gate, candidate, previous_hashes,
+                    dict(run_approved_baseline_hashes(run)),
+                )
                 self._persist_snapshot(run)
         except Exception:
             self._restore_mutation_backup(run, backup)
             raise
         self._flush_audit(run, staged)
         return {"status": "adopted", "candidate_id": candidate_id, "stage": run.engine.current}
+
+    def _rebind_recovery_after_plan_adoption(
+        self,
+        run: RunState,
+        gate: dict[str, Any],
+        candidate: dict[str, Any],
+        previous_hashes: dict[str, str],
+        current_hashes: dict[str, str],
+    ) -> None:
+        """Move an executing recovery session across an approved PLAN-only adoption.
+
+        This never confirms or closes a problem. It only keeps the existing
+        recovery session bound to the newly adopted baseline when the old PLAN
+        is connected to the new one through owner-approved PLAN-only candidates,
+        so later recovery still validates every historical failure and requires
+        fresh human confirmation.
+        """
+        candidate_id = str(candidate.get("candidate_id") or "")
+        if candidate.get("mode") not in {"dependency_repair", "task_revision"}:
+            return
+        if set(candidate.get("changed_keys") or []) != {"PLAN"}:
+            return
+        if (not previous_hashes.get("PLAN") or not current_hashes.get("PLAN")
+                or previous_hashes == current_hashes):
+            return
+        if {key: value for key, value in previous_hashes.items() if key != "PLAN"} != {
+            key: value for key, value in current_hashes.items() if key != "PLAN"
+        }:
+            return
+        recovery = run.artifacts.get("recovery_session")
+        if (not isinstance(recovery, dict) or recovery.get("status") != "executing"
+                or recovery.get("baseline_hashes") != previous_hashes):
+            return
+        from app.workflow.plan_lineage import approved_plan_path
+
+        path = approved_plan_path(run, previous_hashes)
+        if not path or str(path[-1].get("candidate_id") or "") != candidate_id:
+            return
+        candidates = run.artifacts.get("workflow_candidates") or {}
+        gates = [item for item in (run.gates or []) if isinstance(item, dict)]
+        for item in path:
+            path_id = str(item.get("candidate_id") or "")
+            path_candidate = candidates.get(path_id) or item
+            if (path_candidate.get("status") != "adopted"
+                    or path_candidate.get("mode") not in {"dependency_repair", "task_revision"}
+                    or set(path_candidate.get("changed_keys") or []) != {"PLAN"}):
+                return
+            path_hashes = path_candidate.get("hashes") or {}
+            if set(path_hashes) != {"PLAN"} or not path_hashes.get("PLAN"):
+                return
+            approved_gate = next((
+                item for item in reversed(gates)
+                if item.get("kind") == "PLAN基线确认"
+                and item.get("status") == "approved"
+                and str((item.get("payload") or {}).get("candidate_id") or "") == path_id
+            ), None)
+            if approved_gate is None:
+                return
+            gate_payload = approved_gate.get("payload") or {}
+            if (gate_payload.get("candidate_hash") != path_candidate.get("candidate_hash")
+                    or set(gate_payload.get("changed_keys") or []) != {"PLAN"}):
+                return
+        recovery["baseline_hashes"] = dict(current_hashes)
+        automation = run.artifacts.get("automation")
+        if (isinstance(automation, dict) and automation.get("status") == "waiting_decision"
+                and automation.get("error") in {"", None}
+                and automation.get("plan_hash") == previous_hashes.get("PLAN")):
+            automation["plan_hash"] = current_hashes["PLAN"]
+            automation["gate_id"] = gate["id"]
+            automation["gates"] = [
+                str(item.get("id")) for item in gates if item.get("status") == "pending"
+            ]
 
     async def _validate_design_gate_approval(
         self, run: RunState, gate: dict[str, Any]
@@ -5648,13 +5796,12 @@ class Workbench:
         return int(task.get("tokens_used") or 0) >= self.task_token_limit(run, task)
 
     def task_token_limit(self, run: RunState, task: dict[str, Any]) -> int:
-        card = TaskCard.model_validate(task["card"])
-        limit = tokens_budget(int(card.points), int((run.limits.get("orchestrator") or {}).get("tokens_per_point") or 1_500_000))
-        current_plan = hash_artifact(run.artifacts.get("plan") or {})
-        for approval in run.artifacts.get("task_budget_extensions", []):
-            if approval.get("plan_hash") == current_plan and approval.get("task_code") == task.get("code"):
-                limit += int(approval.get("additional_tokens") or 0)
-        return limit
+        from app.execution.authorization import active_single_task_budget_limit
+        from app.orchestrator.budget import task_budget_policy
+
+        code = str(task.get("code") or "")
+        cap = active_single_task_budget_limit(run, code) if code else None
+        return task_budget_policy(run, task, authorization_limit=cap).effective_limit
 
     async def _granted_scope(self, run: RunState, task_codes: set[str] | None) -> set[str] | None:
         """Validate the active grant before a granted_v1 run may execute.
@@ -5800,52 +5947,44 @@ class Workbench:
                 # Yield the shared write lock after the current gather, before
                 # selecting another batch, so human requests cannot starve.
                 break
-            conflict_ready = [
-                TaskCard.model_validate(t["card"])
-                for t in run.tasks.values()
-                if t.get("conflict_resolve")
-                and t["state"] == "ready"
-                and not t["paused"]
-                and not t.get("needs_reconciliation")
-                and not t["locked_by"]
-                and not rework_blockers.get(t["code"])
-                and not rework_blockers.get("")
-                and not projection_pending
-                and t["code"] not in started
-                and (allowed is None or t["code"] in allowed)
-            ]
-            if conflict_ready:
-                await asyncio.gather(*(self.execute_task(run, card.code) for card in conflict_ready))
-                started.extend(card.code for card in conflict_ready)
-                self._refresh_ready(run)
-                continue
             graph = TaskGraph.model_validate(run.artifacts["plan"])
+            known_codes = {card.code for card in graph.tasks}
+            extra_conflict_cards = [
+                TaskCard.model_validate(t["card"])
+                for code, t in run.tasks.items()
+                if t.get("conflict_resolve") and code not in known_codes
+            ]
+            if extra_conflict_cards:
+                graph = TaskGraph(
+                    tasks=[*graph.tasks, *extra_conflict_cards],
+                    work_packages=graph.work_packages,
+                    notes=graph.notes,
+                    capacity=graph.capacity,
+                )
             rework_blockers = (getattr(self, "rework_blockers", {}) or {}).get(run.id, {}) or {}
             states = {c: "needs_human" if t.get("needs_reconciliation") else t["state"] for c, t in run.tasks.items()}
             running = [TaskCard.model_validate(t["card"]) for t in run.tasks.values() if t["state"] == "running"]
-            picked = [
-                card
-                for card in select_tasks(
-                    graph,
-                    states,
-                    run_paused=run.paused,
-                    paused={
-                        c
-                        for c, t in run.tasks.items()
-                        if t["paused"]
-                        or t.get("needs_reconciliation")
-                        or bool(rework_blockers.get(c))
-                        or bool(rework_blockers.get(""))
-                        or projection_pending
-                    },
-                    locked={c for c, t in run.tasks.items() if t["locked_by"]},
-                    running=running,
-                    concurrency=int((run.limits.get("orchestrator") or {})["concurrency"]),
-                    budget_exhausted={c for c, t in run.tasks.items() if self._task_over_budget(run, t)},
-                    skip_continue=run.skip_continue,
-                )
-                if card.code not in started and (allowed is None or card.code in allowed)
-            ]
+            picked = select_tasks(
+                graph,
+                states,
+                run_paused=run.paused,
+                paused={
+                    c
+                    for c, t in run.tasks.items()
+                    if t["paused"]
+                    or t.get("needs_reconciliation")
+                    or bool(rework_blockers.get(c))
+                    or bool(rework_blockers.get(""))
+                    or projection_pending
+                },
+                locked={c for c, t in run.tasks.items() if t["locked_by"]},
+                running=running,
+                concurrency=int((run.limits.get("orchestrator") or {})["concurrency"]),
+                budget_exhausted={c for c, t in run.tasks.items() if self._task_over_budget(run, t)},
+                skip_continue=run.skip_continue,
+                allowed=allowed,
+                started=set(started),
+            )
             if not picked:
                 break
             await asyncio.gather(*(self.execute_task(run, card.code) for card in picked))
@@ -5854,13 +5993,51 @@ class Workbench:
         self._maybe_tasks_complete(run)
         return started
 
+    def _reload_run_from_disk(self, run: RunState, code: str = "") -> bool:
+        data = self._read_json_file(self.run_directory(run) / "snapshot.json")
+        if not isinstance(data, dict):
+            return False
+        try:
+            fresh = self._deserialize_run(data)
+        except Exception:  # noqa: BLE001
+            return False
+        if code:
+            disk_task = fresh.tasks.get(code) or {}
+            mem_task = run.tasks.get(code) or {}
+            if not disk_task:
+                return False
+            progressed = (
+                disk_task.get("state") in {"accepted", "done"}
+                and mem_task.get("state") not in {"accepted", "done"}
+            ) or (
+                disk_task.get("review_checkpoint_id")
+                and disk_task.get("review_checkpoint_id") != mem_task.get("review_checkpoint_id")
+            )
+            if not progressed:
+                return False
+        for attr in (
+            "tasks", "artifacts", "gates", "events", "tokens_used", "status", "paused",
+            "pending_human", "revision", "engine", "ids", "approved_baseline_hashes",
+            "crs", "feedback", "raw_feedback", "skip_continue",
+        ):
+            setattr(run, attr, getattr(fresh, attr))
+
     async def execute_task(self, run: RunState, code: str) -> dict[str, Any]:
-        # P5: all real task writes for a run go through one lock.  Nested calls
-        # from the schedule loop re-enter instead of deadlocking.
-        async with self._run_locks.write_scope(run.id):
-            result = await self._execute_task_locked(run, code)
-            self._finish_attempt(run, code)
-            return result
+        from app.workspace.process_lock import cross_process_lock, run_lock_path
+
+        with cross_process_lock(run_lock_path(self.run_directory(run))):
+            async with self._run_locks.write_scope(run.id):
+                self._reload_run_from_disk(run, code)
+                existing = run.tasks.get(code) or {}
+                if existing.get("state") in {"accepted", "done"}:
+                    return {"state": existing.get("state"), "kind": "已终态"}
+                try:
+                    result = await self._execute_task_locked(run, code)
+                except asyncio.CancelledError:
+                    self._finalize_review_budget(run, code, run.tasks.get(code) or {}, reason="execution_cancelled")
+                    raise
+                self._finish_attempt(run, code)
+                return result
 
     def _begin_attempt(
         self,
@@ -5982,6 +6159,8 @@ class Workbench:
         else:
             history.append(copy.deepcopy(attempt))
         task["attempt_history"] = history
+        if state not in {"running", "scheduled", "verifying", "code_finished", "defect_repair", "retry_wait", "ready", "pending"}:
+            self._finalize_review_budget(run, code, task, reason=f"attempt_terminal:{state}")
         self._persist_snapshot(run)
 
     async def _execute_simulated_task(
@@ -6005,6 +6184,154 @@ class Workbench:
         if can_transition(task["state"], "accepted"):
             self._set_state(run, task, "accepted")
         return {"state": task["state"], "kind": "simulated", "evidence": evidence}
+
+    def _task_visible_inputs(
+        self,
+        run: RunState,
+        code: str,
+        card: TaskCard,
+        task: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Assemble the role-visible execution inputs from one approved contract."""
+
+        from app.execution.task_contract import resolve_task_contract
+
+        from app.execution.task_contract import model_visible_contract
+
+        contract = resolve_task_contract(run, card, task)
+        model_contract = model_visible_contract(contract)
+        interfaces = list(contract["facts"].get("interfaces") or [])
+        provider_codes = [
+            str(item.get("provider") or "")
+            for item in interfaces
+            if item.get("provider")
+        ]
+        provider_outputs = []
+        for key, item in run.tasks.items():
+            item_card = item.get("card") or {}
+            if (
+                key != code
+                and item.get("state") == "done"
+                and item_card.get("kind") == "impl"
+                and str(item_card.get("module") or "") in provider_codes
+            ):
+                provider_outputs.append(self._handoff_entry(run, key, item))
+        visible: dict[str, Any] = {
+            "task_card": card.model_dump(),
+            "task_contract": model_contract,
+            "interfaces": interfaces,
+            "provider_outputs": provider_outputs,
+            "dependency_outputs": self._dep_outputs(run, card),
+            "execution_policy": {
+                "allowed_commands": self._whitelist(),
+                "forbidden_commands": self._forbidden(),
+                "write_set": list(card.write_set),
+                "revision_tool": "request_task_revision",
+            },
+        }
+        rework_context = task.get("rework_context")
+        if (
+            task.get("prev_output")
+            or task.get("review_issues")
+            or task.get("failure_context")
+            or int(task.get("repair_rounds") or 0) > 0
+            or rework_context
+        ):
+            from app.workflow.rework.failure_context import latest_failure_excerpt, latest_issue_texts
+            from app.workflow.rework.retry import retry_context
+
+            latest_excerpt = latest_failure_excerpt(task)
+            prev_parts = [task.get("prev_output"), latest_excerpt, retry_context(task)]
+            visible["prev_output"] = "\n".join(dict.fromkeys(part for part in prev_parts if part))
+            latest_issues = latest_issue_texts(task)
+            visible["review_issues"] = latest_issues
+            if rework_context:
+                detail = str(rework_context.get("detail") or "")
+                already_present = bool(
+                    task.get("failure_context")
+                    and detail
+                    and detail[:800] in (str(task.get("prev_output") or "") + " ".join(
+                        str(item.get("text") or "") for item in latest_issues
+                    ))
+                )
+                if not already_present:
+                    context_lines = [
+                        f"返工问题：{rework_context.get('title') or rework_context.get('problem_id') or ''}",
+                        detail,
+                    ]
+                    if rework_context.get("decision_reason"):
+                        context_lines.append("决策理由：" + str(rework_context["decision_reason"]))
+                    if rework_context.get("evidence_refs"):
+                        context_lines.append(
+                            "证据：" + "、".join(str(item) for item in rework_context["evidence_refs"])
+                        )
+                    visible["review_issues"].append(
+                        {
+                            "text": "\n".join(line for line in context_lines if line).strip()[:6000],
+                            "blocking": True,
+                            "kind": "返工",
+                        }
+                    )
+            if task.get("failure_history"):
+                visible["failure_history"] = list(task["failure_history"])[-8:]
+        from app.workflow.rework.review_gate import (
+            load_review_ledger, policy_enabled, policy_invalid,
+        )
+        from app.workflow.rework.review_findings import format_review_worklist
+
+        if policy_enabled(run) and not policy_invalid(run):
+            visible["review_worklist"] = format_review_worklist(
+                load_review_ledger(task, task_code=code)
+            )
+        return visible
+
+    def _review_visible_inputs(
+        self,
+        run: RunState,
+        code: str,
+        card: TaskCard,
+        task: dict[str, Any],
+        diff: str,
+        output: str,
+        *,
+        reused_artifacts: list[dict[str, Any]] | None = None,
+        judged: dict[str, Any] | None = None,
+        command_results: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        from app.execution.task_contract import resolve_task_contract
+
+        from app.workflow.rework.retry import historical_failure
+
+        from app.execution.task_contract import model_visible_contract
+
+        contract = resolve_task_contract(run, card, task)
+        model_contract = model_visible_contract(contract)
+        history = (task.get("attempt") or {}).get("attempt_checks", [])
+        commands = []
+        for item in command_results or []:
+            commands.append(
+                {
+                    "cmd": list(item.get("cmd") or []),
+                    "exit_code": item.get("exit_code"),
+                    "output": str(item.get("output") or "")[:4000],
+                    "timeout": bool(item.get("timeout")),
+                    "denied": bool(item.get("denied")),
+                }
+            )
+        return {
+            "task_card": card.model_dump(),
+            "task_contract": model_contract,
+            "interfaces": list(contract["facts"].get("interfaces") or []),
+            "diff": diff,
+            "command_output": output,
+            "test_results": {
+                "attempt_checks": history,
+                "historical_failure": historical_failure(task),
+                "judged": judged or {},
+                "commands": commands,
+            },
+            "reused_artifacts": reused_artifacts or [],
+        }
 
     def _build_task_context(
         self, run: RunState, code: str, card: TaskCard
@@ -6054,9 +6381,30 @@ class Workbench:
                 # previous context (empty here) and emit a visible warning.
                 logger.warning("shared skill bundle rejected", exc_info=True)
                 bundle_hash = ""
+        contract: dict[str, Any] | None = None
+        if run.artifacts.get("spec") or run.artifacts.get("design"):
+            from app.execution.task_contract import model_visible_contract, resolve_task_contract
+
+            task_data = run.tasks.get(code) or {}
+            contract = resolve_task_contract(run, card, task_data)
+            contract_text = json.dumps(
+                model_visible_contract(contract), ensure_ascii=False, separators=(",", ":"), sort_keys=True
+            )
+            sections.append(
+                ContextSection.create(
+                    "task_contract",
+                    f"task_contract:{code}",
+                    f"spec={contract['spec']['digest']};design={contract['design']['digest']};plan={contract['plan']['digest']}",
+                    contract_text,
+                )
+            )
+            meta["task_contract_hash"] = contract["task_card_digest"]
+            meta["task_contract_summary"] = contract.get("summary") or {}
         try:
             snapshot = assemble_task_context(sections)
         except ContextBudgetExceeded:
+            if any(item.kind == "task_contract" for item in sections):
+                raise
             logger.warning("mandatory task context exceeds budget for %s", code, exc_info=True)
             snapshot = assemble_task_context([])
         meta = {
@@ -6069,17 +6417,15 @@ class Workbench:
 
     async def _execute_task_locked(self, run: RunState, code: str) -> dict[str, Any]:
         await self._invalidate_if_drifted(run)
-        await self._require_execution_authorization(run, "execute")
+        await self._require_execution_authorization(run, "execute", task_codes={code})
         self._require_execution_safety(run, code)
         automation_managed = self.automation.authorized(run)
+        from app.execution.authorization import single_task_execution_allowed
+        single_task_managed = single_task_execution_allowed(run, action="execute", task_codes={code})
         task = run.tasks[code]
-        if task.get("needs_reconciliation"):
-            raise GrantRejected(
-                "needs_reconciliation",
-                "task was interrupted without complete evidence; needs manual reconciliation",
-                status_code=409,
-            )
         card = TaskCard.model_validate(task["card"])
+        # Prohibited execution contexts always win over checkpoint recovery:
+        # predecessor reconciliation, terminated runs and human task locks.
         unverified_deps = [dep for dep in card.depends_on if (run.tasks.get(dep) or {}).get("needs_reconciliation")]
         if unverified_deps:
             raise GrantRejected(
@@ -6092,7 +6438,28 @@ class Workbench:
             return {"state": task["state"], "kind": "已终止"}
         if task.get("locked_by") and not task.get("takeover_submit"):
             return {"state": task["state"], "kind": "locked"}
-        context_snapshot, context_meta = self._build_task_context(run, code, card)
+        # A valid controlled checkpoint can cover only THIS task's interruption.
+        recovered = await self._recover_review_checkpoint(run, code, task, card)
+        if recovered is not None:
+            return recovered
+        if task.get("needs_reconciliation"):
+            raise GrantRejected(
+                "needs_reconciliation",
+                "task was interrupted without complete evidence; needs manual reconciliation",
+                status_code=409,
+            )
+        try:
+            context_snapshot, context_meta = self._build_task_context(run, code, card)
+        except Exception as exc:
+            from app.agents.task_context import ContextBudgetExceeded
+
+            if isinstance(exc, ContextBudgetExceeded):
+                return await self._finish_failure(
+                    run, task, card, "任务描述问题",
+                    f"已批准任务契约上下文超出预算，停止执行而非裁剪契约：{exc}",
+                    {"context_budget_exceeded": True},
+                )
+            raise
         if getattr(self, "simulated_executor", None) is not None:
             await self._auto_assign_task(run, code)
             self._begin_attempt(run, task, code, context_meta=context_meta)
@@ -6151,17 +6518,91 @@ class Workbench:
         )
         if granted_spec is not None and grant is not None:
             return await self._execute_granted_task(run, code, task, card, granted_spec, grant)
+        from app.workflow.rework.review_gate import policy_enabled as _review_policy_enabled, policy_invalid as _review_policy_invalid
+
+        if _review_policy_enabled(run) and not _review_policy_invalid(run):
+            from app.errors import BudgetExceeded as _BudgetExceeded
+            from app.workflow.rework.review_budget import budget_policy_for_run, ensure_reviewer_hold
+
+            if budget_policy_for_run(run) is not None:
+                try:
+                    ensure_reviewer_hold(
+                        run, task, run_dir=self.run_directory(run),
+                        attempt_id=str((task.get("attempt") or {}).get("attempt_id") or ""),
+                    )
+                except _BudgetExceeded as exc:
+                    return await self._finish_failure(
+                        run, task, card, "预算耗尽", str(exc),
+                        {"review_budget_hold_failed": True},
+                    )
+        # One deadline per attempt, shared across environment retries.
+        coder_deadline = time.monotonic() + card.budget.max_seconds if card.role == "coder" else None
         wt = self.run_directory(run) / "wt" / code
         try:
             if not wt.exists():
                 create_worktree(repo, wt, self._task_branch(run, code))
+            from app.execution.repair_baseline import (
+                BaselineError,
+                apply_upstream_sync,
+                compute_upstream_sync_plan,
+                prepare_task_baseline,
+            )
             from app.workspace.gitops import sync_worktree_with_integration
 
             integration_sha = checked_git(repo, "rev-parse", "HEAD")
+
+            def approved_plan_transition(source_hashes: dict[str, Any], source_write_set: list[str]):
+                from app.workflow.plan_lineage import approved_task_baseline_transition
+
+                return approved_task_baseline_transition(
+                    run, source_hashes, code=code, write_set=source_write_set,
+                )
+
+            baseline = prepare_task_baseline(
+                run_dir=self.run_directory(run),
+                run_id=run.id,
+                code=code,
+                task=task,
+                approved_baseline_hashes=dict(run.approved_baseline_hashes),
+                write_set=list(card.write_set),
+                wt=wt,
+                integration_sha=integration_sha,
+                allow_plan_transition=approved_plan_transition,
+            )
+            sync_plan = (
+                compute_upstream_sync_plan(
+                    run_dir=self.run_directory(run),
+                    code=code,
+                    wt=wt,
+                    new_integration_sha=integration_sha,
+                    repo=repo,
+                    write_set=list(card.write_set),
+                )
+                if task.get("attempt_history")
+                else {"old_sha": integration_sha, "new_sha": integration_sha, "paths": [], "statuses": {}}
+            )
             # Preserve the base of an explicitly prepared first manual attempt.
             # Only authorized automation or retries import newer upstream changes.
             if (self.automation.authorized(run) or task.get("attempt_history")) and sync_worktree_with_integration(wt, integration_sha):
                 self.emit(run, "task.upstream_synced", code, {"integration_sha": integration_sha})
+            if str(sync_plan.get("old_sha") or "") != integration_sha:
+                synced_baseline = apply_upstream_sync(
+                    run_dir=self.run_directory(run),
+                    code=code,
+                    repo=repo,
+                    new_integration_sha=integration_sha,
+                    plan=sync_plan,
+                )
+                if synced_baseline:
+                    task["attempt"]["upstream_baseline_synced"] = synced_baseline
+                    self.emit(run, "task.baseline_upstream_synced", code, {
+                        "paths": synced_baseline, "integration_sha": integration_sha,
+                    })
+            task["attempt"]["diff_baseline"] = baseline["baseline_path"]
+            task["attempt"]["baseline_manifest"] = baseline["manifest_path"]
+            task["attempt"]["baseline_integration_sha"] = baseline.get("integration_sha") or integration_sha
+        except BaselineError as exc:
+            return self._mark_baseline_reconciliation(run, task, code, str(exc), exc.reason)
         except Exception as exc:  # noqa: BLE001
             kind = "合并冲突" if "integration_sync_conflict" in str(exc) else "环境故障"
             return await self._finish_failure(run, task, card, kind, str(exc), _exc_fields(exc))
@@ -6175,22 +6616,6 @@ class Workbench:
         if cleaned_unscoped:
             task["attempt"]["cleaned_unscoped"] = cleaned_unscoped
             self.emit(run, "task.unscoped_attempt_cleaned", code, {"paths": cleaned_unscoped})
-        diff_baseline = wt.parent / f"{code}-baseline"
-        try:
-            if diff_baseline.exists():
-                shutil.rmtree(diff_baseline)
-            shutil.copytree(
-                wt, diff_baseline, symlinks=True,
-                ignore=shutil.ignore_patterns(
-                    ".git", "node_modules", ".venv", "__pycache__", ".pytest_cache",
-                    ".hexagraph", ".ruff_cache", ".mypy_cache", ".coverage", ".tox",
-                    "htmlcov", "*.egg-info",
-                ),
-            )
-            task["attempt"]["diff_baseline"] = str(diff_baseline)
-        except OSError:
-            diff_baseline = None
-            self.emit(run, "task.diff_baseline_missing", code, {"reason": "baseline copy failed"})
         if self.automation.authorized(run):
             from app.workflow.rework.test_drafts import install_reviewed_test
 
@@ -6204,46 +6629,34 @@ class Workbench:
                     return await self._accept_review_merge(
                         run, code, wt, [prepared], automation_managed=automation_managed
                     )
-        visible: dict[str, Any] = {
-            "task_card": card.model_dump(),
-            "interfaces": task.get("interfaces") or [
-                item for item in (run.artifacts.get("design") or {}).get("interfaces", [])
-                if item.get("code") in card.sources
-            ],
-            "provider_outputs": [
-                {"task": key, "module": item["card"]["module"], "outputs": item["card"].get("outputs", [])}
-                for key, item in run.tasks.items() if item.get("state") == "done" and
-                item.get("card", {}).get("kind") == "impl" and any(
-                    ref.get("provider") == item["card"].get("module") and ref.get("code") in card.sources
-                    for ref in (run.artifacts.get("design") or {}).get("interfaces", []))
-            ],
-            "dependency_outputs": self._dep_outputs(run, card),
-            "execution_policy": {"allowed_commands": self._whitelist(), "forbidden_commands": self._forbidden(),
-                                 "write_set": list(card.write_set), "revision_tool": "request_task_revision"},
-        }
-        rework_context = task.get("rework_context")
-        if task.get("prev_output") or task.get("review_issues") or int(task.get("repair_rounds") or 0) > 0 or rework_context:
-            from app.workflow.rework.retry import retry_context
+        visible: dict[str, Any] = self._task_visible_inputs(run, code, card, task)
+        contract = visible.get("task_contract")
+        if isinstance(contract, dict) and (run.artifacts.get("spec") or run.artifacts.get("design")):
+            from app.execution.task_contract import contract_blockers
 
-            visible["prev_output"] = "\n".join(filter(None, [task.get("prev_output"), retry_context(task)]))
-            visible["review_issues"] = list(task.get("review_issues") or [])
-            if rework_context:
-                context_lines = [
-                    f"返工问题：{rework_context.get('title') or rework_context.get('problem_id') or ''}",
-                    str(rework_context.get("detail") or ""),
-                ]
-                if rework_context.get("decision_reason"):
-                    context_lines.append("决策理由：" + str(rework_context["decision_reason"]))
-                if rework_context.get("evidence_refs"):
-                    context_lines.append("证据：" + "、".join(str(item) for item in rework_context["evidence_refs"]))
-                visible["review_issues"].append({
-                    "text": "\n".join(line for line in context_lines if line).strip()[:6000],
-                    "blocking": True,
-                    "kind": "返工",
-                })
+            # Missing optional/legacy artefacts stay visible in the contract
+            # diagnostics; pre-dispatch blocks determinable conflicts and
+            # unresolved referenced contract IDs without breaking historical
+            # spec-only runs that never had a design artefact.
+            blockers = contract_blockers(contract, include_missing_artifacts=False)
+            if blockers:
+                self.emit(run, "task.contract_blocked", code, {"blockers": blockers})
+                return await self._finish_failure(
+                    run, task, card, "任务描述问题",
+                    "已批准任务契约存在确定性冲突/缺失，执行前停止（未调用模型）：\n" + "\n".join(blockers),
+                    {"contract_conflict": True, "contract_blockers": blockers},
+                    stage="contract",
+                )
         def request_local_revision(arguments: dict[str, Any]) -> None:
             from app.execution.baseline import hash_artifact
-            from app.workflow.rework.task_revision import TaskRevisionPatch, build_revision, existing_repairs, test_command
+            from app.tools.taskset import RevisionAlreadyAuthorized
+            from app.workflow.rework.task_revision import (
+                TaskRevisionPatch,
+                build_revision,
+                existing_repairs,
+                test_command,
+                test_command_equivalent,
+            )
 
             required = {"reason", "description", "test_file"}
             if not required <= set(arguments) or set(arguments) - required - {"input_file", "provider_repair", "contract_repair"} or not str(arguments.get("reason") or "").strip():
@@ -6270,11 +6683,14 @@ class Workbench:
             test_file = str(arguments["test_file"])
             command = test_command(test_file)
             checks = [c.model_dump() for c in card.acceptance]
-            if not any(c.cmd == command for c in card.acceptance):
+            if not any(test_command_equivalent(c.cmd, test_file) for c in card.acceptance):
                 checks.append({"cmd": command, "pass_criteria": "真实业务模块行为断言全部通过",
                                "from_criterion": card.acceptance[0].from_criterion})
             elif not waiting_for and not arguments.get("input_file") and not arguments.get("provider_repair") and not arguments.get("contract_repair") and test_file in card.write_set:
-                raise ValueError("该测试和写入权限已存在。请直接修复，或通过 contract_repair / provider_repair 明确缺失的上游产物，不能重复追加验收。")
+                raise RevisionAlreadyAuthorized(
+                    f"{test_file} 已授权写入，且等价验收命令已存在；请直接使用 write_file 修复现有文件，"
+                    "并运行任务卡原验收命令，无需再次申请任务修订。"
+                )
             patch = TaskRevisionPatch(task_code=code, expected_card_hash=hash_artifact(card.model_dump()),
                                       description=str(arguments["description"]), write_set=list(dict.fromkeys([*card.write_set, test_file])),
                                       input_file=arguments.get("input_file"), provider_repair=arguments.get("provider_repair"),
@@ -6296,7 +6712,7 @@ class Workbench:
             authorize=(lambda: self.automation._wait_unpaused(run, "executing")) if self.automation.authorized(run) else None,
             before_command=(
                 lambda: self.prepare_automation_environment(run, wt)
-            ) if self.automation.authorized(run) else None,
+            ) if (self.automation.authorized(run) or single_task_managed) else None,
             request_revision=request_local_revision,
         )
         bot_kwargs: dict[str, Any] = {}
@@ -6318,9 +6734,40 @@ class Workbench:
         )
         task["attempt"]["execution_path"] = EXECUTION_PATH_LEGACY
         task["attempt"]["context_injected"] = True
+        task["attempt"]["review_card_hash"] = hash_artifact(task["card"])
+        # The trace keeps the head of stdout. Preserve the assertion/summary
+        # tail for the reviewer, even after subsequent successful commands.
+        def observe(kind: str, data: dict) -> None:
+            from app.execution.trace_log import redact_text, summarize_tool_call
+
+            recorder.observe(kind, data)
+            if kind != "tool" or data.get("name") != "run_command":
+                return
+            output = data.get("output") or {}
+            if output.get("exit_code") is None:
+                return
+            checks = task["attempt"].setdefault("attempt_checks", [])
+            text = redact_text(output.get("output") or "")
+            checks.append({
+                "command": summarize_tool_call("run_command", data["arguments"])[0],
+                "exit_code": output["exit_code"], "timeout": bool(output.get("timeout")),
+                "tail": text[-700:], "truncated": len(text) > 700,
+            })
+            failed = [check for check in checks if check["exit_code"] or check["timeout"]]
+            checks[:] = checks[-3:]
+            if failed and failed[-1] not in checks:
+                checks.insert(0, failed[-1])
+
         env_retries = 0
         max_env = int((run.limits.get("orchestrator") or {}).get("max_env_retries") or 3)
         result: Any = None
+        from app.workflow.rework.review_budget import effective_coder_step_limit
+        coder_step_limit, coder_step_error = effective_coder_step_limit(run, code, card)
+        if coder_step_error:
+            return await self._finish_failure(
+                run, task, card, "任务描述问题", coder_step_error,
+                {"coder_step_policy_invalid": True},
+            )
         with self._usage_scope(run, task):
             while True:
                 try:
@@ -6330,9 +6777,12 @@ class Workbench:
                         tools,
                         registry=self.registry,
                         gateway=self._gateway_for(run),
-                        max_steps=int(card.budget.max_tool_steps or (run.limits.get("orchestrator") or {}).get("max_tool_steps") or 30),
+                        max_steps=coder_step_limit,
                         context_block=context_snapshot.render() if context_snapshot else "",
-                        on_step=recorder.observe,
+                        on_step=observe,
+                        before_step=tools.authorize,
+                        judge_patterns=self._judge_patterns(),
+                        deadline=coder_deadline,
                         **bot_kwargs,
                     )
                     break
@@ -6351,6 +6801,14 @@ class Workbench:
                         continue
                     return await self._finish_failure(run, task, card, kind, str(exc), fields)
             if isinstance(result, dict) and result.get("done") is False:
+                if result.get("closeout_blocked"):
+                    return await self._finish_failure(
+                        run, task, card, "收尾阻塞", tool_agent_failure_summary(result), {}
+                    )
+                if result.get("summary") == "max tool steps" and result.get("progress"):
+                    return await self._finish_failure(
+                        run, task, card, "工具步数耗尽", result["summary"], {"progress": result["progress"]}
+                    )
                 # summary 为空时不得兜底成 "max tool steps"：只有步数真正耗尽
                 # （summary 本身就是该字符串）才允许它进入 last_error。
                 return await self._finish_failure(run, task, card, "代码缺陷", tool_agent_failure_summary(result), {"exit_code": 1})
@@ -6358,7 +6816,8 @@ class Workbench:
                 self.emit(run, "task.late_result_ignored", code, {"reason": "run terminated"}, "system")
                 return {"state": task["state"], "kind": "已终止"}
             return await self._accept_review_merge(
-                run, code, wt, list(tools.written), automation_managed=automation_managed
+                run, code, wt, list(tools.written), automation_managed=automation_managed,
+                coder_result=result if isinstance(result, dict) else None,
             )
 
     async def _execute_granted_task(
@@ -6464,6 +6923,760 @@ class Workbench:
             self._set_state(run, task, "env_fail", reason="offline test failed")
         return {"state": task["state"], "kind": "代码缺陷", "evidence": result.evidence}
 
+    def _remember_verified_failing_checks(
+        self,
+        run: RunState,
+        task: dict[str, Any],
+        card: TaskCard,
+        cmd_results: list[dict[str, Any]],
+        judged: dict[str, Any],
+        candidate_sha: str,
+    ) -> None:
+        """Persist only real failing executions of approved acceptance checks."""
+
+        from app.workflow.rework.failure_context import record_passing_check
+
+        attempt = task.get("attempt") or {}
+        verdicts = {tuple(item["cmd"]): item for item in (judged.get("commands") or [])}
+        for index, result in enumerate(cmd_results):
+            cmd = list(result.get("cmd") or [])
+            if not cmd or index >= len(card.acceptance):
+                continue
+            approved = card.acceptance[index]
+            if list(approved.cmd) != cmd:
+                # Resolve strictly by approved command equality, never by text.
+                match = next(
+                    (i for i, check in enumerate(card.acceptance) if list(check.cmd) == cmd),
+                    None,
+                )
+                if match is None:
+                    continue
+                index = match
+                approved = card.acceptance[index]
+            verdict = verdicts.get(tuple(cmd))
+            if verdict is None:
+                exit_code = result.get("exit_code")
+                exit_code = 1 if exit_code is None else int(exit_code)
+                verdict = judge_command(cmd, exit_code, str(result.get("output") or ""), self._judge_patterns())
+            if result.get("timeout") or result.get("error_category") in {
+                "command_unavailable", "environment_failure",
+            } or result.get("denied"):
+                continue
+            if verdict.get("passed"):
+                continue
+            record_passing_check(
+                task,
+                {
+                    "check_id": f"{card.code}:acceptance:{index}",
+                    "index": index,
+                    "cmd": cmd,
+                    "pass_criteria": approved.pass_criteria,
+                    "from_criterion": approved.from_criterion,
+                },
+                attempt_id=str(attempt.get("attempt_id") or ""),
+                integration_sha=str(attempt.get("integration_ref_sha") or ""),
+                candidate_sha=candidate_sha,
+                exit_code=int(verdict.get("exit_code") if verdict.get("exit_code") is not None else 1),
+                output=str(result.get("output") or ""),
+            )
+
+    async def _recheck_verified_checks(
+        self,
+        run: RunState,
+        task: dict[str, Any],
+        card: TaskCard,
+        wt: Path,
+        cmd_results: list[dict[str, Any]],
+        *,
+        candidate_sha: str,
+    ) -> dict[str, Any]:
+        """Zero-model-call recheck of previously proven failing approved checks."""
+
+        from app.workflow.rework.failure_context import (
+            mark_check_resolved,
+            persist_verified_check_result,
+            probe_is_broken,
+        )
+
+        active = [item for item in list(task.get("verified_repro_checks") or []) if isinstance(item, dict)]
+        if not active:
+            return {"short_circuit": False}
+        executed_by_cmd = {tuple(list(item.get("cmd") or [])): item for item in cmd_results}
+        emitted = []
+        for stored in list(active):
+            index = stored.get("index")
+            cmd = list(stored.get("cmd") or [])
+            check_id = str(stored.get("check_id") or "")
+            valid = (
+                isinstance(index, int)
+                and 0 <= index < len(card.acceptance)
+                and list(card.acceptance[index].cmd) == cmd
+                and check_id == f"{card.code}:acceptance:{index}"
+            )
+            if not valid:
+                persist_verified_check_result(
+                    task, check_id, status="check_invalid", exit_code=None,
+                    output="已批准检查定义已变更或无法重新解析，未执行模型文本",
+                )
+                emitted.append({"check_id": check_id, "status": "check_invalid"})
+                self.emit(run, "review.repro_rechecked", card.code, {
+                    "passed": False, "short_circuited": True, "llm_calls": 0,
+                    "results": emitted,
+                })
+                return {
+                    "short_circuit": True,
+                    "kind": "任务描述问题",
+                    "fields": {"approved_check_id": check_id, "review_status": "recheck_invalid"},
+                    "output": f"已批准检查 {check_id} 无法在当前计划重新解析，停止自动复验并保留原证据",
+                }
+            if tuple(cmd) in executed_by_cmd:
+                result = executed_by_cmd[tuple(cmd)]
+                exit_code = result.get("exit_code")
+                exit_code = 1 if exit_code is None else int(exit_code)
+                verdict = judge_command(cmd, exit_code, str(result.get("output") or ""), self._judge_patterns())
+            else:
+                try:
+                    result = await self._run_isolated_command(
+                        cmd,
+                        cwd=wt,
+                        whitelist=self._whitelist(),
+                        timeout=int((run.limits.get("orchestrator") or {}).get("attempt_timeout_s") or 600),
+                        env_allow=list(self.profile.get("env_allowlist") or ["PATH"]),
+                        truncate=int(self.profile.get("output_truncate") or 8000),
+                        forbidden=self._forbidden(),
+                    )
+                except CommandDenied as exc:
+                    result = {"exit_code": None, "output": str(exc), "denied": True, "error_category": "command_unavailable"}
+                exit_code = result.get("exit_code")
+                exit_code = 1 if exit_code is None else int(exit_code)
+                verdict = judge_command(cmd, exit_code, str(result.get("output") or ""), self._judge_patterns())
+            output = str(result.get("output") or "")
+            broken = probe_is_broken(result)
+            if broken:
+                persist_verified_check_result(
+                    task, check_id, status="probe_unusable", exit_code=result.get("exit_code"),
+                    output=output, extra={"broken": True},
+                )
+                emitted.append({"check_id": check_id, "status": "probe_unusable"})
+                self.emit(run, "review.repro_rechecked", card.code, {
+                    "passed": False, "short_circuited": True, "llm_calls": 0,
+                    "results": emitted,
+                })
+                return {
+                    "short_circuit": True,
+                    "kind": "环境故障",
+                    "fields": {
+                        "approved_check_id": check_id, "review_status": "recheck_unusable",
+                        "exit_code": result.get("exit_code"), "insufficient_evidence": True,
+                    },
+                    "output": (
+                        f"已批准检查 {check_id} 复验环境/探针不可用，不能判定通过或清除检查；"
+                        f"保留未验证状态。\n{output[-1600:]}"
+                    ),
+                }
+            if not verdict.get("passed"):
+                persist_verified_check_result(
+                    task, check_id, status="still_verified", exit_code=exit_code,
+                    output=output, extra={"candidate_sha": candidate_sha},
+                )
+                emitted.append({
+                    "check_id": check_id, "status": "still_verified",
+                    "exit_code": exit_code, "zero_tests": bool(verdict.get("zero_tests")),
+                    "all_skipped": bool(verdict.get("all_skipped")),
+                })
+                self.emit(run, "review.repro_rechecked", card.code, {
+                    "passed": False, "short_circuited": True, "llm_calls": 0,
+                    "results": emitted,
+                })
+                fields = {
+                    "approved_check_id": check_id,
+                    "review_status": "verified_failure",
+                    "exit_code": exit_code,
+                    "zero_tests": bool(verdict.get("zero_tests")),
+                    "all_skipped": bool(verdict.get("all_skipped")),
+                    "insufficient_evidence": bool(verdict.get("insufficient_evidence")),
+                }
+                return {
+                    "short_circuit": True,
+                    "kind": classify(fields),
+                    "fields": fields,
+                    "output": (
+                        f"已批准检查 {check_id} 在当前候选仍失败（exit={exit_code}），"
+                        f"本轮不再调用独立评审。\n命令：{' '.join(cmd)}\n{output[-6000:]}"
+                    ),
+                }
+            mark_check_resolved(task, check_id, candidate_sha=candidate_sha)
+            emitted.append({"check_id": check_id, "status": "resolved", "exit_code": exit_code})
+            self.emit(run, "review.repro_rechecked", card.code, {
+                "passed": False, "resolved": True, "short_circuited": False,
+                "llm_calls": 0, "results": list(emitted),
+            })
+        return {"short_circuit": False, "results": emitted}
+
+    def _mark_baseline_reconciliation(
+        self,
+        run: RunState,
+        task: dict[str, Any],
+        code: str,
+        reason: str,
+        category: str = "baseline_invalid",
+    ) -> dict[str, Any]:
+        task["needs_reconciliation"] = True
+        task["paused"] = True
+        flagged = set(run.artifacts.get("workflow_needs_reconciliation_tasks") or [])
+        flagged.add(code)
+        run.artifacts["workflow_needs_reconciliation"] = True
+        run.artifacts["workflow_needs_reconciliation_tasks"] = sorted(flagged)
+        state = str(task.get("state") or "")
+        if state in {"running", "verifying", "ready"} and can_transition(state, "task_issue"):
+            self._set_state(run, task, "task_issue", reason=reason, extra={"kind": "基线需人工核对"})
+        self.emit(run, "task.baseline_reconciliation_required", code, {
+            "reason": reason, "category": category,
+        })
+        self._persist_snapshot(run)
+        return {"state": task["state"], "kind": "基线需人工核对", "reason": reason}
+
+    def _rollback_merge_verified(self, repo: Path, *, before_sha: str, merge_head: str, candidate: str) -> tuple[bool, str]:
+        import subprocess
+        try:
+            current = checked_git(repo, "rev-parse", "HEAD")
+            if current != merge_head:
+                return False, f"current_head_changed:{current}"
+            rollback_merge(repo, before_sha)
+            after = checked_git(repo, "rev-parse", "HEAD")
+            if after != before_sha:
+                return False, f"rollback_head_mismatch:{after}"
+            rc = subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", candidate, after], capture_output=True).returncode
+            if rc == 0:
+                return False, "candidate_still_in_integration"
+            return True, after
+        except Exception as exc:  # noqa: BLE001
+            return False, f"rollback_failed:{type(exc).__name__}:{exc}"
+
+    def _finalize_review_budget(self, run: RunState, code: str, task: dict[str, Any], *, reason: str) -> None:
+        try:
+            from app.workflow.rework.review_budget import budget_policy_for_run, finalize_reviewer_hold
+            from app.workflow.rework.review_checkpoint import cleanup_review_checkpoints
+            run_dir = self.run_directory(run)
+            if budget_policy_for_run(run) is not None:
+                finalize_reviewer_hold(
+                    run, run_dir=run_dir, task_code=code,
+                    attempt_id=str((task.get("attempt") or {}).get("attempt_id") or ""),
+                    reason=reason,
+                )
+            deleted = cleanup_review_checkpoints(run_dir, code, keep_terminal=8)
+            if deleted:
+                self.emit(run, "review.checkpoint_cleanup", code, {"deleted_count": len(deleted)})
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _mark_review_needs_human(self, run: RunState, task: dict[str, Any], reason: str) -> None:
+        state = str(task.get("state") or "")
+        if state == "needs_human":
+            return
+        for event in ("task_issue", "budget_or_stuck", "repair_exceeded", "over_limit", "conflict_failed"):
+            if can_transition(state, event):
+                self._set_state(run, task, event, extra={"review_stop_reason": reason})
+                return
+
+    def _clear_checkpoint_recovery_flags(self, run: RunState, task: dict[str, Any], code: str) -> None:
+        task["needs_reconciliation"] = False
+        task["paused"] = False
+        remaining = sorted(
+            c for c, item in run.tasks.items()
+            if c != code and isinstance(item, dict) and item.get("needs_reconciliation")
+        )
+        if remaining:
+            run.artifacts["workflow_needs_reconciliation"] = True
+            run.artifacts["workflow_needs_reconciliation_tasks"] = remaining
+        else:
+            run.artifacts.pop("workflow_needs_reconciliation", None)
+            run.artifacts.pop("workflow_needs_reconciliation_tasks", None)
+        if not any(isinstance(item, dict) and item.get("paused") for item in run.tasks.values()):
+            run.paused = False
+
+    def _checkpoint_stop(self, run: RunState, task: dict[str, Any], code: str, reason: str, *, phase: str = "") -> dict[str, Any]:
+        task["last_error"] = reason
+        if task.get("state") not in {"accepted", "done"}:
+            self._mark_review_needs_human(run, task, f"checkpoint_recovery:{phase or 'stopped'}")
+        self.emit(run, "review.checkpoint_recovery_stopped", code, {"reason": reason[:500], "phase": phase})
+        self._finalize_review_budget(run, code, task, reason="checkpoint_safe_stop")
+        self._persist_snapshot(run)
+        return {"state": task.get("state"), "kind": "评审检查点恢复", "phase": phase, "reason": reason[:300]}
+
+    async def _recover_review_checkpoint(self, run: RunState, code: str, task: dict[str, Any], card: TaskCard) -> dict[str, Any] | None:
+        """Phase-aware restart recovery before any new attempt/hold/Coder dispatch."""
+        cp_id = str(task.get("review_checkpoint_id") or "")
+        if not cp_id:
+            return None
+        import hashlib as _hashlib
+        import json as _json
+        import subprocess
+        from pathlib import Path as _Path
+        from app.execution.task_contract import resolve_task_contract
+        from app.schemas.common import CodeReview
+        from app.workflow.rework.failure_context import normalize_review_verdict
+        from app.workflow.rework.review_checkpoint import (
+            CheckpointError, TERMINAL_PHASES, advance_checkpoint, checkpoint_directory,
+            load_review_checkpoint, load_reviewer_attempts, sanitized_checkpoint_event,
+            store_controlled_json, store_reviewer_attempt, verify_checkpoint_manifest,
+        )
+        from app.workflow.rework.review_gate import (
+            load_review_ledger, policy_enabled, policy_invalid, post_review_gate,
+        )
+        run_dir = self.run_directory(run)
+        attempt_id = str((task.get("attempt") or {}).get("attempt_id") or "")
+        try:
+            cp = load_review_checkpoint(run_dir, code, cp_id)
+        except CheckpointError as exc:
+            return self._checkpoint_stop(run, task, code, f"检查点损坏/不可读：{exc}", phase="corrupt")
+        phase = str(cp.get("phase") or "")
+        from app.workflow.rework.review_gate import no_business_merge_enabled as _no_business_merge
+        if _no_business_merge(run) and phase == "gates_completed":
+            return self._checkpoint_stop(
+                run, task, code,
+                "no_business_merge 模式恢复：禁止合并/禁止误接受，保留成功评审证据等待人工",
+                phase="gates_completed",
+            )
+        # Old terminal checkpoints must not permanently block a legitimate new round.
+        if phase in TERMINAL_PHASES:
+            old_attempt = str(cp.get("attempt_id") or "")
+            if task.get("state") in {"ready", "pending", "scheduled"} or (attempt_id and old_attempt and old_attempt != attempt_id):
+                task.pop("review_checkpoint_id", None)
+                task.pop("review_checkpoint_phase", None)
+                return None
+            if phase != "gates_completed":
+                if task.get("state") in {"accepted", "done"}:
+                    return None
+                return self._checkpoint_stop(run, task, code, f"检查点已处终态 {phase}，不重跑 Coder/不自动续接", phase=phase)
+        if policy_invalid(run) or not policy_enabled(run):
+            return self._checkpoint_stop(run, task, code, "恢复时策略无效或未启用，停止等待人工", phase=phase)
+        try:
+            ok_manifest, manifest_reason, manifest_cp = verify_checkpoint_manifest(run_dir, code, cp_id)
+            if not ok_manifest:
+                return self._checkpoint_stop(run, task, code, f"检查点受保护证据校验失败：{manifest_reason}", phase=phase)
+            cp = manifest_cp
+            if str(cp.get("run_id") or "") != run.id or str(cp.get("task_code") or "") != code:
+                return self._checkpoint_stop(run, task, code, "检查点身份与当前 run/task 不匹配", phase=phase)
+            if attempt_id and str(cp.get("attempt_id") or "") != attempt_id:
+                return self._checkpoint_stop(run, task, code, "检查点 attempt 与当前任务不匹配", phase=phase)
+            protected = set((cp.get("protected_files") or {}).keys())
+            required_by_phase = {
+                "prepared": {"review-input", "acceptance", "review-context", "coder-done"},
+                "review_requested": {"review-input", "acceptance", "review-context", "coder-done"},
+                "reviewer_completed": {"review-input", "acceptance", "review-context", "coder-done", "reviewer-response"},
+                "gates_completed": {"review-input", "acceptance", "review-context", "coder-done", "reviewer-response", "gates"},
+            }
+            required = required_by_phase.get(phase, set())
+            missing_manifest = sorted(required - protected)
+            if missing_manifest:
+                return self._checkpoint_stop(run, task, code, f"检查点受保护清单缺少关键文件：{missing_manifest}", phase=phase)
+            snapshot_path = run_dir / "snapshot.json"
+            if not snapshot_path.is_file():
+                return self._checkpoint_stop(run, task, code, "快照缺失，无法核对检查点身份", phase=phase)
+            snap_data = _json.loads(snapshot_path.read_text(encoding="utf-8"))
+            snap_task = ((snap_data.get("tasks") or {}).get(code) or {})
+            if str(snap_task.get("review_checkpoint_id") or "") != cp_id:
+                return self._checkpoint_stop(run, task, code, "快照未绑定当前检查点，拒绝继续", phase=phase)
+            snap_attempt = str(((snap_task.get("attempt") or {}).get("attempt_id") or ""))
+            if attempt_id and snap_attempt and snap_attempt != attempt_id:
+                return self._checkpoint_stop(run, task, code, "快照 attempt 与检查点不一致", phase=phase)
+        except Exception as exc:  # noqa: BLE001
+            return self._checkpoint_stop(run, task, code, f"检查点清单/快照校验失败：{type(exc).__name__}:{exc}", phase=phase)
+        try:
+            policy_raw = run.artifacts.get("review_repair_policy") or {}
+            policy_fp = _hashlib.sha256(_json.dumps(policy_raw, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+            contract = resolve_task_contract(run, card, task)
+            contract_fp = _hashlib.sha256(_json.dumps(contract.get("summary") or {}, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+            ledger_now = load_review_ledger(task, task_code=code)
+            ledger_fp = _hashlib.sha256(_json.dumps(ledger_now, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+            repo = run_dir / "repo"
+            wt = run_dir / "wt" / code
+            if not wt.exists():
+                return self._checkpoint_stop(run, task, code, "检查点候选 worktree 缺失", phase=phase)
+            head = subprocess.run(["git", "-C", str(wt), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            if head != str(cp.get("candidate_commit") or ""):
+                return self._checkpoint_stop(run, task, code, "候选提交已变化，拒绝过期检查点", phase=phase)
+            merged = subprocess.run(
+                ["git", "-C", str(repo), "merge-base", "--is-ancestor", str(cp.get("candidate_commit") or ""), "HEAD"],
+                capture_output=True, text=True,
+            ).returncode == 0
+            repo_head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            if not merged and repo_head != str(cp.get("integration_sha") or ""):
+                return self._checkpoint_stop(run, task, code, "集成基线已变化，拒绝过期检查点", phase=phase)
+            if str(cp.get("contract_fingerprint") or "") != contract_fp:
+                return self._checkpoint_stop(run, task, code, "契约指纹已变化，拒绝过期检查点", phase=phase)
+            if str(cp.get("policy_fingerprint") or "") != policy_fp:
+                return self._checkpoint_stop(run, task, code, "策略指纹已变化，拒绝过期检查点", phase=phase)
+            expected_ledger_fp = str(cp.get("ledger_after_fingerprint") or cp.get("ledger_before_fingerprint") or "")
+            if not expected_ledger_fp or ledger_fp != expected_ledger_fp:
+                return self._checkpoint_stop(run, task, code, "账本指纹缺失或不一致，拒绝过期/损坏检查点", phase=phase)
+            snap_ledger = snap_task.get("review_ledger") if isinstance(snap_task, dict) else None
+            if isinstance(snap_ledger, dict):
+                snap_ledger_fp = _hashlib.sha256(_json.dumps(snap_ledger, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+                allowed_lp = {str(cp.get("ledger_before_fingerprint") or ""), str(cp.get("ledger_after_fingerprint") or "")}
+                if snap_ledger_fp not in allowed_lp:
+                    return self._checkpoint_stop(run, task, code, "快照账本与检查点不一致，拒绝继续", phase=phase)
+        except Exception as exc:  # noqa: BLE001
+            return self._checkpoint_stop(run, task, code, f"检查点恢复校验失败：{type(exc).__name__}:{exc}", phase=phase)
+        cdir = checkpoint_directory(run_dir, code) / cp_id
+        def _load_ctrl(name: str) -> Any:
+            file = cdir / name
+            if not file.is_file():
+                raise CheckpointError(f"missing_controlled_evidence:{name}")
+            return _json.loads(file.read_text(encoding="utf-8"))
+        attempts = load_reviewer_attempts(run_dir, code, cp_id)
+        in_flight = [a for a in attempts if str(a.get("status") or "") in {"requested", "uncertain"}]
+        if in_flight:
+            return self._checkpoint_stop(
+                run, task, code,
+                "Reviewer 请求在途/结果未知，禁止重发并保留预算占用等待人工对账",
+                phase=phase,
+            )
+        completed_attempt = next((a for a in attempts if str(a.get("status") or "") == "completed" and a.get("response") is not None), None)
+        # Build response payload from persisted controlled response / completed attempt.
+        def _parse_response_payload(value: Any) -> Any:
+            if isinstance(value, str):
+                try:
+                    return _json.loads(value)
+                except Exception:
+                    return value
+            return value
+
+        def _response_from_completed() -> Any:
+            try:
+                return _load_ctrl("reviewer-response")
+            except Exception:
+                pass
+            if completed_attempt is not None:
+                return _parse_response_payload(completed_attempt.get("response"))
+            return None
+        if phase in {"prepared", "review_requested"} and completed_attempt is None:
+            # Safe once-only Reviewer continuation from persisted input (no Coder rerun).
+            try:
+                review_input = _load_ctrl("review-input")
+            except Exception as exc:
+                return self._checkpoint_stop(run, task, code, f"检查点缺少 Reviewer 输入：{exc}", phase=phase)
+            if phase == "prepared":
+                try:
+                    cp = advance_checkpoint(run_dir, cp, expected_phase="prepared", next_phase="review_requested")
+                except Exception as exc:
+                    return self._checkpoint_stop(run, task, code, f"检查点状态迁移失败：{exc}", phase=phase)
+            diagnostics: list[dict[str, Any]] = []
+            def _attempt_sink(event: dict[str, Any]) -> None:
+                request_ids = list(event.get("request_ids") or [])
+                request_id = str(event.get("request_id") or (request_ids[-1] if request_ids else ""))
+                store_reviewer_attempt(
+                    run_dir, code, cp_id,
+                    attempt_no=int(event.get("attempt") or 1),
+                    kind=str(event.get("kind") or "initial"),
+                    request_id=request_id,
+                    status=str(event.get("stage") or "prepared"),
+                    response=event.get("response"),
+                    diagnostics=event.get("diagnostics"),
+                    budget={"request_ids": request_ids, "role": "code_reviewer", "recovered": True},
+                )
+            reviewer_gateway = self._gateway_for(run)
+            from app.agents.runtime import render_prompt as _render_prompt
+            from app.workflow.rework.review_budget import (
+                budget_policy_for_run as _budget_policy, reviewer_hold_sufficient as _hold_ok,
+                reviewer_reserve_requirement as _reserve_req,
+            )
+            from app.schemas.common import CodeReview as _CodeReview
+            _bpol = _budget_policy(run)
+            _rawp = run.artifacts.get("review_repair_policy") or {}
+            _has_budget_cfg = isinstance(_rawp, dict) and isinstance(_rawp.get("budget"), dict)
+            _resp_cap = int((_bpol or {}).get("reviewer_max_response_bytes") or 1048576)
+            if _has_budget_cfg:
+                if _bpol is None:
+                    return self._checkpoint_stop(
+                        run, task, code, "恢复 Reviewer 预算策略无效/错绑/被篡改，未发送评审请求",
+                        phase="pre_request_budget",
+                    )
+                _rrole = self.registry.get("code_reviewer")
+                _rmsgs = _render_prompt(_rrole, review_input)
+                _rslot = reviewer_gateway.models.slots[_rrole.slot]
+                _rmax = int(_rslot.max_tokens or 8192)
+                _rreq = _reserve_req(_rmsgs, _CodeReview.model_json_schema(), _rmax, _resp_cap)
+                _rok, _rwhy, _rhold = _hold_ok(run, task, run_dir=run_dir, attempt_id=attempt_id, required=_rreq)
+                if not _rok:
+                    return self._checkpoint_stop(run, task, code, f"恢复 Reviewer 两次请求预留校验失败，未发送：{_rwhy}", phase="pre_request_budget")
+            try:
+                with self._usage_scope(run, task):
+                    review_model = await call_agent(
+                        "code_reviewer", review_input, registry=self.registry,
+                        gateway=reviewer_gateway, diagnostics_sink=diagnostics,
+                        attempt_sink=_attempt_sink, strict_provider_once=True,
+                        max_response_bytes=_resp_cap,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                try:
+                    advance_checkpoint(run_dir, cp, expected_phase="review_requested", next_phase="needs_human",
+                                       updates={"error": f"{type(exc).__name__}:{str(exc)[:500]}"})
+                except Exception:
+                    pass
+                if getattr(exc, "category", "") in {"usage_unknown", "reviewer_response_too_large"}:
+                    return self._checkpoint_stop(
+                        run, task, code,
+                        "恢复 Reviewer 受控响应异常（usage 未知或超过字节上限），停止且不重放成功响应/不合并，保留预算占用等待人工对账",
+                        phase="review_requested",
+                    )
+                return self._checkpoint_stop(run, task, code, f"恢复 Reviewer 失败/持久化异常：{type(exc).__name__}:{exc}", phase="review_requested")
+            response_payload = review_model.model_dump(mode="json") if hasattr(review_model, "model_dump") else {"value": str(review_model)}
+            try:
+                _p, resp_sha = store_controlled_json(run_dir, code, cp_id, "reviewer-response", response_payload)
+                cp = advance_checkpoint(run_dir, cp, expected_phase="review_requested", next_phase="reviewer_completed",
+                                        updates={"reviewer_response_sha256": resp_sha})
+                task["review_checkpoint_phase"] = "reviewer_completed"
+            except Exception as exc:
+                return self._checkpoint_stop(run, task, code, f"Reviewer 响应持久化失败：{type(exc).__name__}:{exc}", phase="review_requested")
+        elif phase == "review_requested" and completed_attempt is not None:
+            response_payload = _parse_response_payload(completed_attempt.get("response"))
+            try:
+                _p, resp_sha = store_controlled_json(run_dir, code, cp_id, "reviewer-response", response_payload)
+                cp = advance_checkpoint(run_dir, cp, expected_phase="review_requested", next_phase="reviewer_completed",
+                                        updates={"reviewer_response_sha256": resp_sha})
+                task["review_checkpoint_phase"] = "reviewer_completed"
+            except Exception as exc:
+                return self._checkpoint_stop(run, task, code, f"已存 Reviewer 响应恢复失败：{exc}", phase=phase)
+        elif phase == "review_requested":
+            return self._checkpoint_stop(run, task, code, "检查点 phase=review_requested 但未找到已持久化响应，按未知在途停止", phase=phase)
+        # From reviewer_completed (or now reached): replay normalize/post gate without model call.
+        if str(cp.get("phase") or phase) == "reviewer_completed":
+            try:
+                acceptance = _load_ctrl("acceptance")
+                rctx = _load_ctrl("review-context")
+                response = _response_from_completed()
+                if response is None:
+                    response = _load_ctrl("reviewer-response")
+                review_obj = CodeReview.model_validate(response)
+                normalized = normalize_review_verdict(
+                    review_obj, card,
+                    review_context={
+                        "ledger": rctx.get("ledger") or {},
+                        "contract": rctx.get("contract") or {},
+                        "contract_fingerprint": str(cp.get("contract_fingerprint") or ""),
+                        "task_code": code, "round_no": int(cp.get("round_no") or 1),
+                        "candidate_commit": str(cp.get("candidate_commit") or ""),
+                        "integration_sha": str(cp.get("integration_sha") or ""),
+                        "review_base": str(cp.get("review_base") or ""),
+                        "repo": repo, "wt": wt,
+                        "verification_results": list(rctx.get("recheck_results") or []),
+                        "command_results": list(acceptance.get("cmd_results") or []),
+                        "finding_decisions": list(getattr(review_obj, "finding_decisions", None) or []),
+                    },
+                )
+                task["review_ledger"] = normalized.get("ledger") or rctx.get("ledger") or {}
+                task["review_issues"] = list(normalized.get("issues") or [])
+                task["review_verdict"] = {
+                    "model_verdict": normalized.get("model_verdict"),
+                    "passed": normalized.get("passed"),
+                    "blocking": normalized.get("blocking"),
+                    "invalid_reason": normalized.get("invalid_reason", ""),
+                    "summary": normalized.get("summary", ""),
+                }
+                judged = acceptance.get("judged") or {}
+                post_gate = post_review_gate(
+                    task["review_ledger"], normalized, judged=judged, regression_ok=True,
+                    changed=True, coder_results=list((_load_ctrl("coder-done").get("issue_results") if (_Path(cdir / "coder-done").exists()) else []) or []),
+                    required_ids=list(rctx.get("required_ids") or []),
+                )
+                store_controlled_json(run_dir, code, cp_id, "gates", {"post_gate": post_gate, "normalized": {k: normalized.get(k) for k in ("passed", "blocking", "invalid_reason", "verdict")}})
+                ledger_after_fp = _hashlib.sha256(_json.dumps(task["review_ledger"], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+                next_phase = "gates_completed" if post_gate.get("ok") and judged.get("passed") else "needs_human"
+                cp = advance_checkpoint(run_dir, cp, expected_phase="reviewer_completed", next_phase=next_phase,
+                                        updates={"post_gate_ok": bool(post_gate.get("ok")), "ledger_after_fingerprint": ledger_after_fp})
+                task["review_checkpoint_phase"] = next_phase
+            except Exception as exc:  # noqa: BLE001
+                return self._checkpoint_stop(run, task, code, f"已存评审结果重放失败：{type(exc).__name__}:{exc}", phase="reviewer_completed")
+            phase = str(cp.get("phase") or next_phase)
+            if phase != "gates_completed":
+                return self._checkpoint_stop(run, task, code, "评审结果重放后闸门未通过，禁止合并", phase=phase)
+        if str(cp.get("phase") or phase) != "gates_completed":
+            return self._checkpoint_stop(run, task, code, f"检查点阶段无法安全续接：{phase}", phase=phase)
+        if _no_business_merge(run):
+            return self._checkpoint_stop(
+                run, task, code,
+                "no_business_merge 模式：闸门完成后恢复禁止任何 merge/regression/回滚副作用，错误接受，保留证据等待人工",
+                phase="gates_completed",
+            )
+        # gates_completed: bind merge/regression evidence; never accept from ancestry alone.
+        def _load_optional(name: str) -> dict[str, Any] | None:
+            file = cdir / name
+            if not file.is_file():
+                return None
+            return _json.loads(file.read_text(encoding="utf-8"))
+
+        def _mark_recovered_accepted(reason: str) -> dict[str, Any]:
+            if _no_business_merge(run):
+                return self._checkpoint_stop(
+                    run, task, code,
+                    "no_business_merge 模式：禁止恢复接受/合并", phase="gates_completed",
+                )
+            state = str(task.get("state") or "")
+            if state not in {"accepted", "done"}:
+                if can_transition(state, "accepted"):
+                    self._set_state(run, task, "accepted")
+                elif can_transition(state, "reconcile_accepted"):
+                    self._set_state(run, task, "reconcile_accepted")
+            self._clear_checkpoint_recovery_flags(run, task, code)
+            task["last_error"] = ""
+            if not any(e.get("kind") == "merge" and e.get("summary") == str(cp.get("candidate_commit") or "") for e in task.get("evidence") or []):
+                task["evidence"].append({"kind": "merge", "summary": str(cp.get("candidate_commit") or ""), "path": ""})
+            self._finalize_review_budget(run, code, task, reason=reason)
+            self._persist_snapshot(run)
+            return {"state": "done", "kind": "检查点恢复合并", "reused": True}
+
+        try:
+            def _git_rev() -> str:
+                return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+            def _is_ancestor(rev: str, head: str) -> bool:
+                return subprocess.run(
+                    ["git", "-C", str(repo), "merge-base", "--is-ancestor", rev, head],
+                    capture_output=True,
+                ).returncode == 0
+
+            gates = _load_ctrl("gates")
+            if not bool((gates.get("post_gate") or {}).get("ok")):
+                return self._checkpoint_stop(run, task, code, "检查点闸门未通过，拒绝合并", phase="gates_completed")
+            candidate = str(cp.get("candidate_commit") or "")
+            integration = str(cp.get("integration_sha") or "")
+            current_head = _git_rev()
+            merge_ev = _load_optional("merge-result")
+            reg_ev = _load_optional("regression-result")
+            if reg_ev is not None:
+                if merge_ev is None or not bool(merge_ev.get("ok")):
+                    return self._checkpoint_stop(run, task, code, "存在回归记录但缺少有效 merge-result，不能接受", phase="gates_completed")
+                if str(merge_ev.get("candidate_commit") or "") != candidate:
+                    return self._checkpoint_stop(run, task, code, "merge-result 候选不匹配", phase="gates_completed")
+                if str(merge_ev.get("integration_sha") or "") != integration:
+                    return self._checkpoint_stop(run, task, code, "merge-result 集成基线与检查点不一致", phase="gates_completed")
+                recorded_merge_head = str(merge_ev.get("merge_head") or "")
+                before_sha = str(merge_ev.get("before_sha") or "")
+                if before_sha != integration or recorded_merge_head != current_head:
+                    return self._checkpoint_stop(run, task, code, "merge-result 与当前集成 HEAD/基线不一致", phase="gates_completed")
+                if not _is_ancestor(before_sha, current_head) or not _is_ancestor(candidate, current_head):
+                    return self._checkpoint_stop(run, task, code, "merge-result 缺少实际合并祖先关系，停止等待人工", phase="gates_completed")
+                if str(reg_ev.get("candidate_commit") or "") != candidate:
+                    return self._checkpoint_stop(run, task, code, "回归记录候选不匹配", phase="gates_completed")
+                merge_head = str(reg_ev.get("merge_head") or "")
+                if current_head != merge_head or merge_head != recorded_merge_head or str(reg_ev.get("integration_head") or "") != current_head:
+                    return self._checkpoint_stop(run, task, code, "回归记录与 merge-result/当前集成 HEAD 不一致，停止等待人工", phase="gates_completed")
+                if bool(reg_ev.get("ok")):
+                    return _mark_recovered_accepted("recovered_regression_ok")
+                # Regression failed: only roll back when current HEAD is still the
+                # recorded merge head and no other changes landed.
+                rollback_to = str((merge_ev or {}).get("before_sha") or reg_ev.get("rollback_to") or "")
+                if bool(reg_ev.get("rolled_back")):
+                    if _is_ancestor(candidate, current_head):
+                        return self._checkpoint_stop(run, task, code, "回归失败记录标记已回滚但候选仍在集成历史", phase="gates_completed")
+                    if str(reg_ev.get("rollback_verified_head") or "") != current_head:
+                        return self._checkpoint_stop(run, task, code, "回归失败记录缺少可信回滚后 HEAD，停止等待人工", phase="gates_completed")
+                    return self._checkpoint_stop(run, task, code, "回归失败已回滚，停止等待人工", phase="gates_completed")
+                if rollback_to and (merge_ev or {}).get("merge_head") == current_head:
+                    rolled, after_head = self._rollback_merge_verified(
+                        repo, before_sha=rollback_to, merge_head=current_head, candidate=candidate,
+                    )
+                    record = {**reg_ev, "rolled_back": bool(rolled), "integration_head": _git_rev()}
+                    if rolled:
+                        record["rollback_verified_head"] = after_head
+                    try:
+                        store_controlled_json(run_dir, code, cp_id, "regression-result", record)
+                    except Exception as exc:
+                        return self._checkpoint_stop(run, task, code, f"回归回滚结果落盘失败：{type(exc).__name__}:{exc}", phase="gates_completed")
+                    if rolled:
+                        return self._checkpoint_stop(run, task, code, "回归失败，已验证安全回滚并等待人工", phase="gates_completed")
+                    return self._checkpoint_stop(run, task, code, f"回归失败且回滚未验证成功：{after_head}", phase="gates_completed")
+                return self._checkpoint_stop(run, task, code, "回归失败但无法证明可安全回滚，停止等待人工", phase="gates_completed")
+            # No trusted regression record yet.
+            if merge_ev is None:
+                if _is_ancestor(candidate, current_head):
+                    return self._checkpoint_stop(
+                        run, task, code,
+                        "候选已在集成分支但缺少实际合并记录，不能仅凭祖先关系认定已合并/已回归",
+                        phase="gates_completed",
+                    )
+                if current_head != integration:
+                    return self._checkpoint_stop(run, task, code, "合并前集成 HEAD 已变化，停止避免覆盖他人变化", phase="gates_completed")
+                branch = self._task_branch(run, code)
+                async with self._merge_lock_for(run):
+                    merged = merge(repo, branch)
+                    if not bool(merged.get("ok")):
+                        return self._checkpoint_stop(run, task, code, "检查点恢复合并冲突，停止等待人工", phase="gates_completed")
+                    merge_head = _git_rev()
+                    store_controlled_json(run_dir, code, cp_id, "merge-result", {
+                        "candidate_commit": candidate, "before_sha": str(merged.get("before") or ""),
+                        "merge_head": merge_head, "integration_sha": integration,
+                        "branch": branch, "ok": True,
+                    })
+                    merge_ev = _load_optional("merge-result")
+            else:
+                if str(merge_ev.get("candidate_commit") or "") != candidate or not bool(merge_ev.get("ok")):
+                    return self._checkpoint_stop(run, task, code, "合并记录无效或候选不匹配", phase="gates_completed")
+                merge_head = str(merge_ev.get("merge_head") or "")
+                if current_head != merge_head or str(merge_ev.get("integration_sha") or "") != integration:
+                    return self._checkpoint_stop(run, task, code, "当前集成 HEAD 与合并记录不一致，停止避免覆盖他人变化", phase="gates_completed")
+                if not _is_ancestor(candidate, current_head):
+                    return self._checkpoint_stop(run, task, code, "合并记录存在但候选不在当前集成历史，停止等待人工", phase="gates_completed")
+            # Run regression under lock once; persist result before accepting.
+            async with self._merge_lock_for(run):
+                before_rollback = str((merge_ev or {}).get("before_sha") or "")
+                expected_merge_head = str((merge_ev or {}).get("merge_head") or merge_head or "")
+                if not expected_merge_head:
+                    return self._checkpoint_stop(run, task, code, "缺少可信 merge_head，停止不执行回归", phase="gates_completed")
+                if not before_rollback or before_rollback != integration:
+                    return self._checkpoint_stop(
+                        run, task, code,
+                        "merge-result before_sha 缺失/为空或与集成基线不一致，停止且不执行回归、不写入成功证据",
+                        phase="gates_completed",
+                    )
+                if _git_rev() != expected_merge_head:
+                    return self._checkpoint_stop(run, task, code, "回归前集成 HEAD 已与可信 merge_head 不一致，停止避免覆盖外部变化", phase="gates_completed")
+                regression = await self._run_regression(run, repo, code)
+                after_regression_head = _git_rev()
+                if after_regression_head != expected_merge_head:
+                    return self._checkpoint_stop(
+                        run, task, code,
+                        "回归期间集成 HEAD 发生外部变化，停止且不覆盖外部提交、不写入成功回归证据、不误 accepted",
+                        phase="gates_completed",
+                    )
+                if not bool(regression.get("ok")):
+                    merge_head_recorded = str((merge_ev or {}).get("merge_head") or "")
+                    rolled = False
+                    after_head = _git_rev()
+                    if before_rollback and merge_head_recorded == after_head:
+                        rolled, after_head = self._rollback_merge_verified(
+                            repo, before_sha=before_rollback, merge_head=merge_head_recorded, candidate=candidate,
+                        )
+                    record = {
+                        "candidate_commit": candidate,
+                        "merge_head": merge_head_recorded,
+                        "integration_head": _git_rev(),
+                        "ok": False, "rolled_back": bool(rolled),
+                        "rollback_to": before_rollback,
+                        "reason": str(regression.get("reason") or "regression failed")[:1000],
+                    }
+                    if rolled:
+                        record["rollback_verified_head"] = after_head
+                    try:
+                        store_controlled_json(run_dir, code, cp_id, "regression-result", record)
+                    except Exception as exc:
+                        return self._checkpoint_stop(run, task, code, f"恢复回归结果落盘失败：{type(exc).__name__}:{exc}", phase="gates_completed")
+                    if rolled:
+                        return self._checkpoint_stop(run, task, code, "恢复回归失败，已验证安全回滚并停止等待人工", phase="gates_completed")
+                    return self._checkpoint_stop(run, task, code, f"恢复回归失败且回滚未验证/被外部变化阻止：{after_head}", phase="gates_completed")
+                store_controlled_json(run_dir, code, cp_id, "regression-result", {
+                    "candidate_commit": candidate,
+                    "merge_head": expected_merge_head,
+                    "integration_head": _git_rev(), "ok": True, "rolled_back": False,
+                })
+                if _git_rev() != expected_merge_head:
+                    return self._checkpoint_stop(run, task, code, "接受前集成 HEAD 再次发生外部变化，停止等待人工", phase="gates_completed")
+                return _mark_recovered_accepted("recovered_merge_and_regression")
+        except Exception as exc:  # noqa: BLE001
+            return self._checkpoint_stop(run, task, code, f"检查点合并恢复失败：{type(exc).__name__}:{exc}", phase="gates_completed")
+
     async def _accept_review_merge(
         self,
         run: RunState,
@@ -6472,9 +7685,25 @@ class Workbench:
         written: list[str] | None,
         *,
         automation_managed: bool | None = None,
+        coder_result: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         task = run.tasks[code]
         card = TaskCard.model_validate(task["card"])
+        from app.workflow.rework.review_gate import (
+            legacy_bypass_forbidden, policy_enabled, policy_invalid,
+        )
+
+        if policy_invalid(run):
+            return await self._finish_failure(
+                run, task, card, "任务描述问题",
+                "评审返工策略无效或错绑，停止执行并保留证据等待人工（policy invalid）",
+                {"review_repair_policy_invalid": True},
+            )
+        review_policy_enabled = policy_enabled(run)
+        if not review_policy_enabled and legacy_bypass_forbidden(run, task):
+            # Rollback guard: never fall back to old silent merge while the
+            # previously enabled run still has unresolved findings.
+            review_policy_enabled = True
         self._require_execution_safety(run, code)
         if run_execution_profile(run) == PROFILE_GRANTED:
             raise GrantRejected(
@@ -6482,12 +7711,31 @@ class Workbench:
                 "granted_v1 runs never use the legacy review/merge path",
                 status_code=409,
             )
-        snapshot = str((task.get("attempt") or {}).get("diff_baseline") or "")
-        if snapshot and Path(snapshot).is_dir():
+        attempt = task.get("attempt") or {}
+        baseline_required = isinstance(attempt, dict) and "diff_baseline" in attempt
+        if baseline_required:
+            from app.execution.repair_baseline import (
+                BaselineError,
+                check_protected_tests,
+                record_passing_tests,
+                verify_task_baseline,
+            )
+
+            try:
+                manifest = verify_task_baseline(
+                    run_dir=self.run_directory(run),
+                    run_id=run.id,
+                    code=code,
+                    approved_baseline_hashes=dict(run.approved_baseline_hashes),
+                    write_set=list(card.write_set),
+                    integration_sha=str(attempt.get("integration_ref_sha") or ""),
+                )
+            except BaselineError as exc:
+                return self._mark_baseline_reconciliation(run, task, code, str(exc), exc.reason)
             from app.execution.diff_gate import check_diff_gate
 
             gate = check_diff_gate(
-                baseline=Path(snapshot),
+                baseline=Path(manifest["baseline_path"]),
                 candidate=wt,
                 write_set=list(card.write_set),
                 artifact_patterns=[
@@ -6496,6 +7744,11 @@ class Workbench:
                     ".coverage", ".tox", "htmlcov", "*.egg-info/",
                 ],
             )
+            protected = check_protected_tests(
+                run_dir=self.run_directory(run), code=code, candidate=wt,
+                write_set=list(card.write_set),
+            )
+            gate.violations.extend(protected)
             if not gate.ok:
                 message = "diff gate 拒绝合并: " + "; ".join(
                     f"{item.path} ({item.reason})" for item in gate.violations
@@ -6527,7 +7780,11 @@ class Workbench:
             if check["issues"] and set(check["paths"]) & set(card.write_set):
                 return await self._finish_failure(run, task, card, "代码缺陷", "交付复验：" + "；".join(check["issues"]), {})
 
-        from app.execution.authorization import local_execution_test_authorized
+        from app.execution.authorization import (
+            local_execution_test_authorized,
+            scoped_reverify_allowed,
+            single_task_execution_allowed,
+        )
 
         managed = self.automation.authorized(run) if automation_managed is None else automation_managed
         standalone_local = (
@@ -6535,16 +7792,24 @@ class Workbench:
             and not managed
             and local_execution_test_authorized(self)
         )
-        if run.artifacts.get("automation") and not standalone_local:
+        scoped_reverify = (
+            run_execution_profile(run) == PROFILE_LEGACY
+            and scoped_reverify_allowed(run, action="execute", task_codes={code})
+        )
+        single_task = (
+            run_execution_profile(run) == PROFILE_LEGACY
+            and single_task_execution_allowed(run, action="execute", task_codes={code})
+        )
+        if run.artifacts.get("automation") and not standalone_local and not scoped_reverify and not single_task:
             self.automation.check(run)
-        if managed:
+        if managed or single_task:
             await self.prepare_automation_environment(run, wt)
         cmd_results: list[dict[str, Any]] = []
         denied = False
         timeout = False
         for check in card.acceptance:
             try:
-                cmd_out = await run_command(
+                cmd_out = await self._run_isolated_command(
                     list(check.cmd),
                     cwd=wt,
                     whitelist=self._whitelist(),
@@ -6586,7 +7851,17 @@ class Workbench:
         judged = {"passed": bool(verdicts) and all(v["passed"] for v in verdicts),
                   "exit_code": exit_code, "commands": verdicts,
                   "zero_tests": any(v["zero_tests"] for v in verdicts),
-                  "all_skipped": any(v["all_skipped"] for v in verdicts)}
+                  "all_skipped": any(v["all_skipped"] for v in verdicts),
+                  "insufficient_evidence": any(
+                      v.get("insufficient_evidence") for v in verdicts if isinstance(v, dict)
+                  )}
+        if baseline_required and judged["passed"]:
+            from app.execution.repair_baseline import record_passing_tests
+
+            record_passing_tests(
+                run_dir=self.run_directory(run), code=code,
+                candidate=wt, write_set=list(card.write_set),
+            )
 
         # Compare the complete task branch with its integration ancestor. HEAD~1
         # loses earlier repair commits; diffing the working tree after commit
@@ -6600,11 +7875,110 @@ class Workbench:
             if rel and not _ignore_write_noise(rel)
         ]
         reused_artifacts = []
+        recheck = await self._recheck_verified_checks(
+            run, task, card, wt, cmd_results, candidate_sha=sha,
+        )
+        if recheck.get("short_circuit"):
+            if not judged["passed"]:
+                self._remember_verified_failing_checks(run, task, card, cmd_results, judged, sha)
+            return await self._finish_failure(
+                run, task, card, str(recheck.get("kind") or "代码缺陷"),
+                str(recheck.get("output") or "已批准检查复验未通过"),
+                dict(recheck.get("fields") or {}), stage="verified_recheck",
+            )
+        review_ledger: dict[str, Any] | None = None
+        review_coder_results: list[dict[str, Any]] = []
+        review_contract: dict[str, Any] | None = None
+        review_contract_fp = ""
+        review_recheck: dict[str, Any] = {}
+        review_round = int(task.get("repair_rounds") or 0) + 1
+        review_required_ids: list[str] = []
+        review_incremental: dict[str, Any] = {}
+        review_last_reviewed = ""
+        if review_policy_enabled:
+            import hashlib as _hashlib
+            import json as _json
+            from app.execution.task_contract import resolve_task_contract
+            from app.workflow.rework.review_checks import (
+                authorized_acceptance_checks, has_new_evidence, recheck_findings,
+            )
+            from app.workflow.rework.review_gate import (
+                incremental_review_inputs, load_review_ledger, pre_review_gate, review_progress,
+            )
+
+            review_contract = resolve_task_contract(run, card, task)
+            review_contract_fp = _hashlib.sha256(
+                _json.dumps(review_contract.get("summary") or {}, ensure_ascii=False, sort_keys=True).encode()
+            ).hexdigest()
+            review_ledger = load_review_ledger(task, task_code=code)
+            review_required_ids = [
+                str(item.get("finding_id")) for item in (review_ledger.get("findings") or [])
+                if isinstance(item, dict) and item.get("status") in {"open", "reopened"}
+            ]
+            if isinstance(coder_result, dict) and isinstance(coder_result.get("issue_results"), list):
+                review_coder_results = list(coder_result["issue_results"])
+            last_reviewed = str(review_ledger.get("last_reviewed_commit") or "")
+            review_last_reviewed = last_reviewed
+            progress = review_progress(
+                repo, candidate_sha=sha, last_reviewed_commit=last_reviewed,
+                cumulative_names=names,
+            )
+            if not progress.get("baseline_valid"):
+                return await self._finish_failure(
+                    run, task, card, "任务描述问题",
+                    f"评审增量基准缺失或失效，停止执行并保留证据等待人工（{progress.get('reason')}）",
+                    {"review_repair_baseline_invalid": True}, stage="review_repair",
+                )
+            approved_checks = authorized_acceptance_checks(card)
+            new_evidence = has_new_evidence(
+                review_coder_results, review_ledger, repo=repo, wt=wt,
+                candidate_commit=sha, integration_sha=integration_sha,
+                review_base=review_base, contract=review_contract,
+                contract_fingerprint=review_contract_fp,
+                approved_results=approved_checks, actual_results=cmd_results,
+            )
+            review_recheck = recheck_findings(
+                task, card, review_ledger,
+                candidate_sha=sha, tree_hash="", integration_sha=integration_sha,
+                review_base=review_base, contract_fingerprint=review_contract_fp,
+                cmd_results=cmd_results, runner=None,
+            )
+            pre = pre_review_gate(
+                task, card, review_ledger, review_coder_results,
+                candidate_sha=sha, changed=bool(progress.get("changed")),
+                last_reviewed_commit=last_reviewed,
+                recheck=review_recheck, round_no=review_round,
+                new_evidence=new_evidence,
+            )
+            task["review_ledger"] = review_ledger
+            if pre.get("action") in {"short_circuit_fail", "needs_human"}:
+                from app.workflow.rework.review_budget import finalize_reviewer_hold
+                finalize_reviewer_hold(
+                    run, run_dir=self.run_directory(run), task_code=code,
+                    attempt_id=str((task.get("attempt") or {}).get("attempt_id") or ""),
+                    reason="pre_review_stop",
+                )
+                return await self._finish_failure(
+                    run, task, card, str(pre.get("kind") or "代码缺陷"),
+                    str(pre.get("output") or "评审预检未通过"),
+                    dict(pre.get("fields") or {}), stage="review_repair",
+                )
+            review_incremental = incremental_review_inputs(review_ledger, round_no=review_round)
         if not names:
             from app.workflow.artifact_reuse import ReuseNotProven, collect_existing_outputs
 
             if not judged["passed"]:
-                return await self._finish_failure(run, task, card, classify(judged), output, judged)
+                from app.workflow.rework.failure_context import judged_failure_text
+
+                self._remember_verified_failing_checks(run, task, card, cmd_results, judged, sha)
+                failure_fields = {
+                    **judged,
+                    "insufficient_evidence": bool(judged.get("insufficient_evidence")),
+                }
+                return await self._finish_failure(
+                    run, task, card, classify(failure_fields),
+                    judged_failure_text(judged, output), failure_fields, stage="commands",
+                )
             try:
                 reused_artifacts = collect_existing_outputs(repo, wt, card.model_dump(), task["attempt"]["base_commit"], sha, checked_git(repo, "rev-parse", "HEAD"))
             except ReuseNotProven as exc:
@@ -6624,47 +7998,412 @@ class Workbench:
 
         if task["state"] == "running":
             self._set_state(run, task, "code_finished")
-        review_diff = checked_git(
-            wt, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
-            review_base, sha, "--", *names,
-        )
-        try:
-            review = await call_agent(
-                "code_reviewer",
-                {
-                    "task_card": card.model_dump(),
-                    "interfaces": [
-                        item for item in (run.artifacts.get("design") or {}).get("interfaces", [])
-                        if item.get("code") in set(card.inputs + card.sources)
-                        or item.get("provider") == card.module or card.module in item.get("consumers", [])
-                    ],
-                    "diff": review_diff, "command_output": output,
-                    "reused_artifacts": reused_artifacts,
-                },
-                registry=self.registry,
-                gateway=self._gateway_for(run),
+        review_diff_meta: dict[str, Any] = {}
+        if review_policy_enabled:
+            from app.workflow.rework.review_gate import incremental_review_inputs, review_diff_inputs
+            review_diff_meta = review_diff_inputs(
+                repo, candidate_sha=sha, integration_sha=integration_sha,
+                review_base=review_base, last_reviewed_commit=review_last_reviewed,
+                cumulative_names=names, write_set=list(card.write_set),
             )
-        except AgentOutputError as exc:
-            return await self._finish_failure(run, task, card, "代码缺陷", str(exc), {"exit_code": 1})
-        issues = list(getattr(review, "issues", []) or [])
-        task["review_issues"] = [i.model_dump() if hasattr(i, "model_dump") else i for i in issues]
-        blocking = any(getattr(i, "blocking", False) for i in issues)
-        verdict = getattr(review, "verdict", "fail")
-        # Non-blocking observations are advisory. Only an explicit blocking
-        # issue (or a fail verdict with no concrete issue at all) stops merge.
-        review_passed = verdict == "pass" or (bool(issues) and not blocking)
+            if review_diff_meta.get("review_diff_kind") == "invalid_baseline":
+                return await self._finish_failure(
+                    run, task, card, "任务描述问题",
+                    "评审增量 diff 基准无效，停止并保留证据等待人工：" + str(review_diff_meta.get("review_diff_note") or ""),
+                    {"review_repair_baseline_invalid": True}, stage="review_repair",
+                )
+            review_diff = str(review_diff_meta.get("cumulative_diff") or "")
+        else:
+            review_diff = checked_git(
+                wt, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+                review_base, sha, "--", *names,
+            )
+        review_inputs = self._review_visible_inputs(
+            run, code, card, task, review_diff, output,
+            reused_artifacts=reused_artifacts, judged=judged,
+            command_results=cmd_results,
+        )
+        if review_policy_enabled:
+            review_inputs.update(incremental_review_inputs(
+                review_ledger or {}, round_no=review_round,
+                review_diff=str(review_diff_meta.get("review_diff") or ""),
+                diff_meta=review_diff_meta,
+            ))
+        checkpoint: dict[str, Any] | None = None
+        checkpoint_id = ""
+        reviewer_diag: list[dict[str, Any]] = []
+        if review_policy_enabled:
+            import hashlib as _checkpoint_hash
+            import json as _checkpoint_json
+            from app.workflow.rework.review_checkpoint import (
+                advance_checkpoint, prepare_review_checkpoint, sanitized_checkpoint_event,
+                store_controlled_json, store_reviewer_attempt,
+            )
+            task["reviewer_diagnostics"] = reviewer_diag
+            run_dir = self.run_directory(run)
+            policy_raw = run.artifacts.get("review_repair_policy") or {}
+            policy_fp = _checkpoint_hash.sha256(
+                _checkpoint_json.dumps(policy_raw, ensure_ascii=False, sort_keys=True).encode()
+            ).hexdigest()
+            review_input_sha = _checkpoint_hash.sha256(
+                _checkpoint_json.dumps(review_inputs, ensure_ascii=False, sort_keys=True, default=str).encode()
+            ).hexdigest()
+            cp_payload = {
+                "run_id": run.id, "task_code": code,
+                "attempt_id": str((task.get("attempt") or {}).get("attempt_id") or ""),
+                "round_no": review_round, "candidate_commit": sha,
+                "integration_sha": integration_sha, "review_base": review_base,
+                "last_reviewed_commit": review_last_reviewed,
+                "contract_fingerprint": review_contract_fp,
+                "policy_fingerprint": policy_fp,
+                "idempotency_key": f"{run.id}:{code}:{review_round}:{sha}:{review_contract_fp}",
+                "coder_done": {"issue_results": review_coder_results},
+                "acceptance": {"cmd_results": cmd_results, "judged": judged, "output": output},
+                "ledger_before_fingerprint": _checkpoint_hash.sha256(
+                    _checkpoint_json.dumps(review_ledger or {}, ensure_ascii=False, sort_keys=True).encode()
+                ).hexdigest(),
+                "review_input_sha256": review_input_sha,
+            }
+            _cp_path, checkpoint = prepare_review_checkpoint(run_dir, cp_payload)
+            checkpoint_id = str(checkpoint["checkpoint_id"])
+            store_controlled_json(run_dir, code, checkpoint_id, "coder-done", checkpoint["coder_done"])
+            store_controlled_json(run_dir, code, checkpoint_id, "acceptance", checkpoint["acceptance"])
+            store_controlled_json(run_dir, code, checkpoint_id, "review-input", review_inputs)
+            store_controlled_json(run_dir, code, checkpoint_id, "review-context", {
+                "ledger": review_ledger or {}, "contract": review_contract or {},
+                "contract_fingerprint": review_contract_fp, "required_ids": review_required_ids,
+                "recheck_results": list(review_recheck.get("results") or []),
+                "integration_sha": integration_sha, "review_base": review_base,
+                "last_reviewed_commit": review_last_reviewed,
+            })
+            store_controlled_json(run_dir, code, checkpoint_id, "review-ledger", {"ledger": review_ledger or {}})
+            checkpoint = advance_checkpoint(
+                run_dir, checkpoint, expected_phase="prepared", next_phase="review_requested",
+                updates={"review_input_sha256": review_input_sha},
+            )
+            task["review_checkpoint_id"] = checkpoint_id
+            task["review_checkpoint_phase"] = "review_requested"
+            self.emit(run, "review.checkpoint_prepared", code, sanitized_checkpoint_event(checkpoint))
+            self._persist_snapshot(run)
+
+        reviewer_response_cap = 1048576
+        if review_policy_enabled:
+            from app.agents.runtime import render_prompt
+            from app.workflow.rework.review_budget import (
+                budget_policy_for_run, reviewer_hold_sufficient, reviewer_reserve_requirement,
+            )
+            from app.schemas.common import CodeReview as _CodeReview
+            _budget = budget_policy_for_run(run)
+            _raw_policy = run.artifacts.get("review_repair_policy") or {}
+            _has_budget_cfg = isinstance(_raw_policy, dict) and isinstance(_raw_policy.get("budget"), dict)
+            reviewer_response_cap = int((_budget or {}).get("reviewer_max_response_bytes") or 1048576)
+            if _has_budget_cfg:
+                if _budget is None:
+                    return self._checkpoint_stop(
+                        run, task, code, "Reviewer 预算策略无效/错绑/被篡改，未发送评审请求",
+                        phase="pre_request_budget",
+                    )
+                _role = self.registry.get("code_reviewer")
+                _msgs = render_prompt(_role, review_inputs)
+                _slot_cfg = self._gateway_for(run).models.slots[_role.slot]
+                _max_tokens = int(_slot_cfg.max_tokens or 8192)
+                _required = reviewer_reserve_requirement(
+                    _msgs, _CodeReview.model_json_schema(), _max_tokens, reviewer_response_cap
+                )
+                _ok, _why, _hold = reviewer_hold_sufficient(
+                    run, task, run_dir=self.run_directory(run),
+                    attempt_id=str((task.get("attempt") or {}).get("attempt_id") or ""),
+                    required=_required,
+                )
+                if not _ok:
+                    return self._checkpoint_stop(
+                        run, task, code, f"Reviewer 两次请求预留校验失败，未发送：{_why}", phase="pre_request_budget"
+                    )
+
+        def _attempt_sink(event: dict[str, Any]) -> None:
+            if not checkpoint_id:
+                return
+            request_ids = list(event.get("request_ids") or [])
+            request_id = str(event.get("request_id") or (request_ids[-1] if request_ids else ""))
+            store_reviewer_attempt(
+                self.run_directory(run), code, checkpoint_id,
+                attempt_no=int(event.get("attempt") or 1),
+                kind=str(event.get("kind") or "initial"),
+                request_id=request_id,
+                status=str(event.get("stage") or "prepared"),
+                response=event.get("response"),
+                diagnostics=event.get("diagnostics"),
+                budget={"request_ids": request_ids, "role": "code_reviewer"},
+            )
+
+        reviewer_gateway = self._gateway_for(run)
+        try:
+            with self._usage_scope(run, task):
+                review = await call_agent(
+                    "code_reviewer",
+                    review_inputs,
+                    registry=self.registry,
+                    gateway=reviewer_gateway,
+                    diagnostics_sink=reviewer_diag if review_policy_enabled else None,
+                    attempt_sink=_attempt_sink if review_policy_enabled else None,
+                    strict_provider_once=bool(review_policy_enabled),
+                    max_response_bytes=reviewer_response_cap if review_policy_enabled else None,
+                )
+        except Exception as exc:
+            from app.workflow.rework.review_checkpoint import CheckpointError
+            from app.errors import AgentOutputError as _AgentOutputError
+            if getattr(exc, "category", "") in {"usage_unknown", "reviewer_response_too_large"}:
+                if checkpoint:
+                    try:
+                        from app.workflow.rework.review_checkpoint import advance_checkpoint as _advance
+                        advance_checkpoint(
+                            self.run_directory(run), checkpoint,
+                            expected_phase="review_requested", next_phase="needs_human",
+                            updates={"error": "reviewer_usage_unknown_no_resend"},
+                        )
+                        task["review_checkpoint_phase"] = "needs_human"
+                    except Exception:  # noqa: BLE001
+                        pass
+                return self._checkpoint_stop(
+                    run, task, code,
+                    "Reviewer 受控响应异常（usage 未知或超过响应字节上限），停止且不重发/不归一化/不合并，保留预算占用等待人工对账",
+                    phase="review_requested",
+                )
+            if isinstance(exc, CheckpointError) or not isinstance(exc, _AgentOutputError):
+                if checkpoint:
+                    try:
+                        from app.workflow.rework.review_checkpoint import advance_checkpoint as _advance
+                        advance_checkpoint(
+                            self.run_directory(run), checkpoint,
+                            expected_phase="review_requested", next_phase="needs_human",
+                            updates={"error": f"{type(exc).__name__}:{str(exc)[:900]}"},
+                        )
+                        task["review_checkpoint_phase"] = "needs_human"
+                    except Exception:  # noqa: BLE001
+                        pass
+                # Post-send persistence/infra failure: never retry merge; retain
+                # evidence and let human reconcile.
+                task["last_error"] = f"评审持久化/执行异常，停止并等待人工：{type(exc).__name__}:{str(exc)[:500]}"
+                self._mark_review_needs_human(run, task, "review_persistence_failed")
+                self._persist_snapshot(run)
+                return {"state": task["state"], "kind": "评审持久化失败", "error_type": type(exc).__name__}
+            if checkpoint:
+                try:
+                    from app.workflow.rework.review_checkpoint import advance_checkpoint as _advance
+                    advance_checkpoint(
+                        self.run_directory(run), checkpoint,
+                        expected_phase="review_requested", next_phase="needs_human",
+                        updates={"error": str(exc)[:1000]},
+                    )
+                    task["review_checkpoint_phase"] = "needs_human"
+                except Exception:  # noqa: BLE001
+                    pass
+            if not judged["passed"]:
+                self._remember_verified_failing_checks(run, task, card, cmd_results, judged, sha)
+            return await self._finish_failure(
+                run, task, card, "代码缺陷",
+                "评审输出格式无效/不完整，不能按通过处理：" + str(exc),
+                {"exit_code": 1, "review_status": "malformed",
+                 "insufficient_evidence": True,
+                 "reviewer_diagnostics": list(reviewer_diag)}, stage="review",
+            )
+        if checkpoint:
+            from app.workflow.rework.review_checkpoint import advance_checkpoint as _advance, store_controlled_json as _store
+            run_dir = self.run_directory(run)
+            response_payload = review.model_dump(mode="json") if hasattr(review, "model_dump") else {"value": str(review)}
+            _resp_path, _resp_sha = _store(run_dir, code, checkpoint_id, "reviewer-response", response_payload)
+            checkpoint = _advance(
+                run_dir, checkpoint, expected_phase="review_requested",
+                next_phase="reviewer_completed",
+                updates={"reviewer_response_sha256": _resp_sha},
+            )
+            task["review_checkpoint_phase"] = "reviewer_completed"
+        from app.workflow.rework.failure_context import (
+            format_issue_failure_text,
+            normalize_review_verdict,
+        )
+
+        if review_policy_enabled:
+            normalized_review = normalize_review_verdict(
+                review, card,
+                review_context={
+                    "ledger": review_ledger or {},
+                    "contract": review_contract or {},
+                    "contract_fingerprint": review_contract_fp,
+                    "task_code": code,
+                    "round_no": review_round,
+                    "candidate_commit": sha,
+                    "integration_sha": integration_sha,
+                    "review_base": review_base,
+                    "repo": repo,
+                    "wt": wt,
+                    "verification_results": list(review_recheck.get("results") or []),
+                    "command_results": list(cmd_results),
+                    "finding_decisions": list(getattr(review, "finding_decisions", None) or []),
+                },
+            )
+            if isinstance(normalized_review.get("ledger"), dict):
+                task["review_ledger"] = normalized_review["ledger"]
+                review_ledger = normalized_review["ledger"]
+        else:
+            normalized_review = normalize_review_verdict(review, card)
+        if review_policy_enabled:
+            from app.workflow.rework.review_gate import post_review_gate
+
+            post_gate = post_review_gate(
+                review_ledger or {}, normalized_review,
+                judged=judged, regression_ok=True, changed=bool(names),
+                coder_results=review_coder_results,
+                required_ids=review_required_ids,
+            )
+            if not post_gate.get("ok"):
+                reason = "合并前评审闸门拒绝: " + ", ".join(post_gate.get("reasons") or [])
+                normalized_review = {
+                    **normalized_review,
+                    "passed": False,
+                    "invalid_reason": (
+                        (str(normalized_review.get("invalid_reason") or "") + "; ")
+                        if normalized_review.get("invalid_reason") else ""
+                    ) + reason,
+                }
+            if checkpoint:
+                try:
+                    from app.workflow.rework.review_checkpoint import advance_checkpoint as _advance, store_controlled_json as _store
+                    run_dir = self.run_directory(run)
+                    _store(run_dir, code, checkpoint_id, "gates", {
+                        "post_gate": post_gate, "normalized": {
+                            k: normalized_review.get(k) for k in ("passed", "blocking", "invalid_reason", "verdict")
+                        },
+                    })
+                    next_phase = "gates_completed" if post_gate.get("ok") else "needs_human"
+                    checkpoint = _advance(
+                        run_dir, checkpoint, expected_phase="reviewer_completed",
+                        next_phase=next_phase,
+                        updates={
+                            "post_gate_ok": bool(post_gate.get("ok")),
+                            "ledger_after_fingerprint": _checkpoint_hash.sha256(
+                                _checkpoint_json.dumps(review_ledger or {}, ensure_ascii=False, sort_keys=True).encode()
+                            ).hexdigest(),
+                        },
+                    )
+                    task["review_checkpoint_phase"] = next_phase
+                    self._persist_snapshot(run)
+                except Exception as exc:  # noqa: BLE001
+                    return self._checkpoint_stop(
+                        run, task, code,
+                        f"评审闸门检查点落盘失败，停止且不进入合并：{type(exc).__name__}:{exc}",
+                        phase="gates_completed",
+                    )
+        issues = list(normalized_review["issues"])
+        task["review_issues"] = issues
+        task["review_verdict"] = {
+            "model_verdict": normalized_review["model_verdict"],
+            "passed": normalized_review["passed"],
+            "blocking": normalized_review["blocking"],
+            "invalid_reason": normalized_review["invalid_reason"],
+            "summary": normalized_review["summary"],
+        }
+        blocking = bool(normalized_review["blocking"])
+        review_passed = bool(normalized_review["passed"])
+        if not review_passed:
+            self._finalize_review_budget(run, code, task, reason="post_review_blocked")
+        from app.workflow.rework.review_gate import no_business_merge_enabled
+        if no_business_merge_enabled(run):
+            return self._checkpoint_stop(
+                run, task, code,
+                "no_business_merge 模式：合并前闸门结束后安全停止，不调用 merge、不 accepted、不改集成 HEAD、不调度下游",
+                phase="no_business_merge_stop",
+            )
         if judged["passed"] and review_passed:
             regression_fail = ""
             async with self._merge_lock_for(run):
-                if run.artifacts.get("automation") and not standalone_local:
+                scoped_reverify = (
+                    run_execution_profile(run) == PROFILE_LEGACY
+                    and scoped_reverify_allowed(run, action="execute", task_codes={code})
+                )
+                single_task = (
+                    run_execution_profile(run) == PROFILE_LEGACY
+                    and single_task_execution_allowed(run, action="execute", task_codes={code})
+                )
+                if run.artifacts.get("automation") and not standalone_local and not scoped_reverify and not single_task:
                     self.automation.check(run)
+                pre_merge_head = checked_git(repo, "rev-parse", "HEAD")
                 merged = merge(repo, self._task_branch(run, code))
                 if merged["ok"]:
+                    merge_head = checked_git(repo, "rev-parse", "HEAD")
+                    if str(merged.get("before") or "") != pre_merge_head:
+                        return self._checkpoint_stop(run, task, code, "合并前集成 HEAD 已变化，安全停止", phase="gates_completed")
+                    if checkpoint:
+                        try:
+                            from app.workflow.rework.review_checkpoint import store_controlled_json as _store_ev
+                            _store_ev(self.run_directory(run), code, checkpoint_id, "merge-result", {
+                                "candidate_commit": sha, "before_sha": str(merged.get("before") or ""),
+                                "merge_head": merge_head, "integration_sha": integration_sha,
+                                "branch": self._task_branch(run, code), "ok": True,
+                            })
+                        except Exception as exc:
+                            rolled, after_head = self._rollback_merge_verified(
+                                repo, before_sha=str(merged.get("before") or ""),
+                                merge_head=merge_head, candidate=sha,
+                            )
+                            return self._checkpoint_stop(
+                                run, task, code,
+                                f"合并证据落盘失败，停止且禁止接受（rollback={rolled},{after_head}）：{type(exc).__name__}:{exc}",
+                                phase="gates_completed",
+                            )
                     regression = await self._run_regression(run, repo, code)
+                    if checked_git(repo, "rev-parse", "HEAD") != merge_head:
+                        return self._checkpoint_stop(
+                            run, task, code,
+                            "回归期间集成 HEAD 发生外部变化，停止且不覆盖外部改动、不误 accepted",
+                            phase="gates_completed",
+                        )
                     if not regression["ok"]:
-                        rollback_merge(repo, str(merged["before"]))
-                        regression_fail = str(regression["reason"] or "regression failed")
+                        rolled, after_head = self._rollback_merge_verified(
+                            repo, before_sha=str(merged.get("before") or ""),
+                            merge_head=merge_head, candidate=sha,
+                        )
+                        if checkpoint:
+                            record = {
+                                "candidate_commit": sha, "merge_head": merge_head,
+                                "integration_head": checked_git(repo, "rev-parse", "HEAD"),
+                                "ok": False, "rolled_back": bool(rolled),
+                                "rollback_to": str(merged.get("before") or ""),
+                                "reason": str(regression.get("reason") or "regression failed")[:1000],
+                            }
+                            if rolled:
+                                record["rollback_verified_head"] = after_head
+                            try:
+                                from app.workflow.rework.review_checkpoint import store_controlled_json as _store_ev
+                                _store_ev(self.run_directory(run), code, checkpoint_id, "regression-result", record)
+                            except Exception as exc:
+                                return self._checkpoint_stop(
+                                    run, task, code,
+                                    f"回归失败结果落盘失败，停止待人工：{type(exc).__name__}:{exc}",
+                                    phase="gates_completed",
+                                )
+                        if not rolled:
+                            return self._checkpoint_stop(
+                                run, task, code,
+                                f"回归失败且无法验证安全回滚（外部变化/回滚失败）：{after_head}",
+                                phase="gates_completed",
+                            )
+                        regression_fail = str(regression.get("reason") or "regression failed")
                     else:
+                        if checkpoint:
+                            try:
+                                from app.workflow.rework.review_checkpoint import store_controlled_json as _store_ev
+                                _store_ev(self.run_directory(run), code, checkpoint_id, "regression-result", {
+                                    "candidate_commit": sha, "merge_head": merge_head,
+                                    "integration_head": checked_git(repo, "rev-parse", "HEAD"),
+                                    "ok": True, "rolled_back": False,
+                                })
+                            except Exception as exc:
+                                return self._checkpoint_stop(
+                                    run, task, code,
+                                    f"回归成功证据落盘失败，停止且禁止 accepted：{type(exc).__name__}:{exc}",
+                                    phase="gates_completed",
+                                )
                         if reused_artifacts:
                             from app.workflow.artifact_reuse import collect_existing_outputs, make_reuse_proof
 
@@ -6687,6 +8426,7 @@ class Workbench:
                         self._unlock_origin_after_conflict(run, task)
                         self._refresh_ready(run)
                         self._maybe_tasks_complete(run)
+                        self._finalize_review_budget(run, code, task, reason="accepted")
                         return {"state": "done"}
             if regression_fail:
                 if self.automation.authorized(run) and regression.get("failures"):
@@ -6702,15 +8442,39 @@ class Workbench:
                                                           {"revision_requested": True})
                 return await self._finish_failure(run, task, card, "代码缺陷", regression_fail, {"exit_code": 1})
             return self._spawn_conflict_task(run, code, merged)
+        from app.workflow.rework.failure_context import judged_failure_text
+
+        review_text = ""
+        if not review_passed:
+            review_text = format_issue_failure_text(normalized_review, issues)
+        command_text = "" if judged["passed"] else judged_failure_text(judged, output)
+        failure_text = "\n\n".join(part for part in (command_text, review_text) if part).strip()
+        if not failure_text:
+            failure_text = judged_failure_text(judged, output)
+        if not judged["passed"]:
+            self._remember_verified_failing_checks(run, task, card, cmd_results, judged, sha)
         fields = {
             "exit_code": judged["exit_code"],
             "review_blocking": blocking,
+            "review_status": (
+                "fail" if not review_passed else ("pass" if judged["passed"] else "commands_failed")
+            ),
+            "model_verdict": normalized_review["model_verdict"],
             "zero_tests": judged["zero_tests"],
             "all_skipped": judged["all_skipped"],
-            "same_signature": bool(task["signatures"] and task["signatures"][-1] == failure_signature(output)),
+            "insufficient_evidence": bool(
+                judged.get("insufficient_evidence") or normalized_review.get("invalid_reason")
+            ),
+            "same_signature": bool(
+                task["signatures"] and task["signatures"][-1] == failure_signature(failure_text)
+            ),
         }
         kind = classify(fields)
-        return await self._finish_failure(run, task, card, kind, output, fields)
+        return await self._finish_failure(
+            run, task, card, kind, failure_text, fields,
+            stage="review" if not review_passed else "commands",
+            issues=issues if not review_passed else None,
+        )
 
     def _sync_task_ids(self, run: RunState) -> None:
         for code in run.tasks:
@@ -6795,6 +8559,9 @@ class Workbench:
         kind: str,
         output: str,
         fields: dict[str, Any],
+        *,
+        stage: str = "execution",
+        issues: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         if run.status == "terminated":
             self.emit(run, "task.late_result_ignored", str(task.get("code") or ""), {"reason": "run terminated"}, "system")
@@ -6803,7 +8570,24 @@ class Workbench:
             # Defect recursion re-enters execute_task(); validate the bound grant
             # before this failure handler mutates signatures/repair rounds/state.
             await self._authorize_granted_execution(run, str(task.get("code") or ""))
-        output = str(output or "").strip() or "\n".join(str(issue.get("text") or "") for issue in task.get("review_issues", [])) or kind
+        from app.workflow.rework.failure_context import (
+            append_failure_record,
+            format_issue_failure_text,
+            normalize_issue,
+        )
+
+        if issues is None:
+            issues = (
+                [normalize_issue(item) for item in (task.get("review_issues") or [])]
+                if stage == "review" else []
+            )
+        else:
+            issues = [normalize_issue(item) for item in issues]
+        task["review_issues"] = issues
+        output = str(output or "").strip()
+        if not output and issues:
+            output = format_issue_failure_text({"issues": issues}, issues)
+        output = output or kind
         sig = failure_signature(output)
         # Repetition is evidence of a stuck repair, not evidence that the PLAN
         # is wrong. Preserve the diagnosed category and bounded repair limit.
@@ -6812,16 +8596,70 @@ class Workbench:
         extra = {"kind": kind}
         task["last_error"] = output or kind
         extra["error"] = task["last_error"]
-        if kind == "代码缺陷":
+        failure_record = append_failure_record(
+            self.run_directory(run), run.id, task, kind, output, fields or {},
+            stage=stage, issues=issues,
+        )
+        extra["failure_id"] = failure_record["failure_id"]
+        extra["failure_round"] = failure_record["round"]
+        extra["failure_stage"] = stage
+        if kind == "预算耗尽":
+            task["last_error"] = output
+            task["prev_output"] = output
+            if can_transition(task["state"], "budget_or_stuck"):
+                self._set_state(run, task, "budget_or_stuck", extra=extra)
+            self.emit(run, "budget.exceeded", card.code, {"reason": output})
+            return {"state": task["state"], "kind": kind}
+        if kind in {"代码缺陷", "工具步数耗尽"}:
+            from app.execution.authorization import single_task_execution_active
+
+            single_task = single_task_execution_active(run, card.code)
             task["repair_rounds"] = int(task.get("repair_rounds") or 0) + 1
             limit = int((run.limits.get("orchestrator") or {}).get("max_repair_rounds") or 6)
-            from app.workflow.rework.retry import repeated_failure
+            from app.workflow.rework.retry import (
+                repeated_failure,
+                step_limit_continuation,
+                tool_loop_detected,
+            )
 
+            auto_rework_note = ""
+            steps = list((task.get("attempt") or {}).get("execution_steps") or [])
             repeated = repeated_failure(task, output)
-            exhausted = output == "max tool steps" or fields.get("search_stalled") or repeated
-            if repeated:
-                self.emit(run, "task.retry_stopped", card.code, {"reason": "同一基线连续发生相同失败，停止自动重试"})
-                output = "同一基线连续发生相同失败，已停止自动重试。请核对失败证据和上游依赖。\n" + output
+            looped = tool_loop_detected(steps)
+            step_limit_allowed = False
+            if output == "max tool steps":
+                if single_task:
+                    checkpoint = {"allowed": False, "reason": "single_task_one_attempt"}
+                else:
+                    checkpoint = step_limit_continuation(run, task, steps, evidence=fields.get("progress"))
+                step_limit_allowed = bool(checkpoint.get("allowed"))
+                task["step_limit_checkpoint"] = {
+                    **checkpoint,
+                    "progress": fields.get("progress", {}),
+                    "saved_at": datetime.now(timezone.utc).isoformat(),
+                    "attempt_id": str((task.get("attempt") or {}).get("attempt_id") or ""),
+                }
+            auto_rework_enabled = bool(
+                ((run.limits.get("workflow_rework") or {}).get("auto_same_baseline_repair"))
+            ) and not single_task
+            exhausted = (
+                single_task
+                or (output == "max tool steps" and not step_limit_allowed)
+                or fields.get("search_stalled") or repeated or looped
+                or (auto_rework_enabled and not step_limit_allowed)
+            )
+            if single_task:
+                self.emit(
+                    run, "task.single_task_attempt_stopped", card.code,
+                    {"reason": "one coding attempt per single-task authorization", "rounds": task["repair_rounds"]},
+                )
+            if auto_rework_enabled and not step_limit_allowed:
+                auto_rework_note = "已转入自动返工决策流程，等待运行时授权、分类和次数/预算检查"
+                task["auto_rework_note"] = auto_rework_note
+            if repeated or looped:
+                reason = "检测到重复工具调用且无有效进展，停止自动重试" if looped else "同一基线连续发生相同失败，停止自动重试"
+                self.emit(run, "task.retry_stopped", card.code, {"reason": reason})
+                output = reason + "。请核对失败证据和上游依赖。\n" + output
                 task["last_error"] = task["prev_output"] = output
             if exhausted or task["repair_rounds"] >= limit:
                 event = "repair_exceeded" if can_transition(task["state"], "repair_exceeded") else "budget_or_stuck"
@@ -6866,12 +8704,262 @@ class Workbench:
             return await record_failure(self, run, task, kind, output)
         return None
 
+    async def process_auto_rework(self, run: RunState) -> list[dict[str, Any]]:
+        """Runtime entry for bounded automatic rework of ordinary code failures.
+
+        The chain is: stopped code failure problem -> authorization scope check
+        -> persisted classification/count/budget decision -> real system
+        decision record -> repair execution -> independent reverify -> release
+        blocker so the normal scheduler can resume.  It never fakes human owner
+        clicks or bypasses blockers/pauses.
+        """
+        if not bool(((run.limits.get("workflow_rework") or {}).get("auto_same_baseline_repair"))):
+            return []
+        if run.status in {"done", "terminated"}:
+            return []
+        from app.errors import GrantRejected
+        from app.schemas.rework import DecisionSubmit, ExecuteSubmit
+        from app.workflow.rework.failure_context import classify_record
+        from app.workflow.rework.repository import ProblemRepository
+        from app.workflow.rework.retry import auto_rework_decision
+        from app.workflow.rework.service import (
+            ReworkConflict,
+            ReworkForbidden,
+            ReworkInvalid,
+            ReworkService,
+        )
+
+        async with self.db_session() as session:
+            problems = await ProblemRepository(session).list(run.id, include_closed=False)
+        outcomes: list[dict[str, Any]] = []
+        for listed in problems:
+            if listed.kind != "implementation_defect":
+                continue
+            if listed.workflow_state not in {"planned", "needs_decision"}:
+                continue
+            task = run.tasks.get(listed.task_code or "")
+            if not task or task.get("state") not in {"failed", "needs_human"}:
+                continue
+            plan = listed.route_plan or {}
+            if listed.workflow_state != "planned" or plan.get("route") != "task_repair" or not plan.get("auto_executable"):
+                self.emit(run, "rework.auto_rework_denied", listed.problem_id, {
+                    "reason": "authorization_required" if listed.workflow_state == "needs_decision" else "route_not_auto",
+                    "problem_state": listed.workflow_state,
+                }, "automation")
+                outcomes.append({"problem_id": listed.problem_id, "status": "denied",
+                                 "reason": "authorization_required" if listed.workflow_state == "needs_decision" else "route_not_auto"})
+                continue
+            record = task.get("failure_context") if isinstance(task.get("failure_context"), dict) else None
+            # A problem must be bound to the concrete platform failure attempt;
+            # never cross-apply the latest failure to an unrelated old problem.
+            if record:
+                latest_attempt = str(record.get("attempt_id") or "")
+                chain_attempts = {
+                    str(item.get("attempt_id") or "")
+                    for item in (task.get("failure_history") or [])
+                    if isinstance(item, dict)
+                }
+                source_attempt = str(listed.source_attempt or "")
+                associated = bool(source_attempt) and (
+                    source_attempt == latest_attempt or source_attempt in chain_attempts
+                )
+                if not associated:
+                    # An unrelated old problem must never consume the latest
+                    # failure facts. Its history remains read-only/queryable.
+                    continue
+            if record and record.get("approved_baseline_hashes") and dict(
+                record.get("approved_baseline_hashes") or {}
+            ) != dict(run_approved_baseline_hashes(run)):
+                self.emit(run, "rework.auto_rework_denied", listed.problem_id, {
+                    "reason": "baseline_changed", "failure_id": record.get("failure_id"),
+                }, "automation")
+                outcomes.append({"problem_id": listed.problem_id, "status": "denied",
+                                 "reason": "baseline_changed"})
+                continue
+            if getattr(run, "paused", False):
+                budget = self.budget(run)
+                reason = (
+                    "budget_exhausted"
+                    if int(budget.get("limit") or 0) and int(budget.get("used") or 0) >= int(budget.get("limit") or 0)
+                    else "run_paused"
+                )
+                self.emit(run, "rework.auto_rework_denied", listed.problem_id, {
+                    "reason": reason, "category": "code_defect", "authorized": False,
+                }, "automation")
+                outcomes.append({"problem_id": listed.problem_id, "status": "denied", "reason": reason})
+                continue
+            try:
+                await self._require_execution_authorization(run, "execute", task_codes={task["code"]})
+                authorized = True
+            except GrantRejected:
+                authorized = False
+            category = classify_record(record) if record else "unknown"
+            from app.execution.call_budget import ledger_path, pending_tokens
+            from app.execution.call_budget import effective_task_limit as budget_task_limit
+
+            effective_limit = budget_task_limit(run, task)
+            pending = pending_tokens(
+                ledger_path(self.run_directory(run)),
+                run.id,
+                task_code=str(task.get("code") or ""),
+            )
+            decision = auto_rework_decision(
+                run,
+                task,
+                category,
+                listed.signature,
+                authorized=authorized,
+                effective_task_limit=effective_limit,
+                pending_tokens=pending,
+            )
+            self._persist_snapshot(run)
+            if not decision.get("allowed"):
+                self.emit(run, "rework.auto_rework_denied", listed.problem_id, {
+                    "reason": decision.get("reason"), "category": category,
+                    "authorized": authorized,
+                }, "automation")
+                outcomes.append({"problem_id": listed.problem_id, "status": "denied",
+                                 "reason": decision.get("reason")})
+                continue
+            self.emit(run, "rework.auto_rework_selected", listed.problem_id, {
+                "task_code": task["code"], "category": category, "count": decision.get("count"),
+                "reason": decision.get("reason"),
+            }, "automation")
+            service = ReworkService(self)
+            try:
+                detail = await service.get(listed.problem_id)
+                current = detail["problem"]
+                target_refs = (current.get("route_plan") or {}).get("target_refs") or [
+                    ref.model_dump(mode="json") for ref in current.get("source_refs", [])
+                ]
+                decided = await service.decide(
+                    listed.problem_id,
+                    DecisionSubmit(
+                        decision="approve",
+                        reason=f"系统自动返工第 {decision.get('count')} 次：代码/测试失败（{category}）",
+                        expected_revision=current["revision"],
+                        target_refs=target_refs,
+                    ),
+                    actor="automation", actor_kind="system",
+                )
+                revision = int(decided["problem"]["revision"])
+                execution = await service.execute(
+                    listed.problem_id,
+                    ExecuteSubmit(
+                        expected_revision=revision,
+                        idempotency_key=f"auto-rework:{listed.problem_id}:{decision.get('count')}",
+                    ),
+                    actor="automation", actor_kind="system",
+                )
+                status = execution["execution"]["status"]
+                if status == "succeeded":
+                    await service.process_pending_verifications(
+                        run, problem_ids={listed.problem_id}, actor="automation"
+                    )
+                    final = await service.get(listed.problem_id)
+                    final_state = final["problem"]["workflow_state"]
+                    outcome_status = "resolved" if final_state == "resolved" else "verification_pending"
+                    self.emit(run, "rework.auto_rework_verified", listed.problem_id, {
+                        "execution_id": execution["execution"].get("execution_id"),
+                        "problem_state": final_state,
+                        "verification_result": (
+                            final["verifications"][-1]["result"] if final["verifications"] else ""
+                        ),
+                        "count": decision.get("count"),
+                    }, "automation")
+                    outcomes.append({"problem_id": listed.problem_id, "status": outcome_status,
+                                     "count": decision.get("count"), "problem_state": final_state})
+                else:
+                    self.emit(run, "rework.auto_rework_failed", listed.problem_id, {
+                        "execution_id": execution["execution"].get("execution_id"),
+                        "status": status, "count": decision.get("count"),
+                    }, "automation")
+                    outcomes.append({"problem_id": listed.problem_id, "status": "execution_failed",
+                                     "count": decision.get("count")})
+            except (ReworkConflict, ReworkForbidden, ReworkInvalid, GrantRejected) as exc:
+                self.emit(run, "rework.auto_rework_failed", listed.problem_id, {
+                    "error": str(exc)[:500], "count": decision.get("count"),
+                }, "automation")
+                outcomes.append({"problem_id": listed.problem_id, "status": "failed",
+                                 "error": str(exc)[:300], "count": decision.get("count")})
+        return outcomes
+
+    def _handoff_entry(self, run: RunState, code: str, task: dict[str, Any]) -> dict[str, Any]:
+        """Bounded, accepted-only handoff facts; no logs or raw evidence blobs."""
+
+        item_card = task.get("card") or {}
+        repo = self.run_directory(run) / "repo"
+        declared = [str(path) for path in (item_card.get("outputs") or [])]
+        confirmed: list[str] = []
+        for rel in declared:
+            try:
+                if (repo / rel).is_file() or (repo / rel).is_dir():
+                    confirmed.append(rel)
+            except OSError:
+                continue
+        attempt = task.get("attempt") or {}
+        evidence_refs = []
+        for evidence in (task.get("evidence") or [])[-4:]:
+            if not isinstance(evidence, dict):
+                continue
+            evidence_refs.append(
+                {
+                    "kind": str(evidence.get("kind") or ""),
+                    "path": str(evidence.get("path") or "")[:300],
+                    "summary": str(evidence.get("summary") or "")[:240],
+                }
+            )
+        interfaces = sorted(
+            {
+                str(ref.get("code") or "")
+                for ref in (run.artifacts.get("design") or {}).get("interfaces", [])
+                if ref.get("code") and (
+                    ref.get("provider") == item_card.get("module")
+                    or str(item_card.get("module") or "") in (ref.get("consumers") or [])
+                )
+            }
+        )
+        return {
+            "task": code,
+            "module": str(item_card.get("module") or ""),
+            "path": confirmed[0] if confirmed else "",
+            "paths": confirmed,
+            "declared_outputs": declared,
+            "confirmed_outputs": confirmed,
+            "interface": interfaces,
+            "interfaces": interfaces,
+            "integration_version": str(
+                attempt.get("integration_ref_sha") or attempt.get("base_commit") or ""
+            ),
+            "commit": str(attempt.get("commit") or ""),
+            "verification": {
+                "state": str(task.get("state") or ""),
+                "conclusion": "accepted" if task.get("state") == "done" else str(task.get("state") or ""),
+                "last_error": str(task.get("last_error") or "")[:240],
+            },
+            "evidence_refs": evidence_refs,
+        }
+
     def _dep_outputs(self, run: RunState, card: TaskCard) -> list[dict[str, Any]]:
-        outs = []
+        outs: list[dict[str, Any]] = []
         for dep in card.depends_on:
             other = run.tasks.get(dep)
-            if other:
-                outs.append({"code": dep, "state": other["state"], "evidence": other.get("evidence") or []})
+            if not other:
+                outs.append({
+                    "task": dep, "available": False, "state": "missing",
+                    "reason": f"直接依赖 {dep} 尚未在运行中创建，不能提供产物",
+                })
+                continue
+            if other.get("state") != "done":
+                outs.append({
+                    "task": dep, "available": False,
+                    "state": str(other.get("state") or ""),
+                    "reason": f"直接依赖 {dep} 尚未完成并通过合并，不注入未验收产物",
+                })
+                continue
+            entry = self._handoff_entry(run, dep, other)
+            entry["available"] = True
+            outs.append(entry)
         return outs
 
     async def _run_regression(self, run: RunState, repo: Path, code: str = "") -> dict[str, Any]:
@@ -6905,7 +8993,7 @@ class Workbench:
         for raw in dict.fromkeys(tuple(command) for command in commands):
             cmd = list(raw)
             try:
-                out = await run_command(
+                out = await self._run_isolated_command(
                     cmd,
                     cwd=repo,
                     whitelist=whitelist,
@@ -7467,20 +9555,494 @@ class Workbench:
         )
         run.artifacts["acceptance"] = report.model_dump()
         passed = acceptance_pass(report, {"p1_pass_ratio": float((run.limits.get("acceptance") or {})["p1_pass_ratio"])})
+        # Bind the acceptance decision to the specification and plan version
+        # it was computed for. A later plan/spec change must never inherit an
+        # older "signed" conclusion.
+        acceptance_binding = {
+            "plan_version": self._product_plan_version(run),
+            "spec_hash": self._product_spec_digest(run),
+        }
+        acceptance_payload = {"pass": passed, "report": report.model_dump(), "binding": acceptance_binding}
         pending_gate = next(
             (g for g in reversed(run.gates) if g.get("kind") == "验收确认" and g.get("status") == "pending"),
             None,
         )
         if pending_gate is not None:
-            pending_gate["payload"] = {"pass": passed, "report": report.model_dump()}
+            pending_gate["payload"] = acceptance_payload
             run.status = "waiting"
             run.pending_human = True
             gate = {"status": "need_human", "gate": pending_gate, "stage": run.engine.current, "state": "needs_human"}
         else:
-            gate = self._gate(run, "验收确认", {"pass": passed, "report": report.model_dump()})
+            gate = self._gate(run, "验收确认", acceptance_payload)
         if not passed:
             await self._spawn_acceptance_defects(run, items)
         return gate
+
+    @staticmethod
+    def _product_safe_int(value: Any, default: int = 0) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
+
+    def _product_plan_version(self, run: RunState) -> int:
+        return self._product_safe_int(run.artifacts.get("plan_approval_version"), 1) or 1
+
+    def _product_spec_digest(self, run: RunState, spec_hash: str = "") -> str:
+        return spec_hash or str(
+            run.artifacts.get("approved_specification_sha256")
+            or (run.artifacts.get("design_input") or {}).get("sha256")
+            or hash_artifact(run.artifacts.get("spec") or {})
+        )
+
+    def _product_current_candidate(self, run: RunState) -> tuple[str, str]:
+        """Return the digest of the current delivered repository, bounded and read-only."""
+        from app.workflow.browser_verification import BrowserEvidenceError
+        from app.workflow.product_verification import candidate_digest
+
+        repo = self.run_directory(run) / "repo"
+        if not repo.is_dir():
+            return "", "当前交付目录不存在"
+        try:
+            return candidate_digest(repo), ""
+        except BrowserEvidenceError as exc:
+            message = str(exc).replace(str(repo), "交付目录")
+            return "", message or "交付代码无法读取或包含不支持的文件"
+        except OSError:
+            return "", "交付代码无法读取或包含不支持的文件"
+
+    def _product_effective_suite_digest(self, run: RunState) -> tuple[str, dict[str, Any]]:
+        """Resolve the default suite using the same precedence as verification."""
+        from app.workflow.browser_verification import BrowserEvidenceError, load_suite
+
+        binding = self._product_suite_binding(run)
+        if binding.get("source") == "none" or not binding.get("available"):
+            return "", binding
+        raw, source, _display = self._resolve_suite_binding(run)
+        try:
+            repo = self.run_directory(run) / "repo"
+            _suite, digest = load_suite(Path(raw), workspace=repo, spec_hash=self._product_spec_digest(run))
+            return digest, binding
+        except (BrowserEvidenceError, OSError):
+            binding = dict(binding)
+            binding["available"] = False
+            binding["availability"] = "invalid"
+            binding["error"] = binding.get("error") or "验收套件无法读取或已失效"
+            return "", binding
+
+    def _product_freshness(self, run: RunState, report: dict[str, Any]) -> dict[str, Any]:
+        """Server-authoritative freshness: only fully matching digests are current."""
+        from app.workflow.product_verification import CANDIDATE_DIGEST_VERSION
+
+        plan_version = self._product_plan_version(run)
+        spec_hash = self._product_spec_digest(run)
+        current: dict[str, Any] = {
+            "plan_version": plan_version,
+            "spec_hash": spec_hash,
+            "candidate_digest": None,
+            "candidate_digest_version": CANDIDATE_DIGEST_VERSION,
+            "suite_digest": None,
+            "suite_source": None,
+            "suite_display_name": None,
+        }
+        status = str(report.get("status") or "")
+        if status not in {"passed", "failed"}:
+            return {
+                "freshness": "unknown", "freshness_reason": "", "freshness_next_step": "",
+                "current": current,
+            }
+        report_plan = self._product_safe_int(report.get("plan_version"), 0)
+        report_spec = str(report.get("spec_hash") or "")
+        if report_spec and report_spec != spec_hash:
+            return {
+                "freshness": "stale",
+                "freshness_reason": "批准规格已变更，历史产品验收结果已过期",
+                "freshness_next_step": "重新运行产品验收以获得当前规格的新结果",
+                "current": current,
+            }
+        if report.get("plan_version") is not None and report_plan != plan_version:
+            return {
+                "freshness": "stale",
+                "freshness_reason": "计划版本已变更，历史产品验收结果已过期",
+                "freshness_next_step": "重新运行产品验收以获得当前计划版本的新结果",
+                "current": current,
+            }
+        candidate, candidate_error = self._product_current_candidate(run)
+        current["candidate_digest"] = candidate or None
+        suite_digest, binding = self._product_effective_suite_digest(run)
+        current["suite_digest"] = suite_digest or None
+        current["suite_source"] = binding.get("source")
+        current["suite_display_name"] = binding.get("display_name")
+        report_run = str(report.get("run_id") or "")
+        report_candidate = str(report.get("candidate_digest") or "")
+        report_suite = str(report.get("suite_digest") or "")
+        if report_run and report_run != run.id:
+            return {
+                "freshness": "stale",
+                "freshness_reason": "验收报告不属于当前运行",
+                "freshness_next_step": "在当前运行重新发起产品验收",
+                "current": current,
+            }
+        missing = [
+            label for label, value in (
+                ("运行", report_run), ("规格摘要", report_spec),
+                ("计划版本", report.get("plan_version")), ("交付摘要", report_candidate),
+                ("套件摘要", report_suite),
+            ) if value in {None, ""}
+        ]
+        if missing:
+            return {
+                "freshness": "unknown",
+                "freshness_reason": f"当前报告缺少{'、'.join(missing)}，无法确认是否为当前结果",
+                "freshness_next_step": "重新运行产品验收以生成可核对的当前结果",
+                "current": current,
+            }
+        if report_suite != suite_digest:
+            if not suite_digest:
+                return {
+                    "freshness": "unknown",
+                    "freshness_reason": binding.get("error") or "当前验收套件不可用，无法确认结果仍有效",
+                    "freshness_next_step": "恢复或重新绑定验收套件后重新运行产品验收",
+                    "current": current,
+                }
+            return {
+                "freshness": "stale",
+                "freshness_reason": "验收套件内容已变更，历史产品验收结果已过期",
+                "freshness_next_step": "重新运行产品验收以获得当前验收套件的新结果",
+                "current": current,
+            }
+        report_version = str(report.get("candidate_digest_version") or "")
+        if report_version != CANDIDATE_DIGEST_VERSION:
+            return {
+                "freshness": "unknown",
+                "freshness_reason": (
+                    "旧报告未记录当前交付摘要规则版本，无法可靠确认是否与当前交付代码一致"
+                    if not report_version
+                    else "报告使用的交付摘要规则版本与当前不一致，无法可靠确认当前结果"
+                ),
+                "freshness_next_step": "重新运行产品验收以生成带当前摘要规则版本的新结果",
+                "current": current,
+            }
+        if report_candidate != candidate:
+            if not candidate:
+                return {
+                    "freshness": "unknown",
+                    "freshness_reason": candidate_error or "无法读取当前交付代码摘要，暂时无法确认结果是否仍为当前",
+                    "freshness_next_step": "修复交付目录后重新运行产品验收",
+                    "current": current,
+                }
+            return {
+                "freshness": "stale",
+                "freshness_reason": "交付代码已变更，历史产品验收结果已过期",
+                "freshness_next_step": "重新运行产品验收以获得当前交付代码的新结果",
+                "current": current,
+            }
+        return {
+            "freshness": "current",
+            "freshness_reason": "与当前规格、计划、交付代码和验收套件一致",
+            "freshness_next_step": "",
+            "current": current,
+        }
+
+    def _resolve_suite_binding(self, run: RunState) -> tuple[str, str, str]:
+        """Return (absolute path, source, safe display name) without exposing the path."""
+        explicit = str(run.artifacts.get("browser_suite_path") or "")
+        env_value = str(os.environ.get("HEXAGRAPH_BROWSER_SUITE") or "")
+        if explicit:
+            raw, source = explicit, "run"
+        elif env_value:
+            raw, source = env_value, "env"
+        else:
+            return "", "none", ""
+        name = Path(raw).name or "未命名验收套件"
+        return raw, source, name
+
+    def _product_suite_binding(self, run: RunState) -> dict[str, Any]:
+        """Read-only description of the suite that would be used by default."""
+        from app.workflow.browser_verification import BrowserEvidenceError, load_suite
+
+        raw, source, display = self._resolve_suite_binding(run)
+        if not raw:
+            return {
+                "source": "none", "display_name": None, "available": False,
+                "availability": "none", "error": "尚未绑定验收套件",
+            }
+        path = Path(raw).resolve()
+        binding: dict[str, Any] = {
+            "source": source, "display_name": display, "available": False,
+            "availability": "missing", "error": "",
+        }
+        if not path.is_file():
+            binding["error"] = "浏览器验收套件文件不存在"
+            return binding
+        try:
+            path.read_bytes() if path.stat().st_size <= 16 else path.open("rb").read(16)
+        except PermissionError:
+            binding["availability"] = "permission_denied"
+            binding["error"] = "验收套件权限不足，无法读取"
+            return binding
+        except OSError:
+            binding["availability"] = "permission_denied"
+            binding["error"] = "验收套件不可读取"
+            return binding
+        try:
+            repo = self.run_directory(run) / "repo"
+            load_suite(path, workspace=repo, spec_hash=self._product_spec_digest(run))
+        except BrowserEvidenceError as exc:
+            message = str(exc)
+            message = message.replace(str(path), display).replace(str(Path(raw)), display)
+            binding["availability"] = "invalid"
+            binding["error"] = message
+            return binding
+        except OSError:
+            binding["availability"] = "permission_denied"
+            binding["error"] = "验收套件不可读取"
+            return binding
+        binding["available"] = True
+        binding["availability"] = "available"
+        binding["error"] = ""
+        return binding
+
+    def _product_verification_signoff(self, run: RunState) -> dict[str, Any]:
+        """Authoritative signoff conclusion bound to the current spec + plan version."""
+        current = {
+            "plan_version": self._product_plan_version(run),
+            "spec_hash": self._product_spec_digest(run),
+        }
+        gate = next(
+            (g for g in reversed(run.gates) if isinstance(g, dict) and g.get("kind") == "验收确认"),
+            None,
+        )
+        if gate is None:
+            return {
+                "state": "unsigned", "label": "未签收", "linked": False,
+                "source": "none", "automatic": False, "language": "final_signoff",
+                "current": current, "historical": {"exists": False},
+                "reason": "尚未生成验收确认", "next_step": "完成产品验收后生成验收确认并显式签收",
+                "scope_note": "签收绑定批准规格摘要与计划版本；不自动覆盖之后交付代码或验收套件的变化",
+            }
+        payload = gate.get("payload") if isinstance(gate.get("payload"), dict) else {}
+        raw_binding = payload.get("binding")
+        binding = raw_binding if isinstance(raw_binding, dict) else {}
+        raw_plan = binding.get("plan_version")
+        bound_plan = self._product_safe_int(raw_plan, -1)
+        binding_basis = "missing"
+        if raw_binding is not None and not isinstance(raw_binding, dict):
+            binding_basis = "malformed"
+        elif binding:
+            if not binding.get("spec_hash") or raw_plan in {None, ""} or bound_plan < 0:
+                binding_basis = "malformed"
+            elif str(binding.get("spec_hash")) != current["spec_hash"] or bound_plan != current["plan_version"]:
+                binding_basis = "mismatch"
+            else:
+                binding_basis = "matching"
+        linked = binding_basis == "matching"
+        gate_status = str(gate.get("status") or "")
+        actor = str(gate.get("resolved_by") or gate.get("actor") or "")
+        source = "automation" if actor == "automation" else ("manual" if actor else "none")
+        pass_value = payload.get("pass")
+        if gate_status == "approved" and pass_value is True:
+            source_cn = "自动" if actor == "automation" else ("人工" if actor else "来源未知")
+            historical_label = f"历史验收已批准（{source_cn}）"
+        elif gate_status == "approved" and pass_value is False:
+            historical_label = "历史验收人工覆盖（验收未通过）"
+        elif gate_status == "pending":
+            historical_label = "历史验收待签收"
+        elif gate_status == "rejected":
+            historical_label = "历史验收已拒绝"
+        else:
+            historical_label = "历史验收状态未知"
+        historical = {
+            "exists": True, "status": gate_status, "pass": pass_value,
+            "label": historical_label, "source": source,
+            "automatic": source == "automation", "actor": actor or None,
+            "gate_id": gate.get("id"), "resolved_at": gate.get("resolved_at"),
+            "bound": binding or None, "linked": linked, "basis": binding_basis,
+        }
+        base = {
+            "gate_id": gate.get("id"), "gate_status": gate_status,
+            "actor": actor or None, "linked": linked, "current": current,
+            "bound": binding or None, "pass": pass_value, "historical": historical,
+            "binding_basis": binding_basis,
+            "scope_note": "签收绑定批准规格摘要与计划版本；不自动覆盖之后交付代码或验收套件的变化",
+        }
+        if not linked:
+            summary = f"{historical_label} · 当前版本待核对"
+            return {
+                **base, "state": "unverified", "label": "待核对", "summary": summary,
+                "source": "none", "automatic": False,
+                "reason": "现有验收确认未绑定当前规格与计划版本，无法证明当前版本已签收",
+                "next_step": "重新发起当前版本的产品验收，生成带版本绑定的验收确认后显式签收",
+            }
+        if gate_status == "pending":
+            return {
+                **base, "state": "pending", "label": "待签收",
+                "summary": f"{historical_label} · 当前版本待签收",
+                "source": "none", "automatic": False,
+                "reason": "当前版本的验收结果已生成，等待明确签收",
+                "next_step": "核对验收结果后批准或拒绝验收确认",
+            }
+        if gate_status == "rejected":
+            return {
+                **base, "state": "rejected", "label": "验收已拒绝",
+                "summary": f"{historical_label} · 当前验收已拒绝",
+                "source": source, "automatic": source == "automation",
+                "reason": "当前版本的验收确认已被拒绝",
+                "next_step": "检查拒绝原因并修复后重新发起验收",
+            }
+        if gate_status == "approved" and pass_value is True:
+            return {
+                **base, "state": "signed", "label": "已签收",
+                "summary": f"{historical_label} · 当前版本已签收",
+                "source": source, "automatic": source == "automation",
+                "reason": "当前版本的验收确认已批准",
+                "next_step": "若交付代码、规格或验收套件变化，需要重新验收并签收",
+            }
+        if gate_status == "approved" and pass_value is False:
+            return {
+                **base, "state": "overridden", "label": "人工覆盖（验收未通过）",
+                "summary": f"{historical_label} · 当前版本人工覆盖",
+                "source": source, "automatic": source == "automation",
+                "reason": "人工覆盖了未通过的验收结果，不表示验收通过",
+                "next_step": "修复未通过项后重新发起验收，人工覆盖不能替代通过结果",
+            }
+        return {
+            **base, "state": "unverified", "label": "待核对",
+            "summary": f"{historical_label} · 当前版本待核对",
+            "source": source, "automatic": source == "automation",
+            "reason": "验收结论信息不足，无法确认当前版本已签收",
+            "next_step": "重新发起当前版本的产品验收并核对验收确认",
+        }
+
+    def _product_history(self, run: RunState) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Read-only history from current-run artifact summaries and validated archives."""
+        from app.workflow.browser_verification import BrowserEvidenceError, read_round
+
+        summaries: dict[str, dict[str, Any]] = {}
+        artifact_history = run.artifacts.get("product_verification_history") or []
+        for order, item in enumerate(artifact_history):
+            if not isinstance(item, dict):
+                continue
+            round_name = str(item.get("round") or "")
+            if (
+                item.get("run_id") == run.id and round_name and item.get("round_dir") is None
+                and item.get("evidence_passed") is True
+            ):
+                clean = {key: value for key, value in item.items() if key != "round_dir"}
+                clean["source"] = "record"
+                clean["_order"] = order
+                summaries[round_name] = clean
+        recovered: dict[str, dict[str, Any]] = {}
+        invalid_reason = ""
+        rounds_dir = self.data_dir / "verification" / run.id / "rounds"
+        if rounds_dir.is_symlink():
+            invalid_reason = "历史明细不可用：验收归档目录为符号链接"
+        elif rounds_dir.is_dir():
+            try:
+                entries = sorted(rounds_dir.iterdir(), key=lambda p: p.name)
+            except OSError:
+                entries = []
+                invalid_reason = "历史明细不可用：验收归档目录无法读取"
+            for child in entries:
+                if child.is_symlink() or not child.is_dir() or not child.name.startswith(f"{run.id}-"):
+                    invalid_reason = "历史明细不可用：存在不属于当前运行或不可信的验收归档"
+                    continue
+                try:
+                    manifest = read_round(child)
+                    evidence = manifest.get("evidence") or {}
+                    if (
+                        evidence.get("run_id") != run.id
+                        or not evidence.get("candidate_digest")
+                        or not evidence.get("suite_digest")
+                        or not evidence.get("spec_hash")
+                        or evidence.get("plan_version") is None
+                    ):
+                        raise BrowserEvidenceError("归档证据未绑定当前运行")
+                    phases = evidence.get("phases") or {}
+                    before = phases.get("before_restart") or {}
+                    after = phases.get("after_restart") or {}
+                    conclusion = str(evidence.get("conclusion") or "")
+                    status = "passed" if conclusion == "passed" else (
+                        "failed" if conclusion == "business_failed" else "unverified"
+                    )
+                    after_status = after.get("status")
+                    checks = {
+                        "build": "passed" if phases else "unrun",
+                        "start": "passed" if phases else "unrun",
+                        "probe": "passed" if phases else "unrun",
+                        "business": "passed" if before.get("status") == "passed" else (
+                            "failed" if before else "unrun"
+                        ),
+                        "persistence": "passed" if after_status == "passed" else (
+                            "failed" if after_status == "failed" else (
+                                "unverified" if before.get("status") == "passed" else "unrun"
+                            )
+                        ),
+                        "evidence": "passed",
+                        "cleanup": "passed",
+                    }
+                    recorded_at = datetime.fromtimestamp(child.stat().st_mtime, tz=timezone.utc).isoformat()
+                    recovered[child.name] = {
+                        "run_id": run.id, "round": child.name, "recorded_at": recorded_at,
+                        "status": status, "checks": checks, "errors": [],
+                        "plan_version": self._product_safe_int(evidence.get("plan_version"), 0),
+                        "spec_hash": evidence.get("spec_hash"),
+                        "candidate_digest": evidence.get("candidate_digest"),
+                        "candidate_digest_version": evidence.get("candidate_digest_version"),
+                        "suite_digest": evidence.get("suite_digest"),
+                        "suite_display_name": None, "round_dir": None,
+                        "evidence_passed": True, "source": "archive", "_order": 0,
+                    }
+                except (OSError, ValueError, TypeError, BrowserEvidenceError):
+                    invalid_reason = "历史明细不可用：存在无法校验的验收归档"
+        merged: dict[str, dict[str, Any]] = dict(summaries)
+        for name, disk in recovered.items():
+            if name in merged:
+                item = dict(merged[name])
+                if item.get("candidate_digest") != disk["candidate_digest"] or item.get("suite_digest") != disk["suite_digest"]:
+                    invalid_reason = "历史明细不可用：归档摘要与记录不一致"
+                item["status"] = disk["status"]
+                item["candidate_digest"] = disk["candidate_digest"]
+                item["suite_digest"] = disk["suite_digest"]
+                item["source"] = "archive+record"
+                merged[name] = item
+            else:
+                merged[name] = disk
+        if summaries and not rounds_dir.exists():
+            invalid_reason = "历史明细不可用：未找到可校验的验收归档"
+        if recovered and not summaries:
+            invalid_reason = invalid_reason or ""
+        ordered = sorted(
+            merged.values(),
+            key=lambda item: (str(item.get("recorded_at") or ""), int(item.get("_order") or 0), str(item.get("round") or "")),
+            reverse=True,
+        )[:20]
+        for item in ordered:
+            item.pop("_order", None)
+        if invalid_reason:
+            state = {"status": "unavailable", "reason": invalid_reason}
+        elif ordered:
+            state = {"status": "available", "reason": ""}
+        else:
+            state = {"status": "empty", "reason": "尚无已归档的验收轮次"}
+        return ordered, state
+
+    def product_verification_view(self, run: RunState) -> dict[str, Any]:
+        """GET view: latest report plus authoritative freshness, signoff, binding and history."""
+        report = run.artifacts.get("product_verification") or {
+            "status": "unrun",
+            "checks": {"build": "unrun", "start": "unrun", "probe": "unrun",
+                       "business": "unrun", "persistence": "unrun", "evidence": "unrun", "cleanup": "unrun"},
+        }
+        view = dict(report)
+        freshness = self._product_freshness(run, report)
+        view.update(freshness)
+        view["signoff"] = self._product_verification_signoff(run)
+        view["suite_binding"] = self._product_suite_binding(run)
+        history, history_state = self._product_history(run)
+        view["history"] = history
+        view["history_state"] = history_state
+        return view
 
     async def verify_run_product(
         self,
@@ -7491,32 +10053,55 @@ class Workbench:
         output_root: str = "",
     ) -> dict[str, Any]:
         """Run the independent real-browser product verification on the integrated candidate."""
-        from app.workflow.product_verification import verify_product
+        from app.workflow.browser_verification import BrowserEvidenceError, load_suite
+        from app.workflow.product_verification import CANDIDATE_DIGEST_VERSION, verify_product
 
         await self._require_execution_authorization(run, "accept")
-        suite = suite_path or str(run.artifacts.get("browser_suite_path") or "") or os.environ.get("HEXAGRAPH_BROWSER_SUITE", "")
+        saved = str(run.artifacts.get("browser_suite_path") or "")
+        env_suite = str(os.environ.get("HEXAGRAPH_BROWSER_SUITE") or "")
+        if suite_path:
+            suite, source = suite_path, "explicit"
+        elif saved:
+            suite, source = saved, "run"
+        elif env_suite:
+            suite, source = env_suite, "env"
+        else:
+            suite, source = "", "none"
+        digest = self._product_spec_digest(run)
+        if spec_hash and str(spec_hash) != digest:
+            raise ValidationFailed("验收规格摘要与当前批准规格不一致")
+        plan_version = self._product_plan_version(run)
         if not suite:
             report = {
                 "status": "unverified", "reason": "缺少外部浏览器验收套件",
                 "checks": {"build": "unrun", "start": "unrun", "probe": "unrun",
                            "business": "unrun", "persistence": "unrun", "evidence": "unrun", "cleanup": "unrun"},
                 "errors": ["缺少外部浏览器验收套件"], "run_id": run.id,
+                "spec_hash": digest, "plan_version": plan_version,
+                "candidate_digest_version": CANDIDATE_DIGEST_VERSION,
+                "suite_source": "none", "suite_display_name": None,
+                "generated_at": datetime.now(timezone.utc).isoformat(),
             }
             run.artifacts["product_verification"] = report
             self._persist_snapshot(run)
             return report
         suite_file = Path(suite).resolve()
-        run.artifacts["browser_suite_path"] = str(suite_file)
         if not suite_file.is_file():
+            # Validate before mutating the saved binding: a failed override must
+            # never erase a previously valid suite binding.
             raise ValidationFailed("浏览器验收套件文件不存在")
         repo = self.run_directory(run) / "repo"
         if not (repo / ".git").exists():
             repo = self._ensure_run_repo(run)
-        digest = spec_hash or str(
-            run.artifacts.get("approved_specification_sha256")
-            or (run.artifacts.get("design_input") or {}).get("sha256")
-            or hash_artifact(run.artifacts.get("spec") or {})
-        )
+        try:
+            load_suite(suite_file, workspace=repo, spec_hash=digest)
+        except BrowserEvidenceError as exc:
+            raise ValidationFailed(str(exc)) from exc
+        except OSError as exc:
+            raise ValidationFailed("验收套件不可读取或权限不足") from exc
+        if source == "explicit":
+            # Save only after the suite passed file/workspace/spec validation.
+            run.artifacts["browser_suite_path"] = str(suite_file)
         output = Path(output_root) if output_root else self.data_dir / "verification" / run.id
         report = await verify_product(
             candidate=repo,
@@ -7525,13 +10110,38 @@ class Workbench:
             output_root=output,
             run_id=run.id,
             spec_hash=digest,
-            plan_version=int(run.artifacts.get("plan_approval_version") or 1),
+            plan_version=plan_version,
             receipt_path=output / "preview_receipt.json",
         )
+        report["suite_source"] = "run" if source in {"explicit", "run"} else source
+        report["suite_display_name"] = suite_file.name or "未命名验收套件"
+        report["generated_at"] = datetime.now(timezone.utc).isoformat()
         run.artifacts["product_verification"] = report
+        round_dir = str(report.get("round_dir") or "")
+        if round_dir and report.get("checks", {}).get("evidence") == "passed":
+            history = [
+                item for item in (run.artifacts.get("product_verification_history") or [])
+                if isinstance(item, dict) and item.get("round") != Path(round_dir).name
+            ]
+            history.append({
+                "run_id": run.id,
+                "round": Path(round_dir).name,
+                "recorded_at": report.get("generated_at"),
+                "status": report.get("status"),
+                "checks": dict(report.get("checks") or {}),
+                "errors": list(report.get("errors") or [])[:4],
+                "plan_version": report.get("plan_version"),
+                "spec_hash": report.get("spec_hash"),
+                "candidate_digest": report.get("candidate_digest") or "",
+                "candidate_digest_version": report.get("candidate_digest_version") or "",
+                "suite_digest": report.get("suite_digest") or "",
+                "suite_display_name": report.get("suite_display_name"),
+                "round_dir": None,
+                "evidence_passed": True,
+            })
+            run.artifacts["product_verification_history"] = history[-20:]
         self.emit(run, "product.verification", run.id, {
             "status": report.get("status"), "checks": report.get("checks"),
-            "round_dir": report.get("round_dir"),
         })
         self._persist_snapshot(run)
         return report
@@ -7556,6 +10166,22 @@ class Workbench:
             except Exception:  # noqa: BLE001
                 continue
 
+    async def _run_isolated_command(self, cmd: list[str], **kwargs: Any) -> dict[str, Any]:
+        """Run an acceptance/test command with a fresh runtime data directory.
+
+        This prevents generated apps that honor HEXAGRAPH_DATA_DIR from writing
+        runtime JSON/DB files into the git worktree while preserving normal
+        write-set enforcement for any app that does not honor it.
+        """
+        import shutil
+        import tempfile
+
+        data_dir = tempfile.mkdtemp(prefix="hexagraph-check-data-")
+        try:
+            return await run_command(cmd, extra_env={"HEXAGRAPH_DATA_DIR": data_dir}, **kwargs)
+        finally:
+            shutil.rmtree(data_dir, ignore_errors=True)
+
     async def _verify_spec_item(self, repo: Path, related: list[dict[str, Any]], *, evidence_dir: Path | None = None) -> tuple[bool, str, str]:
         if getattr(self, "simulated_executor", None) is not None:
             ok = bool(related) and all(self.simulated_executor.verify(task) for task in related)
@@ -7573,7 +10199,7 @@ class Workbench:
                 continue
             for check in card.acceptance:
                 try:
-                    out = await run_command(
+                    out = await self._run_isolated_command(
                         list(check.cmd),
                         cwd=repo,
                         whitelist=self._whitelist(),
@@ -7926,6 +10552,7 @@ class Workbench:
             design,
             int((run.limits.get("plan") or {})["capacity_points"]),
             extra_sources=self._design_scope_source_ids(run),
+            repo_root=self.plan_preflight_root(run),
         )
 
     def _incremental_check(self, checker: Callable[[Any], list[str]], old_dump: dict[str, Any], new_doc: Any) -> list[str]:
@@ -8173,9 +10800,12 @@ def _ignore_write_noise(rel: str) -> bool:
 def _exc_fields(exc: Exception) -> dict[str, Any]:
     status = getattr(exc, "status_code", None) or getattr(exc, "status", None)
     name = exc.__class__.__name__.lower()
+    code = str(getattr(exc, "code", "") or "")
+    budget = code == "BUDGET_EXCEEDED" or "budget" in name
     return {
         "http_status": status,
         "timeout": "timeout" in name or "timeout" in str(exc).lower(),
         "parse_error": isinstance(exc, AgentOutputError) or "parse" in name,
-        "env_error": True,
+        "budget_exceeded": budget,
+        "env_error": not budget,
     }

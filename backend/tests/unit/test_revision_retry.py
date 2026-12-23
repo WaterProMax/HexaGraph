@@ -31,12 +31,13 @@ def card(code, path):
                     acceptance=[dict(cmd=["node", "--test", path], pass_criteria="ok", from_criterion="C1")])
 
 
-def test_multiple_regressions_find_writers_from_acceptance_without_explicit_outputs():
+def test_multiple_regressions_find_writers_from_acceptance_without_explicit_outputs(tmp_path):
     cards = [card(k, f"tests/{k}.js") for k in ("source", "page", "export")]
     tasks = {c.code: dict(state="done", card=c.model_dump()) for c in cards}
     tasks["source"]["state"] = "verifying"
     run = SimpleNamespace(tasks=tasks, artifacts={"plan": {"tasks": [c.model_dump() for c in cards]}}, limits={})
-    bench = SimpleNamespace(_whitelist=lambda: ["node"], _forbidden=lambda: [], _check_plan_doc=lambda *_: [])
+    bench = SimpleNamespace(_whitelist=lambda: ["node"], _forbidden=lambda: [], _check_plan_doc=lambda *_: [],
+                            plan_preflight_root=lambda _: tmp_path)
     failures = [{"cmd": c.acceptance[0].cmd, "output": "wrong type"} for c in cards[1:]]
     request = regression_request(bench, run, tasks["source"], failures)
     assert request["regression_tests"] == ["tests/page.js", "tests/export.js"]

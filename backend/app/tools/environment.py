@@ -102,11 +102,15 @@ class EnvironmentToolset:
             await env.authorize()
             return {"ok": True, "verified": env.verified_hash == env.fingerprint()}
         except (LocalRunError, OSError, ValueError) as exc:
+            env.note_failure(exc)
             if name == "prepare_environment" and env.attempts:
                 env.bench.emit(env.run, "automation.environment_agent", env.run.id, {
                     "role": "environment_planner", "workspace": env.workspace, "repair": True,
                 })
-            return {"ok": False, "error": env.error(exc)}
+            result = {"ok": False, "error": env.error(exc)}
+            if env.last_environment_timeout:
+                result["failure"] = dict(env.last_environment_timeout)
+            return result
 
     def repair(self, args):
         env = self.environment

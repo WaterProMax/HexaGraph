@@ -45,6 +45,7 @@ class TaskRevisionProposal(BaseModel):
     expected_plan_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
     problem_ids: list[str] = Field(min_length=1, max_length=10)
     patches: list[TaskRevisionPatch] = Field(min_length=1, max_length=10)
+    selected_gap_tasks: list[str] = Field(default_factory=list, max_length=10)
     reason: str = Field(min_length=1, max_length=4000)
 
 
@@ -73,6 +74,20 @@ def test_command(path: str) -> list[str]:
     if path.endswith((".js", ".mjs", ".cjs")):
         return ["node", "--test", path]
     raise ValueError("请指定 JS 或 Python 测试文件")
+
+
+def test_command_equivalent(existing: list[str], test_file: str) -> bool:
+    """Match exact test commands or the known single ``-q`` pytest form.
+
+    This is intentionally narrow: same executor, same single target, and only
+    an optional ``-q`` immediately after ``pytest`` before the target.
+    """
+    canonical = test_command(test_file)
+    if list(existing) == canonical:
+        return True
+    if test_file.endswith(".py"):
+        return list(existing) == [*canonical[:3], "-q", canonical[3]]
+    return False
 
 
 def _unique_checks(checks: list[AcceptanceCheck]) -> list[AcceptanceCheck]:
@@ -293,13 +308,108 @@ def current_issue(run: Any, problem: Any, code: str) -> bool:
     return approved_plan_path(run, dict(problem.baseline_hashes), code=code, unchanged=True) is not None
 
 
-def _draft(bench: Any, run: Any, patches: list[TaskRevisionPatch], reasons: dict[str, str]) -> tuple[TaskGraph, list[dict]]:
+def _unstarted(task: dict) -> bool:
+    return (task.get("state") in {"pending", "ready"} and not task.get("attempt")
+            and not task.get("attempt_history") and not int(task.get("tokens_used") or 0))
+
+
+def _preflight_missing_paths(bench: Any, run: Any, graph: TaskGraph) -> dict[str, list[str]]:
+    from app.docs.checks import plan_preflight_diagnostics
+
+    result: dict[str, list[str]] = {}
+    for finding in plan_preflight_diagnostics(graph, bench.plan_preflight_root(run)):
+        if finding.get("severity") != "error" or finding.get("code") != "missing_plan_output":
+            continue
+        code, path = str(finding.get("task") or ""), str(finding.get("path") or "")
+        if not code or not path:
+            continue
+        paths = result.setdefault(code, [])
+        if path not in paths:
+            paths.append(path)
+    return result
+
+
+def revision_options(bench: Any, run: Any, problem: Any, graph: TaskGraph | None = None) -> dict[str, Any]:
+    """Read-only context for the normal page's explicit revision editor."""
+    if graph is None:
+        graph = TaskGraph.model_validate(run.artifacts.get("plan") or {})
+    missing = _preflight_missing_paths(bench, run, graph)
+    focus = {ref.id for ref in problem.source_refs if ref.kind == "task" and ref.id in run.tasks}
+    cards: dict[str, dict[str, Any]] = {}
+    for code in sorted(focus | {code for code in missing if code in run.tasks}):
+        task = run.tasks.get(code) or {}
+        card = task.get("card")
+        if isinstance(card, dict) and card:
+            cards[code] = {
+                "expected_card_hash": hash_artifact(card), "card": card,
+                "missing_paths": list(missing.get(code) or []),
+            }
+    pending: list[dict[str, Any]] = []
+    for code, task in run.tasks.items():
+        if not _unstarted(task) or code not in missing:
+            continue
+        card = task.get("card")
+        if not isinstance(card, dict) or not card:
+            continue
+        pending.append({
+            "task_code": code, "title": str(card.get("title") or ""),
+            "expected_card_hash": hash_artifact(card),
+            "description": str(card.get("description") or ""),
+            "write_set": list(card.get("write_set") or []),
+            "acceptance": list(card.get("acceptance") or []),
+            "missing_paths": list(missing[code]),
+        })
+    return {"cards": cards, "pending_gap_candidates": pending}
+
+
+def _draft(bench: Any, run: Any, patches: list[TaskRevisionPatch], reasons: dict[str, str], *,
+           selected_gap_tasks: list[str] | None = None) -> tuple[TaskGraph, list[dict]]:
     graph = TaskGraph.model_validate(run.artifacts["plan"])
+    selected = list(selected_gap_tasks or [])
+    if len(selected) != len(set(selected)):
+        raise ValueError("同一待开始任务不能重复选择")
+    if not set(selected) <= {patch.task_code for patch in patches}:
+        raise ValueError("每个显式选择的待开始缺口任务都必须提供对应的修订项")
+    selected_set = set(selected)
+    gap_paths = _preflight_missing_paths(bench, run, graph)
     changes = []
+    main_codes: list[str] = []
     for patch in patches:
-        if run.tasks.get(patch.task_code, {}).get("state") not in {"failed", "needs_human"}:
-            raise ValueError("此入口仅修订已停止的失败任务")
+        task = run.tasks.get(patch.task_code) or {}
+        state = task.get("state")
+        if state in {"failed", "needs_human"}:
+            main_codes.append(patch.task_code)
+        elif state in {"pending", "ready"}:
+            if patch.task_code not in selected_set:
+                raise ValueError("待开始任务只能按整计划预检缺口逐项显式选择后补充修订")
+            if not _unstarted(task):
+                raise ValueError("只能补充尚未开始的待执行任务")
+            allowed_paths = set(gap_paths.get(patch.task_code) or [])
+            if not allowed_paths:
+                raise ValueError("该待开始任务不属于整计划预检指出的同级缺口")
+            if (patch.acceptance is not None or patch.prepared_test is not None or patch.input_file
+                    or patch.provider_repair is not None or patch.contract_repair is not None
+                    or patch.wait_for_repair is not None):
+                raise ValueError("待开始任务缺口只允许补充必要的测试文件写入范围和任务说明")
+            card = TaskCard.model_validate(task.get("card") or {})
+            if patch.write_set is None:
+                raise ValueError("待开始任务缺口必须补充预检指出的测试文件")
+            added = set(patch.write_set) - set(card.write_set)
+            if not added or not added <= allowed_paths:
+                raise ValueError("待开始任务缺口只能追加整计划预检指出的测试文件路径")
+            for raw in sorted(added):
+                _safe_file(raw, test=True)
+            if not patch.description or patch.description.strip() == card.description.strip():
+                raise ValueError("待开始任务缺口必须补充对应的任务说明")
+        else:
+            raise ValueError("此入口仅修订已停止的失败任务或显式选择的待开始缺口任务")
         changes.extend(build_revision(bench, run, graph, patch, reasons[patch.task_code]))
+    if selected_set != (set(selected) & {p.task_code for p in patches}):
+        raise ValueError("待开始缺口选择无效")
+    if not main_codes:
+        raise ValueError("局部修订必须从与问题关联的已停止失败任务开始")
+    if selected_set - {p.task_code for p in patches if (run.tasks.get(p.task_code) or {}).get("state") in {"pending", "ready"}}:
+        raise ValueError("selected_gap_tasks 只能列出待开始缺口任务")
     # Apply shared barriers after all optimistic card checks, irrespective of patch order.
     by_code = {c.code: c for c in graph.tasks}
     barriers = {p.task_code: by_code[next(dep for dep in by_code[p.task_code].depends_on if dep not in run.tasks)] for p in patches if p.contract_repair}
@@ -402,31 +512,45 @@ async def propose_revision(bench: Any, run: Any, body: TaskRevisionProposal, *, 
     codes = {patch.task_code for patch in body.patches}
     if len(codes) != len(body.patches):
         raise ReworkInvalid("同一任务不能重复修订")
+    if len(body.selected_gap_tasks) != len(set(body.selected_gap_tasks)):
+        raise ReworkInvalid("同一待开始缺口任务不能重复选择")
+    if not set(body.selected_gap_tasks) <= codes:
+        raise ReworkInvalid("每个显式选择的待开始缺口任务都必须提供对应的修订项")
+    main_codes = {
+        patch.task_code for patch in body.patches
+        if (run.tasks.get(patch.task_code) or {}).get("state") in {"failed", "needs_human"}
+    }
+    pending_codes = codes - main_codes
+    if not main_codes:
+        raise ReworkInvalid("局部修订必须从与问题关联的已停止失败任务开始")
+    if not set(body.selected_gap_tasks) <= pending_codes:
+        raise ReworkInvalid("selected_gap_tasks 只能列出待开始缺口任务")
     async with bench.db_session() as session:
         problems = [await ProblemRepository(session).get(pid) for pid in body.problem_ids]
     covered = set()
     for problem in problems:
         refs = {ref.id for ref in problem.source_refs if ref.kind == "task"}
-        if problem.run_id != run.id or problem.workflow_state in {"resolved", "rejected", "accepted_risk"} or not refs & codes:
-            raise ReworkInvalid("问题必须属于本次运行且明确关联修订任务")
-        covered |= refs & codes
-    if covered != codes:
-        raise ReworkInvalid("每一项修订都必须关联本次问题")
+        if problem.run_id != run.id or problem.workflow_state in {"resolved", "rejected", "accepted_risk"} or not refs & main_codes:
+            raise ReworkInvalid("问题必须属于本次运行且明确关联主修订任务")
+        covered |= refs & main_codes
+    if covered != main_codes:
+        raise ReworkInvalid("每一项主修订都必须关联本次问题")
     for problem in problems:
         for ref in problem.source_refs:
-            if ref.kind == "task" and ref.id in codes and not current_issue(run, problem, ref.id):
+            if ref.kind == "task" and ref.id in main_codes and not current_issue(run, problem, ref.id):
                 raise ReworkConflict(f"{ref.id} 已更换尝试或上游契约，请基于当前任务重新诊断")
     patches, ids = list(body.patches), list(body.problem_ids)
     reasons = dict.fromkeys(codes, body.reason)
     try:
-        graph, changes = _draft(bench, run, patches, reasons)
+        graph, changes = _draft(bench, run, patches, reasons, selected_gap_tasks=body.selected_gap_tasks)
     except ValueError as exc:
         raise ReworkInvalid(str(exc)) from exc
     for pid, patch, reason in await _requests(bench, run):
         if pid in ids or patch.task_code in codes or max(len(ids), len(patches)) >= 10:
             continue
         try:
-            graph, changes = _draft(bench, run, [*patches, patch], {**reasons, patch.task_code: reason})
+            graph, changes = _draft(bench, run, [*patches, patch], {**reasons, patch.task_code: reason},
+                                    selected_gap_tasks=body.selected_gap_tasks)
         except ValueError:
             # Keep a conflicting request visible and never supersede its gate.
             continue

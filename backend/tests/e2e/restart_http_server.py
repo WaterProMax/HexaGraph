@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -47,7 +48,8 @@ def main():
     async def state():
         return {"run_id": app.state.run_id}
 
-    uvicorn.run(app, host="127.0.0.1", port=8783)
+    port = int(os.environ.get("TEST3_E2E_API_PORT", "8783"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 
 
 if __name__ == "__main__":

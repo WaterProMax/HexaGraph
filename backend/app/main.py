@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -56,6 +57,7 @@ async def lifespan(app: FastAPI):
         execution_policy=getattr(app.state, "execution_policy", None),
         projects_root=settings.projects_dir(),
         project_auto_push=settings.test3_project_auto_push,
+        local_wheels_file=Path(settings.test3_local_wheels_file) if settings.test3_local_wheels_file else None,
     )
     app.state.settings = settings
     try:

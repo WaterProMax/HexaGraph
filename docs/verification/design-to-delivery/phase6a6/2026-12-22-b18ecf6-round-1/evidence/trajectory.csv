@@ -1,0 +1,61 @@
+attempt,turn,remaining,llm,events,tool,target,result,exit,tests,change,history,prior_pass,tokens
+72516511,1,29,33,83/84,list_dir,.,count=11,,,observed,,-,9269
+72516511,2,28,34,85/86,list_dir,app,count=3,,,observed,at,-,9342
+72516511,3,27,35,87/88,read_file,app/__init__.py,chars=15,,,observed,atat,-,9394
+72516511,4,26,36,89/90,read_file,app/paths.py,chars=310,,,observed,atatat,-,9437
+72516511,5,25,37,91/92,read_file,app/server.py,chars=901,,,observed,uatatat,-,9585
+72516511,6,24,38,93/94,list_dir,tests,count=3,,,observed,uatatat,-,9885
+72516511,7,23,39,95/96,read_file,tests/conftest.py,chars=641,,,observed,uatatat,-,9918
+72516511,8,22,40,97/98,write_file,tests/test_paths.py,ok,,,first:d4bb88ea5217,uatatat,-,10477
+72516511,9,21,41,99/103,run_command,python -m pytest -q tests/test_paths.py,2 passed 1 failed override,1,3,-,uatatat,-,10279
+72516511,10,20,46,104/105,write_file,tests/test_paths.py,ok,,,changed:ef7bb477730b,uatatat,-,11551
+72516511,11,19,47,106/107,run_command,python -m pytest -q tests/test_paths.py,2 passed 1 failed override,1,3,-,uatatat,-,11461
+72516511,12,18,48,108/109,write_file,app/paths.py,ok,,,changed:032d72954c4c,uatatat,-,11637
+72516511,13,17,49,110/111,run_command,python -m pytest -q tests/test_paths.py,2 passed 1 failed override,1,3,-,uatatat,-,10930
+72516511,14,16,50,112/113,write_file,tests/test_paths.py,ok,,,changed:9734b7c6da50,uatatat,-,11175
+72516511,15,15,51,114/115,run_command,python -m pytest -q tests/test_paths.py,2 passed 1 failed default,1,3,-,uatatat,-,10827
+72516511,16,14,52,116/117,read_file,app/paths.py,chars=254,,,same-observation,uatatatu,-,11016
+72516511,17,13,53,118/119,write_file,tests/test_paths.py,ok,,,changed:3fbadd9245b6,uatatuat,-,11133
+72516511,18,12,54,120/121,run_command,python -m pytest -q tests/test_paths.py,2 passed 1 failed default,1,3,-,uatuatat,-,10710
+72516511,19,11,55,122/124,run_command,python -c [redacted],denied,,0,-,uuatatat,-,10899
+72516511,20,10,56,125/126,read_file,app/paths.py,chars=254,,,same-observation,uuatatat,-,10936
+72516511,21,9,57,127/128,read_file,tests/test_paths.py,chars=1169,,,same-observation,uuatatat,-,10566
+72516511,22,8,58,129/130,write_file,tests/test_paths.py,ok,,,same:3fbadd9245b6,uuatatat,-,11030
+72516511,23,7,59,131/132,run_command,python -m pytest -q tests/test_paths.py,2 passed 1 failed default,1,3,-,uuatatatat,-,11106
+72516511,24,6,60,133/135,run_command,python -c [redacted],denied,,0,-,uuatatat,-,11279
+72516511,25,5,61,136/137,read_file,app/paths.py,chars=254,,,same-observation,uuatatat,-,10873
+72516511,26,4,62,138/139,write_file,tests/test_paths.py,ok,,,changed:1b445955f18c,uuatatat,-,10831
+72516511,27,3,63,140/141,run_command,python -m pytest -q tests/test_paths.py,3 passed,0,3,-,uuatatatu,-,10661
+72516511,28,2,64,142/143,list_dir,.,count=11,,,same-observation,uuatatatuat,full,10755
+72516511,29,1,65,144/145,list_dir,app,count=3,,,same-observation,uatuatuatat,full,10618
+72516511,30,0,66,146/147,list_dir,tests,count=4,,,-,uatuuatatat,full,10278
+8355d89f,1,29,67,148/149,list_dir,.,count=11,,,observed,,checkpoint,9416
+8355d89f,2,28,68,150/151,list_dir,app,count=3,,,observed,at,checkpoint,9489
+8355d89f,3,27,69,152/153,read_file,app/paths.py,chars=254,,,observed,atat,checkpoint,9540
+8355d89f,4,26,70,154/155,read_file,tests/test_paths.py,chars=845,,,observed,atatat,checkpoint,9668
+8355d89f,5,25,71,156/157,run_command,python -m pytest -q tests/test_paths.py,3 passed,0,3,-,uatatat,checkpoint,9956
+8355d89f,6,24,72,158/159,list_dir,.,count=11,,,same-observation,uatatat,full,10006
+8355d89f,7,23,73,160/161,list_dir,app,count=3,,,same-observation,uatatat,full,10029
+8355d89f,8,22,74,162/163,list_dir,tests,count=4,,,observed,uatatat,full,9862
+8355d89f,9,21,75,164/165,read_file,app/__init__.py,chars=15,,,observed,uatatat,summary,9887
+8355d89f,10,20,76,166/167,read_file,app/paths.py,chars=254,,,same-observation,uatatat,summary,9908
+8355d89f,11,19,77,168/169,read_file,app/server.py,chars=901,,,observed,uatatat,summary,9999
+8355d89f,12,18,78,170/171,read_file,tests/conftest.py,chars=641,,,observed,uatatat,summary,10278
+8355d89f,13,17,79,172/173,read_file,tests/test_paths.py,chars=845,,,same-observation,uatatat,summary,10436
+8355d89f,14,16,80,174/175,run_command,python -m pytest -q tests/test_paths.py,3 passed,0,3,-,uatatat,summary,10650
+8355d89f,15,15,81,176/177,list_dir,.,count=11,,,same-observation,uatatat,full,10381
+8355d89f,16,14,82,178/179,list_dir,app,count=3,,,same-observation,uatatatu,full,10295
+8355d89f,17,13,83,180/181,list_dir,tests,count=4,,,same-observation,uatatuat,full,10062
+8355d89f,18,12,84,182/183,read_file,app/paths.py,chars=254,,,same-observation,uatuatat,summary,10029
+8355d89f,19,11,85,184/185,read_file,tests/test_paths.py,chars=845,,,same-observation,uuatatat,summary,10080
+8355d89f,20,10,86,186/187,run_command,python -m pytest -q tests/test_paths.py,3 passed,0,3,-,uuatatat,summary,10290
+8355d89f,21,9,87,188/189,list_dir,.,count=11,,,same-observation,uuatatat,full,10316
+8355d89f,22,8,88,190/191,list_dir,app,count=3,,,same-observation,uuatatat,full,10301
+8355d89f,23,7,89,192/193,read_file,app/paths.py,chars=254,,,same-observation,uuatatat,full,10054
+8355d89f,24,6,90,194/195,read_file,tests/test_paths.py,chars=845,,,same-observation,uuatatat,summary,10087
+8355d89f,25,5,91,196/197,run_command,python -m pytest -q tests/test_paths.py,3 passed,0,3,-,uuatatat,exit,10294
+8355d89f,26,4,92,198/199,list_dir,.,count=11,,,same-observation,uuatatat,full,10297
+8355d89f,27,3,93,200/201,list_dir,app,count=3,,,same-observation,uuatatatu,full,10354
+8355d89f,28,2,94,202/203,read_file,app/paths.py,chars=254,,,same-observation,uuatatuat,full,10113
+8355d89f,29,1,95,204/205,read_file,tests/test_paths.py,chars=845,,,same-observation,uuatuatat,summary,10150
+8355d89f,30,0,96,206/207,run_command,python -m pytest -q tests/test_paths.py,3 passed,0,3,-,uuuatatat,exit,10360

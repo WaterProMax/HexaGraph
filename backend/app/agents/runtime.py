@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -8,12 +9,14 @@ from typing import Any, Awaitable, Callable
 
 from pydantic import BaseModel, ValidationError
 
+from app.agents.coder_progress import CoderProgress
 from app.agents.design_output import (
     normalize_design_output,
     normalize_review_output,
     normalize_spec_output,
     normalize_task_output,
 )
+from app.agents.tool_history import compact_tool_history
 from app.bots.snapshot import BotPinError, get_frozen_pin
 from app.errors import AgentOutputError
 from app.llm.bot_secrets import BotSecretStore
@@ -26,6 +29,7 @@ from app.schemas import design_input as design_input_schemas
 from app.schemas import docs as doc_schemas
 from app.schemas import project_run as project_run_schemas
 from app.schemas import rework as rework_schemas
+from app.tools.taskset import TaskToolset
 from app.settings import ROOT, RolesFile
 
 SCHEMA_MAP: dict[str, type[BaseModel]] = {}
@@ -150,7 +154,28 @@ async def call_agent(
     run_id: str | None = None,
     project_id: str | None = None,
     memory_slot: list[dict] | None = None,
+    diagnostics_sink: list[dict[str, Any]] | None = None,
+    attempt_sink: Callable[[dict[str, Any]], Any] | None = None,
+    strict_provider_once: bool = False,
+    max_response_bytes: int | None = None,
 ) -> BaseModel:
+    current_attempt = 0
+    current_kind = "initial"
+    current_result: Any = None
+    current_request_ids: list[str] = []
+
+    def _diag(entry: dict[str, Any]) -> None:
+        if diagnostics_sink is not None:
+            diagnostics_sink.append(entry)
+        if callable(attempt_sink):
+            stage = "completed" if entry.get("stage") == "ok" else "failed"
+            attempt_sink({
+                "stage": stage, "attempt": current_attempt, "kind": current_kind,
+                "request_ids": list(current_request_ids),
+                "response": str(getattr(current_result, "text", "") or ""),
+                "diagnostics": entry,
+            })
+    first_exception: dict[str, Any] | None = None
     role = registry.get(name)
     messages = render_prompt(role, inputs)
     schema_cls = SCHEMA_MAP.get(schema_name or role.output_schema)
@@ -208,20 +233,80 @@ async def call_agent(
             and bot_id is None
             and schema is not None
         )
-        result = await gateway.complete(
-            output_slot,
-            messages,
-            role=name,
-            temperature=role.temperature,
-            schema=schema,
-            use_json_schema=enforce_schema,
-            schema_name=(
-                "DiagnosisSubmit"
-                if schema_cls is rework_schemas.DiagnosisSubmit
-                else "DesignDoc"
-            ),
-            **pin_kwargs,
-        )
+        current_attempt = attempt + 1
+        current_kind = "initial" if attempt == 0 else "format_retry"
+        current_request_ids = []
+        current_result = None
+        if callable(attempt_sink):
+            attempt_sink({"stage": "prepared", "attempt": current_attempt, "kind": current_kind})
+        def _request_id(rid: str) -> None:
+            current_request_ids.append(str(rid))
+            if callable(attempt_sink):
+                attempt_sink({
+                    "stage": "requested", "attempt": current_attempt, "kind": current_kind,
+                    "request_id": str(rid), "request_ids": [str(rid)],
+                })
+        try:
+            result = await gateway.complete(
+                output_slot,
+                messages,
+                role=name,
+                temperature=role.temperature,
+                schema=schema,
+                use_json_schema=enforce_schema,
+                schema_name=(
+                    "DiagnosisSubmit"
+                    if schema_cls is rework_schemas.DiagnosisSubmit
+                    else "DesignDoc"
+                ),
+                **pin_kwargs,
+                **({"request_id_sink": _request_id} if callable(attempt_sink) else {}),
+                **({"strict_provider_once": True} if strict_provider_once else {}),
+            )
+        except Exception as exc:
+            if callable(attempt_sink):
+                try:
+                    attempt_sink({
+                        "stage": "uncertain", "attempt": current_attempt, "kind": current_kind,
+                        "request_ids": list(current_request_ids),
+                        "diagnostics": {"error_type": type(exc).__name__, "request_ids": list(current_request_ids)},
+                    })
+                except Exception:
+                    pass
+            raise
+        current_result = result
+        if max_response_bytes is not None and len(str(getattr(result, "text", "") or "").encode("utf-8")) > int(max_response_bytes):
+            rid_list = list(getattr(result, "request_ids", None) or current_request_ids)
+            entry = {
+                "attempt": current_attempt, "kind": current_kind, "stage": "response_too_large",
+                "response_bytes": len(str(getattr(result, "text", "") or "").encode("utf-8")),
+                "max_response_bytes": int(max_response_bytes), "request_ids": rid_list,
+            }
+            if diagnostics_sink is not None:
+                diagnostics_sink.append(entry)
+            if callable(attempt_sink):
+                attempt_sink({
+                    "stage": "uncertain", "attempt": current_attempt, "kind": current_kind,
+                    "request_ids": rid_list, "response": str(getattr(result, "text", "") or ""),
+                    "diagnostics": entry,
+                })
+            raise AgentOutputError("Reviewer 响应超过字节上限，停止且不重试", category="reviewer_response_too_large")
+        if strict_provider_once and not bool(getattr(result, "usage_known", True)):
+            rid_list = list(getattr(result, "request_ids", None) or current_request_ids)
+            entry = {
+                "attempt": current_attempt, "kind": current_kind, "stage": "usage_unknown",
+                "usage_known": False, "finish_reason": str(getattr(result, "finish_reason", "") or ""),
+                "request_ids": rid_list,
+            }
+            if diagnostics_sink is not None:
+                diagnostics_sink.append(entry)
+            if callable(attempt_sink):
+                attempt_sink({
+                    "stage": "uncertain", "attempt": current_attempt, "kind": current_kind,
+                    "request_ids": rid_list, "response": str(getattr(result, "text", "") or ""),
+                    "diagnostics": entry,
+                })
+            raise AgentOutputError("模型响应 usage 未知，停止且不重试", category="usage_unknown")
         truncated = (getattr(result, "finish_reason", "") or "") == "length"
         payload = result.parsed
         if payload is None:
@@ -257,7 +342,14 @@ async def call_agent(
                     raise ValidationError.from_exception_data("SpecDoc", [
                         {"type": "missing", "loc": ("features",), "input": {}},
                     ])
-                return schema_cls.model_validate(payload)
+                validated = schema_cls.model_validate(payload)
+                _diag({
+                    "attempt": attempt + 1, "stage": "ok", "parse_ok": True,
+                    "top_level_keys": sorted(str(k) for k in payload.keys())[:20] if isinstance(payload, dict) else [],
+                    "validation_errors": [], "finish_reason": str(getattr(result, "finish_reason", "") or ""),
+                    "retry": False, "first_exception": first_exception,
+                })
+                return validated
             except ValidationError as exc:
                 last_error = "; ".join(
                     f"{'.'.join(str(part) for part in issue['loc']) or schema_cls.__name__} ({issue['type']})"
@@ -276,14 +368,40 @@ async def call_agent(
                         '每个功能必须是包含 code、kind、title、scenario、priority、impact、acceptance、sources 的完整对象，'
                         '不能只返回功能编号、正文摘要或 {"ok":true}。保留原基线中不受变更影响的功能与优先级。'
                     )
+                error_items = [
+                    {"loc": ".".join(str(part) for part in issue.get("loc", [])),
+                     "type": str(issue.get("type") or "")}
+                    for issue in exc.errors(include_input=False, include_context=False, include_url=False)[:20]
+                ]
+                if first_exception is None:
+                    first_exception = {"type": "ValidationError", "fields": error_items[:8]}
+                _diag({
+                    "attempt": attempt + 1, "stage": "structure_validation",
+                    "parse_ok": True,
+                    "top_level_keys": sorted(str(k) for k in payload.keys())[:20] if isinstance(payload, dict) else [],
+                    "validation_errors": error_items,
+                    "finish_reason": str(getattr(result, "finish_reason", "") or ""),
+                    "retry": attempt == 0, "first_exception": first_exception,
+                })
+                retry_text = f"输出不符合格式，错误：{last_error}{repair_hint}，请按格式重新输出"
+                from app.workflow.rework.review_budget import REVIEW_RETRY_USER_MAX_BYTES as _RETRY_CAP
+                encoded = retry_text.encode("utf-8")
+                if len(encoded) > _RETRY_CAP:
+                    retry_text = encoded[:_RETRY_CAP].decode("utf-8", errors="ignore")
                 messages = messages + [
                     {"role": "assistant", "content": result.text},
-                    {"role": "user", "content": f"输出不符合格式，错误：{last_error}{repair_hint}，请按格式重新输出"},
+                    {"role": "user", "content": retry_text},
                 ]
                 continue
         if payload is not None and schema_cls is None:
             return payload  # type: ignore[return-value]
         last_error = "truncated" if truncated else "unparseable"
+        _diag({
+            "attempt": attempt + 1, "stage": "truncated" if truncated else "json_parse",
+            "parse_ok": False, "top_level_keys": [],
+            "validation_errors": [], "finish_reason": str(getattr(result, "finish_reason", "") or ""),
+            "retry": attempt == 0, "first_exception": first_exception,
+        })
         messages = messages + [
             {"role": "assistant", "content": result.text},
             {"role": "user", "content": TRUNCATED_HINT if truncated else "输出不符合格式，请按 JSON 重新输出"},
@@ -350,7 +468,7 @@ def is_completion_payload(payload: Any) -> bool:
         return False
     if payload.get("done") is True:
         return True
-    return bool(payload) and "done" not in payload and set(payload) <= {"summary", "files"}
+    return bool(payload) and "done" not in payload and set(payload) <= {"summary", "files", "issue_results"}
 
 
 def _unwrap_completion_wrapper(payload: dict[str, Any]) -> dict[str, Any]:
@@ -641,6 +759,8 @@ async def run_tool_agent(
     run_id: str | None = None,
     project_id: str | None = None,
     before_step: Callable[[], Awaitable[None]] | None = None,
+    judge_patterns: dict | None = None,
+    deadline: float | None = None,
 ) -> Any:
     role = registry.get(name)
     messages: list[dict[str, Any]] = render_prompt(role, inputs)
@@ -652,6 +772,14 @@ async def run_tool_agent(
             "content": messages[-1]["content"] + "\n\n" + context_block,
         }
     specs = getattr(toolset, "specs", None)
+    if specs is not None:
+        role_tools = getattr(role, "tools", None)
+        if role_tools is not None:
+            allowed_names = set(role_tools or []) | {"request_task_revision"}
+            specs = [
+                spec for spec in specs
+                if str(((spec.get("function") or {}) if isinstance(spec, dict) else {}).get("name") or "") in allowed_names
+            ]
     pin_kwargs: dict[str, Any] = {}
     if bot_id is not None:
         if not run_id:
@@ -667,24 +795,44 @@ async def run_tool_agent(
         ))
         if memory:
             messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + memory}
+    card = inputs.get("task_card")
+    progress = None
+    if (name == "coder" and isinstance(toolset, TaskToolset) and isinstance(card, dict)
+            and card.get("acceptance")):
+        worklist = inputs.get("review_worklist") if isinstance(inputs, dict) else None
+        review_ids = [
+            str(item.get("finding_id")) for item in (worklist or [])
+            if isinstance(item, dict) and item.get("finding_id")
+            and item.get("status") in {"open", "reopened"}
+        ] if isinstance(worklist, list) else None
+        progress = CoderProgress(toolset, card, judge_patterns, review_finding_ids=review_ids)
+    expired = {"done": False, "closeout_blocked": True,
+               "summary": "编码时间预算已耗尽，停止请求和工具执行；请核对当前产物并重新验证。"}
     for turn in range(max_steps):
-        if (max_steps >= 10 and turn in {max_steps // 2, max_steps - 4}
+        if before_step:
+            await before_step()
+        hint, closing = await asyncio.to_thread(progress.prompt, turn, max_steps - turn) if progress else ("", False)
+        if (not hint and max_steps >= 10 and turn in {max_steps // 2, max_steps - 4}
                 and getattr(toolset, "request_revision", None)):
             messages.append({"role": "user", "content":
                 f"本轮只剩 {max_steps - turn} 轮。停止无关目录扫描，优先运行任务卡验收，依据具体失败做最小修复。"
                 "保留完整测试，不得以临时诊断替换正式交付。若受上游或权限阻塞，请提交修订和失败证据。"})
-        if before_step:
-            await before_step()
+        compact_tool_history(messages)
+        request = [*messages, {"role": "user", "content": hint}] if hint else messages
         llm_started = time.perf_counter()
         # 双保险：带工具时显式关闭 JSON 模式，让模型走原生 tool_calls，
         # 而不是把工具写进正文（DashScopeProvider 侧同样保证有 tools 不设 json_object）。
-        complete_kwargs: dict[str, Any] = {"tools": specs}
-        if specs:
+        complete_kwargs: dict[str, Any] = {"tools": None if closing else specs}
+        if closing:
+            complete_kwargs["json_mode"] = True
+        elif specs:
             complete_kwargs["json_mode"] = False
+        if deadline is not None and time.monotonic() >= deadline:
+            return expired
         try:
             result = await gateway.complete(
                 role.slot,
-                messages,
+                request,
                 role=name,
                 temperature=role.temperature,
                 **pin_kwargs,
@@ -704,7 +852,7 @@ async def run_tool_agent(
                     "tokens_in": 0,
                     "tokens_out": 0,
                     "finish_reason": "",
-                    "messages": messages,
+                    "messages": request,
                     "tool_names": [],
                     "text": "",
                     "error": str(exc),
@@ -723,13 +871,26 @@ async def run_tool_agent(
                 "tokens_in": int(getattr(result, "tokens_in", 0) or 0),
                 "tokens_out": int(getattr(result, "tokens_out", 0) or 0),
                 "finish_reason": str(getattr(result, "finish_reason", "") or ""),
-                "messages": messages,
+                "messages": request,
                 "tool_names": [str(call.get("name") or "") for call in (result.tool_calls or [])],
                 "text": str(getattr(result, "text", "") or ""),
                 "error": "",
             },
         )
+        # Let the gateway settle in-flight usage, but never act on a late response.
+        if deadline is not None and time.monotonic() >= deadline:
+            return expired
         calls = list(result.tool_calls or [])
+        if closing or (hint and not calls):
+            payload = result.parsed if result.parsed is not None else parse_model_json(result.text)
+            if isinstance(payload, dict):
+                payload = _unwrap_completion_wrapper(payload)
+                if not calls and ("done" in payload or "summary" in payload):
+                    return progress.declaration(payload)
+            if not closing:
+                calls = recover_text_tool_calls(payload, specs) or recover_markup_tool_calls(result.text, specs)
+            if closing or not calls:
+                return progress.declaration(None if calls else payload)
         if not calls:
             payload = result.parsed if result.parsed is not None else parse_model_json(getattr(result, "text", None))
             payload = unwrap_completion(payload)
@@ -738,7 +899,7 @@ async def run_tool_agent(
             if (
                 isinstance(payload, dict) and payload.get("done") is False
                 and isinstance(payload.get("summary"), str)
-                and set(payload) <= {"done", "summary", "files"}
+                and set(payload) <= {"done", "summary", "files", "issue_results"}
             ):
                 return payload
             # qwen 系常把完成 JSON 包进 ```json 围栏、前后缀着解释文字，
@@ -759,6 +920,10 @@ async def run_tool_agent(
         messages.append(_assistant_message_for_calls(calls, str(getattr(result, "text", "") or "")))
         for index, call in enumerate(calls):
             arguments = call.get("arguments") or {}
+            before = (await asyncio.to_thread(progress.refresh, turn + 1)
+                      if progress and call["name"] in {"write_file", "run_command"} else None)
+            if deadline is not None and time.monotonic() >= deadline:
+                return expired
             tool_started = time.perf_counter()
             try:
                 output = await toolset.execute(call["name"], arguments)
@@ -789,11 +954,19 @@ async def run_tool_agent(
                     "error": str(output.get("error") or "") if denied else "",
                 },
             )
+            if progress:
+                await asyncio.to_thread(progress.observe, turn + 1, call["name"], arguments, output, before)
+            if deadline is not None and time.monotonic() >= deadline:
+                return expired
+            content = json.dumps(output, ensure_ascii=False) if not isinstance(output, str) else output
             messages.append(
                 {
                     "role": "tool",
                     "tool_call_id": str(call.get("id") or f"call_{index}"),
-                    "content": json.dumps(output, ensure_ascii=False) if not isinstance(output, str) else output,
+                    "content": content,
                 }
             )
-    return {"done": False, "summary": "max tool steps"}
+    stalled = {"done": False, "summary": "max tool steps"}
+    if progress:
+        stalled["progress"] = await asyncio.to_thread(progress.checkpoint, max_steps)
+    return stalled

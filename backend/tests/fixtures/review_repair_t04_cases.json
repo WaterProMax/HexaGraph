@@ -1,0 +1,329 @@
+{
+  "schema": 1,
+  "source": "Round10 report/evidence sanitized; no raw model messages",
+  "facts": {
+    "issues_total": [
+      5,
+      11,
+      9
+    ],
+    "actual_blocking": [
+      4,
+      8,
+      5
+    ],
+    "attempts": [
+      "937b9cef",
+      "d984d746",
+      "d984d746-zero-diff-zero-write"
+    ]
+  },
+  "labels": [
+    "historical_fact",
+    "scripted_preset",
+    "actual_run",
+    "unverified_inference"
+  ],
+  "cases": [
+    {
+      "round": 3,
+      "seq": 1,
+      "text": "HOST/PORT 硬编码，忽略原骨架环境变量",
+      "historical_blocking": true,
+      "contract_ref": "UNKNOWN_HOST_PORT",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "out_of_scope_or_pending",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 3,
+      "seq": 2,
+      "text": "session fixture 缓存启动时 data-dir 导致串测",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "needs_evidence",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 3,
+      "seq": 3,
+      "text": "PATCH read 非布尔值未校验",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 3,
+      "seq": 4,
+      "text": "测试缺非法操作后数据不变与非法 JSON 对象断言",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 3,
+      "seq": 5,
+      "text": "移除 /healthz 与首页数据目录展示",
+      "historical_blocking": false,
+      "contract_ref": "UNKNOWN_HEALTHZ",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "non_blocking_advice",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 1,
+      "text": "send_error 404/500 返回 HTML 且 500 不在状态码集合",
+      "historical_blocking": true,
+      "contract_ref": "C5",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 2,
+      "text": "合法 JSON 非对象触发 AttributeError→500 HTML",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 3,
+      "text": "缺失/非法 Content-Length 触发 500 HTML",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 4,
+      "text": "测试缺非法操作后数据不变断言",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 5,
+      "text": "generate_id 时间戳可能重复（实际 store 用 uuid4）",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "needs_evidence",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 6,
+      "text": "PATCH title=None 会清空书名（实际 store None 表示未提供）",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "needs_evidence",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 7,
+      "text": "session fixture 数据目录缓存导致串测（实际动态解析）",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "needs_evidence",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 8,
+      "text": "测试缺仅 read/仅 title 的独立用例",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 9,
+      "text": "单线程 HTTPServer 与并发锁优化",
+      "historical_blocking": false,
+      "contract_ref": "NF1",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "non_blocking_advice",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 10,
+      "text": "DELETE 响应体应为书籍/列表（规范描述歧义）",
+      "historical_blocking": false,
+      "contract_ref": "D3",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "out_of_scope_or_pending",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 4,
+      "seq": 11,
+      "text": "HOST 可设为非回环缺校验",
+      "historical_blocking": false,
+      "contract_ref": "NF1",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "non_blocking_advice",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 5,
+      "seq": 1,
+      "text": "合法非对象 JSON 仍返回 500 HTML",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 5,
+      "seq": 2,
+      "text": "缺失/非法 Content-Length 仍返回 500 HTML",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 5,
+      "seq": 3,
+      "text": "仍缺非法操作后数据不变断言",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 5,
+      "seq": 4,
+      "text": "仍缺合法仅 read/仅 title 用例",
+      "historical_blocking": true,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 5,
+      "seq": 5,
+      "text": "错误响应仍用 send_error HTML/500",
+      "historical_blocking": true,
+      "contract_ref": "C5",
+      "scripted_evidence_valid": true,
+      "scripted_has_authorized_check": true,
+      "expected_true_defect": true,
+      "expected_disposition": "trusted_semantic_defect",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 5,
+      "seq": 6,
+      "text": "session fixture 缓存数据目录前提不成立",
+      "historical_blocking": false,
+      "contract_ref": "F9",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "needs_evidence",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 5,
+      "seq": 7,
+      "text": "DELETE 精确响应体歧义",
+      "historical_blocking": false,
+      "contract_ref": "D3",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "out_of_scope_or_pending",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 5,
+      "seq": 8,
+      "text": "首页 data-dir 展示/转义建议",
+      "historical_blocking": false,
+      "contract_ref": "NF2",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "non_blocking_advice",
+      "label": "historical_fact_and_scripted_preset"
+    },
+    {
+      "round": 5,
+      "seq": 9,
+      "text": "并发实现优化",
+      "historical_blocking": false,
+      "contract_ref": "NF1",
+      "scripted_evidence_valid": false,
+      "scripted_has_authorized_check": false,
+      "expected_true_defect": false,
+      "expected_disposition": "non_blocking_advice",
+      "label": "historical_fact_and_scripted_preset"
+    }
+  ]
+}

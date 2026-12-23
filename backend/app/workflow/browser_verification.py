@@ -144,6 +144,7 @@ def archive_round(
     spec_hash: str,
     plan_version: int,
     candidate_digest: str,
+    candidate_digest_version: str = "",
     suite_source: Path,
     suite_digest: str,
     verifier_digest: str,
@@ -177,6 +178,7 @@ def archive_round(
         "spec_hash": spec_hash,
         "plan_version": plan_version,
         "candidate_digest": candidate_digest,
+        "candidate_digest_version": candidate_digest_version,
         "suite_digest": suite_digest,
         "verifier_digest": verifier_digest,
         "phases": archived_phases,
@@ -223,6 +225,15 @@ def read_round(round_dir: Path) -> dict[str, Any]:
         if actual.get(name) != digest:
             raise BrowserEvidenceError(f"验收归档文件摘要不一致: {name}")
     evidence = manifest.get("evidence") or {}
+    evidence_path = round_dir / "evidence.json"
+    if not evidence_path.is_file():
+        raise BrowserEvidenceError("验收归档缺少 evidence.json")
+    try:
+        evidence_file = json.loads(evidence_path.read_text("utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BrowserEvidenceError(f"验收归档证据无法读取: {exc}") from exc
+    if evidence_file != evidence:
+        raise BrowserEvidenceError("验收归档证据与清单不一致")
     suite_copy = round_dir / "suite.json"
     if sha256_file(suite_copy) != evidence.get("suite_digest"):
         raise BrowserEvidenceError("验收套件摘要不一致")

@@ -75,6 +75,77 @@ def approved_plan_path(run: Any, source: dict, *, code: str | None = None, uncha
     return None
 
 
+def approved_task_baseline_transition(
+    run: Any, source: dict, *, code: str, write_set: list[str],
+) -> dict | None:
+    """Prove an old trusted baseline belongs to this card and an adopted PLAN chain.
+
+    The persisted snapshot stays untouched; only its approved binding may move.
+    The source write_set must match the card approved in the old PLAN so a
+    tampered manifest cannot acquire wider scope during a legitimate revision.
+    """
+    from app.execution.scope_paths import normalize_scope_path
+
+    current = dict(run_approved_baseline_hashes(run))
+    if not source or source == current:
+        return None
+    path = approved_plan_path(run, source, code=code)
+    if not path:
+        return None
+    new_plan = _plan(run, str(current.get("PLAN") or ""))
+    if not new_plan:
+        return None
+    new_card = next((card for card in new_plan.get("tasks", []) if card.get("code") == code), None)
+    old_card = None
+    old_plan = _plan(run, str(source.get("PLAN") or ""))
+    if old_plan:
+        old_card = next((card for card in old_plan.get("tasks", []) if card.get("code") == code), None)
+    else:
+        # Older snapshots keep only the candidate's resulting plan and its
+        # reported field diff. Rewind the first transition's recorded before
+        # values to recover the card that was trusted at the source baseline.
+        first = path[0]
+        post = (first.get("documents") or {}).get("plan") or {}
+        post_card = next(
+            (card for card in post.get("tasks", []) if card.get("code") == code), None,
+        )
+        changes = first.get("task_revision_changes") or first.get("dependency_changes") or []
+        change = next((item for item in changes if item.get("task_code") == code), None)
+        if post_card is not None and change is None:
+            old_card = post_card
+        elif post_card is not None and change is not None:
+            candidate_card = dict(post_card)
+            fields = change.get("field_changes")
+            if isinstance(fields, list):
+                for item in fields:
+                    field = item.get("field")
+                    if not isinstance(field, str) or field == "new_task":
+                        continue
+                    if item.get("before") is None:
+                        candidate_card.pop(field, None)
+                    else:
+                        candidate_card[field] = item["before"]
+                old_card = candidate_card
+            elif "before" in change and "after" in change and "depends_on" in post_card:
+                candidate_card["depends_on"] = change["before"]
+                old_card = candidate_card
+    if not old_card or not new_card:
+        return None
+    try:
+        normalized = [normalize_scope_path(item) for item in write_set]
+        expected = [normalize_scope_path(item) for item in (old_card.get("write_set") or [])]
+    except ValueError:
+        return None
+    if normalized != expected:
+        return None
+    return {
+        "path": path,
+        "candidate_ids": [str(item.get("candidate_id") or "") for item in path],
+        "old_card": old_card,
+        "new_card": new_card,
+    }
+
+
 def verify_preserved_completion(run: Any, task: dict, *, expected_repo: Any):
     """Preserve an accepted result only if its contracts and Git inputs match."""
     from app.workflow.completion import VerificationReport, _normalize_path, verify_task_completion

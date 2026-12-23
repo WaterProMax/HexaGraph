@@ -5,7 +5,11 @@ from types import SimpleNamespace
 import pytest
 
 from app.execution.baseline import hash_artifact
-from app.workflow.plan_lineage import approved_plan_path, verify_preserved_completion
+from app.workflow.plan_lineage import (
+    approved_plan_path,
+    approved_task_baseline_transition,
+    verify_preserved_completion,
+)
 from tests.p1_support import make_card
 from tests.unit.test_reconciliation_persistence import _seed_merged_accept
 
@@ -62,6 +66,41 @@ def test_no_proof_for_unapproved_broken_or_unrelated_history(failure):
     else:
         run.tasks["TARGET"]["card"]["description"] = "unapproved task card"
     assert approved_plan_path(run, source, code="TARGET") is None
+
+
+def test_baseline_transition_requires_adopted_plan_chain_and_matching_source_card():
+    run, source, _plans = lineage()
+    old_card = run.artifacts["plan_1.0"]["tasks"][0]
+    transition = approved_task_baseline_transition(
+        run, source, code="TARGET", write_set=list(old_card["write_set"]),
+    )
+    assert [item["candidate_id"] for item in transition["path"]] == ["FIRST", "SECOND"]
+    assert transition["old_card"] == old_card
+    assert transition["new_card"] == run.tasks["TARGET"]["card"]
+    assert approved_task_baseline_transition(
+        run, source, code="TARGET", write_set=["tests", "tests/extra.py"],
+    ) is None
+    assert approved_task_baseline_transition(
+        run, dict(run.approved_baseline_hashes), code="TARGET",
+        write_set=list(old_card["write_set"]),
+    ) is None
+
+
+@pytest.mark.parametrize("failure", ["pending", "broken_parent", "changed_design", "task_changed"])
+def test_baseline_transition_rejects_unapproved_or_other_baseline_history(failure):
+    run, source, _plans = lineage()
+    old_card = run.artifacts["plan_1.0"]["tasks"][0]
+    if failure == "pending":
+        run.artifacts["workflow_candidates"]["FIRST"]["status"] = "pending"
+    elif failure == "broken_parent":
+        run.artifacts["workflow_candidates"]["FIRST"]["parent_approved_baseline_hashes"]["PLAN"] = "f" * 64
+    elif failure == "changed_design":
+        run.approved_baseline_hashes["DESIGN"] = "changed design"
+    else:
+        run.tasks["TARGET"]["card"]["description"] = "unapproved card"
+    assert approved_task_baseline_transition(
+        run, source, code="TARGET", write_set=list(old_card["write_set"]),
+    ) is None
 
 
 @pytest.mark.parametrize("phase", ["executing_tasks", "preparing_environment", "assigning_bots", "freezing_bot_pins"])
