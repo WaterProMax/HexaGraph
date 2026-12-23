@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
+declare const process: { env: Record<string, string | undefined> };
+
 /**
  * Task/role memory on the REAL workstation page (ProjectWorkstationPage ->
  * RunMonitorPanel -> TaskRoleMemoryPanel) against the real offline backend.
@@ -16,8 +18,10 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
  * fakes a memory response).
  */
 
-const API = "http://127.0.0.1:8766/api";
-const FRONTEND = "http://127.0.0.1:5174";
+const API_PORT = process.env.TEST3_E2E_API_PORT || "8766";
+const WEB_PORT = process.env.TEST3_E2E_WEB_PORT || "5174";
+const API = `http://127.0.0.1:${API_PORT}/api`;
+const FRONTEND = `http://127.0.0.1:${WEB_PORT}`;
 const GATE = `${API}/e2e/discussion-gate`;
 const SEED = `${API}/e2e/seed-workstation-run`;
 const IDEA = "做一个能按楼层查看自习室剩余座位并允许到场学生上报的小程序。";
@@ -38,12 +42,9 @@ const botHeaders = (botId: string) => ({ "X-Bot-Id": botId });
 async function requireDiscussionSuite(request: APIRequestContext): Promise<boolean> {
   const health = await request.get(`${API}/health`).catch(() => null);
   const frontend = await request.get(FRONTEND).catch(() => null);
-  const ready = Boolean(health?.ok() && frontend?.ok());
-  test.skip(
-    !ready,
-    "run with playwright.discussion.config.ts (scripted backend 8766 + vite 5174)",
-  );
-  return ready;
+  expect(health?.ok(), `discussion backend not ready at ${API}/health`).toBeTruthy();
+  expect(frontend?.ok(), `discussion frontend not ready at ${FRONTEND}`).toBeTruthy();
+  return true;
 }
 
 /** The gate is not needed here, but a crashed sibling must not leave it holding. */

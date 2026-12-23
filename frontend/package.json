@@ -9,10 +9,15 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:all": "node scripts/run-e2e-all.mjs",
+    "test:e2e:automation": "playwright test --config playwright.automation.config.ts",
     "test:e2e:discussion": "playwright test --config playwright.discussion.config.ts",
     "test:e2e:integration": "playwright test --config playwright.integration.config.ts",
-    "test:e2e:types": "tsc -p e2e/tsconfig.json",
-    "test:e2e:rework": "playwright test --config playwright.rework.config.ts"
+    "test:e2e:restart": "playwright test --config playwright.restart.config.ts",
+    "test:e2e:phase51": "playwright test --config playwright.phase51.config.ts",
+    "test:e2e:real": "playwright test --config playwright.real.config.ts",
+    "test:e2e:rework": "playwright test --config playwright.rework.config.ts",
+    "test:e2e:types": "tsc -p e2e/tsconfig.json"
   },
   "dependencies": {
     "@ant-design/icons": "^5.5.2",

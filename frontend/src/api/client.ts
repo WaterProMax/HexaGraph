@@ -221,9 +221,9 @@ export const api = {
   control: (taskId: string, action: string, expected_revision: number, reason: string, payload: object = {}) =>
     req(`/tasks/${taskId}/${action}`, { method: "POST", body: JSON.stringify({ expected_revision, reason, payload }) }),
   schedule: (id: string) => req(`/runs/${id}/schedule`, { method: "POST" }),
-  productVerification: (runId: string) =>
-    req(`/runs/${encodeURIComponent(runId)}/product-verification`),
-  verifyProduct: (runId: string, body: { suite_path?: string; spec_hash?: string; output_root?: string; confirm_browser_verification: boolean }) =>
+  productVerification: (runId: string, signal?: AbortSignal): Promise<import("./types").ProductVerificationView> =>
+    req(`/runs/${encodeURIComponent(runId)}/product-verification`, { signal }),
+  verifyProduct: (runId: string, body: import("./types").ProductVerificationStart): Promise<import("./types").ProductVerificationView> =>
     req(`/runs/${encodeURIComponent(runId)}/product-verification`, { method: "POST", body: JSON.stringify(body) }),
   startAutomation: (id: string, body: {
     gate_id: string; plan_hash: string; expected_revision: number; confirm_local_execution: boolean;
@@ -548,6 +548,24 @@ export const api = {
       headers: { "X-Actor": actor },
       body: JSON.stringify(body),
     }),
+  approveSingleTaskAuthorization: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/single-task-authorizations`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  startSingleTaskExecution: (problemId: string, body: { expected_revision: number; authorization_id: string }, actor: string, idempotencyKey: string) =>
+    req(`/problems/${problemId}/single-task-executions`, {
+      method: "POST",
+      headers: { "X-Actor": actor, "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ ...body, idempotency_key: idempotencyKey }),
+    }),
+  revokeSingleTaskAuthorization: (problemId: string, authorizationId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/single-task-authorizations/${encodeURIComponent(authorizationId)}/revoke`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
   reconcileRework: (problemId: string, body: unknown, actor: string) =>
     req(`/problems/${problemId}/reconcile`, {
       method: "POST",
@@ -562,6 +580,18 @@ export const api = {
     }),
   verifyRework: (problemId: string, body: unknown, actor: string) =>
     req(`/problems/${problemId}/verifications`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  requestIndependentVerification: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/independent-verification`, {
+      method: "POST",
+      headers: { "X-Actor": actor },
+      body: JSON.stringify(body),
+    }),
+  authorizeReverify: (problemId: string, body: unknown, actor: string) =>
+    req(`/problems/${problemId}/reverify-authorization`, {
       method: "POST",
       headers: { "X-Actor": actor },
       body: JSON.stringify(body),

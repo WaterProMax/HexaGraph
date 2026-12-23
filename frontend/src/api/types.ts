@@ -33,6 +33,108 @@ export type LocalRunConfirmation = {
   confirm_local_execution: boolean; config_hash: string; source_hash: string; reanalyze?: boolean;
 };
 
+export type ProductVerificationCheckKey =
+  | "build" | "start" | "probe" | "business" | "persistence" | "evidence" | "cleanup";
+export type ProductVerificationCheckState =
+  | "passed" | "failed" | "unrun" | "unrun_pending" | "running"
+  | "unverified" | "stale" | "read_failure";
+export type ProductVerificationChecks =
+  Partial<Record<ProductVerificationCheckKey, ProductVerificationCheckState>>;
+export type ProductVerificationSuiteBinding = {
+  source: "run" | "env" | "none" | string;
+  display_name: string | null;
+  available: boolean;
+  availability: "available" | "missing" | "permission_denied" | "invalid" | "none" | string;
+  error?: string | null;
+};
+export type ProductVerificationSignoffHistorical = {
+  exists?: boolean;
+  status?: string | null;
+  pass?: boolean | null;
+  label?: string | null;
+  source?: "automation" | "manual" | string | null;
+  automatic?: boolean;
+  actor?: string | null;
+  gate_id?: string | null;
+  resolved_at?: string | null;
+  bound?: boolean;
+  linked?: boolean;
+  basis?: string | null;
+};
+export type ProductVerificationSignoff = {
+  state: "signed" | "pending" | "rejected" | "overridden" | "unsigned" | "unverified";
+  label: string;
+  summary?: string | null;
+  next_step?: string | null;
+  scope_note?: string | null;
+  binding_basis?: string | null;
+  historical?: ProductVerificationSignoffHistorical | null;
+  gate_id?: string | null;
+  gate_status?: string | null;
+  actor?: string | null;
+  source?: "automation" | "manual" | string | null;
+  automatic?: boolean;
+  linked?: boolean;
+  current?: { plan_version?: number; spec_hash?: string };
+  bound?: { plan_version?: number; spec_hash?: string } | null;
+  pass?: boolean | null;
+  reason?: string | null;
+};
+export type ProductVerificationHistoryItem = {
+  run_id?: string;
+  round: string;
+  recorded_at?: string;
+  status?: string;
+  checks?: ProductVerificationChecks;
+  errors?: string[];
+  plan_version?: number;
+  spec_hash?: string;
+  candidate_digest?: string;
+  suite_digest?: string;
+  suite_display_name?: string | null;
+  round_dir?: string | null;
+  evidence_passed?: boolean;
+  source?: string;
+};
+export type ProductVerificationHistoryState = {
+  status: "empty" | "available" | "unavailable" | string;
+  reason?: string | null;
+};
+export type ProductVerificationView = {
+  run_id?: string;
+  status?: "passed" | "failed" | "unverified" | "unrun" | string;
+  reason?: string;
+  checks?: ProductVerificationChecks;
+  errors?: string[];
+  round_dir?: string;
+  spec_hash?: string;
+  plan_version?: number;
+  candidate_digest?: string;
+  suite_digest?: string;
+  suite_source?: "run" | "env" | "none" | string | null;
+  suite_display_name?: string | null;
+  generated_at?: string;
+  freshness?: "current" | "stale" | "unknown" | string;
+  freshness_reason?: string | null;
+  freshness_next_step?: string | null;
+  current?: {
+    plan_version?: number;
+    spec_hash?: string;
+    candidate_digest?: string;
+    suite_digest?: string;
+    suite_source?: string | null;
+    suite_display_name?: string | null;
+  };
+  signoff?: ProductVerificationSignoff;
+  suite_binding?: ProductVerificationSuiteBinding;
+  history?: ProductVerificationHistoryItem[];
+  history_state?: ProductVerificationHistoryState;
+};
+export type ProductVerificationStart = {
+  suite_path?: string; spec_hash?: string; output_root?: string;
+  confirm_browser_verification: boolean;
+};
+
 export type ProjectReview = { revision: string; head: string; branch: string; files: string[]; diff: string };
 export type ProjectRepository = {
   changes?: { count: number; head: string };
@@ -888,6 +990,7 @@ export type ReworkProblem = {
   latest_decision_id?: string;
   latest_execution_id?: string;
   route_plan?: ReworkRoutePlan | null;
+  pending_findings?: ReworkPendingFinding[];
   created_at: string;
   updated_at: string;
 };
@@ -934,6 +1037,30 @@ export type ReworkDiagnosis = {
   created_at: string;
 };
 
+export type ReworkFindingAdjudication = {
+  finding_id: string;
+  action: "accept_risk" | "dismiss" | "supply_evidence" | "request_contract_change" | "retry";
+  reason: string;
+  evidence_items?: Array<Record<string, unknown>>;
+};
+
+export type ReworkPendingFinding = {
+  finding_id: string;
+  status: string;
+  disposition?: string;
+  verification_status?: string;
+  blocking?: boolean;
+  kind?: string;
+  text?: string;
+  contract_ref?: string;
+  relative_path?: string;
+  location?: string;
+  expected?: string;
+  actual?: string;
+  evidence_items?: Array<Record<string, unknown>>;
+  evidence_refs?: string[];
+};
+
 export type ReworkDecision = {
   decision_id: string;
   problem_id: string;
@@ -947,6 +1074,7 @@ export type ReworkDecision = {
   approvals: string[];
   candidate_id: string;
   revision: number;
+  finding_adjudications?: ReworkFindingAdjudication[];
   created_at: string;
 };
 
@@ -997,12 +1125,73 @@ export type ReworkBlocker = {
   created_at: string;
 };
 
+export type ReverifyAuthorizationScope = {
+  problem_id: string;
+  run_id: string;
+  project_id: string;
+  problem_revision: number;
+  run_revision: number;
+  problem_state: ReworkProblemState;
+  latest_execution_id: string;
+  plan_hash: string;
+  baseline_hashes: Record<string, string>;
+  task_codes: string[];
+  check_ids: string[];
+  profile: string;
+  budget_limit: number;
+  budget_used: number;
+  budget_total: number;
+};
+
+export type ReverifyAuthorizationResponse = {
+  authorization: {
+    authorization_id: string;
+    status: string;
+    result?: string;
+    expires_at: number;
+  };
+  scope: ReverifyAuthorizationScope;
+  results: unknown[];
+  detail: ReworkDetailResponse;
+  requires_authorization: boolean;
+};
+
 export type ReworkListResponse = {
   run_id: string;
   items: ReworkProblem[];
   counts: Record<string, number>;
   blockers: ReworkBlocker[];
   projection_pending: boolean;
+};
+
+export type SingleTaskAuthorizationBudget = {
+  base_limit: number;
+  approved_extra: number;
+  policy_limit: number;
+  authorization_limit: number | null;
+  effective_limit: number;
+  used: number;
+  remaining: number;
+};
+
+export type SingleTaskAuthorization = {
+  authorization_id: string;
+  status: string;
+  operator: string;
+  problem_id: string;
+  task_code: string;
+  purpose: string;
+  decision_id: string;
+  task_budget_limit: number;
+  approval_effective_limit?: number;
+  approval_remaining?: number;
+  budget?: SingleTaskAuthorizationBudget | null;
+  created_at: number;
+  expires_at: number;
+  execution_id?: string;
+  outcome?: string;
+  error?: string;
+  reason?: string;
 };
 
 export type ReworkDetailResponse = {
@@ -1012,6 +1201,29 @@ export type ReworkDetailResponse = {
   executions: ReworkExecution[];
   verifications: ReworkVerification[];
   blockers: ReworkBlocker[];
+  single_task_authorizations?: SingleTaskAuthorization[];
+};
+
+export type RevisionTaskCard = {
+  code: string;
+  title: string;
+  description: string;
+  write_set: string[];
+  acceptance: { cmd: string[]; pass_criteria?: string; from_criterion?: string }[];
+  [key: string]: unknown;
+};
+
+export type ReworkRevisionOptions = {
+  cards: Record<string, { expected_card_hash: string; card: RevisionTaskCard; missing_paths?: string[] }>;
+  pending_gap_candidates: {
+    task_code: string;
+    title: string;
+    expected_card_hash: string;
+    description: string;
+    write_set: string[];
+    acceptance: RevisionTaskCard["acceptance"];
+    missing_paths: string[];
+  }[];
 };
 
 export type ReworkPreviewResponse = {
@@ -1024,6 +1236,7 @@ export type ReworkPreviewResponse = {
   generation_request?: { request_id: string; status: "waiting" | "running" | "succeeded" | "failed"; message: string; candidate_id?: string } | null;
   plan_changes?: { task_code: string; title: string; before: string[]; after: string[]; added: string[]; removed: string[]; reason: string; field_changes?: { field: string; before: unknown; after: unknown }[] }[];
   candidate?: { candidate_id: string; status: string; gate_id: string | null; gate_status: string | null; run_revision: number; carryable_credits?: Record<string, number> } | null;
+  revision_options?: ReworkRevisionOptions | null;
 };
 
 export type ReworkFeedbackEdgeData = {

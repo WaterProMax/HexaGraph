@@ -15,7 +15,13 @@ const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 
 export default defineConfig({
   ...config,
-  testIgnore: [],
+  // The discussion specs need the separate discussion fixture on 8766/5174
+  // and run under playwright.discussion.config.ts.
+  testIgnore: [
+    '**/integration/discussion-flow.pw.ts',
+    '**/integration/discussion-human-intervention.pw.ts',
+    '**/integration/role-memory-workstation.pw.ts',
+  ],
   testMatch: '**/integration/*.pw.ts',
   timeout: 60000,
   outputDir: 'test-results/integration',
@@ -23,7 +29,7 @@ export default defineConfig({
   use: { ...config.use, baseURL: WEB_ORIGIN },
   webServer: [
     {
-      command: `python e2e/scripted-server.py`,
+      command: `uv run --project ../backend python e2e/scripted-server.py`,
       url: `${API_ORIGIN}/api/health`,
       reuseExistingServer: false,
       timeout: 60000,

@@ -1687,6 +1687,81 @@ describe("Workstation rework run-scoped selection", () => {
     expect(api.decideRework).not.toHaveBeenCalled();
   });
 
+  it("corrects a wrong local proposal in the normal page, explicitly selects a pending gap and shows both changes before approval", async () => {
+    const preview = localRevisionFixture("重排提案");
+    const noCandidate = {
+      ...preview,
+      candidate: null,
+      plan_changes: [{
+        ...preview.plan_changes[0],
+        field_changes: [
+          { field: "description", before: "原始说明", after: "错误提案说明" },
+          { field: "write_set", before: ["src/a.js"], after: ["src/a.js"] },
+        ],
+      }],
+      revision_options: {
+        cards: {
+          "T-01": {
+            expected_card_hash: "a".repeat(64),
+            card: { code: "T-01", title: "业务任务", description: "原始说明", write_set: ["src/a.js"],
+              acceptance: [{ cmd: ["node", "--check", "src/a.js"] }] },
+            missing_paths: ["tests/a.test.js"],
+          },
+          "T-05": {
+            expected_card_hash: "b".repeat(64),
+            card: { code: "T-05", title: "页面任务", description: "原始页面说明", write_set: ["src/page.js"],
+              acceptance: [{ cmd: ["node", "--check", "src/page.js"] }] },
+            missing_paths: ["tests/page.test.js"],
+          },
+        },
+        pending_gap_candidates: [{
+          task_code: "T-05", title: "页面任务", expected_card_hash: "b".repeat(64),
+          description: "原始页面说明", write_set: ["src/page.js"],
+          acceptance: [{ cmd: ["node", "--check", "src/page.js"] }], missing_paths: ["tests/page.test.js"],
+        }],
+      },
+    };
+    api.reworkPreview.mockResolvedValue(noCandidate);
+    api.decideRework.mockImplementation(async () => {
+      api.reworkPreview.mockResolvedValue({
+        ...preview,
+        plan_changes: [
+          preview.plan_changes[0],
+          { task_code: "T-05", title: "页面任务", before: [], after: [], added: [], removed: [], reason: "补齐页面测试",
+            field_changes: [{ field: "description", before: "原始页面说明", after: "页面说明补充" },
+              { field: "write_set", before: ["src/page.js"], after: ["src/page.js", "tests/page.test.js"] }] },
+        ],
+        candidate: { candidate_id: "C-new", status: "pending", gate_id: "G-new", gate_status: "pending", run_revision: 2 },
+      });
+      return {};
+    });
+    renderWorkstation();
+    fireEvent.click(await screen.findByRole("button", { name: "查看局部修订" }, { timeout: 5000 }));
+    const dialog = screen.getByRole("dialog", { name: "局部修订审查" });
+    expect(await within(dialog).findByTestId("task-revision-editor", {}, { timeout: 5000 })).toBeTruthy();
+    fireEvent.click(within(dialog).getByTestId("revision-gap-paths-T-01").querySelector("button")!);
+    fireEvent.change(within(dialog).getByTestId("revision-description-T-01"), { target: { value: "保留原契约并创建 tests/a.test.js" } });
+    expect(within(dialog).queryByTestId("revision-description-T-05")).toBeNull();
+    fireEvent.click(within(dialog).getByTestId("select-gap-T-05"));
+    fireEvent.change(within(dialog).getByTestId("revision-description-T-05"), { target: { value: "页面说明补充并创建 tests/page.test.js" } });
+    fireEvent.click(within(dialog).getByTestId("submit-task-revision-editor"));
+    await waitFor(() => expect(api.decideRework).toHaveBeenCalledWith("P-local", expect.objectContaining({
+      decision: "approve", expected_revision: 1, selected_gap_tasks: ["T-05"],
+      task_revision_patches: [
+        expect.objectContaining({ task_code: "T-01", expected_card_hash: "a".repeat(64),
+          description: "保留原契约并创建 tests/a.test.js", write_set: ["src/a.js", "tests/a.test.js"] }),
+        expect.objectContaining({ task_code: "T-05", expected_card_hash: "b".repeat(64),
+          description: "页面说明补充并创建 tests/page.test.js", write_set: ["src/page.js", "tests/page.test.js"] }),
+      ],
+    }), "owner"));
+    const patches = api.decideRework.mock.calls[0][1].task_revision_patches;
+    expect(patches.every((patch: any) => !("acceptance" in patch))).toBe(true);
+    expect(await within(dialog).findByText("局部任务修订：2 个任务需确认修改", {}, { timeout: 5000 })).toBeTruthy();
+    expect(within(dialog).getByText(/涉及任务：T-01、T-05/)).toBeTruthy();
+    expect(within(dialog).queryByTestId("task-revision-editor")).toBeNull();
+    expect(within(dialog).getByTestId("approve-rework-plan")).toBeTruthy();
+  });
+
   it("shows an approval rejection next to the action and never claims success", async () => {
     localRevisionFixture();
     api.resolveGate.mockRejectedValue(new Error("版本冲突，请刷新"));

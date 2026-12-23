@@ -1,12 +1,13 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 /**
- * V4 → v1.36: the classroom main path on `/projects/:id` with split tabs.
+ * The classroom main path: project page → “开发任务” → run workbench tabs.
  *
- *   详情（规格 + 约束）| 任务图 | 任务派发 | 执行监控（样式切换）| 活动（完整事件时间线）
+ *   规格 | 流程图 | 任务 | 派发 | 执行（监控 + 观测样式 + 时间线）
  *
  * The retired one-screen demo grid now lives only in the read-only static
- * project; the live project page always uses the split tabs.
+ * project; the live project page routes work to the run workstation, and
+ * “回到项目讨论” returns to the project discussion.
  *
  * Fixture: e2e/scripted-server.py only (scripted provider, study-room queue,
  * temporary data dir, test-only local execution policy). `execution_safety_ready`
@@ -20,6 +21,11 @@ const API_PORT = process.env.TEST3_E2E_API_PORT || "8765";
 const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 const IDEA = "做一个帮同学在期末周找到有空位自习室的小程序。";
+
+test.beforeEach(async ({ request }) => {
+  const reset = await request.post("/api/e2e/reset-scripted");
+  expect(reset.ok()).toBeTruthy();
+});
 
 type Gate = { id: string; kind: string; status: string };
 
@@ -118,7 +124,13 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
   await expect(page.getByTestId("demo-workbench")).toHaveCount(0);
   await expect(page.getByTestId("layout-mode-switch")).toHaveCount(0);
 
-  // 2. Full approved SPEC is on the details tab (scripted path: artifact fallback, all features).
+  // The selected task's persisted constraints live on the task tab.
+  await expect(page.getByTestId("input-constraints")).toContainText("coder");
+  await expect(page.getByTestId("input-constraints")).toContainText("src/seats.py");
+
+  // 2. Full approved SPEC is on the spec tab (scripted path: artifact fallback, all features).
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "规格", exact: true }).click();
+  await expect(page.getByTestId("spec-tab")).toBeVisible();
   const specPanel = page.getByTestId("approved-spec-panel");
   await expect(specPanel).toBeVisible({ timeout: 30000 });
   await expect(specPanel.getByTestId("approved-spec-artifact")).toBeVisible({ timeout: 30000 });
@@ -126,10 +138,7 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
   await expect(specPanel).toContainText("按楼层查看剩余座位");
   await expect(specPanel).toContainText("上报剩余座位");
   await expect(specPanel).toContainText("收藏教室");
-  await expect(page.getByTestId("context-spec")).toContainText("已批准规格");
-  // The selected task's constraints share the details tab.
-  await expect(page.getByTestId("input-constraints")).toContainText("coder");
-  await expect(page.getByTestId("input-constraints")).toContainText("src/seats.py");
+  await expect(page.getByTestId("spec-approved")).toContainText("已批准 SPEC 工件");
 
   // 3. Graph, dispatch board, monitor and full timeline each own a tab.
   await page.getByTestId("workstation-tabs").getByRole("button", { name: "流程图", exact: true }).click();
@@ -201,9 +210,15 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
   await expect(page.getByTestId("ws-discussion")).toBeVisible({ timeout: 20000 });
   await page.getByRole("button", { name: "开发任务" }).click();
   await expect(page.getByTestId("workstation-tabs")).toBeVisible({ timeout: 30000 });
-  await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "规格", exact: true }).click();
   await expect(page.getByTestId("approved-spec-panel")).toBeVisible();
+  await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
+  // Re-entering the workbench resets the selection to the first task; selecting
+  // T-02 again through the shared task picker still drives its own constraints.
+  await expect(page.getByTestId("detail-task-code")).toHaveText("T-01");
+  await page.getByLabel("切换任务").selectOption("T-02");
   await expect(page.getByTestId("detail-task-code")).toHaveText("T-02");
+  await expect(page.getByTestId("input-constraints")).toContainText("tester");
 
   // 8. All six tabs stay available, including the evaluation and activity views.
   await expect(page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true })).toBeVisible();
@@ -213,8 +228,9 @@ test("classroom main path: split tabs for spec, graph, dispatch, monitor and tim
   await expect(page.getByTestId("timeline-events")).toBeVisible({ timeout: 20000 });
   await expect(page.getByTestId("requirement-trace-panel")).toBeVisible();
 
-  // The whole demo stayed on the project main path.
-  expect(page.url()).toContain(`/projects/${projectId}`);
-  expect(page.url()).not.toContain("/workstation/");
+  // The demo moved from the project page into its run workbench; all six
+  // views stayed on the same run and the discussion round-trip used the link.
+  expect(new URL(page.url()).pathname).toBe(`/workstation/${runId}`);
+  expect(page.url()).toContain("view=exec");
   expect(pageErrors, `page errors: ${pageErrors.join(" | ")}`).toEqual([]);
 });

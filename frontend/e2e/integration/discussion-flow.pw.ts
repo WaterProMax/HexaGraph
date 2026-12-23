@@ -1,14 +1,19 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
+declare const process: { env: Record<string, string | undefined> };
+
 /**
  * Idea → group chat → approval → reject → second session → approve.
  *
  * Real React pages and the real API client talk to the dedicated scripted backend
- * on 8766 (fixture `discussion-e2e`, temporary data dir). No API mock: the only
- * intercepted traffic is non-local, which is aborted so the case stays offline.
+ * (default 8766, fixture `discussion-e2e`, temporary data dir). No API mock: the
+ * only intercepted traffic is non-local, which is aborted so the case stays offline.
  */
 
-const API = "http://127.0.0.1:8766/api";
+const API_PORT = process.env.TEST3_E2E_API_PORT || "8766";
+const WEB_PORT = process.env.TEST3_E2E_WEB_PORT || "5174";
+const API = `http://127.0.0.1:${API_PORT}/api`;
+const FRONTEND = `http://127.0.0.1:${WEB_PORT}`;
 const IDEA = "做一个能按楼层查看自习室剩余座位并允许到场学生上报的小程序。";
 const REJECT_COMMENT = "请补充座位数据的过期规则，并写进验收标准。";
 const SUPPLEMENT = "第一版以学生手动上报为准，暂不接入门禁。";
@@ -17,11 +22,12 @@ async function createBot(
   request: APIRequestContext,
   displayName: string,
   slot: "flagship" | "coder",
+  roleTemplate = slot === "flagship" ? "leader" : "pm",
 ): Promise<string> {
   const response = await request.post(`${API}/bots`, {
     data: {
       display_name: displayName,
-      role_template: slot === "flagship" ? "leader" : "pm",
+      role_template: roleTemplate,
       provider_ref: "dashscope",
       model: slot === "flagship" ? "qwen-max" : "qwen-plus",
       slot,
@@ -53,20 +59,14 @@ async function addMember(
 test("project chat: reject, supplement, approve, and inspect the Leader plan", async ({ page, request }) => {
   // 调度闭包会用真实子进程完整执行 4 个任务（编码+验收+评审+合并），需数分钟。
   test.setTimeout(900000);
-  // `playwright.integration.config.ts` also matches `integration/*.pw.ts`; that
-  // suite runs the study-room fixture on 8765, so this case must only run under
-  // `playwright.discussion.config.ts` (fixture `discussion-e2e` on 8766).
   const health = await request.get(`${API}/health`).catch(() => null);
-  const frontend = await request.get("http://127.0.0.1:5174").catch(() => null);
-  test.skip(
-    !health || !health.ok() || !frontend || !frontend.ok(),
-    "run with playwright.discussion.config.ts (backend 8766 + frontend 5174)",
-  );
-  if (!health || !health.ok() || !frontend || !frontend.ok()) return;
+  const frontend = await request.get(FRONTEND).catch(() => null);
+  expect(health?.ok(), `discussion backend not ready at ${API}/health`).toBeTruthy();
+  expect(frontend?.ok(), `discussion frontend not ready at ${FRONTEND}`).toBeTruthy();
 
   await page.route("**/*", (route) => {
     const origin = new URL(route.request().url()).origin;
-    return origin === "http://127.0.0.1:5174" ? route.continue() : route.abort();
+    return origin === FRONTEND ? route.continue() : route.abort();
   });
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -74,6 +74,9 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
 
   const leaderId = await createBot(request, `Zeng-${unique}`, "flagship");
   const memberId = await createBot(request, `Liang-${unique}`, "coder");
+  // planning_v2 requires independent product + technical reviewers on the project.
+  // Keep this Bot out of the two-person discussion and add it just before PLAN.
+  const technicalId = await createBot(request, `Wei-${unique}`, "coder", "backend");
   const projectId = await createProject(request, "自习室空位查询小程序");
   await addMember(request, projectId, leaderId, true);
   await addMember(request, projectId, memberId, false);
@@ -220,6 +223,8 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   });
   expect(prematurePlan.status()).toBe(409);
   expect((await prematurePlan.json()).error_category).toBe("design_not_approved");
+  // PLAN validation resolves the technical reviewer from current project members.
+  await addMember(request, projectId, technicalId, false);
   await designPanel.getByRole("button", { name: "批准设计基线" }).click();
   const summary = page.getByTestId("disc-spec-summary");
   await expect(summary).toBeVisible();
@@ -279,7 +284,7 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   expect(await repeated.json()).toEqual({ run_id: runId });
   const artifactResponse = await request.get(`${API}/runs/${runId}/artifacts`);
   const artifacts = await artifactResponse.json();
-  expect(artifacts.plan.tasks[1].depends_on).toEqual(["T1"]);
+  expect(artifacts.plan.tasks[1].depends_on).toEqual(["T-01"]);
   const beforeApproval = await request.get(`${API}/runs/${runId}/tasks`);
   expect(await beforeApproval.json()).toEqual([]);
   await spec.getByRole("button", { name: "关闭" }).click();
@@ -296,7 +301,7 @@ test("project chat: reject, supplement, approve, and inspect the Leader plan", a
   await designDialog.getByRole("button", { name: "关闭" }).click();
   await expect(designDialog).toHaveCount(0);
   // 工作台规格栏是需求规格 + 设计规格正文。模块图画在「流程图」，不放进规格。
-  await page.goto(`http://127.0.0.1:5174/workstation/${runId}?view=spec#design-spec`);
+  await page.goto(`${FRONTEND}/workstation/${runId}?view=spec#design-spec`);
   const designSpec = page.getByTestId("spec-design");
   await expect(designSpec).toBeVisible();
   await expect(designSpec.getByRole("heading", { name: "设计规格" })).toBeVisible();

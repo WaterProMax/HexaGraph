@@ -51,6 +51,22 @@ const plan: ReworkRoutePlan = {
 afterEach(cleanup);
 
 describe("ReworkDecisionPanel", () => {
+  it("shows pending findings and never sends adjudications by default", () => {
+    const decide = vi.fn();
+    render(<ReworkDecisionPanel problem={problem({ pending_findings: [{
+      finding_id: "fnd-1", status: "open", disposition: "trusted_semantic_defect",
+      contract_ref: "F9", relative_path: "app/server.py", expected: "400 JSON", actual: "500 HTML",
+      text: "非对象 JSON 必须返回 400 JSON",
+    }] })} plan={plan} onDecide={decide} />);
+    expect(screen.getByTestId("rework-pending-findings")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("rework-reason"), { target: { value: "核实说明" } });
+    fireEvent.click(screen.getByText("暂缓"));
+    expect(decide).toHaveBeenCalledWith("defer", "核实说明", []);
+    fireEvent.change(screen.getByTestId("adjudication-fnd-1"), { target: { value: "dismiss" } });
+    fireEvent.click(screen.getByText("暂缓"));
+    expect(decide).toHaveBeenLastCalledWith("defer", "核实说明", [{ finding_id: "fnd-1", action: "dismiss", reason: "核实说明", evidence_items: [] }]);
+  });
+
   it("explains a historical fixing state instead of showing an unexplained disabled approval", () => {
     const decide = vi.fn();
     render(<ReworkDecisionPanel problem={problem({ workflow_state: "fixing" })} plan={plan} onDecide={decide} />);

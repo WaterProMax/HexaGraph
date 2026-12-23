@@ -50,33 +50,21 @@ test("rework detail, decision and recovery are visible and authoritative", async
   expect(denied.status()).toBe(403);
 
   await page.getByTestId("rework-reason").fill("端到端同基线修复");
-  await page.getByText("批准路线").click();
+  await page.getByRole("button", { name: "批准路线", exact: true }).click();
   await expect(page.getByTestId("rework-execute")).toBeEnabled();
   await page.getByTestId("rework-execute").click();
   await expect(list).toContainText("修复中");
+  await expect(page.getByTestId("rework-verification-status")).toContainText("修复已完成，等待独立复验");
+  await expect(page.getByTestId("rework-start-verification")).toBeEnabled();
+  await page.getByTestId("rework-start-verification").click();
+  await expect(page.getByTestId("rework-verification-status")).toContainText("复验通过，已解除阻塞");
+  await expect(page.getByTestId("rework-verification-history")).toContainText("passed");
+  await expect(list).toContainText("已解决");
 
+  // The user action above submits intent only; the backend independently ran
+  // the approved check and produced the verification record.
   const detail = await request.get(`/api/problems/${problemId}`);
   const body = (await detail.json()) as any;
-  const execution = body.executions[body.executions.length - 1];
-  expect(execution.status).toBe("succeeded");
-  const attemptId = execution.attempt_ids[0];
-
-  const verified = await request.post(`/api/problems/${problemId}/verifications`, {
-    headers: { "X-Actor": "owner" },
-    data: {
-      check_id: "T-01:acceptance",
-      task_code: "T-01",
-      attempt_id: attemptId,
-      evidence_refs: ["file://e2e.log"],
-      result: "passed",
-      input_fingerprint: "e2e-input",
-      integration_sha: "e2e-sha",
-      reviewer: "independent-reviewer",
-      reviewer_kind: "independent_reviewer",
-    },
-  });
-  expect(verified.status()).toBe(201);
-
-  await page.reload();
-  await expect(page.getByTestId("rework-list")).toContainText("已解决");
+  expect(body.verifications[body.verifications.length - 1].result).toBe("passed");
+  expect(body.verifications[body.verifications.length - 1].reviewer_kind).toBe("automation");
 });

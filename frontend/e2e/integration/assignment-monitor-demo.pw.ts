@@ -20,6 +20,11 @@ const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 const IDEA = "做一个帮同学在期末周找到有空位自习室的小程序。";
 
+test.beforeEach(async ({ request }) => {
+  const reset = await request.post("/api/e2e/reset-scripted");
+  expect(reset.ok()).toBeTruthy();
+});
+
 type Gate = { id: string; kind: string; status: string };
 
 async function jsonOk(response: { ok(): boolean; status(): number; text(): Promise<string> }) {

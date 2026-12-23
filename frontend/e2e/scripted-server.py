@@ -39,6 +39,19 @@ if __name__ == '__main__':
         os.environ['TEST3_PROJECTS_DIR'] = str(Path(data) / 'projects')
         os.environ['TEST3_PROJECT_AUTO_PUSH'] = 'false'
         app = create_app(execution_policy=ExecutionPolicy(local_execution_authorized=True))
+
+        # Test-only fixture reset: every integration spec starts its own fresh
+        # scripted queue instead of inheriting the previous spec's consumed
+        # deterministic replies from the shared server process.
+        @app.post('/api/e2e/reset-scripted', include_in_schema=False)
+        async def reset_scripted():
+            from app.fixtures.study_room import scripted_full_queue
+
+            provider = app.state.workbench.gateway.provider
+            provider.queue.clear()
+            provider.queue.extend(scripted_full_queue())
+            return {'ok': True}
+
         # Port is overridable so the integration suite can avoid a local dev
         # stack that already owns the documented 8765 pair.
         port = int(os.environ.get('TEST3_E2E_API_PORT', '8765'))

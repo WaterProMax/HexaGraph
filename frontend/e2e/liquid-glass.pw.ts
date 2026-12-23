@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const STATIC_RUN = "st-09182750-4271-5e8f-8228-7db27ffb26fd";
-const SHOTS = "../docs/design/screenshots/liquid-glass-v2.1";
+const shots = () => test.info().outputPath();
 
 test("specification reading and searchable task plan", async ({ page }) => {
   test.setTimeout(90000);
@@ -17,10 +17,10 @@ test("specification reading and searchable task plan", async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/workstation/${STATIC_RUN}?view=spec`);
     await expect(page.getByTestId("approved-spec-discussion")).toBeVisible();
-    await page.screenshot({ path: `${SHOTS}/spec-${width}.png`, fullPage: true });
+    await page.screenshot({ path: `${shots()}/spec-${width}.png`, fullPage: true });
     await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
     await expect(page.getByTestId("task-plan-preview").locator(".task-plan-card")).toHaveCount(540);
-    await page.screenshot({ path: `${SHOTS}/tasks-${width}.png`, fullPage: true });
+    await page.screenshot({ path: `${shots()}/tasks-${width}.png`, fullPage: true });
     const search = page.getByRole("textbox", { name: "搜索任务计划" });
     await search.fill("SW1-01");
     await expect(page.getByTestId("task-plan-preview").locator(".task-plan-card")).toHaveCount(1);
@@ -76,7 +76,7 @@ test("design failure footer and five-member project header never overlap", async
     for (let index = 1; index < avatars.length; index++) {
       expect(avatars[index].top >= avatars[index - 1].bottom || avatars[index].left >= avatars[index - 1].right + 4).toBe(true);
     }
-    await page.screenshot({ path: `${SHOTS}/design-header-${width}.png`, fullPage: true });
+    await page.screenshot({ path: `${shots()}/design-header-${width}.png`, fullPage: true });
     await history.click();
     await expect(page.getByRole("button", { name: "返回设计规格" })).toBeVisible();
     await page.getByRole("button", { name: "返回设计规格" }).click();

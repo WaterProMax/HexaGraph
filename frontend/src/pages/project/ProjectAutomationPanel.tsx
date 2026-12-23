@@ -1,5 +1,5 @@
 import { Alert, Button, Checkbox, InputNumber, Modal } from "antd";
-import { ExportOutlined, PlayCircleOutlined, StopOutlined, WalletOutlined } from "@ant-design/icons";
+import { PlayCircleOutlined, StopOutlined, WalletOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import "./projectAutomation.css";
@@ -7,7 +7,7 @@ import { RunBudgetDialog } from "./RunBudgetDialog";
 import { NativePreview } from "./NativePreview";
 import type { LocalRunStatus } from "../../api/types";
 import { AUTOMATION_ACTIVE, type ExecutionTask } from "./automationFeedback";
-import { ProductVerificationPanel } from "./ProductVerificationPanel";
+import { ProductVerificationPanel, type ProductPreview } from "./ProductVerificationPanel";
 
 const LABELS: Record<string, string> = {
   preparing: "准备执行环境", executing: "Bot 正在执行任务", accepting: "集成验收中",
@@ -23,7 +23,7 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [services, setServices] = useState<any[]>([]);
+  const [preview, setPreview] = useState<ProductPreview>({});
   const [delivery, setDelivery] = useState<LocalRunStatus["delivery"]>();
   const [extraTokens, setExtraTokens] = useState<Record<string, number>>({});
   const [reconcileOld, setReconcileOld] = useState(false);
@@ -38,25 +38,42 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
-    setServices([]);
+    const recorded = Array.isArray(state?.services) ? state.services : [];
+    setPreview({ services: recorded, checked: false });
     setDelivery(undefined);
     if (!run?.project_id || (state?.status !== "completed" && !(run?.status === "done" && state?.phase === "starting_application"))) return;
     async function poll() {
       try {
-        const current = await api.projectLocalRun(run.project_id);
+        const current: LocalRunStatus = await api.projectLocalRun(run.project_id);
         if (current.delivery) {
-          if (!cancelled) setDelivery(current.delivery);
+          if (!cancelled) {
+            setDelivery(current.delivery);
+            setPreview({ checked: true, status: "external_preview", services: [], reason: "" });
+          }
           return;
         }
-        if (!cancelled) setServices(current.status === "running" ? current.services : []);
-      } catch {
-        if (!cancelled) setServices([]);
+        if (!cancelled) {
+          setPreview({
+            checked: true, status: current.status,
+            services: current.status === "running" ? (current.services || []) : [],
+            error: current.error, reason: current.reason,
+          });
+        }
+      } catch (reason) {
+        if (!cancelled) setPreview({
+          checked: true, status: "failed", services: [],
+          error: reason instanceof Error ? reason.message : "读取预览运行状态失败",
+        });
       }
       if (!cancelled) timer = setTimeout(() => void poll(), 2500);
     }
     void poll();
     return () => { cancelled = true; clearTimeout(timer); };
   }, [run?.id, run?.project_id, run?.status, state?.phase, state?.status]);
+  const recordedServices = Array.isArray(state?.services) ? state.services : [];
+  const effectivePreview: ProductPreview = preview.checked
+    ? preview
+    : { status: recordedServices.some((service: any) => service.status === "running") ? "running" : undefined, services: recordedServices, checked: false };
   const pending = state && AUTOMATION_ACTIVE.has(state.status);
   const currentTasks = tasks.filter(task => ["running", "verifying"].includes(task.state));
   const localRevisionTasks = [...new Set((run?.gates || []).filter((item: any) => item.status === "pending" && item.payload?.local_revision_required)
@@ -147,7 +164,7 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
   }
 
   return <section className="notice project-automation" data-testid="project-automation" aria-label="项目自动执行">
-    {run?.id && <ProductVerificationPanel runId={run.id} />}
+    {run?.id && <ProductVerificationPanel runId={run.id} run={run} preview={effectivePreview} tasks={tasks} />}
     {state && delivery && <NativePreview delivery={delivery} projectId={run.project_id} />}
     {state && !delivery && <div role="status">
       <strong>{deliveryApproved ? "局部返工已批准" : launchBlocked ? "应用启动受阻" : resumeAcceptance ? "开发任务已完成，最终验收受阻" : LABELS[state.status] || state.status}</strong>
@@ -161,10 +178,6 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
         : "执行已停止。点击“恢复执行”，核实中断范围后继续；已完成任务、代码和累计消耗保留。"}</p>}
       {canStart && !resumeAcceptance && !launchBlocked && !state.error && !budgetExhausted && gate?.payload?.candidate_id && gate.status === "approved" && <Alert type="success" showIcon
         message="修订计划已批准，可以恢复执行" description="点击下方“恢复执行”，核对范围后提交。" />}
-      {(run.project_id ? services : state.services || []).filter((service: any) => service.status === "running" && /^http:\/\/127\.0\.0\.1:\d+$/.test(service.url))
-        .map((service: any) => <a key={service.name} href={service.url} target="_blank" rel="noreferrer">
-          <ExportOutlined /> 打开 {service.name}
-        </a>)}
     </div>}
     {(waitingForNewConfirmation || localRevisionTasks.length > 0) && <div role="status" className="automation-revision-wait" data-testid="automation-revision-wait">
       <strong>{waitingForNewConfirmation ? "新计划等待当前执行会话结束后确认" : "存在待处理的局部修订"}</strong>

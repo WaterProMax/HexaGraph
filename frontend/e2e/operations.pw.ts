@@ -1,14 +1,14 @@
 import { test, expect } from './mock-api';
 
 test('creates a project and starts the entered idea', async ({ page, apiMock }) => {
-  await page.goto('/workstation');
+  await page.goto('/workstation/new');
   await page.getByRole('textbox', { name: '项目名称', exact: true }).fill('自动化离线项目');
   await page.getByRole('textbox', { name: '产品想法', exact: true }).fill('查询自习室空位');
   await page.getByRole('button', { name: /^启动/ }).click();
   await expect(page).toHaveURL(`/workstation/${apiMock.run.id}`);
   await expect(page.getByRole('button', { name: '批准并推进' })).toBeVisible();
   expect(apiMock.writes).toEqual([
-    { path: '/projects', body: { name: '自动化离线项目' } },
+    { path: '/projects', body: { name: '自动化离线项目', storage_directory: '/tmp/hexagraph-projects' } },
     { path: '/projects/offline-project-001/runs', body: { idea: '查询自习室空位' } },
   ]);
 });
@@ -19,7 +19,7 @@ test('approves the pending gate with the entered reason', async ({ page, apiMock
   await page.getByRole('textbox', { name: '裁决理由' }).fill('已核对需求');
   await page.getByRole('button', { name: '批准并推进' }).click();
   await expect(page.getByRole('button', { name: '批准并推进' })).toHaveCount(0);
-  await expect(page.locator('.topbar-right')).toContainText('阶段 1');
+  await expect(page.getByTestId('run-status-line')).toContainText('阶段 1');
   expect(apiMock.writes).toEqual([{ path: '/gates/offline-gate-001/resolve', body: { decision: 'approve', payload: { reason: '已核对需求' } } }]);
 });
 
@@ -27,10 +27,10 @@ test('pauses and resumes the active run', async ({ page, apiMock }) => {
   apiMock.seed();
   await page.goto(`/workstation/${apiMock.run.id}`);
   await page.getByRole('button', { name: '暂停', exact: true }).click();
-  await expect(page.locator('.topbar-right')).toContainText('已暂停');
+  await expect(page.getByTestId('run-status-line')).toContainText('运行已暂停');
   await page.getByRole('button', { name: '恢复', exact: true }).click();
   await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible();
-  await expect(page.locator('.topbar-right')).not.toContainText('已暂停');
+  await expect(page.getByTestId('run-status-line')).not.toContainText('运行已暂停');
   expect(apiMock.writes.map(w => w.path)).toEqual([`/runs/${apiMock.run.id}/pause`, `/runs/${apiMock.run.id}/resume`]);
 });
 
@@ -61,10 +61,10 @@ test('canceling termination sends no request; confirming sends confirm true', as
 for (const phase of ['project', 'run'] as const) {
   test(`shows ${phase} creation failure without navigating`, async ({ page, apiMock }) => {
     apiMock.fail(phase === 'project' ? '/projects' : '/projects/offline-project-001/runs');
-    await page.goto('/workstation');
+    await page.goto('/workstation/new');
     await page.getByRole('button', { name: /^启动/ }).click();
     await expect(page.getByText(/启动失败:.*offline failure/)).toBeVisible();
-    await expect(page).toHaveURL('/workstation');
+    await expect(page).toHaveURL('/workstation/new');
     await expect(page.getByRole('button', { name: /启动/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: /启动/ })).not.toHaveClass(/ant-btn-loading/);
     expect(apiMock.writes).toHaveLength(phase === 'project' ? 1 : 2);
@@ -78,11 +78,11 @@ test('failed gate approval keeps the gate actionable and shows the error', async
   await page.getByRole('button', { name: '批准并推进' }).click();
   await expect(page.getByText(/关卡处理失败:.*offline failure/)).toBeVisible();
   await expect(page.getByRole('button', { name: '批准并推进' })).toBeEnabled();
-  await expect(page.locator('.topbar-right')).toContainText('阶段 0');
+  await expect(page.getByTestId('run-status-line')).toContainText('等待你确认：初步做法确认');
   // The same page must recover after the server becomes available, without reload.
   apiMock.fail('');
   await page.getByRole('button', { name: '批准并推进' }).click();
-  await expect(page.locator('.topbar-right')).toContainText('阶段 1');
+  await expect(page.getByTestId('run-status-line')).toContainText('阶段 1');
   await expect(page.getByRole('button', { name: '批准并推进' })).toHaveCount(0);
 });
 
@@ -93,7 +93,7 @@ test('a 409 gate conflict stays visible and never advances the stage', async ({ 
   await page.getByRole('button', { name: '批准并推进' }).click();
   await expect(page.getByText('关卡处理失败: offline failure', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '批准并推进' })).not.toHaveClass(/ant-btn-loading/);
-  await expect(page.locator('.topbar-right')).toContainText('阶段 0');
+  await expect(page.getByTestId('run-status-line')).toContainText('等待你确认：初步做法确认');
   expect(apiMock.writes).toEqual([{ path: '/gates/offline-gate-001/resolve', body: { decision: 'approve', payload: {} } }]);
 });
 

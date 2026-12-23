@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
  * Real React pages and the real api client run; zero paid model calls.
  * Screenshots go to docs/archive/plans/screenshots/ui-redesign/ — never over p6-*.
  */
-const SHOTS = "../docs/archive/plans/screenshots/ui-redesign";
+const shots = () => test.info().outputPath();
 
 const botA = {
   bot_id: "bot-a",
@@ -174,22 +174,23 @@ test("UI redesign walkthrough", async ({ page }) => {
   );
   await expect(page.getByTestId("sidebar-manage-bots")).toHaveAttribute("href", "/bots");
   await expect(page.getByTestId("sidebar-new-bot")).toHaveAttribute("href", "/bots/new");
-  await page.screenshot({ path: `${SHOTS}/ui-r01-sidebar-expanded.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r01-sidebar-expanded.png`, fullPage: true });
 
   await page.getByRole("button", { name: "收起导航" }).click();
-  await page.waitForTimeout(450);
   const rail = page.getByTestId("sidebar-bot-rail");
   await expect(rail).toBeVisible();
-  await expect(rail.getByRole("link", { name: "Leader A · leader" })).toBeVisible();
-  await expect(rail.getByRole("link", { name: "周明 · pm" })).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/ui-r01-sidebar-collapsed.png`, fullPage: true });
+  await expect(page.getByTestId("sidebar-bot-list")).toHaveCount(0);
+  await expect(rail.getByRole("link", { name: "Leader A · Leader" })).toBeVisible();
+  await expect(rail.getByRole("link", { name: "周明 · 产品经理" })).toBeVisible();
+  await page.screenshot({ path: `${shots()}/ui-r01-sidebar-collapsed.png`, fullPage: true });
   await page.getByRole("button", { name: "展开导航" }).click();
-  await page.waitForTimeout(450);
+  await expect(page.getByTestId("sidebar-bot-list")).toBeVisible();
+  await expect(rail).toHaveCount(0);
 
   // R02: list, new form, workspace tabs, avatar picker.
   await page.goto("/bots");
   await expect(page.locator("a.bot-list-card").first()).toHaveAttribute("href", "/bots/bot-a");
-  await page.screenshot({ path: `${SHOTS}/ui-r02-bots-list.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r02-bots-list.png`, fullPage: true });
 
   await page.goto("/bots/new");
   await expect(page.getByTestId("bot-create-overlay")).toBeVisible();
@@ -198,13 +199,13 @@ test("UI redesign walkthrough", async ({ page }) => {
   await page.getByLabel("显示名").fill("周明");
   await page.getByTestId("duty-pm").click();
   await page.getByLabel("头像 🦉").click();
-  await page.screenshot({ path: `${SHOTS}/ui-r02-bot-new.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r02-bot-new.png`, fullPage: true });
   await page.getByRole("button", { name: "下一步" }).click();
   await expect(page.getByTestId("bot-form").getByLabel("供应商")).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/ui-r02-bot-new-model.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r02-bot-new-model.png`, fullPage: true });
   await page.getByRole("button", { name: "下一步" }).click();
   await expect(page.getByTestId("bot-step-summary")).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/ui-r02-bot-new-skill.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r02-bot-new-skill.png`, fullPage: true });
 
   await page.goto("/bots/bot-a");
   await expect(page.getByTestId("bot-workspace")).toBeVisible();
@@ -216,21 +217,25 @@ test("UI redesign walkthrough", async ({ page }) => {
   await expect(page.getByTestId("bot-avatar-picker")).toBeVisible();
   await page.getByRole("button", { name: "头像 🦊" }).click();
   await expect(page.locator(".bot-workspace-head [data-testid='bot-avatar']")).toHaveText("🦊");
-  await page.screenshot({ path: `${SHOTS}/ui-r02-bot-workspace.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r02-bot-workspace.png`, fullPage: true });
   await page.getByRole("button", { name: "关闭头像选择器" }).click();
 
-  // R03: projects with avatars, team strip, members dialog and shared memory.
-  await page.goto("/projects");
-  await expect(page.getByText("Leader · Leader A")).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/ui-r03-projects.png`, fullPage: true });
+  // R03: project navigation, team strip, members dialog and shared memory.
+  // The standalone project list was retired; projects are listed in the sidebar.
+  await page.goto("/workstation");
+  const projectList = page.getByTestId("sidebar-project-list");
+  await expect(projectList).toBeVisible();
+  await expect(projectList.getByRole("link", { name: "自习室座位" })).toHaveAttribute("href", "/projects/p1");
+  await page.screenshot({ path: `${shots()}/ui-r03-projects.png`, fullPage: true });
 
   await page.goto("/projects/p1");
   await expect(page.getByTestId("team-strip")).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/ui-r03-team-strip.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r03-team-strip.png`, fullPage: true });
 
-  await page.getByTestId("manage-members").click();
+  await page.getByRole("button", { name: "自习室座位 项目操作" }).click();
+  await page.getByRole("menuitem", { name: "管理项目成员" }).click();
   await expect(page.getByTestId("members-dialog")).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/ui-r03-members-dialog.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r03-members-dialog.png`, fullPage: true });
   await page.getByRole("button", { name: "关闭成员管理" }).click();
 
   // R04: review cards, defect locate highlight. The project lands on 项目讨论;
@@ -240,7 +245,7 @@ test("UI redesign walkthrough", async ({ page }) => {
   await expect(page.getByTestId("discussion-review-panel").getByText("周明")).toBeVisible();
   await expect(page.getByText("座位规则")).toBeVisible();
   await expect(page.getByTestId("project-memory-panel")).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/ui-r04-review-panel.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r04-review-panel.png`, fullPage: true });
   await page.getByTestId("defect-T-02").click();
   await expect(page.getByTestId("detail-task-code")).toHaveText("T-02");
   await expect(page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true })).toHaveClass(/active/);
@@ -248,7 +253,7 @@ test("UI redesign walkthrough", async ({ page }) => {
   // 详情 is full width now: the located task shows in the header picker instead of a tree highlight.
   await expect(page.getByLabel("切换任务")).toHaveValue("T-02");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.screenshot({ path: `${SHOTS}/ui-r04-defect-locate.png`, fullPage: true });
+  await page.screenshot({ path: `${shots()}/ui-r04-defect-locate.png`, fullPage: true });
 
   // Writes only ever went to the mocked HTTP boundary (nothing reached a real backend).
   expect(writes.length).toBeGreaterThanOrEqual(0);

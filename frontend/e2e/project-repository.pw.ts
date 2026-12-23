@@ -51,6 +51,8 @@ test("discussion and development repository views fit desktop and mobile", async
     } });
     if (path.endsWith("/plan-schedule")) return route.fulfill({ json: { span: 0, tasks: [], critical_path: [] } });
     if (path.endsWith("/budget")) return route.fulfill({ json: { used: 0, limit: 1 } });
+    if (path.endsWith("/events")) return route.fulfill({ contentType: "text/event-stream", body: ": ping\n\n" });
+    if (path.endsWith("/events/history")) return route.fulfill({ json: [] });
     if (path.endsWith("/repository")) return route.fulfill({ json: repository });
     if (path.endsWith("/repository/sync")) return route.fulfill({ json: repository.sync });
     if (path.endsWith("/local-run/prepare")) {

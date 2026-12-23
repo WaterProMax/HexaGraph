@@ -32,6 +32,11 @@ const IDEA = "做一个帮同学在期末周找到有空位自习室的小程序
 /** Source text written by the scripted T-01 write_file call; must never reach the task list or UI. */
 const SOURCE_BODY = "def seats() -> int";
 
+test.beforeEach(async ({ request }) => {
+  const reset = await request.post("/api/e2e/reset-scripted");
+  expect(reset.ok()).toBeTruthy();
+});
+
 type Gate = { id: string; kind: string; status: string };
 
 async function jsonOk(response: { ok(): boolean; status(): number; text(): Promise<string> }) {
@@ -246,14 +251,15 @@ test("teacher main path: idea → tasks → execution → observability panels",
   const t02Node = graph.locator(".react-flow__node").filter({ hasText: "T-02" }).first();
   await t02Node.click();
   await expect(graph.locator(".flow-node.selected")).toContainText("T-02");
-  // 任务图 is full width now: the header picker (not a side tree) reflects the selection.
+  // 任务图 is full width now: no side tree; the shared header task picker on
+  // the 任务 tab reflects the selection.
   await expect(page.getByTestId("task-tree")).toHaveCount(0);
-  await expect(page.getByLabel("定位任务")).toHaveValue("T-02");
   await page.screenshot({ path: test.info().outputPath("observability-02-graph.png"), fullPage: true });
 
   // Selecting T-02 also feeds 详情 with its own constraints.
   await page.getByTestId("workstation-tabs").getByRole("button", { name: "任务", exact: true }).click();
   await expect(page.getByTestId("detail-task-code")).toHaveText("T-02");
+  await expect(page.getByLabel("切换任务")).toHaveValue("T-02");
   await expect(page.getByTestId("input-constraints")).toContainText("tester");
   await expect(page.getByTestId("input-constraints")).toContainText("tests/test_feature.py");
   await expect(page.getByTestId("input-constraints")).toContainText("T-01");

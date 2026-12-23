@@ -42,6 +42,7 @@ import { ReworkDetailPanel } from "./project/rework/ReworkDetailPanel";
 import { agentRevisionReason, ReworkDecisionPanel } from "./project/rework/ReworkDecisionPanel";
 import { UpstreamRepairPanel } from "./project/rework/UpstreamRepairPanel";
 import { ReworkPlanActions, ReworkPlanPanel, scopedReview } from "./project/rework/ReworkPlanPanel";
+import { TaskRevisionEditor, type TaskRevisionEdit } from "./project/rework/TaskRevisionEditor";
 import { ReworkImpactPanel } from "./project/rework/ReworkImpactPanel";
 import { feedbackEdgesFromProblems, highlightFromImpact, reviewProblemForGate } from "./project/rework/reworkProjection";
 import { AgentEvaluationPanel } from "./project/AgentEvaluationPanel";
@@ -354,6 +355,8 @@ export default function Workstation() {
     setSelectedProblemId(problemId);
   };
   const [reworkError, setReworkError] = useState<string | null>(null);
+  const [verificationAuthorizationRequired, setVerificationAuthorizationRequired] = useState(false);
+  const [verificationAuthorizationScope, setVerificationAuthorizationScope] = useState<any>(null);
   const [showFeedback, setShowFeedback] = useState(true);
   const [reworkBusy, setReworkBusy] = useState(false);
   const [revisionDialog, setRevisionDialog] = useState<{ runId: string; problemId: string | null } | null>(null);
@@ -425,9 +428,11 @@ export default function Workstation() {
     try {
       await command();
       await refreshRework();
+      return true;
     } catch (error: any) {
       setReworkError(error?.message || "操作失败");
       if (error?.status === 409) await refreshRework();
+      return false;
     } finally {
       setReworkBusy(false);
     }
@@ -447,6 +452,32 @@ export default function Workstation() {
     setExecutionConfirmation(previous => ({ runId: activeRunId, nonce: (previous?.nonce || 0) + 1, planHash: run?.plan_hash }));
   };
 
+  const submitTaskRevision = async (patches: TaskRevisionEdit[], selectedGapTasks: string[], reason: string) => {
+    const problem = revisionDialogQuery.data?.problem;
+    if (!problem) throw new Error("当前问题尚未加载，请刷新后重试");
+    setReworkBusy(true);
+    setReworkError(null);
+    try {
+      await api.decideRework(problem.problem_id, {
+        decision: "approve", reason, expected_revision: problem.revision,
+        task_revision_patches: patches, selected_gap_tasks: selectedGapTasks,
+      }, reworkActor);
+      message.success("修订任务卡已提交，候选已生成，请核对差异。尚未批准或启动。");
+      refreshAll();
+      await refreshRework();
+      await revisionDialogQuery.refetch();
+    } catch (error: any) {
+      const detail = error?.message || "生成修订计划候选失败";
+      setReworkError(detail);
+      throw new Error(detail);
+    } finally {
+      setReworkBusy(false);
+    }
+  };
+  const showTaskRevisionEditor = revisionDialogQuery.data?.plan?.route === "plan_rework"
+    && Boolean(revisionDialogQuery.data?.revision_options)
+    && !["pending", "adopted"].includes(revisionDialogQuery.data?.candidate?.status || "")
+    && !["waiting", "running"].includes(revisionDialogQuery.data?.generation_request?.status || "");
   const proposeUpstream = async (proposal: unknown, problemId: string) => {
     if (!activeRunId || reworkBusy) return;
     setReworkBusy(true);
@@ -1757,6 +1788,8 @@ export default function Workstation() {
                         onSelect={(problemId) => {
                           selectProblem(problemId);
                           setReworkError(null);
+                          setVerificationAuthorizationRequired(false);
+                          setVerificationAuthorizationScope(null);
                         }}
                       />
                       <button type="button" className="chip" data-testid="inspect-run-recovery"
@@ -1773,6 +1806,127 @@ export default function Workstation() {
                           <ReworkDetailPanel
                             problem={selectedProblem}
                             detail={reworkDetail || undefined}
+                            verifying={reworkBusy}
+                            authorizationRequired={verificationAuthorizationRequired}
+                            authorizationScope={verificationAuthorizationScope}
+                            hasAdoptedPlan={Boolean(Array.isArray((artifacts as any)?.workflow_adopted_candidates) && (artifacts as any).workflow_adopted_candidates.some((candidate: any) => candidate?.status === "adopted" && candidate?.rework_problem_id === selectedProblem.problem_id))}
+                            error={reworkError}
+                            planHash={run?.plan_hash || ""}
+                            onApproveSingleTask={(body) => void runReworkCommand(async () => {
+                              const result = await api.approveSingleTaskAuthorization(
+                                selectedProblem.problem_id, body, reworkActor,
+                              );
+                              message.success("单任务执行授权已批准（尚未启动）；请核对后单独点击开始。");
+                              await refetchReworkDetail();
+                              refreshAll();
+                            })}
+                            onStartSingleTask={(authorizationId) => void runReworkCommand(async () => {
+                              const result = await api.startSingleTaskExecution(
+                                selectedProblem.problem_id,
+                                { expected_revision: selectedProblem.revision, authorization_id: authorizationId },
+                                reworkActor,
+                                `single-task-${selectedProblem.problem_id}-${authorizationId}`,
+                              );
+                              if (result?.execution?.status === "succeeded") {
+                                message.success("目标任务已完成一次授权编码尝试；不会自动派发其他任务。");
+                              } else {
+                                message.warning("单任务执行已结束但未成功；授权已使用，不会自动二次编码。");
+                              }
+                              refreshAll();
+                            })}
+                            onRevokeSingleTask={(authorizationId) => void runReworkCommand(async () => {
+                              await api.revokeSingleTaskAuthorization(
+                                selectedProblem.problem_id,
+                                authorizationId,
+                                { expected_revision: selectedProblem.revision, reason: "工作台撤销单任务授权" },
+                                reworkActor,
+                              );
+                              message.info("单任务执行授权已撤销。");
+                              refreshAll();
+                            })}
+                            onRefresh={() => void refreshRework()}
+                            onRequestAuthorization={() => {
+                              if (!activeRunId) return;
+                              setExecutionConfirmation(previous => ({
+                                runId: activeRunId, nonce: (previous?.nonce || 0) + 1, planHash: run?.plan_hash,
+                              }));
+                              message.info("请在“项目自动执行”面板重新确认当前计划与执行授权。");
+                              document.querySelector('[data-testid="project-automation"]')?.scrollIntoView?.({ behavior: "smooth" });
+                            }}
+                            onVerify={() => void runReworkCommand(async () => {
+                              setVerificationAuthorizationRequired(false);
+                              setVerificationAuthorizationScope(null);
+                              const result: any = await api.requestIndependentVerification(
+                                selectedProblem.problem_id, { retry: false }, reworkActor,
+                              );
+                              if (result?.requires_authorization) {
+                                setVerificationAuthorizationRequired(true);
+                                setVerificationAuthorizationScope(result.authorization_scope || null);
+                                message.warning("此运行尚未授权，请核对限定范围后确认复验授权。");
+                              } else if (result?.detail?.problem?.workflow_state === "resolved") {
+                                message.success("独立复验通过，已解除阻塞；后续任务将按依赖继续。");
+                              } else if (result?.detail?.problem?.workflow_state === "reverifying") {
+                                message.info("复验尚未覆盖全部检查点，请查看证据后重试或等待自动流程。");
+                              } else {
+                                message.warning("独立复验未通过，阻塞保持不变；请查看证据。");
+                              }
+                              refreshAll();
+                            })}
+                            onConfirmReverifyAuthorization={(scope) => void (async () => {
+                              const ok = await runReworkCommand(async () => {
+                                const result: any = await api.authorizeReverify(
+                                  selectedProblem.problem_id,
+                                  {
+                                    confirm_reverify: true,
+                                    expected_revision: scope.run_revision,
+                                    plan_hash: scope.plan_hash,
+                                    problem_id: scope.problem_id,
+                                    task_codes: scope.task_codes,
+                                    check_ids: scope.check_ids,
+                                    budget_limit: scope.budget_limit,
+                                    reason: "工作台确认限定范围复验授权",
+                                  },
+                                  reworkActor,
+                                );
+                                if (result?.requires_authorization) {
+                                  setVerificationAuthorizationRequired(true);
+                                  setVerificationAuthorizationScope(result.scope || scope);
+                                  message.warning("授权未生效，请刷新后重新确认。");
+                                  return;
+                                }
+                                setVerificationAuthorizationRequired(false);
+                                setVerificationAuthorizationScope(null);
+                                if (result?.detail?.problem?.workflow_state === "resolved") {
+                                  message.success("限定范围复验通过，已解除阻塞；后续任务可按原授权继续。");
+                                } else if (result?.detail?.problem?.workflow_state === "reverifying") {
+                                  message.info("复验尚未覆盖全部检查点，请查看证据后重试。");
+                                } else {
+                                  message.warning("独立复验未通过，阻塞保持不变；请查看证据。");
+                                }
+                                refreshAll();
+                              });
+                              if (!ok) {
+                                setVerificationAuthorizationScope(null);
+                                message.warning("授权或复验失败，请刷新状态后重新确认限定范围。");
+                              }
+                            })()}
+                            onRetryVerification={() => void runReworkCommand(async () => {
+                              setVerificationAuthorizationRequired(false);
+                              setVerificationAuthorizationScope(null);
+                              const result: any = await api.requestIndependentVerification(
+                                selectedProblem.problem_id, { retry: true }, reworkActor,
+                              );
+                              if (result?.requires_authorization) {
+                                setVerificationAuthorizationRequired(true);
+                                setVerificationAuthorizationScope(result.authorization_scope || null);
+                                message.warning("执行授权缺失或过期，请先重新确认授权。");
+                              } else if (result?.detail?.problem?.workflow_state === "resolved") {
+                                message.success("重试复验通过，已解除阻塞。");
+                              } else {
+                                message.warning("重试复验仍未通过，请查看最新证据。");
+                              }
+                              refreshAll();
+                            })}
                             onLocateTask={(code) => {
                               setSelectedId(code);
                               setActiveTab("task");
@@ -1811,7 +1965,7 @@ export default function Workstation() {
                             busy={reworkBusy}
                             error={reworkError}
                             onRefresh={() => void refreshRework()}
-                            onDecide={(action, reason) =>
+                            onDecide={(action, reason, adjudications) =>
                               void runReworkCommand(async () => {
                                 const result = await api.decideRework(
                                   selectedProblem.problem_id,
@@ -1819,6 +1973,7 @@ export default function Workstation() {
                                     decision: action,
                                     reason,
                                     expected_revision: selectedProblem.revision,
+                                    ...(adjudications?.length ? { finding_adjudications: adjudications } : {}),
                                   },
                                   reworkActor,
                                 );
@@ -1905,6 +2060,8 @@ export default function Workstation() {
           : <>
             <ReworkPlanPanel preview={revisionDialogQuery.data} busy={reworkBusy} showActions={false} onApprove={approvePlanRevision} run={run} tasks={Array.isArray(tasks) ? tasks : []} />
             <UpstreamRepairPanel key={revisionDialog.problemId} preview={revisionDialogQuery.data} {...upstreamProps} />
+            {showTaskRevisionEditor && revisionDialogQuery.data && <TaskRevisionEditor key={`${revisionDialog.problemId}-${revisionDialogQuery.data?.problem?.revision}`}
+              preview={revisionDialogQuery.data} busy={reworkBusy} onSubmit={submitTaskRevision} />}
             {!scopedReview(revisionDialogQuery.data, run) && (!revisionDialogQuery.data?.plan_changes?.length || revisionDialogQuery.data?.plan?.route !== "plan_rework") && <Alert type="info" showIcon message={revisionDialogQuery.data?.plan?.route === "plan_rework"
               ? "尚无可审查的任务修订差异，请核对诊断说明并生成候选，再审查差异。"
               : "当前问题无需修改任务计划。请核对当前诊断与处理依据并批准路线；开始修复仍需单独确认。"} />}
@@ -1912,9 +2069,13 @@ export default function Workstation() {
               problem={revisionDialogQuery.data.problem} plan={revisionDialogQuery.data.plan} busy={reworkBusy}
               revisionReason={agentRevisionReason(revisionDialogQuery.data)}
               generationRequest={revisionDialogQuery.data.generation_request}
-              onDecide={(action, reason) => void runReworkCommand(async () => {
+              hideApprove={showTaskRevisionEditor}
+              onDecide={(action, reason, adjudications) => void runReworkCommand(async () => {
                 const problem = revisionDialogQuery.data!.problem;
-                const result = await api.decideRework(problem.problem_id, { decision: action, reason, expected_revision: problem.revision }, reworkActor);
+                const result = await api.decideRework(problem.problem_id, {
+                  decision: action, reason, expected_revision: problem.revision,
+                  ...(adjudications?.length ? { finding_adjudications: adjudications } : {}),
+                }, reworkActor);
                 if (result.queued) message.info("请求已登记，当前批次结束后自动生成候选，无需重复提交。");
                 else if (action === "approve") message.success(result.plan?.route === "plan_rework"
                   ? "候选已生成，请审查差异并批准新计划。" : "路线已批准，请确认后点击开始修复。");

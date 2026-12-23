@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ request }) => {
+  const reset = await request.post("/api/e2e/reset-scripted");
+  expect(reset.ok()).toBeTruthy();
+});
+
 test("creates an independent project in a user-selected external directory", async ({ page, request }) => {
   test.setTimeout(120000);
   const errors: string[] = [];

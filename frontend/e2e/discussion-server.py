@@ -240,6 +240,25 @@ if __name__ == '__main__':
         # Side-effect-free executor: this E2E must not write a repo, run commands
         # or merge branches. Product defaults remain the real executor.
         app = create_app(execution_policy=ExecutionPolicy(simulated=True))
+
+        # The discussion fixture models the legacy scripted plan call (plan /
+        # plan_rewrite). Pin this test-only server to that planning protocol so
+        # the deterministic fixture remains usable; product config still
+        # defaults to planning v2 and validation is unchanged.
+        from contextlib import asynccontextmanager
+
+        original_lifespan = app.router.lifespan_context
+
+        @asynccontextmanager
+        async def fixture_lifespan(application):
+            async with original_lifespan(application) as state:
+                application.state.workbench.limits.setdefault("plan", {})[
+                    "default_planning_version"
+                ] = 1
+                yield state
+
+        app.router.lifespan_context = fixture_lifespan
         install_gate(app)
         install_seed(app)
-        uvicorn.run(app, host='127.0.0.1', port=8766)
+        port = int(os.environ.get('TEST3_E2E_API_PORT', '8766'))
+        uvicorn.run(app, host='127.0.0.1', port=port)
