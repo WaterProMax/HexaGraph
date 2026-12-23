@@ -720,19 +720,21 @@ export function DiscussionView({
             designStatus={designStatus}
           />
           {session && draft && session.status !== "approved" && stage !== "terminated" && (
-            <label className="disc-spec-summary glass-panel">
-              规划协议
+            <section className="disc-spec-summary glass-panel disc-protocol">
+              <label id={`${headingId}-protocol-label`} htmlFor={`${headingId}-protocol`}>规划协议</label>
               <select
+                id={`${headingId}-protocol`}
                 aria-label="规划协议"
+                aria-describedby={`${headingId}-protocol-hint`}
                 value={planning ? "2.1" : ""}
                 onChange={(event) => choose(event.target.value === "2.1")}
               >
                 <option value="">默认（沿用会话版本）</option>
                 <option value="2.1">V2.1</option>
               </select>
-              <small>请在批准需求规格前选择，进入设计后不可切换。</small>
+              <small id={`${headingId}-protocol-hint`}>请在批准需求规格前选择，进入设计后不可切换。</small>
               {draft.unavailable && <small role="alert">无法保存规划协议，进入设计时请再次确认。</small>}
-            </label>
+            </section>
           )}
           {session && CHAT_STAGES.includes(stage) && (
             <>
@@ -767,14 +769,16 @@ export function DiscussionView({
               <p className={`disc-design-side-status is-${designStatus || "running"}`} role="status">
                 {designStatusLabel}
               </p>
-              {session?.workflow?.run_id && (
-                <button type="button" className="disc-btn" onClick={() => openDesignSpec()}>
-                  查看设计快照
+              <div className="disc-design-doc-actions">
+                {session?.workflow?.run_id && (
+                  <button type="button" className="disc-btn" onClick={() => openDesignSpec()}>
+                    查看设计快照
+                  </button>
+                )}
+                <button type="button" className="disc-button-secondary disc-design-spec-link" onClick={openSpec}>
+                  查看需求规格
                 </button>
-              )}
-              <button type="button" className="disc-button-secondary disc-design-spec-link" onClick={openSpec}>
-                查看需求规格
-              </button>
+              </div>
             </section>
           )}
           {stage === "approved" && (
@@ -785,6 +789,7 @@ export function DiscussionView({
                 authorization={session?.repository_analysis_authorization}
                 onSaved={refresh}
               />
+              <div className="disc-spec-links-label">项目文档</div>
               <div className="disc-spec-summary-actions">
                 <button type="button" className="disc-btn" onClick={openSpec}>
                   查看需求规格

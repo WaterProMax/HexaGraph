@@ -20,6 +20,17 @@ export const TASK_ACTION_LABELS: Record<string, string> = {
 };
 
 export const TASK_ACTIONS = Object.keys(TASK_ACTION_LABELS);
+export const TASK_ACTION_GROUPS = [
+  { label: "执行控制", actions: ["pause", "resume", "retry"] },
+  { label: "例外处理", actions: ["skip", "force-pass"] },
+  { label: "人工接管", actions: ["takeover", "submit-takeover"] },
+] as const;
+
+export const TASK_STATE_LABELS: Record<string, string> = {
+  pending: "待开始", ready: "就绪", running: "执行中", verifying: "验证中",
+  blocked: "已阻塞", failed: "执行失败", needs_human: "待人工处理", stale: "待重新执行",
+  done: "已完成", skipped: "已跳过", cancelled: "已取消", paused: "已暂停",
+};
 export const REASON_REQUIRED_ACTIONS = new Set(["skip", "force-pass"]);
 
 export type FallbackMonitorTask = { code: string; title: string; progress: number; status: string; state?: string };

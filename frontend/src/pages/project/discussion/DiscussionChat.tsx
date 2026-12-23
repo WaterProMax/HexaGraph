@@ -57,12 +57,7 @@ export function DiscussionChat({
       aria-label="讨论消息"
       tabIndex={0}
     >
-      {timeline.length === 0 ? (
-        <div className="disc-chat-empty">
-          <CommentOutlined aria-hidden />
-          <p>{emptyText}</p>
-        </div>
-      ) : (
+      {timeline.length > 0 && (
         timeline.map((item) => {
           const sourceId = item.type === "message" ? item.message.session_id : undefined;
           const source = !sourceId || sourceId === session?.session_id
@@ -78,6 +73,12 @@ export function DiscussionChat({
             </div>
           );
         })
+      )}
+      {!timeline.some((item) => item.type === "message") && (
+        <div className="disc-chat-empty">
+          <CommentOutlined aria-hidden />
+          <p>{emptyText}</p>
+        </div>
       )}
     </div>
   );

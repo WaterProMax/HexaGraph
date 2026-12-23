@@ -171,9 +171,12 @@ export function TaskAssignmentBoard({
       <div className="assignment-workspace">
       <div className="assignment-body">
         {teamHeader}
-        <p className="assignment-note" data-testid="assignment-semantics-note">
-          {ASSIGNMENT_SEMANTICS_NOTE}
-        </p>
+        <details className="assignment-help reading-details">
+          <summary>派发规则与角色分工</summary>
+          <p className="assignment-note" data-testid="assignment-semantics-note">
+            {ASSIGNMENT_SEMANTICS_NOTE}
+          </p>
+        </details>
         {notice && (
           <div className="well assignment-error" role="alert" data-testid="assignment-error">
             {notice}

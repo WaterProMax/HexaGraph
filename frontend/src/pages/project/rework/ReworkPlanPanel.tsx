@@ -91,8 +91,10 @@ export function ReworkPlanPanel({ preview, busy, onApprove, onContinue, run, tas
         <strong>{item.task_code} {item.title}</strong>
         {item.field_changes?.length ? item.field_changes.map(change => <details key={change.field} open>
           <summary>{fieldNames[change.field] || change.field}</summary>
-          <div>修改前：</div><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{typeof change.before === "string" ? change.before : JSON.stringify(change.before, null, 2)}</pre>
-          <div>修改后：</div><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{typeof change.after === "string" ? change.after : JSON.stringify(change.after, null, 2)}</pre>
+          <div className="rework-diff-values">
+            <div><span>修改前</span><pre>{typeof change.before === "string" ? change.before : JSON.stringify(change.before, null, 2)}</pre></div>
+            <div><span>修改后</span><pre>{typeof change.after === "string" ? change.after : JSON.stringify(change.after, null, 2)}</pre></div>
+          </div>
         </details>) : <><div>原依赖：{item.before.join("、") || "无"}</div><div>新依赖：{item.after.join("、") || "无"}</div></>}
         <div className="hint">{item.reason}</div>
       </div>)}

@@ -266,22 +266,16 @@ export function TaskRoleMemoryPanel({
 
   return (
     <section
+      className="task-role-memory"
       data-testid="task-role-memory"
       aria-label={`任务 ${taskCode} 的 ${role} 角色记忆`}
-      style={{
-        marginTop: 16,
-        padding: 12,
-        border: "1px solid rgba(82,115,140,.18)",
-        borderRadius: 14,
-        background: "rgba(255,255,255,.55)",
-      }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
-        <strong style={{ color: "var(--glass-ink, #122d42)" }}>任务记忆 · {role}</strong>
-        <span style={{ fontSize: 11, color: "var(--glass-muted, #405c71)" }}>
+      <header className="memory-heading">
+        <strong>任务记忆 · {role}</strong>
+        <span className="memory-scope">
           任务 {taskCode} · revision {memory?.revision ?? "—"}
         </span>
-      </div>
+      </header>
 
       {state === "loading" && <p role="status">正在加载任务记忆…</p>}
       {state === "forbidden" && (
@@ -297,37 +291,26 @@ export function TaskRoleMemoryPanel({
 
       {state === "ready" && memory && (
         <>
-          <div style={{ marginTop: 10 }}>
-            <div style={{ fontSize: 12, fontWeight: 650, color: "var(--glass-secondary, #304b60)" }}>
-              自动角色边界（只读）
-            </div>
+          <details className="memory-boundary" key={`boundary:${runId}:${taskCode}:${role}`}>
+            <summary><span>自动角色边界（只读）</span><small>范围与验收约束</small></summary>
             <pre
               data-testid="task-role-memory-role-section"
-              style={{
-                margin: "6px 0 0",
-                whiteSpace: "pre-wrap",
-                fontFamily: "inherit",
-                fontSize: 12,
-                lineHeight: 1.55,
-                color: "var(--glass-secondary, #304b60)",
-                maxHeight: 220,
-                overflow: "auto",
-              }}
+              className="memory-boundary-text"
             >
               {memory.role_section.text}
             </pre>
-            <div style={{ fontSize: 11, color: "var(--glass-muted, #405c71)", marginTop: 4 }}>
+            <div className="memory-source">
               来源 hash：{shortHash(memory.role_section.sha256)} · context {shortHash(memory.context_hash)}
               {memory.frozen
                 ? " · 已记录上下文版本（是否注入取决于执行路径，当前接口未提供消费证明）"
                 : ""}
             </div>
-          </div>
+          </details>
 
-          <label style={{ display: "block", marginTop: 12 }}>
-            <span style={{ fontSize: 12, fontWeight: 650, color: "var(--glass-secondary, #304b60)" }}>
-              人工补充（仅本任务、本角色）
-            </span>
+          <details className="memory-manual" key={`manual:${runId}:${taskCode}:${role}`} open={isLeader || Boolean(memory.manual_text)}>
+            <summary><span>人工补充（仅本任务、本角色）</span><small>{isLeader ? "可编辑" : "只读"}</small></summary>
+          <label className="memory-manual-field">
+            <span className="memory-field-hint">补充约束与注意事项</span>
             <textarea
               aria-label="任务角色人工补充"
               data-testid="task-role-memory-input"
@@ -340,32 +323,16 @@ export function TaskRoleMemoryPanel({
                   ? "补充约束、偏好或注意事项；不会覆盖系统与安全规则。"
                   : "只读：只有项目 Leader 可以编辑。"
               }
-              style={{
-                width: "100%",
-                marginTop: 6,
-                boxSizing: "border-box",
-                padding: 8,
-                borderRadius: 10,
-                border: "1px solid rgba(82,115,140,.24)",
-                background: isLeader ? "rgba(255,255,255,.72)" : "rgba(240,244,248,.72)",
-                color: "var(--glass-ink, #122d42)",
-                font: "inherit",
-              }}
             />
             <span
               data-testid="task-role-memory-count"
-              style={{
-                display: "block",
-                marginTop: 4,
-                fontSize: 11,
-                textAlign: "right",
-                color: overLimit ? "#9b2c2c" : "var(--glass-muted, #405c71)",
-              }}
+              className="memory-char-count"
+              data-over-limit={overLimit}
             >
               {draftCodePoints} / {MAX_MANUAL_CODE_POINTS}
             </span>
           </label>
-          <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}>
+          <div className="memory-actions">
             <button
               type="button"
               className="disc-btn"
@@ -386,7 +353,7 @@ export function TaskRoleMemoryPanel({
             >
               {pendingWrite === "clear" ? "清空中…" : "清空"}
             </button>
-            <span style={{ fontSize: 11, color: "var(--glass-muted, #405c71)" }}>
+            <span className="memory-write-hint">
               {!isLeader
                 ? "只读：只有项目 Leader 可以编辑"
                 : writesBlocked
@@ -398,6 +365,7 @@ export function TaskRoleMemoryPanel({
                       : "保存后用于后续新建尝试"}
             </span>
           </div>
+          </details>
           {notice && (
             <p role="status" data-testid="task-role-memory-notice" style={{ fontSize: 12 }}>
               {notice}

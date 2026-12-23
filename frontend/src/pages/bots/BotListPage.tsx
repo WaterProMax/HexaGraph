@@ -158,9 +158,12 @@ export default function BotListPage({ mode = "list" }: BotListPageProps) {
               >
                 <BotAvatar bot={bot} size={40} />
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="bot-list-name">{bot.display_name}</div>
-                  <div className="mono muted">
-                    {bot.role_template} · {bot.model || "未选模型"} · {bot.slot || "未选槽位"}
+                  <div className="bot-list-identity">
+                    <span className="bot-list-name">{bot.display_name}</span>
+                    <span className="bot-list-role">{bot.role_template}</span>
+                  </div>
+                  <div className="bot-list-model muted">
+                    {bot.model || "未选模型"} · {bot.slot || "未选槽位"}
                   </div>
                   <div className="mono muted">
                     {bot.skill_bindings.map((binding) => `${binding.skill_id}@${binding.pinned_version}`).join(", ") ||

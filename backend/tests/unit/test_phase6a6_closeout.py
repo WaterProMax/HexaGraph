@@ -151,7 +151,12 @@ async def test_version_scope_and_final_slot(tmp_path, case):
     if case == "missing":
         (tmp_path / "app/paths.py").unlink()
     if case == "unknown":
-        (tmp_path / "dependency").symlink_to("missing")
+        try:
+            (tmp_path / "dependency").symlink_to("missing")
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                pytest.skip("Windows symbolic-link creation privilege is unavailable")
+            raise
     model = ScriptedProvider([batch(*calls), DONE])
 
     async def step():

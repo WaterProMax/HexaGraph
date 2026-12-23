@@ -12,7 +12,7 @@ import { isTerminalRunStatus, pauseResumeKind } from "../workstationControls";
 import {
   MONITOR_FILTERS,
   REASON_REQUIRED_ACTIONS,
-  TASK_ACTIONS,
+  TASK_ACTION_GROUPS,
   TASK_ACTION_LABELS,
   buildMonitorGroups,
   eventLabel,
@@ -434,8 +434,12 @@ export function RunMonitorPanel({
                   placeholder="说明为什么要执行这次控制"
                 />
               </label>
-              <div className="mon-actions">
-                {TASK_ACTIONS.map((action) => {
+              <div className="mon-actions task-action-groups">
+                {TASK_ACTION_GROUPS.map(group => (
+                  <div className="task-action-group" role="group" aria-label={group.label} key={group.label}>
+                    <span className="task-action-group-label">{group.label}</span>
+                    <div className="task-action-buttons">
+                      {group.actions.map((action) => {
                   const enabled = controlEnabled(action, selectedTask.state);
                   const needsReason = REASON_REQUIRED_ACTIONS.has(action);
                   const blocked = !enabled || (needsReason && !reason.trim());
@@ -459,7 +463,10 @@ export function RunMonitorPanel({
                       </span>
                     </Tooltip>
                   );
-                })}
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
               {runId && selectedTask.code && (
                 <>

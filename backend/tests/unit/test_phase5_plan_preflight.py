@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from app.docs.checks import check_task_graph, plan_preflight_diagnostics
@@ -98,7 +99,7 @@ def test_missing_declarations_are_checked_without_repo_root(tmp_path: Path):
     assert any("计划预检失败" in error for error in check_task_graph(graph, _spec(), _design(), 20))
 
 
-def test_existing_readonly_baseline_requires_readable_trusted_repo(tmp_path: Path):
+def test_existing_readonly_baseline_requires_readable_trusted_repo(tmp_path: Path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / "tests").mkdir(parents=True)
     (repo / "tests" / "test_existing.py").write_text("def test_ok(): pass\n")
@@ -111,12 +112,18 @@ def test_existing_readonly_baseline_requires_readable_trusted_repo(tmp_path: Pat
     assert check_task_graph(graph, _spec(), _design(), 20, repo_root=repo) == []
     assert any("tests/test_existing.py" in error
                for error in check_task_graph(graph, _spec(), _design(), 20))
-    repo.chmod(0)
-    try:
+    real_scandir = os.scandir
+
+    def inaccessible_baseline(path):
+        if Path(path) == repo:
+            raise PermissionError("baseline is not readable")
+        return real_scandir(path)
+
+    # chmod(0) does not revoke directory reads on Windows (or for root).
+    with monkeypatch.context() as scope:
+        scope.setattr(os, "scandir", inaccessible_baseline)
         findings = plan_preflight_diagnostics(graph, repo)
         errors = check_task_graph(graph, _spec(), _design(), 20, repo_root=repo)
-    finally:
-        repo.chmod(0o755)
     assert any(f["code"] == "plan_baseline_unreadable" for f in findings)
     assert any(f["code"] == "plan_baseline_unreadable" and f["severity"] == "error"
                for f in findings)

@@ -71,4 +71,27 @@ describe("ProjectMemoryPanel", () => {
     expect(await screen.findByText("座位规则")).toBeTruthy();
     expect(screen.queryByTestId("publish-memory-m1")).toBeNull();
   });
+
+  it("opens the optional composer without writing and saves only the entered note", async () => {
+    const writes: any[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        writes.push(JSON.parse(String(init.body)));
+        return json(memory);
+      }
+      return json({ items: [] });
+    }));
+    render(<ProjectMemoryPanel projectId="p1" actorBotId="bot-1" isLeader={false} />);
+    await screen.findByTestId("project-memory-empty");
+    const toggle = screen.getByText("新增项目记忆");
+    expect(toggle.closest("details")?.open).toBe(false);
+    fireEvent.click(toggle);
+    expect(toggle.closest("details")?.open).toBe(true);
+    expect(writes).toEqual([]);
+    fireEvent.change(screen.getByLabelText("项目记忆标题"), { target: { value: "座位规则" } });
+    fireEvent.change(screen.getByLabelText("项目记忆内容"), { target: { value: "  预约保留十五分钟  " } });
+    fireEvent.click(screen.getByRole("button", { name: "保存记忆" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ owner_bot_id: "bot-1", project_id: "p1", visibility: "project", title: "座位规则", body: { text: "预约保留十五分钟" } });
+  });
 });

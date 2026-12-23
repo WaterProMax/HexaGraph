@@ -92,7 +92,7 @@ function RunShell() {
     { to: `/runs/${id}/changes`, label: "变更与反馈" },
   ];
   return (
-    <div className="page">
+    <div className="page run-detail-page">
       <div className="page-head">
         <h1>运行详情</h1>
         <p className="mono">{id}</p>

@@ -95,7 +95,7 @@ export function RunEventTimeline({
           </div>
 
           <label className="run-event-filter">
-            <span className="muted">按任务代码过滤（事件的 subject）</span>
+            <span className="muted">按任务代码筛选</span>
             <Input
               allowClear
               aria-label="按任务代码过滤"

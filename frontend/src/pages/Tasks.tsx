@@ -1,4 +1,4 @@
-import { Button, Input, Space, Tag } from "antd";
+import { Button, Input, Tag } from "antd";
 import { ReactFlow, Background, BackgroundVariant } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import { useState } from "react";
 import { api, controlEnabled } from "../api/client";
 import { readableFlowEdge } from "../flowEdgeStyle";
 import { useFlowNodeHover } from "../useFlowNodeHover";
+import { TASK_ACTION_GROUPS, TASK_ACTION_LABELS, TASK_STATE_LABELS } from "./project/runMonitor";
 
 const COLOR: Record<string, string> = {
   pending: "#f5f7f9",
@@ -35,7 +36,7 @@ export default function Tasks() {
   const nodes = (data || []).map((t: any, i: number) => ({
     id: t.code,
     position: { x: 80 + (i % 4) * 180, y: 40 + Math.floor(i / 4) * 100 },
-    data: { label: `${t.code} ${t.state}` },
+    data: { label: `${t.code} ${TASK_STATE_LABELS[t.state] || t.state}` },
     style: {
       background: COLOR[t.state] || "#fff",
       color: "#304b60",
@@ -58,7 +59,7 @@ export default function Tasks() {
     ),
   );
   return (
-    <div>
+    <div className="legacy-tasks stack">
       <div style={{ height: 360 }}>
         <ReactFlow
           nodes={nodes}
@@ -71,16 +72,28 @@ export default function Tasks() {
         </ReactFlow>
       </div>
       {selected && (
-        <Space>
-          <Tag>{selected.state}</Tag>
-          <Input placeholder="理由" value={reason} onChange={(e) => setReason(e.target.value)} />
-          {["pause", "resume", "retry", "skip", "force-pass", "takeover", "submit-takeover"].map((a) => (
-            <Button key={a} disabled={!controlEnabled(a, selected.state)} onClick={() => act.mutate(a)}>
-              {a}
-            </Button>
-          ))}
+        <div className="surface legacy-task-controls task-controls">
+          <div><Tag title={selected.state}>{TASK_STATE_LABELS[selected.state] || selected.state}</Tag> <strong>{selected.code}</strong></div>
+          <label className="task-control-reason">
+            <span>操作理由 <small>跳过、强制通过时必填</small></span>
+            <Input aria-label="任务控制理由" placeholder="填写本次操作的原因" value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <div className="task-action-groups">
+            {TASK_ACTION_GROUPS.map(group => (
+              <div className="task-action-group" role="group" aria-label={group.label} key={group.label}>
+                <span className="task-action-group-label">{group.label}</span>
+                <div className="task-action-buttons">
+                  {group.actions.map(action => (
+                    <Button key={action} disabled={!controlEnabled(action, selected.state)} onClick={() => act.mutate(action)}>
+                      {TASK_ACTION_LABELS[action]}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
           {selected.takeover_workspace && <Tag>接管工作区 {selected.takeover_workspace}</Tag>}
-        </Space>
+        </div>
       )}
     </div>
   );

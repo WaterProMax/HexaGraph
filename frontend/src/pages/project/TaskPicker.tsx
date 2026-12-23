@@ -18,27 +18,13 @@ export function TaskPicker({
   onPick: (code: string) => void;
 }) {
   return (
-    <label
-      className="muted"
-      style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12 }}
-    >
+    <label className="task-picker">
       <span>{label}</span>
       <select
         aria-label={label}
         value={value}
         onChange={(event) => {
           if (event.target.value) onPick(event.target.value);
-        }}
-        style={{
-          minWidth: 280,
-          maxWidth: 460,
-          height: 32,
-          padding: "0 8px",
-          borderRadius: "var(--glass-radius-field, 14px)",
-          border: "1px solid rgba(82,115,140,.28)",
-          background: "var(--glass-field, rgba(255,255,255,.72))",
-          color: "var(--glass-ink, #122d42)",
-          fontSize: 12.5,
         }}
       >
         {tasks.map((task) => (

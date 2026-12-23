@@ -122,6 +122,11 @@ describe("ExecutionTracePanel", () => {
     expect(llm.textContent).toContain("850ms");
     expect(screen.getByTestId("execution-step-input-1").textContent).toContain("last_user=实现登录");
     expect(screen.getByTestId("execution-step-output-1").textContent).toContain("tool_calls: write_file");
+    const inputDetails = screen.getByTestId("execution-step-input-1").closest("details")!;
+    expect(inputDetails.open).toBe(false);
+    fireEvent.click(inputDetails.querySelector("summary")!);
+    expect(inputDetails.open).toBe(true);
+    expect(urls.filter(url => url.endsWith("/execution-trace"))).toHaveLength(1);
 
     const tool = screen.getByTestId("execution-step-2");
     expect(tool.textContent).toContain("工具调用");
@@ -179,6 +184,7 @@ describe("ExecutionTracePanel", () => {
     expect(screen.getByTestId("execution-step-2").getAttribute("data-status")).toBe("error");
     expect(screen.getByTestId("execution-step-status-2").textContent).toBe("错误");
     expect(screen.getByTestId("execution-step-error-2").textContent).toContain("pytest failed");
+    expect(screen.getByTestId("execution-step-error-2").closest("details")).toBeNull();
   });
 
   it("renders granted command argv and exit output honestly", async () => {

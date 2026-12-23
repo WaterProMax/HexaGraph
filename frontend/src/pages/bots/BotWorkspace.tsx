@@ -107,11 +107,20 @@ function BotMemoryTab({ bot }: { bot: BotInstance }) {
           </div>
         )}
 
-        {items.map((memory) => (
-          <article key={`${memory.mem_id}-${memory.version}`} className="bot-memory-entry">
-            <p className="bot-memory-entry-body">{memoryText(memory)}</p>
-          </article>
-        ))}
+        {items.map((memory) => {
+          const content = memoryText(memory);
+          const needsDisclosure = content.length > 240 || content.includes("\n");
+          return (
+            <article key={`${memory.mem_id}-${memory.version}`} className="bot-memory-entry">
+              {needsDisclosure ? (
+                <details className="reading-details bot-memory-content">
+                  <summary>{memory.title || "查看记忆内容"}<span className="hint">v{memory.version}</span></summary>
+                  <p className="bot-memory-entry-body">{content}</p>
+                </details>
+              ) : <p className="bot-memory-entry-body">{content}</p>}
+            </article>
+          );
+        })}
       </div>
 
       {(state === "ready" || state === "empty") && (

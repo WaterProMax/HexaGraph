@@ -17,7 +17,7 @@ export default function Discussion() {
     onSuccess: () => qc.invalidateQueries(),
   });
   return (
-    <div>
+    <div className="stack legacy-discussion">
       <Card title="第一轮问题">
         <Table rowKey="code" dataSource={data?.questions || []} columns={[{ title: "编号", dataIndex: "code" }, { title: "角色", dataIndex: "role" }, { title: "问题", dataIndex: "text" }]} size="small" />
       </Card>

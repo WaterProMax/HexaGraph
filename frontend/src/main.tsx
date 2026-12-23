@@ -10,6 +10,7 @@ import "./workstation-glass.css";
 import "./liquid-glass.css";
 import App from "./App";
 import { theme } from "./theme";
+import "./app-controls.css";
 
 const client = new QueryClient();
 

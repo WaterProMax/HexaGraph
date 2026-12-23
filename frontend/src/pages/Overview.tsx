@@ -15,12 +15,17 @@ export default function Overview() {
   });
   const stage = Number(data?.stage || 0);
   return (
-    <div>
-      <Typography.Title level={4}>运行 {id}</Typography.Title>
+    <div className="run-overview stack">
+      <header>
+        <Typography.Title level={4}>运行概览</Typography.Title>
+        <span className="overview-reference mono" title={id}>{id}</span>
+      </header>
       <Progress percent={Math.min(100, (stage / 8) * 100)} />
+      <div className="overview-stats">
       <Card title="状态">阶段 {data?.stage} / 状态 {data?.status}</Card>
       <Card title="待办">{todos?.length || 0} 项</Card>
       <Card title="预算">{budget?.used || 0} / {budget?.limit || 0}</Card>
+      </div>
       <Button
         danger
         disabled={data?.status === "terminated"}

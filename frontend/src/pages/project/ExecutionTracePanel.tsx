@@ -52,25 +52,6 @@ type RequestIdentity = { runId: string; taskCode: string };
 // v10：根上的边框卡 chrome 已挪到 workstation-glass.css 的
 // .ws [data-testid="exec-tab"] .exec-trace（inspector 内小节间距 + 0.12 顶分隔）。
 
-const labelStyle = {
-  display: "block",
-  fontSize: 10.5,
-  fontWeight: 600,
-  color: "var(--glass-muted, #405c71)",
-} as const;
-
-const summaryStyle = {
-  margin: "3px 0 0",
-  whiteSpace: "pre-wrap",
-  overflowWrap: "anywhere",
-  fontFamily: "inherit",
-  fontSize: 11.5,
-  lineHeight: 1.55,
-  color: "var(--glass-secondary, #304b60)",
-  maxHeight: 160,
-  overflow: "auto",
-} as const;
-
 export function ExecutionTracePanel({
   runId,
   taskCode,
@@ -336,24 +317,24 @@ export function ExecutionTracePanel({
                 </div>
 
                 {step.input_summary && (
-                  <div style={{ marginTop: 5 }}>
-                    <span style={labelStyle}>
+                  <details className="trace-payload reading-details">
+                    <summary>
                       {step.kind === "llm" ? "输入摘要" : step.kind === "tool" ? "参数摘要" : "命令 / argv"}
-                    </span>
-                    <pre data-testid={`execution-step-input-${step.step}`} style={summaryStyle}>
+                    </summary>
+                    <pre className="trace-summary" data-testid={`execution-step-input-${step.step}`}>
                       {step.input_summary}
                     </pre>
-                  </div>
+                  </details>
                 )}
                 {step.output_summary && (
-                  <div style={{ marginTop: 5 }}>
-                    <span style={labelStyle}>
+                  <details className="trace-payload reading-details">
+                    <summary>
                       {step.kind === "llm" ? "输出摘要" : step.kind === "tool" ? "输出摘要" : "退出码 / 输出"}
-                    </span>
-                    <pre data-testid={`execution-step-output-${step.step}`} style={summaryStyle}>
+                    </summary>
+                    <pre className="trace-summary" data-testid={`execution-step-output-${step.step}`}>
                       {step.output_summary}
                     </pre>
-                  </div>
+                  </details>
                 )}
 
                 {errored && (

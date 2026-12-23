@@ -208,7 +208,7 @@ export function TaskAssignmentControl({
         <span className="assignment-source" data-testid={`assignment-source-${taskCode}`} title="按角色自动派发">自动</span>
       )}
       <span className="muted assignment-assignee-name" data-testid={`assignment-assignee-${taskCode}`}>
-        {current.assignment ? `${current.assignment.assignee_display_name}${current.assignment.source === "auto" ? " · 自动派发" : ""}` : "尚未派发（调度时自动指定 Bot）"}
+        {current.assignment ? `${current.assignment.assignee_display_name}${current.assignment.source === "auto" ? " · 自动派发" : ""}` : compact ? "尚未派发" : "尚未派发（调度时自动指定 Bot）"}
       </span>
       {readOnlyNote && (
         <span className="task-assignment-readonly" data-testid="assignment-readonly-note">
@@ -226,9 +226,12 @@ export function TaskAssignmentControl({
         </div>
       )}
       {showNote && (
-        <p className="assignment-note" data-testid="assignment-semantics-note">
-          {compact ? ASSIGNMENT_SEMANTICS_NOTE_COMPACT : ASSIGNMENT_SEMANTICS_NOTE}
-        </p>
+        <details className="assignment-help reading-details">
+          <summary>派发说明</summary>
+          <p className="assignment-note" data-testid="assignment-semantics-note">
+            {compact ? ASSIGNMENT_SEMANTICS_NOTE_COMPACT : ASSIGNMENT_SEMANTICS_NOTE}
+          </p>
+        </details>
       )}
     </div>
   );

@@ -153,4 +153,18 @@ describe("TaskAssignmentControl", () => {
     expect((screen.getByTestId("assignment-select-T-01") as HTMLSelectElement).disabled).toBe(true);
     expect(screen.queryByTestId("assignment-readonly-note")?.textContent).toContain("运行已结束");
   });
+
+  it("keeps snapshot restrictions visible while optional dispatch help is collapsed", () => {
+    const assign = vi.spyOn(api, "assignTask");
+    renderControl({ compact: true, staticReadOnly: true, showNote: true });
+    const help = screen.getByText("派发说明").closest("details")!;
+    const restriction = screen.getByTestId("assignment-readonly-note");
+    expect(help.open).toBe(false);
+    expect(restriction.closest("details")).toBeNull();
+    expect((screen.getByLabelText("派发 T-01") as HTMLSelectElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText("派发说明"));
+    expect(help.open).toBe(true);
+    expect(screen.getByTestId("assignment-semantics-note").textContent).toContain("模型密钥");
+    expect(assign).not.toHaveBeenCalled();
+  });
 });

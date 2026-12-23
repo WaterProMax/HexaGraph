@@ -197,9 +197,13 @@ export function ProjectAutomationPanel({ run, tasks = [], onChange, confirmation
           : `${currentTasks.length ? `正在执行或验收：${currentTasks.map(task => task.code).join("、")}。` : `${LABELS[state.status] || state.status}。`}系统将按计划继续推进。`
         : "后端已接受本次确认。是否开始执行、是否仍在等待，请以更新后的执行状态和任务列表为准。"} />}
     {run.execution_budget && <div className="automation-budget-overview">
-      <span>运行总消耗 <strong>{run.execution_budget.used.toLocaleString()} / {run.execution_budget.limit ? run.execution_budget.limit.toLocaleString() : "未设上限"}</strong> tokens</span>
+      <div className="automation-budget-heading"><span>Token 用量</span><span>运行总消耗</span></div>
+      <div className="automation-budget-numbers"><strong>{run.execution_budget.used.toLocaleString()}</strong><span> / {run.execution_budget.limit ? run.execution_budget.limit.toLocaleString() : "未设上限"} tokens</span></div>
+      {run.execution_budget.limit > 0 && <div className="automation-budget-meter" aria-label={`运行总消耗 ${run.execution_budget.used.toLocaleString()} / ${run.execution_budget.limit.toLocaleString()} tokens`}>
+        <span style={{ width: `${Math.min(100, Math.max(0, run.execution_budget.used / run.execution_budget.limit * 100))}%` }} />
+      </div>}
       {budgetExhausted && <Alert type="warning" showIcon message="运行总额度不足，请先追加额度，再确认恢复。" />}
-      <Button type={budgetExhausted ? "primary" : "default"} size="large" aria-label="额度管理 / 追加额度" icon={<WalletOutlined />} onClick={() => openBudget()}>额度管理 / 追加额度</Button>
+      <Button type={budgetExhausted ? "primary" : "default"} size="small" aria-label="额度管理 / 追加额度" icon={<WalletOutlined />} onClick={() => openBudget()}>管理额度</Button>
     </div>}
     {exhaustedTasks.map((task: any) => <div className="automation-task-budget-blocker" key={task.task_code} role="alert">
       <strong>{task.task_code} 任务额度不足，需要人工批准追加</strong>

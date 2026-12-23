@@ -84,16 +84,20 @@ def test_checkpoint_permissions_attempts_retention_and_phase(tmp_path):
     })
     cid = cp["checkpoint_id"]
     cdir = checkpoint_directory(run_dir, "T-04")
-    assert stat.S_IMODE(cdir.stat().st_mode) == 0o700
+    if os.name != "nt":
+        assert stat.S_IMODE(cdir.stat().st_mode) == 0o700
     cpath = cdir / f"{cid}.json"
-    assert stat.S_IMODE(cpath.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(cpath.stat().st_mode) == 0o600
     fpath, _ = store_controlled_json(run_dir, "T-04", cid, "coder-done", {"issue_results": []})
-    assert stat.S_IMODE(fpath.stat().st_mode) == 0o600
-    assert stat.S_IMODE(fpath.parent.stat().st_mode) == 0o700
+    if os.name != "nt":
+        assert stat.S_IMODE(fpath.stat().st_mode) == 0o600
+        assert stat.S_IMODE(fpath.parent.stat().st_mode) == 0o700
     cp2 = advance_checkpoint(run_dir, cp, expected_phase="prepared", next_phase="review_requested")
     assert cp2["phase"] == "review_requested"
     apath, attempt = store_reviewer_attempt(run_dir, "T-04", cid, attempt_no=1, kind="initial", request_id="req-1", status="requested")
-    assert stat.S_IMODE(apath.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(apath.stat().st_mode) == 0o600
     assert attempt["request_id"] == "req-1"
     cp3 = advance_checkpoint(run_dir, cp2, expected_phase="review_requested", next_phase="reviewer_completed")
     cp4 = advance_checkpoint(run_dir, cp3, expected_phase="reviewer_completed", next_phase="gates_completed")

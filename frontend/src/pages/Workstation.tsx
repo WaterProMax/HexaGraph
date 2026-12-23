@@ -31,6 +31,7 @@ import { ApprovedSpecPanel } from "./project/ApprovedSpecPanel";
 import { DesignSpecDocument, hasDesignContent } from "./project/discussion/DesignSpecViewer";
 import { InputConstraintsPanel } from "./project/InputConstraintsPanel";
 import { RunMonitorPanel } from "./project/RunMonitorPanel";
+import { TASK_ACTION_GROUPS, TASK_ACTION_LABELS, TASK_STATE_LABELS } from "./project/runMonitor";
 import { ProjectMemoryPanel } from "./project/ProjectMemoryPanel";
 import { ProjectRepositoryPanel } from "./project/ProjectRepositoryPanel";
 import { RevisionInbox, revisionRows } from "./project/rework/RevisionInbox";
@@ -121,16 +122,6 @@ export function resolveWorkstationView(view: string | null | undefined): Worksta
   if (!view) return "graph";
   return VIEW_ALIASES[view] ?? "graph";
 }
-
-const TASK_ACTIONS = [
-  ["pause", "暂停"],
-  ["resume", "恢复"],
-  ["retry", "重试"],
-  ["skip", "跳过"],
-  ["force-pass", "强制通过"],
-  ["takeover", "接管"],
-  ["submit-takeover", "提交接管"],
-] as const;
 
 const PIPELINE = ["想法", "讨论", "方案", "评审", "SPEC", "DESIGN", "PLAN", "执行", "验收"];
 
@@ -994,35 +985,45 @@ export default function Workstation() {
   const tabs = WORKSTATION_TABS.map((key) => ({ key, label: WORKSTATION_TAB_LABELS[key] }));
 
   const renderControls = (compact: boolean) => (
-    <>
-      <Input
-        size="small"
-        aria-label="任务控制理由"
-        placeholder="控制理由（跳过 / 强制通过必填）"
-        value={controlReason}
-        onChange={(e) => setControlReason(e.target.value)}
-        style={{ width: compact ? 200 : 280 }}
-      />
-      {TASK_ACTIONS.map(([action, label]) => (
-        <Tooltip key={action} title={action}>
-          <Button
-            size="small"
-            type={compact ? "text" : "default"}
-            disabled={legacyRetired || !controlEnabled(action, selectedItem!.detail.state)}
-            loading={controlMut.isPending && controlMut.variables?.action === action}
-            onClick={() =>
-              controlMut.mutate({
-                code: selectedItem!.code,
-                action,
-                revision: selectedItem!.detail.revision,
-              })
-            }
-          >
-            {label}
-          </Button>
-        </Tooltip>
-      ))}
-    </>
+    <div className={`task-controls${compact ? " is-compact" : ""}`}>
+      <label className="task-control-reason">
+        <span>操作理由 <small>跳过、强制通过时必填</small></span>
+        <Input
+          size="small"
+          aria-label="任务控制理由"
+          placeholder="填写本次操作的原因"
+          value={controlReason}
+          onChange={(e) => setControlReason(e.target.value)}
+        />
+      </label>
+      <div className="task-action-groups">
+        {TASK_ACTION_GROUPS.map((group) => (
+          <div className="task-action-group" role="group" aria-label={group.label} key={group.label}>
+            <span className="task-action-group-label">{group.label}</span>
+            <div className="task-action-buttons">
+              {group.actions.map((action) => (
+                <Button
+                  key={action}
+                  size="small"
+                  type="default"
+                  disabled={legacyRetired || !controlEnabled(action, selectedItem!.detail.state)}
+                  loading={controlMut.isPending && controlMut.variables?.action === action}
+                  onClick={() =>
+                    controlMut.mutate({
+                      code: selectedItem!.code,
+                      action,
+                      revision: selectedItem!.detail.revision,
+                    })
+                  }
+                >
+                  {TASK_ACTION_LABELS[action]}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 
   // A2 dispatch: only real task nodes with a runtime revision can be assigned.
@@ -1560,20 +1561,20 @@ export default function Workstation() {
                     />
                     {selectedItem && (
                       <div className="dock">
-                        <div className="dock-info">
-                          <span className={`dot ${selectedItem.status}`} />
-                          <span className="mono muted">{selectedItem.code}</span>
-                          <span className="title">{selectedItem.title}</span>
-                          <span className="mono" style={{ color: "var(--ink-4)" }}>
-                            {selectedItem.rawState}
-                          </span>
-                        </div>
-                        <div className="dock-actions">
-                          {isTaskSelected && renderControls(true)}
+                        <div className="dock-heading">
+                          <div className="dock-info">
+                            <span className={`dot ${selectedItem.status}`} />
+                            <span className="mono muted">{selectedItem.code}</span>
+                            <span className="title">{selectedItem.title}</span>
+                            <span className={`dock-state is-${selectedItem.status}`} title={selectedItem.rawState}>
+                              {TASK_STATE_LABELS[selectedItem.rawState ?? ""] || selectedItem.rawState}
+                            </span>
+                          </div>
                           <Button size="small" onClick={() => setActiveTab(isTaskSelected ? "task" : "spec")}>
                             {isTaskSelected ? "详情" : "查看规格"}
                           </Button>
                         </div>
+                        {isTaskSelected && <div className="dock-actions">{renderControls(true)}</div>}
                         {assignmentSurfaceOpen && (
                           <div className="dock-assignment" data-testid="dock-assignment">
                             {renderAssignment(true)}
@@ -1642,21 +1643,19 @@ export default function Workstation() {
                           />
                           {/* Fields the constraints panel does not carry stay honest here. */}
                           {selectedRuntime && (
-                            <div className="kv" style={{ marginTop: 14 }}>
+                            <div className="kv task-result-summary">
                               <div className="k">等待原因</div>
                               <div data-testid="wait-reason">{selectedWaitReason || "不适用（已开始或已完成）"}</div>
                               {selectedRuntime.last_error && (
                                 <>
                                   <div className="k">最近错误</div>
-                                  <div style={{ color: "var(--danger, #b42318)" }}>{selectedRuntime.last_error}</div>
+                                  <div className="task-result-error">{selectedRuntime.last_error}</div>
                                 </>
                               )}
                               {selectedRuntime.prev_output && (
                                 <>
                                   <div className="k">上一版产物</div>
-                                  <div className="mono muted" style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto" }}>
-                                    {selectedRuntime.prev_output}
-                                  </div>
+                                  <details className="task-output-details"><summary>查看上一版产物</summary><pre>{selectedRuntime.prev_output}</pre></details>
                                 </>
                               )}
                             </div>

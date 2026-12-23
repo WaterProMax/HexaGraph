@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 from pathlib import Path
 
@@ -114,7 +113,12 @@ def test_only_ignored_content_or_symlinks_fail_safely(tmp_path: Path) -> None:
     _business_tree(source)
     outside = tmp_path / "outside.txt"
     outside.write_text("outside-secret", "utf-8")
-    (source / "outside-link").symlink_to(outside)
+    try:
+        (source / "outside-link").symlink_to(outside)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symbolic-link creation privilege is unavailable")
+        raise
     with pytest.raises(BrowserEvidenceError, match="符号链接"):
         candidate_digest(source)
     target = tmp_path / "copy"
@@ -135,19 +139,21 @@ def test_only_ignored_content_or_symlinks_fail_safely(tmp_path: Path) -> None:
     assert not (copy / ".env").exists()
 
 
-def test_unreadable_business_file_is_not_silently_ignored(tmp_path: Path) -> None:
-    if os.geteuid() == 0:
-        pytest.skip("root can read mode 000 files")
+def test_unreadable_business_file_is_not_silently_ignored(tmp_path: Path, monkeypatch) -> None:
     source = tmp_path / "source"
     _business_tree(source)
     unreadable = source / "src" / "secret-business.txt"
     unreadable.write_text("business", "utf-8")
-    unreadable.chmod(0)
-    try:
-        with pytest.raises(OSError):
-            candidate_digest(source)
-    finally:
-        unreadable.chmod(0o644)
+    original_digest = product_verification.sha256_file
+
+    def unreadable_digest(path):
+        if Path(path) == unreadable:
+            raise PermissionError("business file is not readable")
+        return original_digest(path)
+
+    monkeypatch.setattr(product_verification, "sha256_file", unreadable_digest)
+    with pytest.raises(PermissionError):
+        candidate_digest(source)
 
 
 def test_source_change_during_copy_rejects_and_does_not_report_verified(tmp_path: Path) -> None:

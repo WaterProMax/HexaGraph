@@ -283,9 +283,11 @@ export function InputConstraintsPanel({
           {spec.status === "ready" && counts && (
             <div data-testid="input-spec-body">
               <p className="input-spec-line">{spec.baseline ? `已批准 SPEC · 基线 v${spec.baseline}` : "已批准 SPEC"}</p>
-              <p className="input-spec-counts">
-                场景 {counts.scenarios} · 功能 {counts.features} · 非功能 {counts.nonfunc} · 范围外 {counts.outOfScope} · 待定问题 {counts.openQuestions}
-              </p>
+              <div className="input-spec-counts">
+                {[["场景", counts.scenarios], ["功能", counts.features], ["非功能", counts.nonfunc], ["范围外", counts.outOfScope], ["待定问题", counts.openQuestions]].map(([label, count]) => (
+                  <span key={label}>{label} <strong>{count}</strong></span>
+                ))}
+              </div>
               {features.length > 0 && (
                 <ul className="input-spec-features">
                   {features.slice(0, 3).map((feature) => (
@@ -310,6 +312,7 @@ export function InputConstraintsPanel({
           )}
         </section>
 
+        <div className="input-diagnostics">
         <section className="input-section" aria-labelledby="input-context-heading" data-testid="input-context-injection">
           <div className="section-title">
             <span id="input-context-heading">上下文注入状态</span>
@@ -334,6 +337,7 @@ export function InputConstraintsPanel({
             {grantErrorCategory ? ` · 授权异常：${grantErrorCategory}` : ""}
           </p>
         </section>
+        </div>
 
         {showMemory && runId && actorBotId && memoryRole && (
           <div className="input-section input-memory">

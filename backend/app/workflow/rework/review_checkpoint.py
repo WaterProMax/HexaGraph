@@ -90,8 +90,9 @@ def _atomic_write_json(path: Path, data: dict[str, Any], *, mode: int = 0o600) -
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2)
     fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode)
     try:
-        os.fchmod(fd, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            if os.name != "nt":
+                os.fchmod(stream.fileno(), mode)
             stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
@@ -100,11 +101,14 @@ def _atomic_write_json(path: Path, data: dict[str, Any], *, mode: int = 0o600) -
             os.chmod(path, mode)
         except OSError:
             pass
-        directory_fd = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
+        # Windows cannot open a directory with os.open for POSIX fsync.
+        # The file itself is flushed above before the atomic replacement.
+        if os.name != "nt":
+            directory_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
     finally:
         if tmp.exists():
             tmp.unlink(missing_ok=True)
@@ -388,7 +392,7 @@ __all__ = [
     "CHECKPOINT_SCHEMA_VERSION", "DEFAULT_TERMINAL_KEEP", "PHASES", "REVIEW_CHECKPOINT_DIR",
     "TERMINAL_PHASES", "CheckpointConflict", "CheckpointCorrupt", "CheckpointError", "verify_checkpoint_manifest",
     "CheckpointStateError", "advance_checkpoint", "checkpoint_directory", "checkpoint_id_for",
-    "cleanup_review_checkpoints", "load_review_attempts", "load_review_checkpoint",
+    "cleanup_review_checkpoints", "load_review_checkpoint",
     "prepare_review_checkpoint", "sanitized_checkpoint_event", "store_controlled_json",
     "store_reviewer_attempt",
 ]

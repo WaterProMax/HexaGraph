@@ -175,8 +175,10 @@ export function DesignSpecDocument({ design, reviews = [] }: { design: any; revi
       )}
       {appendix && (
         <section>
-          <h3>附录</h3>
-          <p style={{ whiteSpace: "pre-wrap" }}>{appendix}</p>
+          <details className="reading-details design-appendix">
+            <summary>附录</summary>
+            <p className="design-appendix-text">{appendix}</p>
+          </details>
         </section>
       )}
       {reviews.length > 0 && (

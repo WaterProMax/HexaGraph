@@ -314,7 +314,10 @@ def test_freshness_requires_current_run_repo_suite_spec_and_plan(tmp_path: Path,
 
     # Unreadable/uninspectable candidate -> unknown.
     run.artifacts["approved_specification_sha256"] = original_spec
-    (repo / "link-out").symlink_to(tmp_path)
+    def uninspectable_candidate(_path):
+        raise OSError("candidate cannot be inspected")
+
+    monkeypatch.setattr("app.workflow.product_verification.candidate_digest", uninspectable_candidate)
     unreadable = bench.product_verification_view(run)
     assert unreadable["freshness"] == "unknown"
     assert unreadable["freshness_next_step"]

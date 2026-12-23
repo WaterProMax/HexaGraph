@@ -89,10 +89,10 @@ export function ProjectMemoryPanel({ projectId, actorBotId, isLeader }: ProjectM
   return (
     <div className="surface project-memory-panel" data-testid="project-memory-panel">
       <div className="section-title">
-        <span>项目共享记忆（project）</span>
+        <span>项目共享记忆</span>
         <span className="hint mono">{items.length}</span>
       </div>
-      <p className="muted">成员可读；晋升为 published 需要 Leader 人工操作。</p>
+      <p className="memory-permission muted">项目成员可读，发布需要 Leader 人工确认。</p>
 
       {state === "loading" && <div className="well muted" data-testid="project-memory-loading">正在加载项目记忆…</div>}
       {state === "error" && (
@@ -126,7 +126,7 @@ export function ProjectMemoryPanel({ projectId, actorBotId, isLeader }: ProjectM
                   data-testid={`publish-memory-${memory.mem_id}`}
                   onClick={() => publish(memory)}
                 >
-                  晋升为 published
+                  发布记忆
                 </button>
               )}
             </li>
@@ -135,19 +135,22 @@ export function ProjectMemoryPanel({ projectId, actorBotId, isLeader }: ProjectM
       )}
 
       {(state === "ready" || state === "empty") && actorBotId && (
-        <div className="memory-compose">
-          <input aria-label="项目记忆标题" placeholder="标题（可选）" value={title} onChange={(event) => setTitle(event.target.value)} />
-          <textarea
-            aria-label="项目记忆内容"
-            rows={2}
-            placeholder="写进项目共享记忆；不要放密钥明文"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-          <button type="button" className="chip" disabled={busy || !text.trim()} onClick={create}>
-            新建 project 记忆
-          </button>
-        </div>
+        <details className="memory-create reading-details">
+          <summary>新增项目记忆</summary>
+          <div className="memory-compose">
+            <input aria-label="项目记忆标题" placeholder="标题（可选）" value={title} onChange={(event) => setTitle(event.target.value)} />
+            <textarea
+              aria-label="项目记忆内容"
+              rows={2}
+              placeholder="写进项目共享记忆；不要放密钥明文"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+            <button type="button" className="chip" disabled={busy || !text.trim()} onClick={create}>
+              保存记忆
+            </button>
+          </div>
+        </details>
       )}
     </div>
   );

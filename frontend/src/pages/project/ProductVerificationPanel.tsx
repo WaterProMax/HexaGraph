@@ -380,7 +380,7 @@ export function ProductVerificationPanel({ runId, run, preview, tasks }: {
       : uncertainPending ? "产品验收待核对"
         : stale ? "产品验收已过期"
           : unknownPassed ? "产品验收待核对"
-            : status === "failed" ? "产品验收未通过" : "产品验收通过";
+            : status === "failed" ? "产品验收未通过" : "产品验收";
   const rawSteps = [
     { key: "design", label: "设计已确认", done: designApproved, failed: false },
     { key: "plan", label: "计划已批准", done: planApproved, failed: false },
@@ -470,7 +470,7 @@ export function ProductVerificationPanel({ runId, run, preview, tasks }: {
     <section className="product-verification-panel" aria-label="产品真实验证" data-testid="product-verification">
       <header className="pv-head">
         <div>
-          <h3><SafetyCertificateOutlined /> 产品验收</h3>
+          <h3><span className="verification-icon"><SafetyCertificateOutlined /></span> 产品验收</h3>
           <p className="pv-sub">
             {taskList.length > 0 ? `任务 ${tasksDone}/${taskList.length} · ` : ""}本区域只记录当前版本的浏览器验收证据；最终签收由独立的验收确认关卡决定。
           </p>
@@ -552,6 +552,8 @@ export function ProductVerificationPanel({ runId, run, preview, tasks }: {
       )}
 
       <div className="pv-detail">
+        <details className="pv-check-disclosure reading-details">
+          <summary>验收明细 <span className="pv-meta">7 项检查</span></summary>
         <div className="pv-detail-head">
           <div>
             <h4>七项验收检查</h4>
@@ -589,6 +591,7 @@ export function ProductVerificationPanel({ runId, run, preview, tasks }: {
             );
           })}
         </ul>
+        </details>
 
         {status === "failed" && (
           <div className="pv-failure" role="alert">

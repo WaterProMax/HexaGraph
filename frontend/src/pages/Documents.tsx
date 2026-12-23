@@ -1,9 +1,9 @@
 import { Button, Card, Input } from "antd";
-import ReactMarkdown from "react-markdown";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { useState } from "react";
 import { api } from "../api/client";
+import { ApprovedSpecPanel } from "./project/ApprovedSpecPanel";
 
 export default function Documents() {
   const { id } = useParams();
@@ -19,7 +19,7 @@ export default function Documents() {
     onSuccess: () => qc.invalidateQueries(),
   });
   return (
-    <div>
+    <div className="documents-page stack">
       {gate && (
         <Card title={`关卡：${gate.kind}`}>
           {acceptGate && !passed && (
@@ -38,8 +38,12 @@ export default function Documents() {
           </Button>
         </Card>
       )}
-      <Card title="SPEC">
-        <ReactMarkdown>{JSON.stringify(data?.spec || {}, null, 2)}</ReactMarkdown>
+      <Card title="需求规格">
+        <ApprovedSpecPanel runId={id} />
+        <details className="reading-details document-source">
+          <summary>原始规格数据</summary>
+          <pre>{JSON.stringify(data?.spec || {}, null, 2)}</pre>
+        </details>
       </Card>
     </div>
   );
