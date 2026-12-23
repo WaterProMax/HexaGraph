@@ -36,3 +36,11 @@ frontend/playwright-report/
 
 review-*.diff
 pr-*-workflow.html
+
+# Generated planning evaluation outputs; keep curated documentation visible.
+/docs/deliverables/planning-v2-live-eval*.json
+/docs/deliverables/planning-v2.1-pilot*.json
+/docs/deliverables/planning-v2-samples/*-review-sample.json
+
+# Local service process IDs in verification captures.
+/docs/verification/**/*.pid
