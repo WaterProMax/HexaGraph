@@ -1,0 +1,52 @@
+<!--
+  记账面板页面骨架（W3-01）
+
+  仅声明三个占位区块，不含任何具体逻辑：
+    1. amount-section  金额展示区
+    2. category-grid   分类九宫格区
+    3. save-btn        保存按钮
+
+  页面路径：src/panel/index（首页直达页面，见 src/panel/index.json）
+
+  W3-02：金额展示区渲染收支符号节点 .amount-sign（含 amount-sign--expense /
+  amount-sign--income 变体与 +/− 文本），按当前收支类型只展示对应符号，
+  避免与样式层 ::before 伪元素重复显示。
+-->
+<view class="panel-page">
+  <view class="line">
+    <view class="type {{type === 'expense' ? 'active' : ''}}" bindtap="onTypeTap" data-type="expense">− 支出</view>
+    <view class="type {{type === 'income' ? 'active' : ''}}" bindtap="onTypeTap" data-type="income">+ 收入</view>
+  </view>
+
+  <!-- 金额展示区 -->
+  <view class="amount-section" id="amount-section">
+    <view class="amount-label">金额</view>
+    <view class="amount-value">
+      <!-- 支出：减号 "−"（U+2212），颜色仅作辅助 -->
+      <text wx:if="{{type === 'expense'}}" class="amount-sign amount-sign--expense">−</text>
+      <!-- 收入：加号 "+"，颜色仅作辅助 -->
+      <text wx:elif="{{type === 'income'}}" class="amount-sign amount-sign--income">+</text>
+      <text class="amount-number">{{amountText || amount}}</text>
+    </view>
+  </view>
+
+  <!-- 分类九宫格区 -->
+  <view class="category-grid" id="category-grid">
+    <view class="category-grid__cell {{selectedCategoryId === item.id ? 'chosen' : ''}}" wx:for="{{categories}}" wx:key="id" data-id="{{item.id}}" bindtap="onCategoryTap">
+      <view class="category-grid__symbol">{{item.symbol}}</view>
+      <view class="category-grid__name">{{item.name}}</view>
+    </view>
+  </view>
+
+  <view class="line">
+    <picker mode="date" value="{{date}}" bindchange="onDateChange">{{date}} ▾</picker>
+    <input class="memo" placeholder="添加备注" value="{{note}}" maxlength="50" bindinput="onNoteInput"/>
+  </view>
+  <view class="keys">
+    <button wx:for="{{['1','2','3','4','5','6','7','8','9','.','0','backspace']}}" wx:key="*this" data-key="{{item}}" bindtap="onKeyTap">{{item === 'backspace' ? '⌫' : item}}</button>
+  </view>
+  <view class="panel-footer">
+    <button class="save-btn" id="save-btn" type="primary" loading="{{saving}}" disabled="{{saving}}" bindtap="onSaveTap">保存</button>
+  </view>
+
+</view>

@@ -1,0 +1,32 @@
+<view class="wrap">
+  <view class="line">
+    <picker mode="date" fields="month" value="{{month}}" bindchange="monthChanged">{{month}} ▾</picker>
+    <navigator class="link" url="/pages/export/index">备份与恢复 ›</navigator>
+  </view>
+  <view wx:if="{{loading}}" class="empty">正在读取账本…</view>
+  <view wx:elif="{{error}}" class="empty" bindtap="onShow">{{error}}</view>
+  <block wx:else>
+    <view class="summary">
+      <view>本月结余（元）</view>
+      <view class="total">{{balance}}</view>
+      <view class="line"><text>收入 +{{income}}</text><text>支出 −{{expense}}</text></view>
+    </view>
+    <view wx:if="{{groups.length}}" class="sheet">
+      <view class="line" wx:for="{{groups}}" wx:key="id">
+        <text>{{item.name}}</text><text class="muted">{{item.percent}}%</text><text>¥ {{item.amount}}</text>
+      </view>
+    </view>
+    <view class="line">
+      <picker range="{{options}}" range-key="name" value="{{category}}" bindchange="categoryChanged">{{options[category].name}} ▾</picker>
+      <input placeholder="搜索本月备注" value="{{keyword}}" bindinput="search"/>
+    </view>
+    <view class="sheet">
+      <view wx:if="{{!count}}" class="empty">没有匹配的记录</view>
+      <view wx:for="{{rows}}" wx:key="id" class="line entry" bindtap="detail" data-id="{{item.id}}">
+        <view class="info"><view>{{item.categoryName}}</view><view class="muted">{{item.date}}　{{item.note}}</view></view>
+        <text class="{{item.type}}">{{item.amountText}}</text>
+      </view>
+      <button wx:if="{{count > rows.length}}" bindtap="more">查看更多（共 {{count}} 笔）</button>
+    </view>
+  </block>
+</view>
