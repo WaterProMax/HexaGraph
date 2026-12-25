@@ -1,0 +1,301 @@
+/* ── 折光群岛 样式 ── */
+
+/* ── 基础重置 ── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Segoe UI', 'Noto Sans SC', sans-serif;
+  background: #0a0f1e;
+  color: #d4dce8;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ── 游戏容器 ── */
+#game-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+  position: relative;
+}
+
+header {
+  text-align: center;
+  padding: 8px 0;
+}
+
+header h1 {
+  font-size: 1.4rem;
+  font-weight: 400;
+  letter-spacing: 0.15em;
+  color: #c8d6e5;
+}
+
+/* ── 棋盘区域 ── */
+#board-section {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 4px;
+}
+
+#board-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+#board-canvas {
+  display: block;
+  border-radius: 8px;
+}
+
+#piece-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+button.piece-btn {
+  position: absolute;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+  pointer-events: auto;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.piece-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.6);
+  outline-offset: -2px;
+}
+
+.hint-ring {
+  position: absolute;
+  border: 3px solid rgba(255, 215, 0, 0.8);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: hint-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes hint-pulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(255, 215, 0, 0.3); }
+  50% { box-shadow: 0 0 18px rgba(255, 215, 0, 0.7); }
+}
+
+/* ── 控制按钮 ── */
+#controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+}
+
+#controls button {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  font-size: 0.95rem;
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 8px;
+  background: rgba(255,255,255,0.06);
+  color: #d4dce8;
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+  transition: background 0.15s;
+}
+
+#controls button:hover {
+  background: rgba(255,255,255,0.14);
+}
+
+#controls button:active {
+  background: rgba(255,255,255,0.22);
+}
+
+/* ── 信息区域 ── */
+#info-section {
+  text-align: center;
+  padding: 6px 12px 10px;
+  font-size: 0.9rem;
+}
+
+#level-info {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 4px;
+}
+
+#stars {
+  font-size: 1.3rem;
+  letter-spacing: 0.15em;
+  color: #f0c040;
+}
+
+#result {
+  margin-top: 4px;
+  font-weight: 500;
+  color: #7bed9f;
+}
+
+#saved {
+  margin-top: 2px;
+  font-size: 0.85rem;
+  color: #a0b8d0;
+}
+
+#save-retry {
+  margin-top: 4px;
+  padding: 6px 16px;
+  font-size: 0.85rem;
+  border: 1px solid rgba(255,100,100,0.4);
+  border-radius: 6px;
+  background: rgba(255,80,80,0.12);
+  color: #ffaaaa;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+#save-retry:hover {
+  background: rgba(255,80,80,0.22);
+}
+
+/* ── 暂停遮罩 ── */
+#paused {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 20, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+#paused div {
+  text-align: center;
+}
+
+#paused p {
+  font-size: 1.5rem;
+  margin-bottom: 20px;
+}
+
+#paused button {
+  padding: 12px 32px;
+  font-size: 1.1rem;
+  border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.1);
+  color: #d4dce8;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+#paused button:hover {
+  background: rgba(255,255,255,0.2);
+}
+
+/* ── 地图弹窗 ── */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 20, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+}
+
+.modal-content {
+  background: #141b2d;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 420px;
+  width: 90%;
+  position: relative;
+}
+
+.modal-content h2 {
+  text-align: center;
+  margin-bottom: 16px;
+  font-weight: 400;
+}
+
+.close {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: #8899aa;
+}
+
+#map-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.map-node {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  font-size: 0.9rem;
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+  transition: background 0.15s;
+}
+
+.map-node:hover {
+  background: rgba(255,255,255,0.12);
+}
+
+.map-node[data-locked="true"] {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.map-node .node-stars {
+  font-size: 0.7rem;
+  color: #f0c040;
+}
+
+/* ── 响应式 ── */
+@media (max-width: 420px) {
+  #controls button {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+
+  header h1 {
+    font-size: 1.1rem;
+  }
+}

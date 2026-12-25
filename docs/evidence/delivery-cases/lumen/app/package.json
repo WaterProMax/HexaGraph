@@ -1,0 +1,15 @@
+{
+  "name": "cinema-ticketing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "同源单进程影院选座与出票应用（仅 Node.js 标准库）",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

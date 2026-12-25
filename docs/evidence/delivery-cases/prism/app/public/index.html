@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>折光群岛</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-container">
+    <header>
+      <h1>折光群岛</h1>
+    </header>
+
+    <main>
+      <!-- 棋盘区域 -->
+      <section id="board-section">
+        <div id="board-wrap">
+          <canvas id="board-canvas"></canvas>
+          <div id="piece-layer"></div>
+          <div class="hint-ring hidden"></div>
+        </div>
+      </section>
+
+      <!-- 控制按钮 -->
+      <div id="controls">
+        <button id="undo">↩ 撤销</button>
+        <button id="reset">⟳ 重开</button>
+        <button id="hint">💡 提示</button>
+        <button id="pause">⏸ 暂停</button>
+        <button id="map">🗺 地图</button>
+        <button id="next" class="hidden">▶ 下一关</button>
+        <button id="replay" class="hidden">🔄 重玩</button>
+      </div>
+
+      <!-- 信息区域 -->
+      <div id="info-section">
+        <div id="level-info">
+          <span>第 <span id="level">1</span> 关</span>
+          <span><span id="moves">0</span> 步</span>
+          <span>最佳 <span id="best">-</span> 步</span>
+        </div>
+        <div id="stars">☆☆☆</div>
+        <div id="result"></div>
+        <div id="saved"></div>
+        <button id="save-retry" class="hidden">保存失败，点击重试</button>
+      </div>
+    </main>
+
+    <!-- 暂停遮罩 -->
+    <div id="paused" class="hidden">
+      <div>
+        <p>游戏暂停</p>
+        <button id="resume">恢复</button>
+      </div>
+    </div>
+
+    <!-- 地图弹窗 -->
+    <div id="map-modal" class="modal hidden">
+      <div class="modal-content">
+        <span class="close" id="map-close">&times;</span>
+        <h2>航海图</h2>
+        <div id="map-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="render.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

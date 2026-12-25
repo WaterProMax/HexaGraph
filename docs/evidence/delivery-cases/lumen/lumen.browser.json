@@ -1,0 +1,256 @@
+{
+  "suite_version": 1,
+  "spec_hash": "2e8979a5f46de7106a39035120d5c7376b5fda7b1a78c47edc3f87bccc7bcbfa",
+  "contracts": [
+    "server-persisted-local: reload and restart keep records"
+  ],
+  "before_restart": [
+    {
+      "id": "sold",
+      "actions": [],
+      "expected": {
+        "op": "visible",
+        "selector": "#seat-A1[data-state=sold]"
+      }
+    },
+    {
+      "id": "price",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#seat-A2"
+        },
+        {
+          "op": "click",
+          "selector": "#seat-C3"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#total",
+        "value": "¥116"
+      }
+    },
+    {
+      "id": "require-name",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#hold"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#notice",
+        "value": "请输入昵称"
+      }
+    },
+    {
+      "id": "lock",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#name",
+          "value": "林夏"
+        },
+        {
+          "op": "click",
+          "selector": "#hold"
+        }
+      ],
+      "expected": {
+        "op": "visible",
+        "selector": "#buy"
+      }
+    },
+    {
+      "id": "purchase",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#buy"
+        }
+      ],
+      "expected": {
+        "op": "visible",
+        "selector": "#ticket"
+      }
+    },
+    {
+      "id": "different-show",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#evening"
+        }
+      ],
+      "expected": {
+        "op": "visible",
+        "selector": "#seat-A2[data-state=free]"
+      }
+    },
+    {
+      "id": "same-show",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#matinee"
+        }
+      ],
+      "expected": {
+        "op": "visible",
+        "selector": "#seat-A2[data-state=sold]"
+      }
+    },
+    {
+      "id": "issued",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#wallet"
+        },
+        {
+          "op": "fill",
+          "selector": "#lookup",
+          "value": "林夏"
+        },
+        {
+          "op": "click",
+          "selector": "#find"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": ".order .status",
+        "value": "已出票"
+      }
+    },
+    {
+      "id": "refund",
+      "actions": [
+        {
+          "op": "click",
+          "selector": ".refund"
+        },
+        {
+          "op": "click",
+          "selector": "#confirm-refund"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": ".order .status",
+        "value": "已退票"
+      }
+    },
+    {
+      "id": "release",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#back"
+        }
+      ],
+      "expected": {
+        "op": "visible",
+        "selector": "#seat-A2[data-state=free]"
+      }
+    },
+    {
+      "id": "release-group",
+      "actions": [],
+      "expected": {
+        "op": "visible",
+        "selector": "#seat-C3[data-state=free]"
+      }
+    },
+    {
+      "id": "new-ticket",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#name",
+          "value": "林夏"
+        },
+        {
+          "op": "click",
+          "selector": "#seat-D4"
+        },
+        {
+          "op": "click",
+          "selector": "#hold"
+        },
+        {
+          "op": "click",
+          "selector": "#buy"
+        }
+      ],
+      "expected": {
+        "op": "visible",
+        "selector": "#seat-D4[data-state=sold]"
+      }
+    },
+    {
+      "id": "refresh",
+      "actions": [
+        {
+          "op": "reload"
+        }
+      ],
+      "expected": {
+        "op": "visible",
+        "selector": "#seat-D4[data-state=sold]"
+      }
+    }
+  ],
+  "after_restart": [
+    {
+      "id": "saved",
+      "actions": [],
+      "expected": {
+        "op": "visible",
+        "selector": "#seat-D4[data-state=sold]"
+      }
+    },
+    {
+      "id": "refund-saved",
+      "actions": [],
+      "expected": {
+        "op": "visible",
+        "selector": "#seat-A2[data-state=free]"
+      }
+    },
+    {
+      "id": "history",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#wallet"
+        },
+        {
+          "op": "fill",
+          "selector": "#lookup",
+          "value": "林夏"
+        },
+        {
+          "op": "click",
+          "selector": "#find"
+        }
+      ],
+      "expected": {
+        "op": "count",
+        "selector": ".order",
+        "value": 2
+      }
+    },
+    {
+      "id": "latest",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".order .status",
+        "value": "已出票"
+      }
+    }
+  ]
+}
