@@ -1,0 +1,7694 @@
+{
+  "note": "仅保留计划所含任务的状态转换字段；不包括消息内容、工具参数、路径、用户标识、模型请求或原始日志。",
+  "count": 961,
+  "events": [
+    {
+      "seq": 20,
+      "ts": "2026-12-10T10:58:18.092334+00:00",
+      "task": "W1-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 21,
+      "ts": "2026-12-10T10:58:18.162783+00:00",
+      "task": "W1-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 22,
+      "ts": "2026-12-10T10:58:18.218674+00:00",
+      "task": "W1-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 23,
+      "ts": "2026-12-10T10:58:18.276169+00:00",
+      "task": "W2-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 24,
+      "ts": "2026-12-10T10:58:18.333132+00:00",
+      "task": "W8-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 110,
+      "ts": "2026-12-10T10:58:54.745756+00:00",
+      "task": "W1-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 111,
+      "ts": "2026-12-10T10:58:55.906014+00:00",
+      "task": "W1-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 112,
+      "ts": "2026-12-10T10:58:56.939558+00:00",
+      "task": "W8-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 113,
+      "ts": "2026-12-10T10:58:57.960513+00:00",
+      "task": "W2-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 114,
+      "ts": "2026-12-10T10:58:59.011238+00:00",
+      "task": "W1-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 308,
+      "ts": "2026-12-10T11:02:58.989000+00:00",
+      "task": "W1-01",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 312,
+      "ts": "2026-12-10T11:03:01.139014+00:00",
+      "task": "W1-03",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 314,
+      "ts": "2026-12-10T11:03:01.500650+00:00",
+      "task": "W2-01",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 340,
+      "ts": "2026-12-10T11:03:09.351985+00:00",
+      "task": "W1-02",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 362,
+      "ts": "2026-12-10T11:03:39.087683+00:00",
+      "task": "W8-01",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 366,
+      "ts": "2026-12-10T11:04:27.637203+00:00",
+      "task": "W8-01",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 367,
+      "ts": "2026-12-10T11:04:27.699611+00:00",
+      "task": "W1-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 368,
+      "ts": "2026-12-10T11:04:27.767268+00:00",
+      "task": "W1-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 369,
+      "ts": "2026-12-10T11:04:27.846558+00:00",
+      "task": "W1-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 370,
+      "ts": "2026-12-10T11:04:27.936458+00:00",
+      "task": "W1-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 371,
+      "ts": "2026-12-10T11:04:27.998855+00:00",
+      "task": "W2-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 372,
+      "ts": "2026-12-10T11:04:28.067639+00:00",
+      "task": "W2-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 373,
+      "ts": "2026-12-10T11:04:28.137792+00:00",
+      "task": "W2-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 374,
+      "ts": "2026-12-10T11:04:28.235082+00:00",
+      "task": "W2-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 375,
+      "ts": "2026-12-10T11:04:28.303759+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 376,
+      "ts": "2026-12-10T11:04:28.357997+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 377,
+      "ts": "2026-12-10T11:04:28.418512+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 378,
+      "ts": "2026-12-10T11:04:28.487044+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 379,
+      "ts": "2026-12-10T11:04:28.556651+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 380,
+      "ts": "2026-12-10T11:04:28.627949+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 381,
+      "ts": "2026-12-10T11:04:28.688341+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 382,
+      "ts": "2026-12-10T11:04:28.758033+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 383,
+      "ts": "2026-12-10T11:04:29.905388+00:00",
+      "task": "W8-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 384,
+      "ts": "2026-12-10T11:04:31.042740+00:00",
+      "task": "W8-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 385,
+      "ts": "2026-12-10T11:04:32.079349+00:00",
+      "task": "W8-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 386,
+      "ts": "2026-12-10T11:04:33.276340+00:00",
+      "task": "W8-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 387,
+      "ts": "2026-12-10T11:04:34.421861+00:00",
+      "task": "W8-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 388,
+      "ts": "2026-12-10T11:04:35.827028+00:00",
+      "task": "W8-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 779,
+      "ts": "2026-12-10T11:08:55.855669+00:00",
+      "task": "W8-08",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 806,
+      "ts": "2026-12-10T11:09:00.783198+00:00",
+      "task": "W8-06",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 817,
+      "ts": "2026-12-10T11:09:02.385985+00:00",
+      "task": "W8-02",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 825,
+      "ts": "2026-12-10T11:09:04.943808+00:00",
+      "task": "W8-07",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 833,
+      "ts": "2026-12-10T11:09:08.317734+00:00",
+      "task": "W8-04",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 845,
+      "ts": "2026-12-10T11:09:16.422666+00:00",
+      "task": "W8-03",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 846,
+      "ts": "2026-12-10T11:09:16.812341+00:00",
+      "task": "W8-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 847,
+      "ts": "2026-12-10T11:09:17.097927+00:00",
+      "task": "W8-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 848,
+      "ts": "2026-12-10T11:09:18.183639+00:00",
+      "task": "W8-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 953,
+      "ts": "2026-12-10T11:10:47.873720+00:00",
+      "task": "W8-05",
+      "from": "running",
+      "to": "failed",
+      "event": "env_fail"
+    },
+    {
+      "seq": 968,
+      "ts": "2026-12-10T11:12:47.934157+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 969,
+      "ts": "2026-12-10T11:12:56.952231+00:00",
+      "task": "W8-09",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 1026,
+      "ts": "2026-12-10T11:14:02.826985+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1027,
+      "ts": "2026-12-10T11:14:12.280860+00:00",
+      "task": "W8-09",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 1061,
+      "ts": "2026-12-10T11:14:52.898459+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1062,
+      "ts": "2026-12-10T11:15:02.761351+00:00",
+      "task": "W8-09",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 1063,
+      "ts": "2026-12-10T11:15:03.186350+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "needs_human",
+      "event": "budget_or_stuck"
+    },
+    {
+      "seq": 1071,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W3-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1072,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W4-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1073,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W4-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1074,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W5-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1075,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W5-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1076,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W6-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1077,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W6-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1078,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W6-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1079,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W7-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1080,
+      "ts": "2026-12-10T12:13:21.857985+00:00",
+      "task": "W7-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1085,
+      "ts": "2026-12-10T12:26:21.743145+00:00",
+      "task": "W1-01",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1086,
+      "ts": "2026-12-10T12:26:22.136970+00:00",
+      "task": "W1-02",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1087,
+      "ts": "2026-12-10T12:26:22.514272+00:00",
+      "task": "W1-03",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1088,
+      "ts": "2026-12-10T12:26:22.876370+00:00",
+      "task": "W2-01",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1089,
+      "ts": "2026-12-10T12:26:23.186713+00:00",
+      "task": "W8-02",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1090,
+      "ts": "2026-12-10T12:26:23.545247+00:00",
+      "task": "W8-03",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1091,
+      "ts": "2026-12-10T12:26:24.025658+00:00",
+      "task": "W8-04",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1092,
+      "ts": "2026-12-10T12:26:24.480176+00:00",
+      "task": "W8-05",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1093,
+      "ts": "2026-12-10T12:26:24.844606+00:00",
+      "task": "W8-06",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1094,
+      "ts": "2026-12-10T12:26:25.069927+00:00",
+      "task": "W8-07",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1095,
+      "ts": "2026-12-10T12:26:25.264906+00:00",
+      "task": "W8-08",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1096,
+      "ts": "2026-12-10T12:26:25.482604+00:00",
+      "task": "W8-09",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1102,
+      "ts": "2026-12-10T12:27:25.628556+00:00",
+      "task": "W1-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1103,
+      "ts": "2026-12-10T12:27:25.860732+00:00",
+      "task": "W1-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1104,
+      "ts": "2026-12-10T12:27:26.385476+00:00",
+      "task": "W1-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1105,
+      "ts": "2026-12-10T12:27:26.771203+00:00",
+      "task": "W1-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1106,
+      "ts": "2026-12-10T12:27:27.348246+00:00",
+      "task": "W1-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1107,
+      "ts": "2026-12-10T12:27:27.676397+00:00",
+      "task": "W1-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1108,
+      "ts": "2026-12-10T12:27:28.396817+00:00",
+      "task": "W1-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1109,
+      "ts": "2026-12-10T12:27:29.206252+00:00",
+      "task": "W2-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1110,
+      "ts": "2026-12-10T12:27:29.774116+00:00",
+      "task": "W2-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1111,
+      "ts": "2026-12-10T12:27:30.103914+00:00",
+      "task": "W2-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1112,
+      "ts": "2026-12-10T12:27:30.614008+00:00",
+      "task": "W2-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1113,
+      "ts": "2026-12-10T12:27:31.015531+00:00",
+      "task": "W2-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1114,
+      "ts": "2026-12-10T12:27:31.268704+00:00",
+      "task": "W3-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1115,
+      "ts": "2026-12-10T12:27:31.650500+00:00",
+      "task": "W4-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1116,
+      "ts": "2026-12-10T12:27:32.599999+00:00",
+      "task": "W4-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1117,
+      "ts": "2026-12-10T12:27:33.190429+00:00",
+      "task": "W5-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1118,
+      "ts": "2026-12-10T12:27:34.265571+00:00",
+      "task": "W5-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1119,
+      "ts": "2026-12-10T12:27:34.833022+00:00",
+      "task": "W6-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1120,
+      "ts": "2026-12-10T12:27:35.488912+00:00",
+      "task": "W6-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1121,
+      "ts": "2026-12-10T12:27:35.758331+00:00",
+      "task": "W6-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1122,
+      "ts": "2026-12-10T12:27:36.185809+00:00",
+      "task": "W7-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1123,
+      "ts": "2026-12-10T12:27:36.514468+00:00",
+      "task": "W7-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1124,
+      "ts": "2026-12-10T12:27:36.982416+00:00",
+      "task": "W8-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1125,
+      "ts": "2026-12-10T12:27:37.712483+00:00",
+      "task": "W1-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1126,
+      "ts": "2026-12-10T12:27:39.272637+00:00",
+      "task": "W1-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1127,
+      "ts": "2026-12-10T12:27:40.725228+00:00",
+      "task": "W2-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1128,
+      "ts": "2026-12-10T12:27:41.997150+00:00",
+      "task": "W1-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1165,
+      "ts": "2026-12-10T12:33:27.921253+00:00",
+      "task": "W1-01",
+      "from": "done",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1167,
+      "ts": "2026-12-10T12:33:28.487564+00:00",
+      "task": "W1-02",
+      "from": "done",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1169,
+      "ts": "2026-12-10T12:33:29.023545+00:00",
+      "task": "W1-03",
+      "from": "done",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1171,
+      "ts": "2026-12-10T12:33:29.583209+00:00",
+      "task": "W2-01",
+      "from": "done",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1173,
+      "ts": "2026-12-10T12:33:30.229902+00:00",
+      "task": "W1-01",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1174,
+      "ts": "2026-12-10T12:33:30.426776+00:00",
+      "task": "W1-02",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1175,
+      "ts": "2026-12-10T12:33:30.708332+00:00",
+      "task": "W1-03",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1176,
+      "ts": "2026-12-10T12:33:30.927689+00:00",
+      "task": "W2-01",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1182,
+      "ts": "2026-12-10T12:34:46.308173+00:00",
+      "task": "W1-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1183,
+      "ts": "2026-12-10T12:34:46.549711+00:00",
+      "task": "W1-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1184,
+      "ts": "2026-12-10T12:34:46.742888+00:00",
+      "task": "W1-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1185,
+      "ts": "2026-12-10T12:34:47.073416+00:00",
+      "task": "W2-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1186,
+      "ts": "2026-12-10T12:34:47.892351+00:00",
+      "task": "W1-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1188,
+      "ts": "2026-12-10T12:34:50.823872+00:00",
+      "task": "W1-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1190,
+      "ts": "2026-12-10T12:34:54.512168+00:00",
+      "task": "W1-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1192,
+      "ts": "2026-12-10T12:34:58.814174+00:00",
+      "task": "W2-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1244,
+      "ts": "2026-12-10T12:39:01.048268+00:00",
+      "task": "W2-01",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1252,
+      "ts": "2026-12-10T12:39:11.037173+00:00",
+      "task": "W1-01",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1257,
+      "ts": "2026-12-10T12:39:28.504883+00:00",
+      "task": "W1-01",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 1270,
+      "ts": "2026-12-10T12:40:19.914927+00:00",
+      "task": "W1-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1271,
+      "ts": "2026-12-10T12:40:27.095909+00:00",
+      "task": "W1-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1272,
+      "ts": "2026-12-10T12:40:33.834827+00:00",
+      "task": "W2-01",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1273,
+      "ts": "2026-12-10T12:40:34.177864+00:00",
+      "task": "W2-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1274,
+      "ts": "2026-12-10T12:40:34.660983+00:00",
+      "task": "W2-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1275,
+      "ts": "2026-12-10T12:40:34.902681+00:00",
+      "task": "W2-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1276,
+      "ts": "2026-12-10T12:40:35.253660+00:00",
+      "task": "W2-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1287,
+      "ts": "2026-12-10T12:42:23.012653+00:00",
+      "task": "W1-02",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1288,
+      "ts": "2026-12-10T12:42:23.187853+00:00",
+      "task": "W1-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1293,
+      "ts": "2026-12-10T12:43:23.539312+00:00",
+      "task": "W1-01",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1294,
+      "ts": "2026-12-10T12:43:34.623269+00:00",
+      "task": "W1-03",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1295,
+      "ts": "2026-12-10T12:43:34.822915+00:00",
+      "task": "W1-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1296,
+      "ts": "2026-12-10T12:43:35.137317+00:00",
+      "task": "W1-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1300,
+      "ts": "2026-12-10T12:44:54.760330+00:00",
+      "task": "W1-01",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1301,
+      "ts": "2026-12-10T12:44:57.664806+00:00",
+      "task": "W2-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1302,
+      "ts": "2026-12-10T12:45:01.382815+00:00",
+      "task": "W2-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1303,
+      "ts": "2026-12-10T12:45:04.725961+00:00",
+      "task": "W1-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1304,
+      "ts": "2026-12-10T12:45:10.370251+00:00",
+      "task": "W1-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1305,
+      "ts": "2026-12-10T12:45:14.455156+00:00",
+      "task": "W2-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1306,
+      "ts": "2026-12-10T12:45:18.614624+00:00",
+      "task": "W2-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1385,
+      "ts": "2026-12-11T02:47:08.133969+00:00",
+      "task": "W1-05",
+      "from": "running",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 1386,
+      "ts": "2026-12-11T02:47:08.257040+00:00",
+      "task": "W1-06",
+      "from": "running",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 1387,
+      "ts": "2026-12-11T02:47:08.375361+00:00",
+      "task": "W2-02",
+      "from": "running",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 1388,
+      "ts": "2026-12-11T02:47:08.550382+00:00",
+      "task": "W2-05",
+      "from": "running",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 1389,
+      "ts": "2026-12-11T02:47:08.641771+00:00",
+      "task": "W2-06",
+      "from": "running",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 1390,
+      "ts": "2026-12-11T02:47:08.763253+00:00",
+      "task": "W2-07",
+      "from": "running",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 1392,
+      "ts": "2026-12-11T02:53:03.679378+00:00",
+      "task": "W1-05",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1394,
+      "ts": "2026-12-11T02:53:04.204829+00:00",
+      "task": "W1-06",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1396,
+      "ts": "2026-12-11T02:53:04.591051+00:00",
+      "task": "W2-02",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1398,
+      "ts": "2026-12-11T02:53:05.028015+00:00",
+      "task": "W2-05",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1400,
+      "ts": "2026-12-11T02:53:05.423304+00:00",
+      "task": "W2-06",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1402,
+      "ts": "2026-12-11T02:53:05.897016+00:00",
+      "task": "W2-07",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 1404,
+      "ts": "2026-12-11T02:53:06.723687+00:00",
+      "task": "W1-05",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1405,
+      "ts": "2026-12-11T02:53:06.995274+00:00",
+      "task": "W1-06",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1406,
+      "ts": "2026-12-11T02:53:07.261206+00:00",
+      "task": "W2-02",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1407,
+      "ts": "2026-12-11T02:53:07.437640+00:00",
+      "task": "W2-05",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1408,
+      "ts": "2026-12-11T02:53:07.663162+00:00",
+      "task": "W2-06",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1409,
+      "ts": "2026-12-11T02:53:07.850527+00:00",
+      "task": "W2-07",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1415,
+      "ts": "2026-12-11T02:54:07.797518+00:00",
+      "task": "W1-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1416,
+      "ts": "2026-12-11T02:54:07.914878+00:00",
+      "task": "W1-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1417,
+      "ts": "2026-12-11T02:54:08.063972+00:00",
+      "task": "W2-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1418,
+      "ts": "2026-12-11T02:54:08.223931+00:00",
+      "task": "W2-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1419,
+      "ts": "2026-12-11T02:54:08.438627+00:00",
+      "task": "W2-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1420,
+      "ts": "2026-12-11T02:54:08.660888+00:00",
+      "task": "W2-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1421,
+      "ts": "2026-12-11T02:54:09.295960+00:00",
+      "task": "W2-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1422,
+      "ts": "2026-12-11T02:54:10.278432+00:00",
+      "task": "W1-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1423,
+      "ts": "2026-12-11T02:54:11.240215+00:00",
+      "task": "W2-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1424,
+      "ts": "2026-12-11T02:54:12.355351+00:00",
+      "task": "W1-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1425,
+      "ts": "2026-12-11T02:54:13.315486+00:00",
+      "task": "W2-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1426,
+      "ts": "2026-12-11T02:54:14.294171+00:00",
+      "task": "W2-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1508,
+      "ts": "2026-12-11T03:00:02.177759+00:00",
+      "task": "W2-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1524,
+      "ts": "2026-12-11T03:00:10.361839+00:00",
+      "task": "W2-05",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1530,
+      "ts": "2026-12-11T03:00:19.852069+00:00",
+      "task": "W2-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1536,
+      "ts": "2026-12-11T03:01:01.720365+00:00",
+      "task": "W2-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1545,
+      "ts": "2026-12-11T03:01:14.504426+00:00",
+      "task": "W1-05",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1546,
+      "ts": "2026-12-11T03:01:15.842215+00:00",
+      "task": "W1-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1547,
+      "ts": "2026-12-11T03:01:20.560139+00:00",
+      "task": "W2-07",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1548,
+      "ts": "2026-12-11T03:01:28.937806+00:00",
+      "task": "W1-06",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 1561,
+      "ts": "2026-12-11T03:01:37.037359+00:00",
+      "task": "W2-02",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1562,
+      "ts": "2026-12-11T03:01:37.247457+00:00",
+      "task": "W2-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1563,
+      "ts": "2026-12-11T03:01:37.512395+00:00",
+      "task": "W2-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1573,
+      "ts": "2026-12-11T03:03:00.821036+00:00",
+      "task": "W2-05",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1589,
+      "ts": "2026-12-11T03:05:00.387576+00:00",
+      "task": "W2-06",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1590,
+      "ts": "2026-12-11T03:05:00.563841+00:00",
+      "task": "W2-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1600,
+      "ts": "2026-12-11T03:06:14.600135+00:00",
+      "task": "W1-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1601,
+      "ts": "2026-12-11T03:06:21.545886+00:00",
+      "task": "W1-05",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1602,
+      "ts": "2026-12-11T03:06:25.620871+00:00",
+      "task": "W1-06",
+      "from": "verifying",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 1603,
+      "ts": "2026-12-11T03:06:25.804320+00:00",
+      "task": "W1-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1604,
+      "ts": "2026-12-11T03:06:25.960489+00:00",
+      "task": "W1-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1606,
+      "ts": "2026-12-11T03:06:27.585590+00:00",
+      "task": "W2-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1607,
+      "ts": "2026-12-11T03:06:29.188985+00:00",
+      "task": "W2-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1608,
+      "ts": "2026-12-11T03:06:31.019457+00:00",
+      "task": "W2-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1609,
+      "ts": "2026-12-11T03:06:32.901455+00:00",
+      "task": "W1-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1673,
+      "ts": "2026-12-11T03:10:57.866087+00:00",
+      "task": "W2-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1682,
+      "ts": "2026-12-11T03:11:03.398795+00:00",
+      "task": "W2-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1683,
+      "ts": "2026-12-11T03:11:04.265260+00:00",
+      "task": "W1-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1686,
+      "ts": "2026-12-11T03:11:09.126961+00:00",
+      "task": "W2-08",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1687,
+      "ts": "2026-12-11T03:11:09.330501+00:00",
+      "task": "W2-09",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 1709,
+      "ts": "2026-12-11T03:11:47.132868+00:00",
+      "task": "W2-03",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1710,
+      "ts": "2026-12-11T03:11:47.200617+00:00",
+      "task": "W2-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1712,
+      "ts": "2026-12-11T03:11:50.156996+00:00",
+      "task": "W2-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1713,
+      "ts": "2026-12-11T03:12:00.781038+00:00",
+      "task": "W2-09",
+      "from": "verifying",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 1714,
+      "ts": "2026-12-11T03:12:00.951802+00:00",
+      "task": "W2-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1715,
+      "ts": "2026-12-11T03:12:01.139763+00:00",
+      "task": "W3-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1716,
+      "ts": "2026-12-11T03:12:01.325845+00:00",
+      "task": "W4-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1717,
+      "ts": "2026-12-11T03:12:01.475691+00:00",
+      "task": "W4-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1718,
+      "ts": "2026-12-11T03:12:01.626913+00:00",
+      "task": "W5-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1719,
+      "ts": "2026-12-11T03:12:01.848402+00:00",
+      "task": "W5-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1720,
+      "ts": "2026-12-11T03:12:02.009121+00:00",
+      "task": "W6-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1721,
+      "ts": "2026-12-11T03:12:02.189027+00:00",
+      "task": "W6-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1722,
+      "ts": "2026-12-11T03:12:02.436837+00:00",
+      "task": "W6-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1723,
+      "ts": "2026-12-11T03:12:02.655912+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1724,
+      "ts": "2026-12-11T03:12:02.844208+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1725,
+      "ts": "2026-12-11T03:12:03.059011+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1726,
+      "ts": "2026-12-11T03:12:03.298928+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1727,
+      "ts": "2026-12-11T03:12:03.493572+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1728,
+      "ts": "2026-12-11T03:12:03.702331+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1729,
+      "ts": "2026-12-11T03:12:03.906893+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1730,
+      "ts": "2026-12-11T03:12:04.089514+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1734,
+      "ts": "2026-12-11T03:12:50.188609+00:00",
+      "task": "W1-04",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1738,
+      "ts": "2026-12-11T03:13:37.593792+00:00",
+      "task": "W2-08",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1739,
+      "ts": "2026-12-11T03:13:38.040803+00:00",
+      "task": "W2-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1759,
+      "ts": "2026-12-11T03:14:57.708809+00:00",
+      "task": "W2-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1763,
+      "ts": "2026-12-11T03:16:20.074235+00:00",
+      "task": "W2-04",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1773,
+      "ts": "2026-12-11T06:54:14.832777+00:00",
+      "task": "W1-06",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1774,
+      "ts": "2026-12-11T06:54:15.602641+00:00",
+      "task": "W2-09",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 1780,
+      "ts": "2026-12-11T06:55:47.000492+00:00",
+      "task": "W1-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1781,
+      "ts": "2026-12-11T06:55:47.232505+00:00",
+      "task": "W1-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1782,
+      "ts": "2026-12-11T06:55:47.495880+00:00",
+      "task": "W1-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1783,
+      "ts": "2026-12-11T06:55:47.721382+00:00",
+      "task": "W2-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1784,
+      "ts": "2026-12-11T06:55:47.979313+00:00",
+      "task": "W2-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1785,
+      "ts": "2026-12-11T06:55:48.228962+00:00",
+      "task": "W3-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1786,
+      "ts": "2026-12-11T06:55:48.467018+00:00",
+      "task": "W4-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1787,
+      "ts": "2026-12-11T06:55:48.696290+00:00",
+      "task": "W4-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1788,
+      "ts": "2026-12-11T06:55:48.938203+00:00",
+      "task": "W5-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1789,
+      "ts": "2026-12-11T06:55:49.165249+00:00",
+      "task": "W5-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1790,
+      "ts": "2026-12-11T06:55:49.420023+00:00",
+      "task": "W6-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1791,
+      "ts": "2026-12-11T06:55:49.624491+00:00",
+      "task": "W6-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1792,
+      "ts": "2026-12-11T06:55:49.870785+00:00",
+      "task": "W6-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1793,
+      "ts": "2026-12-11T06:55:50.087462+00:00",
+      "task": "W8-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1794,
+      "ts": "2026-12-11T06:55:50.344353+00:00",
+      "task": "W8-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1795,
+      "ts": "2026-12-11T06:55:50.575061+00:00",
+      "task": "W8-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1796,
+      "ts": "2026-12-11T06:55:50.783911+00:00",
+      "task": "W8-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1797,
+      "ts": "2026-12-11T06:55:51.035610+00:00",
+      "task": "W8-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1798,
+      "ts": "2026-12-11T06:55:51.290682+00:00",
+      "task": "W8-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1799,
+      "ts": "2026-12-11T06:55:51.538590+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1800,
+      "ts": "2026-12-11T06:55:51.780459+00:00",
+      "task": "W8-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 1801,
+      "ts": "2026-12-11T06:55:52.570087+00:00",
+      "task": "W1-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1803,
+      "ts": "2026-12-11T06:55:54.748712+00:00",
+      "task": "W2-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1862,
+      "ts": "2026-12-11T06:59:04.006988+00:00",
+      "task": "W1-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1868,
+      "ts": "2026-12-11T06:59:20.943360+00:00",
+      "task": "W1-06",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 1879,
+      "ts": "2026-12-11T06:59:45.460767+00:00",
+      "task": "W2-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1895,
+      "ts": "2026-12-11T07:01:27.835228+00:00",
+      "task": "W1-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1896,
+      "ts": "2026-12-11T07:01:45.499768+00:00",
+      "task": "W2-09",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1897,
+      "ts": "2026-12-11T07:01:46.342222+00:00",
+      "task": "W2-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1901,
+      "ts": "2026-12-11T07:03:31.543938+00:00",
+      "task": "W1-06",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1902,
+      "ts": "2026-12-11T07:03:32.324885+00:00",
+      "task": "W1-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1903,
+      "ts": "2026-12-11T07:03:32.987155+00:00",
+      "task": "W1-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1904,
+      "ts": "2026-12-11T07:03:35.813159+00:00",
+      "task": "W1-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1905,
+      "ts": "2026-12-11T07:03:38.439523+00:00",
+      "task": "W2-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1906,
+      "ts": "2026-12-11T07:03:43.364866+00:00",
+      "task": "W1-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1963,
+      "ts": "2026-12-11T07:08:38.719415+00:00",
+      "task": "W1-07",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 1964,
+      "ts": "2026-12-11T07:08:39.251996+00:00",
+      "task": "W3-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1965,
+      "ts": "2026-12-11T07:08:40.056150+00:00",
+      "task": "W4-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1966,
+      "ts": "2026-12-11T07:08:41.677515+00:00",
+      "task": "W4-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1967,
+      "ts": "2026-12-11T07:08:42.388354+00:00",
+      "task": "W5-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1968,
+      "ts": "2026-12-11T07:08:43.537738+00:00",
+      "task": "W5-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1969,
+      "ts": "2026-12-11T07:08:44.141771+00:00",
+      "task": "W6-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1970,
+      "ts": "2026-12-11T07:08:45.015973+00:00",
+      "task": "W6-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1971,
+      "ts": "2026-12-11T07:08:45.683346+00:00",
+      "task": "W6-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1972,
+      "ts": "2026-12-11T07:08:46.465436+00:00",
+      "task": "W7-01",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1973,
+      "ts": "2026-12-11T07:08:46.845219+00:00",
+      "task": "W7-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 1985,
+      "ts": "2026-12-11T07:09:18.121688+00:00",
+      "task": "W2-10",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1986,
+      "ts": "2026-12-11T07:09:27.272460+00:00",
+      "task": "W1-08",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 1990,
+      "ts": "2026-12-11T07:11:46.134415+00:00",
+      "task": "W2-10",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1994,
+      "ts": "2026-12-11T07:14:01.761665+00:00",
+      "task": "W1-08",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 1995,
+      "ts": "2026-12-11T07:14:02.143769+00:00",
+      "task": "W1-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1996,
+      "ts": "2026-12-11T07:14:02.753682+00:00",
+      "task": "W1-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 1997,
+      "ts": "2026-12-11T07:14:04.452741+00:00",
+      "task": "W1-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 1998,
+      "ts": "2026-12-11T07:14:09.548912+00:00",
+      "task": "W1-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2041,
+      "ts": "2026-12-11T07:17:53.767915+00:00",
+      "task": "W1-10",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2054,
+      "ts": "2026-12-11T07:19:35.982869+00:00",
+      "task": "W1-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2055,
+      "ts": "2026-12-11T07:20:09.127495+00:00",
+      "task": "W1-10",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2059,
+      "ts": "2026-12-11T07:22:29.654797+00:00",
+      "task": "W1-09",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2065,
+      "ts": "2026-12-11T09:34:36.040693+00:00",
+      "task": "W1-07",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 2071,
+      "ts": "2026-12-11T09:36:01.808144+00:00",
+      "task": "W1-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2072,
+      "ts": "2026-12-11T09:36:01.966782+00:00",
+      "task": "W3-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2073,
+      "ts": "2026-12-11T09:36:02.141562+00:00",
+      "task": "W4-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2074,
+      "ts": "2026-12-11T09:36:02.334308+00:00",
+      "task": "W4-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2075,
+      "ts": "2026-12-11T09:36:02.509029+00:00",
+      "task": "W5-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2076,
+      "ts": "2026-12-11T09:36:02.688328+00:00",
+      "task": "W5-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2077,
+      "ts": "2026-12-11T09:36:02.870612+00:00",
+      "task": "W6-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2078,
+      "ts": "2026-12-11T09:36:03.050953+00:00",
+      "task": "W6-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2079,
+      "ts": "2026-12-11T09:36:03.224886+00:00",
+      "task": "W6-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2080,
+      "ts": "2026-12-11T09:36:03.411185+00:00",
+      "task": "W7-01",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2081,
+      "ts": "2026-12-11T09:36:03.584782+00:00",
+      "task": "W7-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 2082,
+      "ts": "2026-12-11T09:36:04.094279+00:00",
+      "task": "W1-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2098,
+      "ts": "2026-12-11T09:37:27.489066+00:00",
+      "task": "W1-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2100,
+      "ts": "2026-12-11T09:37:55.183787+00:00",
+      "task": "W1-07",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2101,
+      "ts": "2026-12-11T09:37:55.260128+00:00",
+      "task": "W3-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2102,
+      "ts": "2026-12-11T09:37:55.332487+00:00",
+      "task": "W4-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2103,
+      "ts": "2026-12-11T09:37:55.400493+00:00",
+      "task": "W4-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2104,
+      "ts": "2026-12-11T09:37:55.469012+00:00",
+      "task": "W5-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2105,
+      "ts": "2026-12-11T09:37:55.537827+00:00",
+      "task": "W5-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2106,
+      "ts": "2026-12-11T09:37:55.609908+00:00",
+      "task": "W6-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2107,
+      "ts": "2026-12-11T09:37:55.685849+00:00",
+      "task": "W6-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2108,
+      "ts": "2026-12-11T09:37:55.756374+00:00",
+      "task": "W6-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2109,
+      "ts": "2026-12-11T09:37:55.835602+00:00",
+      "task": "W7-01",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2110,
+      "ts": "2026-12-11T09:37:55.918836+00:00",
+      "task": "W7-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2111,
+      "ts": "2026-12-11T09:37:56.404617+00:00",
+      "task": "W4-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2112,
+      "ts": "2026-12-11T09:37:57.098680+00:00",
+      "task": "W4-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2113,
+      "ts": "2026-12-11T09:37:57.745800+00:00",
+      "task": "W7-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2114,
+      "ts": "2026-12-11T09:37:58.456244+00:00",
+      "task": "W3-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2115,
+      "ts": "2026-12-11T09:37:59.113541+00:00",
+      "task": "W7-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2116,
+      "ts": "2026-12-11T09:37:59.838411+00:00",
+      "task": "W6-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2251,
+      "ts": "2026-12-11T09:46:37.237891+00:00",
+      "task": "W7-01",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2256,
+      "ts": "2026-12-11T09:46:43.520757+00:00",
+      "task": "W4-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2271,
+      "ts": "2026-12-11T09:48:01.383118+00:00",
+      "task": "W4-01",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2272,
+      "ts": "2026-12-11T09:48:03.241446+00:00",
+      "task": "W7-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2277,
+      "ts": "2026-12-11T09:48:13.282575+00:00",
+      "task": "W6-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2282,
+      "ts": "2026-12-11T09:48:22.967023+00:00",
+      "task": "W3-01",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2283,
+      "ts": "2026-12-11T09:48:43.864066+00:00",
+      "task": "W4-02",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2288,
+      "ts": "2026-12-11T09:50:32.013046+00:00",
+      "task": "W7-01",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2292,
+      "ts": "2026-12-11T09:52:22.373137+00:00",
+      "task": "W4-01",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2293,
+      "ts": "2026-12-11T09:52:22.580172+00:00",
+      "task": "W4-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2294,
+      "ts": "2026-12-11T09:52:22.791251+00:00",
+      "task": "W4-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2295,
+      "ts": "2026-12-11T09:52:23.011471+00:00",
+      "task": "W4-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2299,
+      "ts": "2026-12-11T09:54:06.093625+00:00",
+      "task": "W7-02",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2300,
+      "ts": "2026-12-11T09:54:06.289961+00:00",
+      "task": "W7-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2301,
+      "ts": "2026-12-11T09:54:06.527631+00:00",
+      "task": "W7-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2305,
+      "ts": "2026-12-11T09:55:52.110532+00:00",
+      "task": "W6-02",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2306,
+      "ts": "2026-12-11T09:55:52.291389+00:00",
+      "task": "W6-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2307,
+      "ts": "2026-12-11T09:55:52.504502+00:00",
+      "task": "W6-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2311,
+      "ts": "2026-12-11T09:58:00.681202+00:00",
+      "task": "W3-01",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2312,
+      "ts": "2026-12-11T09:58:00.886414+00:00",
+      "task": "W3-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2313,
+      "ts": "2026-12-11T09:58:01.102976+00:00",
+      "task": "W3-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2314,
+      "ts": "2026-12-11T09:58:01.307217+00:00",
+      "task": "W3-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2315,
+      "ts": "2026-12-11T09:58:01.515379+00:00",
+      "task": "W3-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2316,
+      "ts": "2026-12-11T09:58:01.722749+00:00",
+      "task": "W3-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2317,
+      "ts": "2026-12-11T09:58:02.931598+00:00",
+      "task": "W7-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2318,
+      "ts": "2026-12-11T09:58:04.982035+00:00",
+      "task": "W6-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2319,
+      "ts": "2026-12-11T09:58:07.196022+00:00",
+      "task": "W7-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2320,
+      "ts": "2026-12-11T09:58:09.166112+00:00",
+      "task": "W3-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2321,
+      "ts": "2026-12-11T09:58:11.444461+00:00",
+      "task": "W3-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2322,
+      "ts": "2026-12-11T09:58:13.563841+00:00",
+      "task": "W3-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2456,
+      "ts": "2026-12-11T10:05:49.058176+00:00",
+      "task": "W3-05",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2477,
+      "ts": "2026-12-11T10:07:13.902518+00:00",
+      "task": "W6-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2479,
+      "ts": "2026-12-11T10:07:15.952404+00:00",
+      "task": "W7-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2480,
+      "ts": "2026-12-11T10:07:17.606683+00:00",
+      "task": "W7-05",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2485,
+      "ts": "2026-12-11T10:07:23.891398+00:00",
+      "task": "W3-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2489,
+      "ts": "2026-12-11T10:07:28.796722+00:00",
+      "task": "W7-03",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 2514,
+      "ts": "2026-12-11T10:08:27.013780+00:00",
+      "task": "W3-05",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2536,
+      "ts": "2026-12-11T10:10:31.843524+00:00",
+      "task": "W7-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2562,
+      "ts": "2026-12-11T10:11:26.022218+00:00",
+      "task": "W7-05",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2563,
+      "ts": "2026-12-11T10:11:26.243534+00:00",
+      "task": "W7-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2603,
+      "ts": "2026-12-11T10:15:07.682147+00:00",
+      "task": "W6-03",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2604,
+      "ts": "2026-12-11T10:15:07.873437+00:00",
+      "task": "W6-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2608,
+      "ts": "2026-12-11T10:15:10.726060+00:00",
+      "task": "W3-03",
+      "from": "running",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 2609,
+      "ts": "2026-12-11T10:15:10.936603+00:00",
+      "task": "W3-04",
+      "from": "verifying",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 2610,
+      "ts": "2026-12-11T10:15:11.171114+00:00",
+      "task": "W7-03",
+      "from": "verifying",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 2617,
+      "ts": "2026-12-11T11:03:04.906974+00:00",
+      "task": "W3-03",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 2619,
+      "ts": "2026-12-11T11:03:05.456076+00:00",
+      "task": "W3-04",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 2622,
+      "ts": "2026-12-11T11:03:06.630328+00:00",
+      "task": "W7-03",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 2625,
+      "ts": "2026-12-11T11:14:45.130499+00:00",
+      "task": "W3-03",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 2626,
+      "ts": "2026-12-11T11:14:45.317222+00:00",
+      "task": "W3-04",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 2627,
+      "ts": "2026-12-11T11:14:45.552378+00:00",
+      "task": "W7-03",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 2633,
+      "ts": "2026-12-11T11:15:59.683319+00:00",
+      "task": "W3-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2634,
+      "ts": "2026-12-11T11:15:59.880216+00:00",
+      "task": "W3-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2635,
+      "ts": "2026-12-11T11:16:00.080427+00:00",
+      "task": "W7-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2636,
+      "ts": "2026-12-11T11:16:00.585575+00:00",
+      "task": "W3-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2638,
+      "ts": "2026-12-11T11:16:02.597821+00:00",
+      "task": "W3-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2639,
+      "ts": "2026-12-11T11:16:05.292009+00:00",
+      "task": "W3-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2641,
+      "ts": "2026-12-11T11:16:07.582292+00:00",
+      "task": "W7-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2643,
+      "ts": "2026-12-11T11:16:11.638239+00:00",
+      "task": "W5-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2644,
+      "ts": "2026-12-11T11:16:14.230813+00:00",
+      "task": "W4-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2756,
+      "ts": "2026-12-11T11:25:23.997890+00:00",
+      "task": "W5-01",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2759,
+      "ts": "2026-12-11T11:25:27.320679+00:00",
+      "task": "W3-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2760,
+      "ts": "2026-12-11T11:25:31.334575+00:00",
+      "task": "W4-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2783,
+      "ts": "2026-12-11T11:27:17.272754+00:00",
+      "task": "W3-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2785,
+      "ts": "2026-12-11T11:27:24.059030+00:00",
+      "task": "W7-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2803,
+      "ts": "2026-12-11T11:28:27.718970+00:00",
+      "task": "W5-01",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2804,
+      "ts": "2026-12-11T11:28:27.951775+00:00",
+      "task": "W5-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2805,
+      "ts": "2026-12-11T11:28:28.175191+00:00",
+      "task": "W5-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2806,
+      "ts": "2026-12-11T11:28:28.424411+00:00",
+      "task": "W5-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2807,
+      "ts": "2026-12-11T11:28:28.647096+00:00",
+      "task": "W5-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2808,
+      "ts": "2026-12-11T11:28:28.894546+00:00",
+      "task": "W5-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2832,
+      "ts": "2026-12-11T11:31:08.509032+00:00",
+      "task": "W4-03",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2858,
+      "ts": "2026-12-11T11:33:01.839643+00:00",
+      "task": "W3-04",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2892,
+      "ts": "2026-12-11T11:35:47.076560+00:00",
+      "task": "W3-06",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2898,
+      "ts": "2026-12-11T11:36:04.751735+00:00",
+      "task": "W3-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 2900,
+      "ts": "2026-12-11T11:37:12.021528+00:00",
+      "task": "W7-03",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2901,
+      "ts": "2026-12-11T11:37:12.234810+00:00",
+      "task": "W7-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2905,
+      "ts": "2026-12-11T11:39:34.728318+00:00",
+      "task": "W3-03",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 2906,
+      "ts": "2026-12-11T11:39:34.965970+00:00",
+      "task": "W3-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 2916,
+      "ts": "2026-12-11T11:44:41.204964+00:00",
+      "task": "W3-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2917,
+      "ts": "2026-12-11T11:44:44.200650+00:00",
+      "task": "W4-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2918,
+      "ts": "2026-12-11T11:44:46.819593+00:00",
+      "task": "W7-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2919,
+      "ts": "2026-12-11T11:44:49.428450+00:00",
+      "task": "W6-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2920,
+      "ts": "2026-12-11T11:44:52.140618+00:00",
+      "task": "W6-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 2921,
+      "ts": "2026-12-11T11:44:56.797244+00:00",
+      "task": "W7-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 3099,
+      "ts": "2026-12-11T11:55:18.515561+00:00",
+      "task": "W6-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3131,
+      "ts": "2026-12-11T11:57:38.410744+00:00",
+      "task": "W7-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3137,
+      "ts": "2026-12-11T11:57:53.308532+00:00",
+      "task": "W3-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3138,
+      "ts": "2026-12-11T11:57:55.423875+00:00",
+      "task": "W4-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3139,
+      "ts": "2026-12-11T11:57:57.623719+00:00",
+      "task": "W6-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3141,
+      "ts": "2026-12-11T11:58:00.778267+00:00",
+      "task": "W7-04",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 3181,
+      "ts": "2026-12-11T11:59:55.121391+00:00",
+      "task": "W6-06",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 3265,
+      "ts": "2026-12-11T12:05:06.337622+00:00",
+      "task": "W3-07",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 3274,
+      "ts": "2026-12-11T12:07:39.952390+00:00",
+      "task": "W7-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3281,
+      "ts": "2026-12-11T12:07:52.485604+00:00",
+      "task": "W7-04",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 3287,
+      "ts": "2026-12-11T12:08:03.575702+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3294,
+      "ts": "2026-12-11T12:08:19.143883+00:00",
+      "task": "W7-06",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 3319,
+      "ts": "2026-12-11T12:09:48.209214+00:00",
+      "task": "W4-04",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 3365,
+      "ts": "2026-12-11T12:13:38.502691+00:00",
+      "task": "W7-04",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 3366,
+      "ts": "2026-12-11T12:13:38.715761+00:00",
+      "task": "W7-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 3367,
+      "ts": "2026-12-11T12:13:38.951125+00:00",
+      "task": "W7-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 3368,
+      "ts": "2026-12-11T12:13:39.205379+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 3416,
+      "ts": "2026-12-11T12:15:08.816006+00:00",
+      "task": "W6-04",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 3417,
+      "ts": "2026-12-11T12:15:08.920378+00:00",
+      "task": "W6-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 3437,
+      "ts": "2026-12-11T12:16:04.447520+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3438,
+      "ts": "2026-12-11T12:16:14.853626+00:00",
+      "task": "W7-06",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 3484,
+      "ts": "2026-12-11T12:16:50.869692+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 3485,
+      "ts": "2026-12-11T12:16:50.962192+00:00",
+      "task": "W7-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 3489,
+      "ts": "2026-12-11T12:16:52.644840+00:00",
+      "task": "W3-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 3490,
+      "ts": "2026-12-11T12:16:53.580742+00:00",
+      "task": "W5-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 3491,
+      "ts": "2026-12-11T12:16:54.524513+00:00",
+      "task": "W4-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 3492,
+      "ts": "2026-12-11T12:16:55.972936+00:00",
+      "task": "W5-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 3493,
+      "ts": "2026-12-11T12:16:56.953536+00:00",
+      "task": "W5-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 3494,
+      "ts": "2026-12-11T12:16:57.871162+00:00",
+      "task": "W6-01",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 3732,
+      "ts": "2026-12-11T12:24:26.915174+00:00",
+      "task": "W6-01",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3736,
+      "ts": "2026-12-11T12:24:27.821863+00:00",
+      "task": "W5-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3760,
+      "ts": "2026-12-11T12:25:13.146749+00:00",
+      "task": "W5-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3762,
+      "ts": "2026-12-11T12:25:15.584755+00:00",
+      "task": "W5-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3776,
+      "ts": "2026-12-11T12:25:27.230281+00:00",
+      "task": "W4-05",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3783,
+      "ts": "2026-12-11T12:25:35.790266+00:00",
+      "task": "W6-01",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 3830,
+      "ts": "2026-12-11T12:28:24.176418+00:00",
+      "task": "W5-03",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 3841,
+      "ts": "2026-12-11T12:29:23.527709+00:00",
+      "task": "W3-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 3842,
+      "ts": "2026-12-11T12:29:32.934738+00:00",
+      "task": "W3-02",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 3853,
+      "ts": "2026-12-11T12:29:43.428599+00:00",
+      "task": "W5-04",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 3866,
+      "ts": "2026-12-11T12:31:30.988616+00:00",
+      "task": "W5-02",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 3867,
+      "ts": "2026-12-11T12:31:31.100824+00:00",
+      "task": "W5-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 3889,
+      "ts": "2026-12-11T12:32:33.425846+00:00",
+      "task": "W4-05",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 3890,
+      "ts": "2026-12-11T12:32:33.517405+00:00",
+      "task": "W4-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4009,
+      "ts": "2026-12-11T12:36:45.372714+00:00",
+      "task": "W3-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4010,
+      "ts": "2026-12-11T12:36:53.812627+00:00",
+      "task": "W3-02",
+      "from": "verifying",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 4015,
+      "ts": "2026-12-11T12:36:55.937899+00:00",
+      "task": "W3-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4016,
+      "ts": "2026-12-11T12:36:56.034233+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4017,
+      "ts": "2026-12-11T12:36:56.152547+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4018,
+      "ts": "2026-12-11T12:36:56.272263+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4019,
+      "ts": "2026-12-11T12:36:56.394260+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4020,
+      "ts": "2026-12-11T12:36:56.514961+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4021,
+      "ts": "2026-12-11T12:36:56.625889+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4022,
+      "ts": "2026-12-11T12:36:56.741007+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4023,
+      "ts": "2026-12-11T12:36:56.856902+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4049,
+      "ts": "2026-12-11T14:14:10.786092+00:00",
+      "task": "W3-02",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 4050,
+      "ts": "2026-12-11T14:14:11.120795+00:00",
+      "task": "W7-04",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 4051,
+      "ts": "2026-12-11T14:14:11.449041+00:00",
+      "task": "W7-06",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 4057,
+      "ts": "2026-12-11T14:15:21.049116+00:00",
+      "task": "W3-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4058,
+      "ts": "2026-12-11T14:15:21.146887+00:00",
+      "task": "W3-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4059,
+      "ts": "2026-12-11T14:15:21.250531+00:00",
+      "task": "W7-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4060,
+      "ts": "2026-12-11T14:15:21.357803+00:00",
+      "task": "W7-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4061,
+      "ts": "2026-12-11T14:15:21.471414+00:00",
+      "task": "W7-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4062,
+      "ts": "2026-12-11T14:15:21.572981+00:00",
+      "task": "W7-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4063,
+      "ts": "2026-12-11T14:15:21.673938+00:00",
+      "task": "W7-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4064,
+      "ts": "2026-12-11T14:15:21.782488+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4065,
+      "ts": "2026-12-11T14:15:21.940531+00:00",
+      "task": "W8-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4066,
+      "ts": "2026-12-11T14:15:22.104945+00:00",
+      "task": "W8-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4067,
+      "ts": "2026-12-11T14:15:22.237809+00:00",
+      "task": "W8-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4068,
+      "ts": "2026-12-11T14:15:22.371294+00:00",
+      "task": "W8-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4069,
+      "ts": "2026-12-11T14:15:22.501095+00:00",
+      "task": "W8-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4070,
+      "ts": "2026-12-11T14:15:22.620262+00:00",
+      "task": "W8-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4071,
+      "ts": "2026-12-11T14:15:22.736740+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4072,
+      "ts": "2026-12-11T14:15:22.866648+00:00",
+      "task": "W8-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 4073,
+      "ts": "2026-12-11T14:15:23.761061+00:00",
+      "task": "W4-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4074,
+      "ts": "2026-12-11T14:15:24.789823+00:00",
+      "task": "W7-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4076,
+      "ts": "2026-12-11T14:15:25.698885+00:00",
+      "task": "W7-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4078,
+      "ts": "2026-12-11T14:15:26.527722+00:00",
+      "task": "W3-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4079,
+      "ts": "2026-12-11T14:15:27.071947+00:00",
+      "task": "W5-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4080,
+      "ts": "2026-12-11T14:15:28.826701+00:00",
+      "task": "W6-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4229,
+      "ts": "2026-12-11T14:26:05.684922+00:00",
+      "task": "W3-02",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 4230,
+      "ts": "2026-12-11T14:26:05.984409+00:00",
+      "task": "W3-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4231,
+      "ts": "2026-12-11T14:26:06.275717+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4232,
+      "ts": "2026-12-11T14:26:06.577042+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4233,
+      "ts": "2026-12-11T14:26:06.891787+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4234,
+      "ts": "2026-12-11T14:26:07.182839+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4235,
+      "ts": "2026-12-11T14:26:07.492304+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4236,
+      "ts": "2026-12-11T14:26:07.807230+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4237,
+      "ts": "2026-12-11T14:26:08.207523+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4238,
+      "ts": "2026-12-11T14:26:08.562096+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4256,
+      "ts": "2026-12-11T14:26:34.472866+00:00",
+      "task": "W4-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4261,
+      "ts": "2026-12-11T14:26:41.250034+00:00",
+      "task": "W5-05",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4262,
+      "ts": "2026-12-11T14:26:43.324424+00:00",
+      "task": "W7-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4264,
+      "ts": "2026-12-11T14:26:49.809976+00:00",
+      "task": "W6-05",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4269,
+      "ts": "2026-12-11T14:27:04.832000+00:00",
+      "task": "W5-05",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 4305,
+      "ts": "2026-12-11T14:28:17.803336+00:00",
+      "task": "W7-04",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4306,
+      "ts": "2026-12-11T14:28:17.899302+00:00",
+      "task": "W7-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4352,
+      "ts": "2026-12-11T14:29:29.391767+00:00",
+      "task": "W5-05",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4363,
+      "ts": "2026-12-11T14:29:40.135105+00:00",
+      "task": "W4-06",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4364,
+      "ts": "2026-12-11T14:29:40.246704+00:00",
+      "task": "W4-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4365,
+      "ts": "2026-12-11T14:29:40.389736+00:00",
+      "task": "W4-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4366,
+      "ts": "2026-12-11T14:29:40.511962+00:00",
+      "task": "W4-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4367,
+      "ts": "2026-12-11T14:29:40.628606+00:00",
+      "task": "W4-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4395,
+      "ts": "2026-12-11T14:30:49.157645+00:00",
+      "task": "W6-05",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4432,
+      "ts": "2026-12-11T14:32:10.169155+00:00",
+      "task": "W5-05",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4449,
+      "ts": "2026-12-11T14:32:23.416112+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 4452,
+      "ts": "2026-12-11T14:32:24.340532+00:00",
+      "task": "W7-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4453,
+      "ts": "2026-12-11T14:32:24.452252+00:00",
+      "task": "W7-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4454,
+      "ts": "2026-12-11T14:32:24.579356+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 4455,
+      "ts": "2026-12-11T14:32:25.551739+00:00",
+      "task": "W5-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4456,
+      "ts": "2026-12-11T14:32:26.611657+00:00",
+      "task": "W4-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4457,
+      "ts": "2026-12-11T14:32:27.567827+00:00",
+      "task": "W6-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4458,
+      "ts": "2026-12-11T14:32:28.630771+00:00",
+      "task": "W5-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4459,
+      "ts": "2026-12-11T14:32:29.718026+00:00",
+      "task": "W5-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4460,
+      "ts": "2026-12-11T14:32:30.785433+00:00",
+      "task": "W4-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4728,
+      "ts": "2026-12-11T14:37:17.257851+00:00",
+      "task": "W5-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4729,
+      "ts": "2026-12-11T14:37:18.554487+00:00",
+      "task": "W5-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4730,
+      "ts": "2026-12-11T14:37:20.612398+00:00",
+      "task": "W4-08",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4731,
+      "ts": "2026-12-11T14:37:22.663490+00:00",
+      "task": "W4-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4753,
+      "ts": "2026-12-11T14:39:09.077137+00:00",
+      "task": "W6-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4759,
+      "ts": "2026-12-11T14:39:16.049185+00:00",
+      "task": "W5-08",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4760,
+      "ts": "2026-12-11T14:39:18.686204+00:00",
+      "task": "W6-07",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 4770,
+      "ts": "2026-12-11T14:39:23.347487+00:00",
+      "task": "W5-06",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4791,
+      "ts": "2026-12-11T14:40:35.960191+00:00",
+      "task": "W4-09",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4800,
+      "ts": "2026-12-11T14:41:31.943587+00:00",
+      "task": "W6-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 4801,
+      "ts": "2026-12-11T14:41:54.622046+00:00",
+      "task": "W5-07",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4805,
+      "ts": "2026-12-11T14:43:04.946022+00:00",
+      "task": "W4-08",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4809,
+      "ts": "2026-12-11T14:44:07.615108+00:00",
+      "task": "W5-08",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4810,
+      "ts": "2026-12-11T14:44:07.743976+00:00",
+      "task": "W5-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4811,
+      "ts": "2026-12-11T14:44:07.900105+00:00",
+      "task": "W5-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4816,
+      "ts": "2026-12-11T14:45:16.385107+00:00",
+      "task": "W6-07",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 4817,
+      "ts": "2026-12-11T14:45:16.513015+00:00",
+      "task": "W6-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4818,
+      "ts": "2026-12-11T14:45:16.682435+00:00",
+      "task": "W6-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4819,
+      "ts": "2026-12-11T14:45:16.850469+00:00",
+      "task": "W6-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 4820,
+      "ts": "2026-12-11T14:45:17.848878+00:00",
+      "task": "W6-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4821,
+      "ts": "2026-12-11T14:45:19.377244+00:00",
+      "task": "W6-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4822,
+      "ts": "2026-12-11T14:45:20.373056+00:00",
+      "task": "W7-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4823,
+      "ts": "2026-12-11T14:45:21.377114+00:00",
+      "task": "W6-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4824,
+      "ts": "2026-12-11T14:45:22.311785+00:00",
+      "task": "W5-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 4825,
+      "ts": "2026-12-11T14:45:24.846811+00:00",
+      "task": "W4-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5046,
+      "ts": "2026-12-11T14:57:41.071393+00:00",
+      "task": "W7-08",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5072,
+      "ts": "2026-12-11T14:58:19.288228+00:00",
+      "task": "W4-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5073,
+      "ts": "2026-12-11T14:58:21.658142+00:00",
+      "task": "W6-08",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5082,
+      "ts": "2026-12-11T14:58:38.351596+00:00",
+      "task": "W5-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5088,
+      "ts": "2026-12-11T14:58:51.250127+00:00",
+      "task": "W6-10",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5089,
+      "ts": "2026-12-11T14:58:51.941322+00:00",
+      "task": "W5-09",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 5105,
+      "ts": "2026-12-11T14:59:14.360450+00:00",
+      "task": "W6-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5115,
+      "ts": "2026-12-11T15:00:01.487902+00:00",
+      "task": "W5-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5116,
+      "ts": "2026-12-11T15:00:50.820824+00:00",
+      "task": "W7-08",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 5120,
+      "ts": "2026-12-11T15:04:19.695152+00:00",
+      "task": "W4-07",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 5124,
+      "ts": "2026-12-11T15:07:49.006333+00:00",
+      "task": "W6-08",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 5128,
+      "ts": "2026-12-11T15:11:02.030489+00:00",
+      "task": "W6-10",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 5133,
+      "ts": "2026-12-11T15:14:12.081167+00:00",
+      "task": "W5-09",
+      "from": "verifying",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 5134,
+      "ts": "2026-12-11T15:14:12.398747+00:00",
+      "task": "W6-09",
+      "from": "verifying",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 5139,
+      "ts": "2026-12-11T15:15:09.666012+00:00",
+      "task": "W5-09",
+      "from": "ready",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5140,
+      "ts": "2026-12-11T15:15:10.026926+00:00",
+      "task": "W5-10",
+      "from": "ready",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5141,
+      "ts": "2026-12-11T15:15:10.388236+00:00",
+      "task": "W6-09",
+      "from": "ready",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5152,
+      "ts": "2026-12-11T15:51:19.538073+00:00",
+      "task": "W3-02",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5153,
+      "ts": "2026-12-11T15:51:19.883697+00:00",
+      "task": "W7-06",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5159,
+      "ts": "2026-12-11T15:52:57.783366+00:00",
+      "task": "W3-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5160,
+      "ts": "2026-12-11T15:52:58.071715+00:00",
+      "task": "W3-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5161,
+      "ts": "2026-12-11T15:52:58.392880+00:00",
+      "task": "W5-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5162,
+      "ts": "2026-12-11T15:52:58.730677+00:00",
+      "task": "W5-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5163,
+      "ts": "2026-12-11T15:52:59.048847+00:00",
+      "task": "W5-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5164,
+      "ts": "2026-12-11T15:52:59.383547+00:00",
+      "task": "W5-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5165,
+      "ts": "2026-12-11T15:52:59.725947+00:00",
+      "task": "W6-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5166,
+      "ts": "2026-12-11T15:53:00.056655+00:00",
+      "task": "W6-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5167,
+      "ts": "2026-12-11T15:53:00.392681+00:00",
+      "task": "W7-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5168,
+      "ts": "2026-12-11T15:53:00.725238+00:00",
+      "task": "W7-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5169,
+      "ts": "2026-12-11T15:53:01.080965+00:00",
+      "task": "W7-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5170,
+      "ts": "2026-12-11T15:53:01.430998+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5171,
+      "ts": "2026-12-11T15:53:01.767405+00:00",
+      "task": "W8-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5172,
+      "ts": "2026-12-11T15:53:02.099211+00:00",
+      "task": "W8-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5173,
+      "ts": "2026-12-11T15:53:02.447824+00:00",
+      "task": "W8-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5174,
+      "ts": "2026-12-11T15:53:02.784311+00:00",
+      "task": "W8-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5175,
+      "ts": "2026-12-11T15:53:03.109472+00:00",
+      "task": "W8-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5176,
+      "ts": "2026-12-11T15:53:03.457951+00:00",
+      "task": "W8-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5177,
+      "ts": "2026-12-11T15:53:03.799936+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5178,
+      "ts": "2026-12-11T15:53:04.115776+00:00",
+      "task": "W8-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5179,
+      "ts": "2026-12-11T15:53:06.440331+00:00",
+      "task": "W6-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5181,
+      "ts": "2026-12-11T15:53:08.821642+00:00",
+      "task": "W3-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5183,
+      "ts": "2026-12-11T15:53:11.066729+00:00",
+      "task": "W7-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5185,
+      "ts": "2026-12-11T15:53:13.260563+00:00",
+      "task": "W4-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5186,
+      "ts": "2026-12-11T15:53:16.337771+00:00",
+      "task": "W5-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5188,
+      "ts": "2026-12-11T15:53:19.961197+00:00",
+      "task": "W5-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5303,
+      "ts": "2026-12-11T15:56:28.135045+00:00",
+      "task": "W3-02",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 5304,
+      "ts": "2026-12-11T15:56:28.446368+00:00",
+      "task": "W3-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5305,
+      "ts": "2026-12-11T15:56:28.778180+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5306,
+      "ts": "2026-12-11T15:56:29.113276+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5307,
+      "ts": "2026-12-11T15:56:29.463580+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5308,
+      "ts": "2026-12-11T15:56:29.812275+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5309,
+      "ts": "2026-12-11T15:56:30.146088+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5310,
+      "ts": "2026-12-11T15:56:30.506844+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5311,
+      "ts": "2026-12-11T15:56:30.839248+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5312,
+      "ts": "2026-12-11T15:56:31.183860+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5335,
+      "ts": "2026-12-11T15:59:50.670248+00:00",
+      "task": "W5-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5348,
+      "ts": "2026-12-11T16:00:25.173549+00:00",
+      "task": "W6-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5349,
+      "ts": "2026-12-11T16:00:26.004472+00:00",
+      "task": "W4-10",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5398,
+      "ts": "2026-12-11T16:01:05.628757+00:00",
+      "task": "W5-09",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 5412,
+      "ts": "2026-12-11T16:01:15.335060+00:00",
+      "task": "W5-10",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 5415,
+      "ts": "2026-12-11T16:01:16.332767+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 5418,
+      "ts": "2026-12-11T16:02:39.865273+00:00",
+      "task": "W6-09",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 5419,
+      "ts": "2026-12-11T16:02:40.177007+00:00",
+      "task": "W7-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5420,
+      "ts": "2026-12-11T16:02:40.495301+00:00",
+      "task": "W7-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5421,
+      "ts": "2026-12-11T16:02:40.830186+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5425,
+      "ts": "2026-12-11T16:03:52.430540+00:00",
+      "task": "W4-10",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 5429,
+      "ts": "2026-12-11T16:05:02.981130+00:00",
+      "task": "W5-10",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 5436,
+      "ts": "2026-12-11T16:22:40.890206+00:00",
+      "task": "W3-02",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5437,
+      "ts": "2026-12-11T16:22:41.222375+00:00",
+      "task": "W7-06",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5443,
+      "ts": "2026-12-11T16:24:06.111949+00:00",
+      "task": "W3-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5444,
+      "ts": "2026-12-11T16:24:06.237092+00:00",
+      "task": "W3-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5445,
+      "ts": "2026-12-11T16:24:06.373272+00:00",
+      "task": "W7-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5446,
+      "ts": "2026-12-11T16:24:06.511194+00:00",
+      "task": "W7-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5447,
+      "ts": "2026-12-11T16:24:06.644554+00:00",
+      "task": "W7-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5448,
+      "ts": "2026-12-11T16:24:06.772730+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5449,
+      "ts": "2026-12-11T16:24:06.906514+00:00",
+      "task": "W8-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5450,
+      "ts": "2026-12-11T16:24:07.055966+00:00",
+      "task": "W8-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5451,
+      "ts": "2026-12-11T16:24:07.199624+00:00",
+      "task": "W8-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5452,
+      "ts": "2026-12-11T16:24:07.325023+00:00",
+      "task": "W8-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5453,
+      "ts": "2026-12-11T16:24:07.450414+00:00",
+      "task": "W8-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5454,
+      "ts": "2026-12-11T16:24:07.584124+00:00",
+      "task": "W8-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5455,
+      "ts": "2026-12-11T16:24:07.717205+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5456,
+      "ts": "2026-12-11T16:24:07.850188+00:00",
+      "task": "W8-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5457,
+      "ts": "2026-12-11T16:24:08.685333+00:00",
+      "task": "W7-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5459,
+      "ts": "2026-12-11T16:24:09.579720+00:00",
+      "task": "W3-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5501,
+      "ts": "2026-12-11T16:25:24.750670+00:00",
+      "task": "W3-02",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 5502,
+      "ts": "2026-12-11T16:25:25.064439+00:00",
+      "task": "W3-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5503,
+      "ts": "2026-12-11T16:25:25.404442+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5504,
+      "ts": "2026-12-11T16:25:25.749053+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5505,
+      "ts": "2026-12-11T16:25:26.103179+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5506,
+      "ts": "2026-12-11T16:25:26.455947+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5507,
+      "ts": "2026-12-11T16:25:26.802520+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5508,
+      "ts": "2026-12-11T16:25:27.179348+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5509,
+      "ts": "2026-12-11T16:25:27.532936+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5510,
+      "ts": "2026-12-11T16:25:27.888721+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5560,
+      "ts": "2026-12-11T16:28:14.027632+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 5562,
+      "ts": "2026-12-11T16:28:16.258753+00:00",
+      "task": "W7-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5563,
+      "ts": "2026-12-11T16:28:16.642658+00:00",
+      "task": "W7-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5564,
+      "ts": "2026-12-11T16:28:17.052033+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5573,
+      "ts": "2026-12-11T16:32:04.170794+00:00",
+      "task": "W3-02",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5574,
+      "ts": "2026-12-11T16:32:04.608786+00:00",
+      "task": "W7-06",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5580,
+      "ts": "2026-12-11T16:33:20.266245+00:00",
+      "task": "W3-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5581,
+      "ts": "2026-12-11T16:33:20.651136+00:00",
+      "task": "W3-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5582,
+      "ts": "2026-12-11T16:33:21.016301+00:00",
+      "task": "W7-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5583,
+      "ts": "2026-12-11T16:33:21.361774+00:00",
+      "task": "W7-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5584,
+      "ts": "2026-12-11T16:33:21.703941+00:00",
+      "task": "W7-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5585,
+      "ts": "2026-12-11T16:33:22.077239+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5586,
+      "ts": "2026-12-11T16:33:22.458672+00:00",
+      "task": "W8-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5587,
+      "ts": "2026-12-11T16:33:22.839333+00:00",
+      "task": "W8-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5588,
+      "ts": "2026-12-11T16:33:23.195051+00:00",
+      "task": "W8-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5589,
+      "ts": "2026-12-11T16:33:23.606054+00:00",
+      "task": "W8-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5590,
+      "ts": "2026-12-11T16:33:23.986939+00:00",
+      "task": "W8-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5591,
+      "ts": "2026-12-11T16:33:24.342620+00:00",
+      "task": "W8-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5592,
+      "ts": "2026-12-11T16:33:24.704192+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5593,
+      "ts": "2026-12-11T16:33:25.102448+00:00",
+      "task": "W8-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5594,
+      "ts": "2026-12-11T16:33:27.660020+00:00",
+      "task": "W7-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5595,
+      "ts": "2026-12-11T16:33:29.391297+00:00",
+      "task": "W3-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5639,
+      "ts": "2026-12-11T16:34:56.150652+00:00",
+      "task": "W3-02",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 5640,
+      "ts": "2026-12-11T16:34:56.511235+00:00",
+      "task": "W3-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5641,
+      "ts": "2026-12-11T16:34:56.906169+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5642,
+      "ts": "2026-12-11T16:34:57.287557+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5643,
+      "ts": "2026-12-11T16:34:57.653210+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5644,
+      "ts": "2026-12-11T16:34:58.027277+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5645,
+      "ts": "2026-12-11T16:34:58.422455+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5646,
+      "ts": "2026-12-11T16:34:58.805679+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5647,
+      "ts": "2026-12-11T16:34:59.169439+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5648,
+      "ts": "2026-12-11T16:34:59.558893+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5698,
+      "ts": "2026-12-11T16:38:50.060076+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 5700,
+      "ts": "2026-12-11T16:38:52.182588+00:00",
+      "task": "W7-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5701,
+      "ts": "2026-12-11T16:38:52.571453+00:00",
+      "task": "W7-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5702,
+      "ts": "2026-12-11T16:38:52.972789+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5710,
+      "ts": "2026-12-12T03:36:13.325924+00:00",
+      "task": "W3-02",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5711,
+      "ts": "2026-12-12T03:36:13.778365+00:00",
+      "task": "W7-06",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5717,
+      "ts": "2026-12-12T03:37:54.773937+00:00",
+      "task": "W3-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5718,
+      "ts": "2026-12-12T03:37:55.147301+00:00",
+      "task": "W3-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5719,
+      "ts": "2026-12-12T03:37:55.526663+00:00",
+      "task": "W7-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5720,
+      "ts": "2026-12-12T03:37:55.970818+00:00",
+      "task": "W7-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5721,
+      "ts": "2026-12-12T03:37:56.350788+00:00",
+      "task": "W7-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5722,
+      "ts": "2026-12-12T03:37:56.738231+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5723,
+      "ts": "2026-12-12T03:37:57.127035+00:00",
+      "task": "W8-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5724,
+      "ts": "2026-12-12T03:37:57.531241+00:00",
+      "task": "W8-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5725,
+      "ts": "2026-12-12T03:37:57.915207+00:00",
+      "task": "W8-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5726,
+      "ts": "2026-12-12T03:37:58.320674+00:00",
+      "task": "W8-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5727,
+      "ts": "2026-12-12T03:37:58.739030+00:00",
+      "task": "W8-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5728,
+      "ts": "2026-12-12T03:37:59.133843+00:00",
+      "task": "W8-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5729,
+      "ts": "2026-12-12T03:37:59.515636+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5730,
+      "ts": "2026-12-12T03:37:59.905031+00:00",
+      "task": "W8-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5731,
+      "ts": "2026-12-12T03:38:02.416356+00:00",
+      "task": "W7-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5732,
+      "ts": "2026-12-12T03:38:03.755373+00:00",
+      "task": "W3-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5765,
+      "ts": "2026-12-12T03:39:29.596994+00:00",
+      "task": "W3-02",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 5766,
+      "ts": "2026-12-12T03:39:29.934557+00:00",
+      "task": "W3-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5767,
+      "ts": "2026-12-12T03:39:30.269813+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5768,
+      "ts": "2026-12-12T03:39:30.552331+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5769,
+      "ts": "2026-12-12T03:39:30.885139+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5770,
+      "ts": "2026-12-12T03:39:31.223449+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5771,
+      "ts": "2026-12-12T03:39:31.559928+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5772,
+      "ts": "2026-12-12T03:39:31.901808+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5773,
+      "ts": "2026-12-12T03:39:32.224252+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5774,
+      "ts": "2026-12-12T03:39:32.517108+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5833,
+      "ts": "2026-12-12T03:42:09.795928+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 5834,
+      "ts": "2026-12-12T03:42:10.937137+00:00",
+      "task": "W7-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5835,
+      "ts": "2026-12-12T03:42:11.299816+00:00",
+      "task": "W7-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5836,
+      "ts": "2026-12-12T03:42:11.665231+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5843,
+      "ts": "2026-12-12T12:05:30.989446+00:00",
+      "task": "W3-02",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5844,
+      "ts": "2026-12-12T12:05:31.529087+00:00",
+      "task": "W7-06",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5850,
+      "ts": "2026-12-12T12:07:26.029606+00:00",
+      "task": "W3-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5851,
+      "ts": "2026-12-12T12:07:26.456880+00:00",
+      "task": "W3-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5852,
+      "ts": "2026-12-12T12:07:26.904198+00:00",
+      "task": "W7-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5853,
+      "ts": "2026-12-12T12:07:27.265805+00:00",
+      "task": "W7-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5854,
+      "ts": "2026-12-12T12:07:27.687329+00:00",
+      "task": "W7-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5855,
+      "ts": "2026-12-12T12:07:28.117263+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5856,
+      "ts": "2026-12-12T12:07:28.577723+00:00",
+      "task": "W8-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5857,
+      "ts": "2026-12-12T12:07:29.042994+00:00",
+      "task": "W8-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5858,
+      "ts": "2026-12-12T12:07:29.505032+00:00",
+      "task": "W8-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5859,
+      "ts": "2026-12-12T12:07:29.960690+00:00",
+      "task": "W8-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5860,
+      "ts": "2026-12-12T12:07:30.426857+00:00",
+      "task": "W8-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5861,
+      "ts": "2026-12-12T12:07:30.809648+00:00",
+      "task": "W8-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5862,
+      "ts": "2026-12-12T12:07:31.224605+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5863,
+      "ts": "2026-12-12T12:07:31.604768+00:00",
+      "task": "W8-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5864,
+      "ts": "2026-12-12T12:07:34.172769+00:00",
+      "task": "W3-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5865,
+      "ts": "2026-12-12T12:07:35.828398+00:00",
+      "task": "W7-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 5906,
+      "ts": "2026-12-12T12:09:29.932818+00:00",
+      "task": "W3-02",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 5907,
+      "ts": "2026-12-12T12:09:30.343197+00:00",
+      "task": "W3-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5908,
+      "ts": "2026-12-12T12:09:30.755089+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5909,
+      "ts": "2026-12-12T12:09:31.176116+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5910,
+      "ts": "2026-12-12T12:09:31.577022+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5911,
+      "ts": "2026-12-12T12:09:31.991342+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5912,
+      "ts": "2026-12-12T12:09:32.392769+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5913,
+      "ts": "2026-12-12T12:09:32.790226+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5914,
+      "ts": "2026-12-12T12:09:33.208200+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5915,
+      "ts": "2026-12-12T12:09:33.600041+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5965,
+      "ts": "2026-12-12T12:12:05.892325+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 5967,
+      "ts": "2026-12-12T12:12:07.986628+00:00",
+      "task": "W7-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5968,
+      "ts": "2026-12-12T12:12:08.408974+00:00",
+      "task": "W7-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5969,
+      "ts": "2026-12-12T12:12:08.843386+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 5976,
+      "ts": "2026-12-12T13:31:18.835798+00:00",
+      "task": "W1-08-R1",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5978,
+      "ts": "2026-12-12T13:32:11.371868+00:00",
+      "task": "W3-02",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5979,
+      "ts": "2026-12-12T13:32:11.855512+00:00",
+      "task": "W7-06",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 5986,
+      "ts": "2026-12-12T13:33:33.476558+00:00",
+      "task": "W3-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 5987,
+      "ts": "2026-12-12T13:33:33.874000+00:00",
+      "task": "W3-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5988,
+      "ts": "2026-12-12T13:33:34.288717+00:00",
+      "task": "W7-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5989,
+      "ts": "2026-12-12T13:33:34.690903+00:00",
+      "task": "W7-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5990,
+      "ts": "2026-12-12T13:33:35.110143+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5991,
+      "ts": "2026-12-12T13:33:35.530128+00:00",
+      "task": "W8-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5992,
+      "ts": "2026-12-12T13:33:35.932971+00:00",
+      "task": "W8-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5993,
+      "ts": "2026-12-12T13:33:36.295731+00:00",
+      "task": "W8-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5994,
+      "ts": "2026-12-12T13:33:36.649325+00:00",
+      "task": "W8-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5995,
+      "ts": "2026-12-12T13:33:36.954729+00:00",
+      "task": "W8-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5996,
+      "ts": "2026-12-12T13:33:37.346072+00:00",
+      "task": "W8-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5997,
+      "ts": "2026-12-12T13:33:37.719719+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5998,
+      "ts": "2026-12-12T13:33:38.052905+00:00",
+      "task": "W8-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 5999,
+      "ts": "2026-12-12T13:33:40.313103+00:00",
+      "task": "W1-08-R1",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6000,
+      "ts": "2026-12-12T13:33:45.195463+00:00",
+      "task": "W3-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6041,
+      "ts": "2026-12-12T13:36:53.195825+00:00",
+      "task": "W1-08-R1",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 6058,
+      "ts": "2026-12-12T13:38:13.975658+00:00",
+      "task": "W3-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 6059,
+      "ts": "2026-12-12T13:39:47.080383+00:00",
+      "task": "W1-08-R1",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 6060,
+      "ts": "2026-12-12T13:39:47.516091+00:00",
+      "task": "W7-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6064,
+      "ts": "2026-12-12T13:42:46.616093+00:00",
+      "task": "W3-02",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 6065,
+      "ts": "2026-12-12T13:42:47.047203+00:00",
+      "task": "W3-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6066,
+      "ts": "2026-12-12T13:42:50.654895+00:00",
+      "task": "W3-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6067,
+      "ts": "2026-12-12T13:42:53.971455+00:00",
+      "task": "W7-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6146,
+      "ts": "2026-12-12T13:47:11.032006+00:00",
+      "task": "W7-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 6156,
+      "ts": "2026-12-12T13:48:37.305074+00:00",
+      "task": "W3-08",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 6157,
+      "ts": "2026-12-12T13:48:37.733828+00:00",
+      "task": "W3-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 6159,
+      "ts": "2026-12-12T13:50:20.250551+00:00",
+      "task": "W7-06",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 6160,
+      "ts": "2026-12-12T13:50:20.627243+00:00",
+      "task": "W7-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6161,
+      "ts": "2026-12-12T13:50:21.086134+00:00",
+      "task": "W7-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6162,
+      "ts": "2026-12-12T13:50:21.481795+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6163,
+      "ts": "2026-12-12T13:50:24.592603+00:00",
+      "task": "W7-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6164,
+      "ts": "2026-12-12T13:50:27.836582+00:00",
+      "task": "W7-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6165,
+      "ts": "2026-12-12T13:50:30.996095+00:00",
+      "task": "W7-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6265,
+      "ts": "2026-12-12T13:54:51.014189+00:00",
+      "task": "W7-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 6276,
+      "ts": "2026-12-12T13:55:14.004460+00:00",
+      "task": "W7-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 6280,
+      "ts": "2026-12-12T13:55:27.219568+00:00",
+      "task": "W7-07",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 6351,
+      "ts": "2026-12-12T13:56:27.553277+00:00",
+      "task": "W7-10",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 6352,
+      "ts": "2026-12-12T13:56:32.432945+00:00",
+      "task": "W7-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 6353,
+      "ts": "2026-12-12T13:56:47.042805+00:00",
+      "task": "W7-07",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 6395,
+      "ts": "2026-12-12T13:57:35.713366+00:00",
+      "task": "W7-09",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 6399,
+      "ts": "2026-12-12T13:57:36.915003+00:00",
+      "task": "W7-07",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 6400,
+      "ts": "2026-12-12T13:57:37.371553+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 6401,
+      "ts": "2026-12-12T13:57:37.815609+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 6402,
+      "ts": "2026-12-12T13:57:38.340704+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 6403,
+      "ts": "2026-12-12T13:57:38.782674+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 6404,
+      "ts": "2026-12-12T13:57:39.115428+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 6405,
+      "ts": "2026-12-12T13:57:39.539440+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 6406,
+      "ts": "2026-12-12T13:57:39.900374+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 6407,
+      "ts": "2026-12-12T13:57:40.296538+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 6421,
+      "ts": "2026-12-12T14:21:30.000252+00:00",
+      "task": "W3-08",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 6422,
+      "ts": "2026-12-12T14:21:30.644797+00:00",
+      "task": "W7-07",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 6423,
+      "ts": "2026-12-12T14:21:31.212486+00:00",
+      "task": "W7-10",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 6429,
+      "ts": "2026-12-12T14:23:04.134934+00:00",
+      "task": "W3-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6430,
+      "ts": "2026-12-12T14:23:04.590739+00:00",
+      "task": "W3-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 6431,
+      "ts": "2026-12-12T14:23:05.032879+00:00",
+      "task": "W7-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6432,
+      "ts": "2026-12-12T14:23:05.433105+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6433,
+      "ts": "2026-12-12T14:23:05.863111+00:00",
+      "task": "W8-02",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 6434,
+      "ts": "2026-12-12T14:23:06.303759+00:00",
+      "task": "W8-03",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 6435,
+      "ts": "2026-12-12T14:23:06.747193+00:00",
+      "task": "W8-04",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 6436,
+      "ts": "2026-12-12T14:23:07.164630+00:00",
+      "task": "W8-05",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 6437,
+      "ts": "2026-12-12T14:23:07.534624+00:00",
+      "task": "W8-06",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 6438,
+      "ts": "2026-12-12T14:23:07.983319+00:00",
+      "task": "W8-07",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 6439,
+      "ts": "2026-12-12T14:23:08.414213+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 6440,
+      "ts": "2026-12-12T14:23:08.860592+00:00",
+      "task": "W8-09",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 6441,
+      "ts": "2026-12-12T14:23:09.697876+00:00",
+      "task": "W7-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6443,
+      "ts": "2026-12-12T14:23:12.011923+00:00",
+      "task": "W3-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6445,
+      "ts": "2026-12-12T14:23:16.081868+00:00",
+      "task": "W7-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6573,
+      "ts": "2026-12-12T14:28:09.435540+00:00",
+      "task": "W3-08",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 6596,
+      "ts": "2026-12-12T14:28:50.600766+00:00",
+      "task": "W7-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 6613,
+      "ts": "2026-12-12T14:29:07.505314+00:00",
+      "task": "W7-10",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 6615,
+      "ts": "2026-12-12T14:29:38.658894+00:00",
+      "task": "W3-08",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 6616,
+      "ts": "2026-12-12T14:29:39.094579+00:00",
+      "task": "W3-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6620,
+      "ts": "2026-12-12T14:32:45.244966+00:00",
+      "task": "W7-07",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 6621,
+      "ts": "2026-12-12T14:32:45.680736+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6622,
+      "ts": "2026-12-12T14:32:46.099592+00:00",
+      "task": "W8-03",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6623,
+      "ts": "2026-12-12T14:32:46.563873+00:00",
+      "task": "W8-04",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6624,
+      "ts": "2026-12-12T14:32:46.990622+00:00",
+      "task": "W8-05",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6625,
+      "ts": "2026-12-12T14:32:47.426335+00:00",
+      "task": "W8-06",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6626,
+      "ts": "2026-12-12T14:32:47.901699+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6627,
+      "ts": "2026-12-12T14:32:48.392099+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6628,
+      "ts": "2026-12-12T14:32:48.864369+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 6630,
+      "ts": "2026-12-12T14:32:52.690146+00:00",
+      "task": "W3-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6631,
+      "ts": "2026-12-12T14:32:55.979082+00:00",
+      "task": "W8-04",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6633,
+      "ts": "2026-12-12T14:32:59.103971+00:00",
+      "task": "W8-06",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6635,
+      "ts": "2026-12-12T14:33:01.973460+00:00",
+      "task": "W8-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6637,
+      "ts": "2026-12-12T14:33:05.065782+00:00",
+      "task": "W8-03",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6639,
+      "ts": "2026-12-12T14:33:09.515870+00:00",
+      "task": "W8-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 6938,
+      "ts": "2026-12-12T14:34:23.734999+00:00",
+      "task": "W8-07",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 6989,
+      "ts": "2026-12-12T14:41:07.978788+00:00",
+      "task": "W8-06",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 7009,
+      "ts": "2026-12-12T14:42:40.846680+00:00",
+      "task": "W3-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 7011,
+      "ts": "2026-12-12T14:42:41.661826+00:00",
+      "task": "W8-03",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 7018,
+      "ts": "2026-12-12T14:42:48.757011+00:00",
+      "task": "W8-04",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 7020,
+      "ts": "2026-12-12T14:42:51.077182+00:00",
+      "task": "W8-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 7021,
+      "ts": "2026-12-12T14:43:55.279184+00:00",
+      "task": "W8-06",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 7022,
+      "ts": "2026-12-12T14:43:55.716683+00:00",
+      "task": "W8-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 7026,
+      "ts": "2026-12-12T14:47:26.972886+00:00",
+      "task": "W3-09",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 7027,
+      "ts": "2026-12-12T14:47:27.408720+00:00",
+      "task": "W3-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7031,
+      "ts": "2026-12-12T14:50:40.353900+00:00",
+      "task": "W8-03",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 7036,
+      "ts": "2026-12-12T14:53:54.929398+00:00",
+      "task": "W8-04",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 7041,
+      "ts": "2026-12-12T14:53:59.296629+00:00",
+      "task": "W8-02",
+      "from": "verifying",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 7045,
+      "ts": "2026-12-12T14:56:13.867763+00:00",
+      "task": "W8-02",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 7047,
+      "ts": "2026-12-12T14:56:15.283214+00:00",
+      "task": "W7-10",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7048,
+      "ts": "2026-12-12T14:56:15.893896+00:00",
+      "task": "W8-02",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7049,
+      "ts": "2026-12-12T14:56:16.451995+00:00",
+      "task": "W8-07",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7055,
+      "ts": "2026-12-12T14:57:43.384199+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7056,
+      "ts": "2026-12-12T14:57:43.848141+00:00",
+      "task": "W8-02",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7057,
+      "ts": "2026-12-12T14:57:44.359996+00:00",
+      "task": "W8-07",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7058,
+      "ts": "2026-12-12T14:57:44.842225+00:00",
+      "task": "W8-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 7059,
+      "ts": "2026-12-12T14:57:47.501767+00:00",
+      "task": "W8-02",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7061,
+      "ts": "2026-12-12T14:57:50.292443+00:00",
+      "task": "W8-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7063,
+      "ts": "2026-12-12T14:57:53.381669+00:00",
+      "task": "W8-07",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7065,
+      "ts": "2026-12-12T14:57:55.853992+00:00",
+      "task": "W8-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7067,
+      "ts": "2026-12-12T14:57:59.210499+00:00",
+      "task": "W7-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7069,
+      "ts": "2026-12-12T14:58:01.709254+00:00",
+      "task": "W8-05",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7352,
+      "ts": "2026-12-12T15:06:07.324754+00:00",
+      "task": "W7-10",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 7371,
+      "ts": "2026-12-12T15:06:22.638655+00:00",
+      "task": "W8-08",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 7387,
+      "ts": "2026-12-12T15:06:43.212659+00:00",
+      "task": "W8-02",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 7388,
+      "ts": "2026-12-12T15:06:45.785264+00:00",
+      "task": "W8-05",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 7403,
+      "ts": "2026-12-12T15:08:01.138325+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 7408,
+      "ts": "2026-12-12T15:08:17.256093+00:00",
+      "task": "W8-07",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 7409,
+      "ts": "2026-12-12T15:10:10.567192+00:00",
+      "task": "W8-05",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 7410,
+      "ts": "2026-12-12T15:10:11.196296+00:00",
+      "task": "W8-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 7412,
+      "ts": "2026-12-12T15:12:19.475961+00:00",
+      "task": "W8-02",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 7416,
+      "ts": "2026-12-12T15:15:50.187320+00:00",
+      "task": "W8-07",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 7418,
+      "ts": "2026-12-12T15:15:54.286005+00:00",
+      "task": "W3-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7449,
+      "ts": "2026-12-12T15:17:53.403116+00:00",
+      "task": "W3-10",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 7453,
+      "ts": "2026-12-12T15:21:15.079174+00:00",
+      "task": "W3-10",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 7459,
+      "ts": "2026-12-12T15:21:59.360205+00:00",
+      "task": "W7-04-R1",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7461,
+      "ts": "2026-12-12T15:22:57.127064+00:00",
+      "task": "W7-10",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7462,
+      "ts": "2026-12-12T15:22:57.813501+00:00",
+      "task": "W8-08",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7463,
+      "ts": "2026-12-12T15:22:58.514152+00:00",
+      "task": "W8-09",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7470,
+      "ts": "2026-12-12T15:24:14.511145+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7471,
+      "ts": "2026-12-12T15:24:15.109549+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7472,
+      "ts": "2026-12-12T15:24:15.643245+00:00",
+      "task": "W8-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 7473,
+      "ts": "2026-12-12T15:24:16.806688+00:00",
+      "task": "W7-04-R1",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7474,
+      "ts": "2026-12-12T15:24:20.337302+00:00",
+      "task": "W8-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7476,
+      "ts": "2026-12-12T15:24:23.074943+00:00",
+      "task": "W8-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7701,
+      "ts": "2026-12-12T15:29:07.063479+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 7707,
+      "ts": "2026-12-12T15:29:14.403376+00:00",
+      "task": "W7-04-R1",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 7724,
+      "ts": "2026-12-12T15:29:44.453507+00:00",
+      "task": "W8-08",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 7727,
+      "ts": "2026-12-12T15:29:50.546756+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 7728,
+      "ts": "2026-12-12T15:29:51.156795+00:00",
+      "task": "W8-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 7732,
+      "ts": "2026-12-12T15:31:20.164519+00:00",
+      "task": "W8-08",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7733,
+      "ts": "2026-12-12T15:31:20.892609+00:00",
+      "task": "W8-09",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7734,
+      "ts": "2026-12-12T15:31:21.564564+00:00",
+      "task": "W7-04-R1",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7740,
+      "ts": "2026-12-12T15:32:24.117379+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 7741,
+      "ts": "2026-12-12T15:32:24.736165+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7742,
+      "ts": "2026-12-12T15:32:25.379258+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7743,
+      "ts": "2026-12-12T15:32:25.970466+00:00",
+      "task": "W8-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 7744,
+      "ts": "2026-12-12T15:32:26.580165+00:00",
+      "task": "W7-04-R1",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7745,
+      "ts": "2026-12-12T15:32:27.744598+00:00",
+      "task": "W8-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7746,
+      "ts": "2026-12-12T15:32:29.859242+00:00",
+      "task": "W8-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7747,
+      "ts": "2026-12-12T15:32:32.024103+00:00",
+      "task": "W7-04-R1",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7896,
+      "ts": "2026-12-12T15:33:41.097627+00:00",
+      "task": "W8-08",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 7918,
+      "ts": "2026-12-12T15:34:12.067633+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 7921,
+      "ts": "2026-12-12T15:34:15.199415+00:00",
+      "task": "W7-04-R1",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 7923,
+      "ts": "2026-12-12T15:34:20.780955+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 7924,
+      "ts": "2026-12-12T15:34:21.382228+00:00",
+      "task": "W8-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 7927,
+      "ts": "2026-12-12T15:36:01.966237+00:00",
+      "task": "W8-08",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7928,
+      "ts": "2026-12-12T15:36:02.725861+00:00",
+      "task": "W8-09",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7929,
+      "ts": "2026-12-12T15:36:03.441631+00:00",
+      "task": "W7-04-R1",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 7935,
+      "ts": "2026-12-12T15:37:21.776843+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 7936,
+      "ts": "2026-12-12T15:37:22.378066+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7937,
+      "ts": "2026-12-12T15:37:22.947342+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7938,
+      "ts": "2026-12-12T15:37:23.521845+00:00",
+      "task": "W8-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 7939,
+      "ts": "2026-12-12T15:37:24.128946+00:00",
+      "task": "W7-04-R1",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 7940,
+      "ts": "2026-12-12T15:37:25.314334+00:00",
+      "task": "W8-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7941,
+      "ts": "2026-12-12T15:37:27.312092+00:00",
+      "task": "W8-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 7942,
+      "ts": "2026-12-12T15:37:29.427076+00:00",
+      "task": "W7-04-R1",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 8060,
+      "ts": "2026-12-12T15:38:16.211362+00:00",
+      "task": "W8-08",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 8100,
+      "ts": "2026-12-12T15:39:01.111584+00:00",
+      "task": "W7-04-R1",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 8101,
+      "ts": "2026-12-12T15:39:01.810601+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 8102,
+      "ts": "2026-12-12T15:39:02.495417+00:00",
+      "task": "W8-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 8118,
+      "ts": "2026-12-12T15:39:26.649392+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 8130,
+      "ts": "2026-12-13T05:44:27.934236+00:00",
+      "task": "W8-08",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 8131,
+      "ts": "2026-12-13T05:44:28.668209+00:00",
+      "task": "W8-09",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 8132,
+      "ts": "2026-12-13T05:44:29.436157+00:00",
+      "task": "W7-04-R1",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 8138,
+      "ts": "2026-12-13T05:46:33.797492+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 8139,
+      "ts": "2026-12-13T05:46:34.400902+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 8140,
+      "ts": "2026-12-13T05:46:34.980390+00:00",
+      "task": "W8-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 8141,
+      "ts": "2026-12-13T05:46:35.548179+00:00",
+      "task": "W7-04-R1",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 8142,
+      "ts": "2026-12-13T05:46:38.140529+00:00",
+      "task": "W8-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 8144,
+      "ts": "2026-12-13T05:46:40.837734+00:00",
+      "task": "W7-04-R1",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 8263,
+      "ts": "2026-12-13T05:50:17.287792+00:00",
+      "task": "W7-04-R1",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 8275,
+      "ts": "2026-12-13T05:51:36.483423+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "needs_human",
+      "event": "repair_exceeded"
+    },
+    {
+      "seq": 8276,
+      "ts": "2026-12-13T05:53:10.646055+00:00",
+      "task": "W7-04-R1",
+      "from": "verifying",
+      "to": "running",
+      "event": "defect_repair"
+    },
+    {
+      "seq": 8296,
+      "ts": "2026-12-13T05:54:02.602034+00:00",
+      "task": "W7-04-R1",
+      "from": "running",
+      "to": "needs_human",
+      "event": "task_issue"
+    },
+    {
+      "seq": 8297,
+      "ts": "2026-12-13T05:54:03.195093+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 8298,
+      "ts": "2026-12-13T05:54:03.811150+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 8299,
+      "ts": "2026-12-13T05:54:04.451106+00:00",
+      "task": "W8-10",
+      "from": "pending",
+      "to": "blocked",
+      "event": "upstream_bad"
+    },
+    {
+      "seq": 8310,
+      "ts": "2026-12-13T06:33:29.070139+00:00",
+      "task": "W8-09",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 8311,
+      "ts": "2026-12-13T06:33:29.850921+00:00",
+      "task": "W7-04-R1",
+      "from": "needs_human",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 8317,
+      "ts": "2026-12-13T06:35:05.742231+00:00",
+      "task": "W7-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 8318,
+      "ts": "2026-12-13T06:35:06.343003+00:00",
+      "task": "W8-08",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 8319,
+      "ts": "2026-12-13T06:35:06.928542+00:00",
+      "task": "W8-10",
+      "from": "blocked",
+      "to": "pending",
+      "event": "upstream_ok"
+    },
+    {
+      "seq": 8320,
+      "ts": "2026-12-13T06:35:07.529664+00:00",
+      "task": "W7-04-R1",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 8321,
+      "ts": "2026-12-13T06:35:10.104596+00:00",
+      "task": "W7-04-R1",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 8327,
+      "ts": "2026-12-13T06:36:58.331072+00:00",
+      "task": "W7-04-R1",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 8332,
+      "ts": "2026-12-13T12:11:58.908218+00:00",
+      "task": "W7-04-R1",
+      "from": "verifying",
+      "to": "ready",
+      "event": "interrupted"
+    },
+    {
+      "seq": 8334,
+      "ts": "2026-12-13T12:13:00.344710+00:00",
+      "task": "W7-04-R1",
+      "from": "ready",
+      "to": "failed",
+      "event": "reconcile_failed"
+    },
+    {
+      "seq": 8336,
+      "ts": "2026-12-13T12:13:04.557215+00:00",
+      "task": "W7-04-R1",
+      "from": "failed",
+      "to": "pending",
+      "event": "recovery_approved"
+    },
+    {
+      "seq": 8342,
+      "ts": "2026-12-13T12:14:18.335453+00:00",
+      "task": "W7-04-R1",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 8343,
+      "ts": "2026-12-13T12:14:19.233555+00:00",
+      "task": "W7-04-R1",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 8373,
+      "ts": "2026-12-13T12:15:20.268917+00:00",
+      "task": "W7-04-R1",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 8375,
+      "ts": "2026-12-13T12:17:24.746466+00:00",
+      "task": "W7-04-R1",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 8376,
+      "ts": "2026-12-13T12:17:25.358356+00:00",
+      "task": "W7-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 8377,
+      "ts": "2026-12-13T12:17:25.975605+00:00",
+      "task": "W8-08",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 8378,
+      "ts": "2026-12-13T12:17:26.395880+00:00",
+      "task": "W8-09",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 8379,
+      "ts": "2026-12-13T12:17:27.478265+00:00",
+      "task": "W8-09",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 8383,
+      "ts": "2026-12-13T12:17:35.144266+00:00",
+      "task": "W7-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 8385,
+      "ts": "2026-12-13T12:17:37.819811+00:00",
+      "task": "W8-08",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 8441,
+      "ts": "2026-12-13T12:18:46.457566+00:00",
+      "task": "W8-09",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 8463,
+      "ts": "2026-12-13T12:22:59.928654+00:00",
+      "task": "W7-10",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 8465,
+      "ts": "2026-12-13T12:23:05.133656+00:00",
+      "task": "W8-08",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 8466,
+      "ts": "2026-12-13T12:24:17.645397+00:00",
+      "task": "W8-09",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 8470,
+      "ts": "2026-12-13T12:26:49.776529+00:00",
+      "task": "W7-10",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 8474,
+      "ts": "2026-12-13T12:30:12.656447+00:00",
+      "task": "W8-08",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    },
+    {
+      "seq": 8475,
+      "ts": "2026-12-13T12:30:13.328031+00:00",
+      "task": "W8-10",
+      "from": "pending",
+      "to": "ready",
+      "event": "deps_met"
+    },
+    {
+      "seq": 8476,
+      "ts": "2026-12-13T12:30:16.919872+00:00",
+      "task": "W8-10",
+      "from": "ready",
+      "to": "running",
+      "event": "scheduled"
+    },
+    {
+      "seq": 8535,
+      "ts": "2026-12-13T12:32:59.583607+00:00",
+      "task": "W8-10",
+      "from": "running",
+      "to": "verifying",
+      "event": "code_finished"
+    },
+    {
+      "seq": 8536,
+      "ts": "2026-12-13T12:35:22.186080+00:00",
+      "task": "W8-10",
+      "from": "verifying",
+      "to": "done",
+      "event": "accepted"
+    }
+  ]
+}

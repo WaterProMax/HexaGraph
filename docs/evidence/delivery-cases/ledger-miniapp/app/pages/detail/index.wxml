@@ -1,0 +1,14 @@
+<view class="wrap">
+  <view wx:if="{{error}}" class="expense">{{error}}</view>
+  <block wx:if="{{ready}}">
+    <view class="sheet">
+      <view class="line" bindtap="changeType">类型<text class="link">{{type === 'expense' ? '− 支出' : '+ 收入'}} · 切换</text></view>
+      <view class="line">金额（元）<input type="digit" value="{{amount}}" bindinput="amountChanged"/></view>
+      <view class="line">日期<picker mode="date" end="{{today}}" value="{{date}}" bindchange="dateChanged">{{date}} ▾</picker></view>
+      <view class="line">分类<picker range="{{options}}" range-key="name" value="{{category}}" bindchange="categoryChanged">{{options[category].name}} ▾</picker></view>
+      <view class="line">备注<input maxlength="50" value="{{note}}" bindinput="noteChanged" placeholder="选填"/></view>
+    </view>
+    <button type="primary" disabled="{{busy}}" bindtap="save">保存修改</button>
+    <button type="warn" disabled="{{busy}}" bindtap="remove" style="margin-top:24rpx">删除记录</button>
+  </block>
+</view>

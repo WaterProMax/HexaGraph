@@ -1,0 +1,381 @@
+{
+  "note": "平台原运行验收结果摘录，与本次归档复测分离。平台通过不等于真机或性能指标已实测。",
+  "features": [
+    {
+      "code": "F-01",
+      "kind": "功能",
+      "priority": "P0",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W3-01",
+        "W3-03",
+        "W3-07",
+        "W3-08",
+        "W3-09",
+        "W3-10",
+        "W8-02",
+        "W8-09",
+        "W8-10"
+      ],
+      "evidence_log": "accept-W8-10.log",
+      "local_log_sha256": "fce4a58091b3ab7c3aaa9814a0d52dd720b8f4249d4fdec2a67125ec95f6f7f1"
+    },
+    {
+      "code": "F-02",
+      "kind": "功能",
+      "priority": "P0",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W2-01",
+        "W2-02",
+        "W2-03",
+        "W2-04",
+        "W2-09",
+        "W2-10",
+        "W3-04"
+      ],
+      "evidence_log": "accept-W3-04.log",
+      "local_log_sha256": "aa62e6cbe4f6b203120be9e9d4ced5739b0d5c424e4eb2a42450fc92a90430b6"
+    },
+    {
+      "code": "F-03",
+      "kind": "功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W3-05",
+        "W3-07",
+        "W3-09",
+        "W4-02",
+        "W6-05",
+        "W6-09",
+        "W8-03"
+      ],
+      "evidence_log": "accept-W8-03.log",
+      "local_log_sha256": "3eb02894dee59ecd97ce23bc44be6973bb5a3d4fdbbdf59b9498c3090073a9cd"
+    },
+    {
+      "code": "F-04",
+      "kind": "功能",
+      "priority": "P0",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W3-04",
+        "W3-07",
+        "W3-09",
+        "W4-03",
+        "W4-06",
+        "W4-08",
+        "W8-04"
+      ],
+      "evidence_log": "accept-W8-04.log",
+      "local_log_sha256": "723651907f4182b887bd2f2faf302d31044a98c296affb457cc85d6c81de4acb"
+    },
+    {
+      "code": "F-05",
+      "kind": "功能",
+      "priority": "P0",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W4-01",
+        "W4-02",
+        "W4-03",
+        "W4-04",
+        "W4-05",
+        "W4-06",
+        "W4-07",
+        "W4-08",
+        "W4-09",
+        "W4-10",
+        "W6-07",
+        "W6-08",
+        "W6-09",
+        "W6-10",
+        "W8-03",
+        "W8-04",
+        "W8-06"
+      ],
+      "evidence_log": "accept-W8-06.log",
+      "local_log_sha256": "d36802ea712bc5320077885c225a4bddb4b0fa04f72df058b445cbe91d473cb7"
+    },
+    {
+      "code": "F-06",
+      "kind": "功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W5-01",
+        "W5-02",
+        "W5-03",
+        "W5-04",
+        "W5-05",
+        "W5-06",
+        "W5-07",
+        "W5-08",
+        "W5-09",
+        "W5-10",
+        "W6-07",
+        "W6-10",
+        "W8-01",
+        "W8-03",
+        "W8-05",
+        "W8-06",
+        "W8-10"
+      ],
+      "evidence_log": "accept-W8-10.log",
+      "local_log_sha256": "fce4a58091b3ab7c3aaa9814a0d52dd720b8f4249d4fdec2a67125ec95f6f7f1"
+    },
+    {
+      "code": "F-07",
+      "kind": "功能",
+      "priority": "P0",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W6-01",
+        "W6-02",
+        "W6-03",
+        "W6-04",
+        "W6-05",
+        "W6-06",
+        "W6-07",
+        "W6-08",
+        "W6-09",
+        "W6-10",
+        "W8-06"
+      ],
+      "evidence_log": "accept-W8-06.log",
+      "local_log_sha256": "d36802ea712bc5320077885c225a4bddb4b0fa04f72df058b445cbe91d473cb7"
+    },
+    {
+      "code": "F-08",
+      "kind": "功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W1-06",
+        "W1-07",
+        "W3-06",
+        "W3-07",
+        "W3-09",
+        "W5-04",
+        "W5-07",
+        "W6-03",
+        "W7-03",
+        "W7-05"
+      ],
+      "evidence_log": "accept-W7-05.log",
+      "local_log_sha256": "7e57097fe0d4f538bc266001af6ff9e0af899d8215138bf1082875a399a27b1e"
+    },
+    {
+      "code": "F-09",
+      "kind": "功能",
+      "priority": "P0",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W1-01",
+        "W1-05",
+        "W1-08",
+        "W1-09",
+        "W1-10",
+        "W8-07"
+      ],
+      "evidence_log": "accept-W8-07.log",
+      "local_log_sha256": "07f07edce378290aec8f8b0b030bbd3e522cb703573e299ae05e2f62c7edf7e7"
+    },
+    {
+      "code": "F-10",
+      "kind": "功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W7-01",
+        "W7-02",
+        "W7-03",
+        "W7-04",
+        "W7-05",
+        "W7-06",
+        "W7-07",
+        "W7-08",
+        "W7-09",
+        "W7-10",
+        "W8-08",
+        "W8-09",
+        "W7-04-R1"
+      ],
+      "evidence_log": null,
+      "local_log_sha256": null
+    }
+  ],
+  "nonfunctional": [
+    {
+      "code": "N-01",
+      "kind": "非功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W3-08",
+        "W3-10",
+        "W8-10"
+      ],
+      "evidence_log": "accept-W8-10.log",
+      "local_log_sha256": "fce4a58091b3ab7c3aaa9814a0d52dd720b8f4249d4fdec2a67125ec95f6f7f1"
+    },
+    {
+      "code": "N-02",
+      "kind": "非功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W4-10",
+        "W5-05",
+        "W5-08",
+        "W5-10",
+        "W8-01",
+        "W8-05",
+        "W8-10"
+      ],
+      "evidence_log": "accept-W8-10.log",
+      "local_log_sha256": "fce4a58091b3ab7c3aaa9814a0d52dd720b8f4249d4fdec2a67125ec95f6f7f1"
+    },
+    {
+      "code": "N-03",
+      "kind": "非功能",
+      "priority": "P0",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W1-03",
+        "W1-04",
+        "W1-09",
+        "W3-03",
+        "W4-01",
+        "W4-03",
+        "W4-04",
+        "W4-06",
+        "W4-08",
+        "W4-09",
+        "W6-08",
+        "W7-02",
+        "W8-04"
+      ],
+      "evidence_log": "accept-W8-04.log",
+      "local_log_sha256": "723651907f4182b887bd2f2faf302d31044a98c296affb457cc85d6c81de4acb"
+    },
+    {
+      "code": "N-04",
+      "kind": "非功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W4-05",
+        "W4-06",
+        "W4-09",
+        "W8-04"
+      ],
+      "evidence_log": "accept-W8-04.log",
+      "local_log_sha256": "723651907f4182b887bd2f2faf302d31044a98c296affb457cc85d6c81de4acb"
+    },
+    {
+      "code": "N-05",
+      "kind": "非功能",
+      "priority": "P0",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W1-02",
+        "W1-05",
+        "W1-10",
+        "W7-01",
+        "W7-04",
+        "W7-06",
+        "W7-07",
+        "W7-10",
+        "W8-07",
+        "W8-09",
+        "W7-04-R1"
+      ],
+      "evidence_log": null,
+      "local_log_sha256": null
+    },
+    {
+      "code": "N-06",
+      "kind": "非功能",
+      "priority": "P0",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W1-05",
+        "W1-10",
+        "W7-04",
+        "W7-07",
+        "W8-07",
+        "W8-09",
+        "W7-04-R1"
+      ],
+      "evidence_log": null,
+      "local_log_sha256": null
+    },
+    {
+      "code": "N-07",
+      "kind": "非功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W3-02",
+        "W8-10"
+      ],
+      "evidence_log": "accept-W8-10.log",
+      "local_log_sha256": "fce4a58091b3ab7c3aaa9814a0d52dd720b8f4249d4fdec2a67125ec95f6f7f1"
+    },
+    {
+      "code": "N-08",
+      "kind": "非功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W2-05",
+        "W2-07",
+        "W2-08",
+        "W3-02",
+        "W7-07"
+      ],
+      "evidence_log": "accept-W7-07.log",
+      "local_log_sha256": "2c1dc21d6ac1c660ac7734a90bcaf59be220295890fa804c4495c5244cc32c7f"
+    },
+    {
+      "code": "N-09",
+      "kind": "非功能",
+      "priority": "P1",
+      "recorded_result": "通过",
+      "manual": false,
+      "tasks": [
+        "W2-05",
+        "W2-06",
+        "W2-08",
+        "W2-09",
+        "W2-10"
+      ],
+      "evidence_log": "accept-W2-10.log",
+      "local_log_sha256": "91f49c7f8b2f9409fd210cf5f636de44beb7eedde45c7dcd0960dcac07172b3b"
+    }
+  ],
+  "open_questions_count": 0,
+  "leftovers_count": 0,
+  "manual_passes_count": 0,
+  "traceability_matrix_count": 333
+}

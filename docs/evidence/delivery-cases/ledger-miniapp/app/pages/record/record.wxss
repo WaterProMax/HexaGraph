@@ -1,0 +1,13 @@
+@import "../../src/panel/index.wxss";
+.panel-page { padding: 20rpx 28rpx; background: #f3f6fa; }
+.amount-section { min-height: 0; padding: 18rpx 28rpx; margin: 0 0 14rpx; }
+.category-grid__cell { min-height: 92rpx; padding: 8rpx; }
+.category-grid__cell.chosen { background: #d9f5ec; color: #00684d; border-radius: 22rpx; }
+.keys { display:flex; flex-wrap:wrap; margin: 16rpx 0; }
+.keys button { width: 31%; margin: 6rpx 1%; padding: 0; background:white; font-size:38rpx; }
+.keys .operator { font-size:28rpx; color:#166453; }
+button.save-btn { background:#126653; }
+.category-grid { margin: 0; }
+.panel-footer { padding-top: 0; }
+.type { width:48%; text-align:center; line-height:88rpx; border-radius:24rpx; }
+.active { background:#126653; color:#fff; }

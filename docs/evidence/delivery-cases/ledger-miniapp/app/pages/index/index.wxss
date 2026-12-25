@@ -1,0 +1,5 @@
+.summary { padding:34rpx 36rpx 10rpx; background:#126653; color:white; border-radius:30rpx; margin:14rpx 0 28rpx; }
+.total { font-size:62rpx; font-weight:600; margin:12rpx 0; word-break:break-all; }
+.entry { padding: 20rpx 0; }
+.info { max-width:65%; word-break:break-all; }
+.info .muted { margin-top:8rpx; }
