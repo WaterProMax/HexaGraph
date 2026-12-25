@@ -1,0 +1,17 @@
+{
+  "name": "coffee-roastery",
+  "version": "1.0.0",
+  "private": true,
+  "description": "本地咖啡烘焙工坊：库存、入库、生产单与流水（仅 Node.js 标准库）",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test tests/store.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}

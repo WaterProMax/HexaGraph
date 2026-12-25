@@ -1,0 +1,267 @@
+{
+  "suite_version": 1,
+  "spec_hash": "809d97c987e010d5361070bdaf353f87a4a5270b30b10cad8e772852b5043c51",
+  "contracts": [
+    "server-persisted-local: reload and restart keep records"
+  ],
+  "before_restart": [
+    {
+      "id": "start",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#level",
+        "value": "1"
+      }
+    },
+    {
+      "id": "pause",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#pause"
+        }
+      ],
+      "expected": {
+        "op": "visible",
+        "selector": "#paused"
+      }
+    },
+    {
+      "id": "turn",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#resume"
+        },
+        {
+          "op": "click",
+          "selector": "#piece-3-2"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#moves",
+        "value": "1"
+      }
+    },
+    {
+      "id": "undo",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#undo"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#moves",
+        "value": "0"
+      }
+    },
+    {
+      "id": "reset",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#piece-3-2"
+        },
+        {
+          "op": "click",
+          "selector": "#reset"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#moves",
+        "value": "0"
+      }
+    },
+    {
+      "id": "hint",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#hint"
+        }
+      ],
+      "expected": {
+        "op": "visible",
+        "selector": ".hint-ring"
+      }
+    },
+    {
+      "id": "solve",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#piece-3-2"
+        },
+        {
+          "op": "click",
+          "selector": "#piece-1-2"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#result",
+        "value": "灯塔已点亮"
+      }
+    },
+    {
+      "id": "perfect",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#stars",
+        "value": "3"
+      }
+    },
+    {
+      "id": "again",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#replay"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#moves",
+        "value": "0"
+      }
+    },
+    {
+      "id": "longer",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#piece-3-2"
+        },
+        {
+          "op": "click",
+          "selector": "#piece-3-2"
+        },
+        {
+          "op": "click",
+          "selector": "#piece-3-2"
+        },
+        {
+          "op": "click",
+          "selector": "#piece-1-2"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#stars",
+        "value": "2"
+      }
+    },
+    {
+      "id": "best",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#best",
+        "value": "2"
+      }
+    },
+    {
+      "id": "advance",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#next"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#level",
+        "value": "2"
+      }
+    },
+    {
+      "id": "save",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#piece-2-2"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#saved",
+        "value": "第 2 关 · 1 步已保存"
+      }
+    },
+    {
+      "id": "reload",
+      "actions": [
+        {
+          "op": "reload"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#moves",
+        "value": "1"
+      }
+    }
+  ],
+  "after_restart": [
+    {
+      "id": "restored",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#level",
+        "value": "2"
+      }
+    },
+    {
+      "id": "history",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#moves",
+        "value": "1"
+      }
+    },
+    {
+      "id": "undo-restored",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#undo"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#moves",
+        "value": "0"
+      }
+    },
+    {
+      "id": "map",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#map"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#stars-1",
+        "value": "3"
+      }
+    },
+    {
+      "id": "locked",
+      "actions": [],
+      "expected": {
+        "op": "visible",
+        "selector": "#level-3[data-locked=true]"
+      }
+    }
+  ]
+}

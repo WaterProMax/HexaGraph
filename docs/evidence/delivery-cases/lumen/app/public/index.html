@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LUMEN 光幕剧场 · 午夜电影节</title>
+  <link rel="stylesheet" href="/public/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">LUMEN</span>
+      <span class="brand-sub">光幕剧场 · 午夜电影节</span>
+    </div>
+    <button type="button" id="wallet" class="wallet-btn">我的票夹</button>
+  </header>
+
+  <main class="layout">
+    <section class="poster-col">
+      <div class="poster">
+        <svg viewBox="0 0 300 420" role="img" aria-label="《潮汐之后》海报">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#2a0d16" />
+              <stop offset="55%" stop-color="#5c0f1b" />
+              <stop offset="100%" stop-color="#0d0a0b" />
+            </linearGradient>
+            <radialGradient id="moon" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#f7e6bd" />
+              <stop offset="100%" stop-color="#d9a94f" />
+            </radialGradient>
+          </defs>
+          <rect width="300" height="420" fill="url(#sky)" />
+          <circle cx="150" cy="140" r="62" fill="url(#moon)" opacity="0.92" />
+          <path d="M0 300 Q75 250 150 300 T300 300 L300 420 L0 420 Z" fill="#0d0a0b" opacity="0.85" />
+          <path d="M0 330 Q75 285 150 330 T300 330 L300 420 L0 420 Z" fill="#171114" />
+          <text x="150" y="372" text-anchor="middle" fill="#f3c877" font-family="Georgia, serif" font-size="26" letter-spacing="6">潮汐之后</text>
+          <text x="150" y="398" text-anchor="middle" fill="#b9a9a2" font-family="Georgia, serif" font-size="11" letter-spacing="4">AFTER THE TIDE</text>
+        </svg>
+      </div>
+      <h1 id="film-title" class="film-title">潮汐之后</h1>
+      <p id="film-meta" class="film-meta">第 1 天 · 14:00</p>
+      <p id="film-note" class="film-note">118 分钟 · 剧情 / 悬疑 · 一场潮水退去后，旧日秘密浮出水面。</p>
+    </section>
+
+    <section class="seat-col">
+      <div class="show-bar">
+        <button type="button" id="matinee" class="show-btn">14:00 午后场</button>
+        <button type="button" id="evening" class="show-btn">19:30 夜场</button>
+        <div id="show-list" class="show-list"></div>
+      </div>
+
+      <div class="screen" aria-hidden="true">S C R E E N</div>
+
+      <div id="seat-map" class="seat-map" role="group" aria-label="座位图"></div>
+
+      <ul class="legend">
+        <li><span class="dot dot-free"></span>可选</li>
+        <li><span class="dot dot-selected"></span>已选</li>
+        <li><span class="dot dot-held"></span>锁定</li>
+        <li><span class="dot dot-sold"></span>已售</li>
+      </ul>
+
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+
+      <div id="ticket" class="ticket" style="display:none">
+        <div class="ticket-stub" aria-hidden="true"></div>
+        <div class="ticket-body">
+          <p class="ticket-label">LUMEN E-TICKET</p>
+          <h2 id="ticket-title" class="ticket-title"></h2>
+          <p id="ticket-time" class="ticket-line"></p>
+          <p id="ticket-seats" class="ticket-seats"></p>
+          <p id="ticket-total" class="ticket-line"></p>
+          <p id="ticket-no" class="ticket-no"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section id="wallet-section" class="wallet-section" style="display:none">
+    <div class="wallet-head">
+      <button type="button" id="back" class="ghost-btn">返回选座</button>
+      <h2>我的票夹</h2>
+      <p class="wallet-hint">昵称仅用于本地演示，请使用购票时的完整昵称查询。</p>
+    </div>
+    <div class="wallet-search">
+      <input id="lookup" type="text" placeholder="输入昵称查询订单" aria-label="昵称" />
+      <button type="button" id="find" class="primary-btn">查询</button>
+      <button type="button" id="confirm-refund" class="primary-btn" style="display:none">确认退票</button>
+    </div>
+    <div id="orders-list" class="orders-list"></div>
+  </section>
+
+  <footer class="summary-bar">
+    <label class="name-field" for="name">
+      昵称
+      <input id="name" type="text" maxlength="20" placeholder="请输入昵称" />
+    </label>
+    <div class="total-field">合计 <strong id="total">¥0</strong></div>
+    <button type="button" id="hold" class="primary-btn">锁定座位</button>
+    <button type="button" id="buy" class="buy-btn" style="display:none" disabled>立即购票</button>
+  </footer>
+
+  <script src="/public/app.js"></script>
+</body>
+</html>

@@ -4,6 +4,8 @@ HexaGraph 的 Test3 多体工作流工作台：FastAPI 后端 + React/Vite 前�
 
 当前工程已平铺到仓库根目录，不再有 `Test3/` 子目录；设计与架构文档以根目录为准。
 
+[查看光幕剧场、余温、折光群岛的源码、执行摘要与验收套件](docs/evidence/delivery-cases/)
+
 ## 目录导航
 
 | 路径 | 内容 |

@@ -1,0 +1,327 @@
+{
+  "suite_version": 1,
+  "spec_hash": "af196664ef00560339eefd7f0123da99a150489b94a50f2acb67dd395027ffff",
+  "contracts": [
+    "server-persisted-local: reload and restart keep records"
+  ],
+  "before_restart": [
+    {
+      "id": "quote",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#grams",
+          "value": "2000"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#cost",
+        "value": "¥192.00"
+      }
+    },
+    {
+      "id": "reserve",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#code",
+          "value": "B01"
+        },
+        {
+          "op": "fill",
+          "selector": "#grams",
+          "value": "2000"
+        },
+        {
+          "op": "click",
+          "selector": "#reserve"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#water",
+        "value": "4800"
+      }
+    },
+    {
+      "id": "second-bean",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#natural",
+        "value": "3200"
+      }
+    },
+    {
+      "id": "shortage",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#code",
+          "value": "B02"
+        },
+        {
+          "op": "fill",
+          "selector": "#grams",
+          "value": "9000"
+        },
+        {
+          "op": "click",
+          "selector": "#reserve"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#notice",
+        "value": "原料不足"
+      }
+    },
+    {
+      "id": "atomic",
+      "actions": [],
+      "expected": {
+        "op": "count",
+        "selector": ".batch",
+        "value": 1
+      }
+    },
+    {
+      "id": "cancel",
+      "actions": [
+        {
+          "op": "click",
+          "selector": ".batch[data-code=B01] .cancel"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#water",
+        "value": "6000"
+      }
+    },
+    {
+      "id": "restore",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#natural",
+        "value": "4000"
+      }
+    },
+    {
+      "id": "roast",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": "#code",
+          "value": "B03"
+        },
+        {
+          "op": "fill",
+          "selector": "#grams",
+          "value": "2000"
+        },
+        {
+          "op": "click",
+          "selector": "#reserve"
+        },
+        {
+          "op": "click",
+          "selector": ".batch[data-code=B03] .start"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": ".batch[data-code=B03] .status",
+        "value": "烘焙中"
+      }
+    },
+    {
+      "id": "no-double-debit",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#water",
+        "value": "4800"
+      }
+    },
+    {
+      "id": "invalid",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": ".batch[data-code=B03] .yield",
+          "value": "2100"
+        },
+        {
+          "op": "click",
+          "selector": ".batch[data-code=B03] .finish"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#notice",
+        "value": "成品重量无效"
+      }
+    },
+    {
+      "id": "finish",
+      "actions": [
+        {
+          "op": "fill",
+          "selector": ".batch[data-code=B03] .yield",
+          "value": "1600"
+        },
+        {
+          "op": "click",
+          "selector": ".batch[data-code=B03] .finish"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": ".batch[data-code=B03] .loss",
+        "value": "20.0%"
+      }
+    },
+    {
+      "id": "unit-cost",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".batch[data-code=B03] .unit-cost",
+        "value": "¥120.00/kg"
+      }
+    },
+    {
+      "id": "output",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#finished",
+        "value": "1600"
+      }
+    },
+    {
+      "id": "receive",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#stock"
+        },
+        {
+          "op": "fill",
+          "selector": "#receipt",
+          "value": "R01"
+        },
+        {
+          "op": "fill",
+          "selector": "#amount",
+          "value": "500"
+        },
+        {
+          "op": "click",
+          "selector": "#receive",
+          "response_path": "/api/receipts"
+        },
+        {
+          "op": "click",
+          "selector": "#production"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#water",
+        "value": "5300"
+      }
+    },
+    {
+      "id": "duplicate",
+      "actions": [
+        {
+          "op": "click",
+          "selector": "#stock"
+        },
+        {
+          "op": "fill",
+          "selector": "#receipt",
+          "value": "R01"
+        },
+        {
+          "op": "fill",
+          "selector": "#amount",
+          "value": "500"
+        },
+        {
+          "op": "click",
+          "selector": "#receive"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#notice",
+        "value": "来货单号重复"
+      }
+    },
+    {
+      "id": "refresh",
+      "actions": [
+        {
+          "op": "reload"
+        }
+      ],
+      "expected": {
+        "op": "text",
+        "selector": "#water",
+        "value": "5300"
+      }
+    }
+  ],
+  "after_restart": [
+    {
+      "id": "stock-w",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#water",
+        "value": "5300"
+      }
+    },
+    {
+      "id": "stock-n",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#natural",
+        "value": "3200"
+      }
+    },
+    {
+      "id": "stock-output",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": "#finished",
+        "value": "1600"
+      }
+    },
+    {
+      "id": "cancel-saved",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".batch[data-code=B01] .status",
+        "value": "已取消"
+      }
+    },
+    {
+      "id": "finished-saved",
+      "actions": [],
+      "expected": {
+        "op": "text",
+        "selector": ".batch[data-code=B03] .status",
+        "value": "已完成"
+      }
+    }
+  ]
+}
