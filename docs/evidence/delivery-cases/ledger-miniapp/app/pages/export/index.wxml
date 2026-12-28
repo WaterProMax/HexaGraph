@@ -1,0 +1,45 @@
+<!--
+  导出与恢复页面（F-10 / N-05 / N-06 / N-08 / M7 / C8）
+
+  - “导出全部记录”：用户主动点击后复制全部记录文本到剪贴板；
+  - 多行粘贴输入框 + “覆盖恢复”：用户主动点击后整体覆盖恢复；
+  - 按钮点击区域不小于 44×44pt：min-height / min-width 均使用 px 单位，
+    不依赖 rpx 与 pt 的换算比例，任意设备下都满足 44pt 下限；
+  - 不申请任何额外权限、不联网、不落盘为文件。
+
+  样式内联在本文件，避免依赖未在写入范围内的 wxss 文件。
+-->
+<view class="page" style="padding: 24rpx; box-sizing: border-box;">
+  <view class="section" style="margin-bottom: 40rpx;">
+    <view class="section-title" style="font-size: 32rpx; font-weight: 600; margin-bottom: 12rpx;">导出全部记录</view>
+    <view class="section-desc" style="font-size: 26rpx; color: #8a8a8a; margin-bottom: 24rpx;">点击后将全部记录复制为纯文本，可直接粘贴保存或分享。</view>
+    <button
+      class="action-btn"
+      type="primary"
+      disabled="{{exporting}}"
+      bindtap="onExportTap"
+      style="min-height: 44px; min-width: 44px; line-height: 44px; width: 100%; box-sizing: border-box;"
+    >{{exporting ? '正在导出…' : '导出全部记录'}}</button>
+  </view>
+
+  <view class="section">
+    <view class="section-title" style="font-size: 32rpx; font-weight: 600; margin-bottom: 12rpx;">粘贴恢复</view>
+    <view class="section-desc" style="font-size: 26rpx; color: #8a8a8a; margin-bottom: 24rpx;">把导出的文本粘贴到下方输入框，点击“覆盖恢复”将整体替换现有记录。</view>
+    <textarea
+      class="paste-input"
+      value="{{pasteText}}"
+      placeholder="在此粘贴导出的文本，每行一笔记录"
+      maxlength="-1"
+      auto-height
+      bindinput="onPasteInput"
+      style="width: 100%; min-height: 240rpx; box-sizing: border-box; padding: 20rpx; background: #ffffff; border-radius: 12rpx; font-size: 28rpx; margin-bottom: 24rpx;"
+    ></textarea>
+    <button
+      class="action-btn"
+      type="warn"
+      disabled="{{restoring}}"
+      bindtap="onRestoreTap"
+      style="min-height: 44px; min-width: 44px; line-height: 44px; width: 100%; box-sizing: border-box;"
+    >{{restoring ? '正在恢复…' : '覆盖恢复'}}</button>
+  </view>
+</view>

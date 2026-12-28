@@ -1,0 +1,594 @@
+{
+  "schema": "hexagraph-ledger-case-extracted-v1",
+  "source_note": "从本地最终运行快照和事件记录提取公开字段，非原始执行数据库；没有重新调用模型。",
+  "status": "done",
+  "revision": 174,
+  "execution_profile": "legacy",
+  "generation": "真实模型生成（qwen-max）",
+  "execution": "真实工具执行（模型驱动）",
+  "provider": "DashScopeProvider",
+  "model": "qwen-max",
+  "first_event": "2026-12-10T10:55:23.999084+00:00",
+  "last_event": "2026-12-23T13:00:09.454837+00:00",
+  "event_count": 8563,
+  "event_kind_counts": {
+    "design.started": 1,
+    "design.progress": 8,
+    "design.reviewed": 2,
+    "gate.created": 34,
+    "gate.resolved": 3,
+    "baseline.hash": 17,
+    "baseline.frozen": 18,
+    "task.state_changed": 961,
+    "automation.state_changed": 93,
+    "automation.environment_agent": 251,
+    "automation.environment_selected": 249,
+    "automation.environment_ready": 248,
+    "task.assigned": 82,
+    "task.llm_step": 2580,
+    "task.tool_step": 3741,
+    "task.write_denied": 47,
+    "budget.exceeded": 36,
+    "control.pause": 5,
+    "workflow.needs_reconciliation": 12,
+    "task.reconciliation": 49,
+    "task.upstream_synced": 61,
+    "rework.task_revision_proposed": 14,
+    "rework.output_reuse_classification_corrected": 1,
+    "task.artifacts_reused": 6,
+    "budget.warn": 1,
+    "budget.approved": 22,
+    "control.resume": 1,
+    "task.local_revision_requested": 13,
+    "system.limit_changed": 3,
+    "task.reviewed_test_installed": 2,
+    "stage.changed": 1,
+    "rework.projection_reconciled": 1
+  },
+  "task_count": 82,
+  "task_states": {
+    "done": 82
+  },
+  "work_packages": [
+    {
+      "code": "W1",
+      "title": "工程骨架、本地存储与测试基座",
+      "tasks": 11
+    },
+    {
+      "code": "W2",
+      "title": "内置分类与文案集中配置",
+      "tasks": 10
+    },
+    {
+      "code": "W3",
+      "title": "记账面板与极速记一笔",
+      "tasks": 10
+    },
+    {
+      "code": "W4",
+      "title": "本月概览与分类占比",
+      "tasks": 10
+    },
+    {
+      "code": "W5",
+      "title": "记录列表与查找",
+      "tasks": 10
+    },
+    {
+      "code": "W6",
+      "title": "单笔详情编辑与删除",
+      "tasks": 10
+    },
+    {
+      "code": "W7",
+      "title": "纯文本导出与粘贴覆盖恢复",
+      "tasks": 11
+    },
+    {
+      "code": "W8",
+      "title": "集成联调与端到端验收",
+      "tasks": 10
+    }
+  ],
+  "tasks": [
+    {
+      "code": "W1-01",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 4
+    },
+    {
+      "code": "W1-02",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 3
+    },
+    {
+      "code": "W1-03",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 3
+    },
+    {
+      "code": "W1-04",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W1-05",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W1-06",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 5
+    },
+    {
+      "code": "W1-07",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W1-08",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W1-09",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W1-10",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W2-01",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 3
+    },
+    {
+      "code": "W2-02",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W2-03",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W2-04",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W2-05",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W2-06",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W2-07",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W2-08",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W2-09",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 3
+    },
+    {
+      "code": "W2-10",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W3-01",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W3-02",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 13
+    },
+    {
+      "code": "W3-03",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 4
+    },
+    {
+      "code": "W3-04",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W3-05",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W3-06",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W3-07",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W3-08",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W3-09",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W3-10",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-01",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-02",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-03",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-04",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-05",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-06",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-07",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-08",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-09",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W4-10",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W5-01",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W5-02",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W5-03",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W5-04",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W5-05",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W5-06",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W5-07",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W5-08",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W5-09",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 3
+    },
+    {
+      "code": "W5-10",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W6-01",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W6-02",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W6-03",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W6-04",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W6-05",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W6-06",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W6-07",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W6-08",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W6-09",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W6-10",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W7-01",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W7-02",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W7-03",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 3
+    },
+    {
+      "code": "W7-04",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 4
+    },
+    {
+      "code": "W7-05",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W7-06",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 13
+    },
+    {
+      "code": "W7-07",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 4
+    },
+    {
+      "code": "W7-08",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W7-09",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W7-10",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 4
+    },
+    {
+      "code": "W8-01",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W8-02",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 3
+    },
+    {
+      "code": "W8-03",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W8-04",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W8-05",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W8-06",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 2
+    },
+    {
+      "code": "W8-07",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 3
+    },
+    {
+      "code": "W8-08",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 7
+    },
+    {
+      "code": "W8-09",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 10
+    },
+    {
+      "code": "W8-10",
+      "state": "done",
+      "role": "tester",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W1-08-R1",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 1
+    },
+    {
+      "code": "W7-04-R1",
+      "state": "done",
+      "role": "coder",
+      "attempt_history_count": 8
+    }
+  ],
+  "source_sha256": {
+    "spec": "18cf506ac1f13b5cfad0f9e531a00094402ccdf78bfb0b6da1d9154f555949db",
+    "design": "a218d9ed10c6c04c353b13b10d5fdba65427b837785e2ed5987903a608ee3604",
+    "plan": "391b9c77c77989f581d7dfd1f94a4f1d18c70598da39045b0d04db2a263dd2c9",
+    "acceptance": "0bbc1978cb5a5f4dc25f8700a04e8c83f33ab286eef9e77d7014786e7f4dbf93"
+  }
+}

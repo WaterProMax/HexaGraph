@@ -1,0 +1,14 @@
+page { background: #f3f6fa; color: #172e37; font-size: 29rpx; }
+.wrap { padding: 28rpx; }
+.line { display:flex; align-items:center; justify-content:space-between; min-height:88rpx; }
+.sheet { background:white; margin: 20rpx 0; padding: 12rpx 30rpx; border-radius: 28rpx; }
+.line + .line { border-top:1rpx solid #eef1f4; }
+.line input { flex:1; text-align:right; margin-left:24rpx; }
+.muted { font-size:25rpx; color:#62727b; }
+button { min-height:88rpx; line-height:88rpx; border-radius:22rpx; font-size:30rpx; }
+button::after { border:none; }
+button[type="primary"] { background:#126653; }
+button[type="warn"] { background: #ffebeb; color:#ae342f; }
+.link,.income { color:#087259; font-weight:600; }
+.expense { color:#ae4826; font-weight:600; }
+.empty { padding:42rpx 0; text-align:center; color:#657784; }
