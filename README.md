@@ -10,6 +10,8 @@ HexaGraph 的 Test3 多体工作流工作台：FastAPI 后端 + React/Vite 前�
 
 | 路径 | 内容 |
 |---|---|
+| [展示材料/汇报演示/](展示材料/汇报演示/) | [最终展示 PPT](展示材料/汇报演示/最终展示PPT.pptx) 和 [演示视频](展示材料/汇报演示/HexaGraph-演示视频.mp4) |
+| [HexaGraph 完整工作流（PDF）](展示材料/工作流图册/HexaGraph-完整工作流.pdf) | 从需求讨论、设计导入到项目自动执行与验收交付 |
 | `backend/` | FastAPI 应用、Alembic 迁移、unit/integration/e2e 测试 |
 | `frontend/` | React + Vite 工作台；`src/` 源码、`e2e/` Playwright、`scripts/` 浏览器验证脚本、`tools/` 独立 Playwright 辅助包 |
 | `config/` | `models.yaml`、`roles.yaml`、`limits.yaml`、`profiles/` |

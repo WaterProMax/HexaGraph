@@ -1,0 +1,569 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="6100" viewBox="0 0 1500 6100" font-family="PingFang SC, Microsoft YaHei, sans-serif">
+<title>HexaGraph 从用户输入到产品交付 · main 5282bad</title>
+<defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 20V0H20" fill="none" stroke="#E3EAF7" stroke-width="0.9" opacity=".65"/></pattern></defs>
+<rect width="1500" height="6100" fill="white"/><rect width="1500" height="6100" fill="url(#grid)"/>
+<text x="60" y="59" font-size="24" font-weight="650" text-anchor="start" fill="#082B6F">HEXAGRAPH  /  END-TO-END WORKFLOW</text>
+<text x="1440" y="59" font-size="24" font-weight="400" text-anchor="end" fill="#38588A">main · 5282bad  /  项目自动执行路径</text>
+<text x="60" y="133" font-size="50" font-weight="650" text-anchor="start" fill="#082B6F">从用户输入到产品交付</text>
+<rect x="809" y="102" width="8" height="28" rx="4" fill="#C97A20" stroke="none" stroke-width="2.1"/>
+<text x="881" y="124" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">人工确认</text>
+<path d="M968 116 L1040 116" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1040 116) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="1110" y="124" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">正常流转</text>
+<path d="M1206 116 L1278 116" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1278 116) rotate(0)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<text x="1363" y="124" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">修订或返工</text>
+<rect x="60" y="180" width="58" height="48" rx="9" fill="#0C379C" stroke="none" stroke-width="2.1"/>
+<text x="89" y="213" font-size="27" font-weight="650" text-anchor="middle" fill="white">01</text>
+<text x="135" y="214" font-size="30" font-weight="650" text-anchor="start" fill="#0C379C">建立讨论与确认需求范围</text>
+<g>
+<rect x="75.0" y="260.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="312" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">创建项目讨论</text>
+<text x="275" y="351" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">指定负责人，加载项目成员与背景</text>
+</g>
+<g>
+<rect x="550.0" y="260.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="312" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">澄清需求边界</text>
+<text x="750" y="351" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">提炼范围、完成条件与待定问题</text>
+</g>
+<g>
+<rect x="1025.0" y="260.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="1027.0" y="290" width="8" height="60" rx="4" fill="#C97A20" stroke="none" stroke-width="2.1"/>
+<text x="1225" y="312" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">采纳需求范围</text>
+<text x="1225" y="351" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">核对并保留本次采用的范围版本</text>
+</g>
+<path d="M475 320 L550 320" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(550 320) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M950 320 L1025 320" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 320) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M1225 380 L1225 510 L950 510" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(950 510) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<rect x="60" y="451" width="58" height="48" rx="9" fill="#0C379C" stroke="none" stroke-width="2.1"/>
+<text x="89" y="484" font-size="27" font-weight="650" text-anchor="middle" fill="white">02</text>
+<text x="135" y="485" font-size="30" font-weight="650" text-anchor="start" fill="#0C379C">提案、互评与收敛</text>
+<g>
+<rect x="550.0" y="450.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="750" y="502" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">按活跃 Bot 数选择模式</text>
+<text x="750" y="541" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">至少两名，且负责人必须在组内</text>
+</g>
+<path d="M750 570 L750 610" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path d="M750 610 L275 610 L275 650" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(275 650) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M750 610 L1225 610 L1225 650" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 650) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="75.0" y="650.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="702" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">标准模式 · 至少三名</text>
+<text x="275" y="741" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">负责人组织讨论，不提案也不互评</text>
+</g>
+<g>
+<rect x="1025.0" y="650.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="702" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">双 Bot 参考模式</text>
+<text x="1225" y="741" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">两人都提案，一轮后转人工判断</text>
+</g>
+<text x="750" y="693" font-size="25" font-weight="650" text-anchor="middle" fill="#0C379C">成员不足或负责人缺席</text>
+<text x="750" y="728" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">终止本次分组，不进入提案</text>
+<path d="M275 770 L275 810 L750 810" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path d="M1225 770 L1225 810 L750 810" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path d="M750 810 L750 850" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 850) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="325.0" y="850.0" width="850" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="750" y="902" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">首轮独立提案</text>
+<text x="750" y="941" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">各自提交功能、验收条件、风险与待定项，首轮互不可见</text>
+</g>
+<path d="M750 970 L750 1050" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 1050) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="507.0" y="1050.0" width="486" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="1102" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">交叉评审，禁止自评</text>
+<text x="750" y="1141" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">提交评分、理由、检查结果与异议</text>
+</g>
+<text x="275" y="1089" font-size="25" font-weight="650" text-anchor="middle" fill="#0C379C">四个评分维度</text>
+<text x="275" y="1124" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">用户价值、可行性</text>
+<text x="275" y="1156" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">可测性、清晰度</text>
+<text x="1225" y="1089" font-size="25" font-weight="650" text-anchor="middle" fill="#0C379C">三项必查条件</text>
+<text x="1225" y="1124" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">需求覆盖、冲突已解决或记录</text>
+<text x="1225" y="1156" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">证据完整</text>
+<path d="M750 1170 L750 1250" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 1250) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="550.0" y="1250.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="750" y="1302" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">按模式判断是否继续</text>
+<text x="750" y="1341" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">核对互评人数、分差与需求完成证据</text>
+</g>
+<g>
+<rect x="75.0" y="1250.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="1302" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">成员修订提案</text>
+<text x="275" y="1341" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">补充缺失证据，重新提交互评</text>
+</g>
+<g>
+<rect x="1025.0" y="1250.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="1027.0" y="1280" width="8" height="60" rx="4" fill="#C97A20" stroke="none" stroke-width="2.1"/>
+<text x="1225" y="1302" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">交由人工处理</text>
+<text x="1225" y="1341" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">保留阶段成果，不自动批准需求</text>
+</g>
+<path d="M550 1310 L475 1310" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(475 1310) rotate(180)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<path d="M950 1310 L1025 1310" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 1310) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="275" y="1228" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">仍可修订</text>
+<text x="1225" y="1228" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">需裁决、预算耗尽或到限未完成</text>
+<path d="M75 1310 L35 1310 L35 993 L584 993 L584 1050" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(584 1050) rotate(90)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<text x="830" y="1413" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">综合</text>
+<rect x="60" y="1454" width="58" height="48" rx="9" fill="#0C379C" stroke="none" stroke-width="2.1"/>
+<text x="89" y="1487" font-size="27" font-weight="650" text-anchor="middle" fill="white">03</text>
+<text x="135" y="1488" font-size="30" font-weight="650" text-anchor="start" fill="#0C379C">定稿与结构化规格</text>
+<path d="M750 1370 L750 1450" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 1450) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="550.0" y="1450.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="1502" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">负责人综合并自查</text>
+<text x="750" y="1541" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">生成文字稿，核对需求来源和异议</text>
+</g>
+<g>
+<rect x="1025.0" y="1450.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="1502" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">成员复核综合稿</text>
+<text x="1225" y="1541" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">检查遗漏、冲突及范围外内容</text>
+</g>
+<path d="M950 1510 L1025 1510" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 1510) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M1225 1450 L1225 1410 L930 1410 L930 1450" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(930 1450) rotate(90)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<text x="1130" y="1399" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">有阻塞项则限次修订</text>
+<path d="M1225 1570 L1225 1650" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 1650) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="1307" y="1618" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">复核通过</text>
+<g>
+<rect x="75.0" y="1650.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="1702" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">程序校验 SPEC</text>
+<text x="275" y="1741" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">核对结构、业务规则与已采纳范围</text>
+</g>
+<g>
+<rect x="550.0" y="1650.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="1702" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">负责人整理结构化 SPEC</text>
+<text x="750" y="1741" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">从已批准正文提取功能、来源和验收项</text>
+</g>
+<g>
+<rect x="1025.0" y="1650.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="1027.0" y="1680" width="8" height="60" rx="4" fill="#C97A20" stroke="none" stroke-width="2.1"/>
+<text x="1225" y="1702" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">用户批准需求规格</text>
+<text x="1225" y="1741" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">核对决策包、文字稿及遗留问题</text>
+</g>
+<path d="M1025 1710 L950 1710" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(950 1710) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M550 1710 L475 1710" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(475 1710) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M275 1650 L275 1607 L750 1607 L750 1650" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 1650) rotate(90)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<text x="505" y="1593" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">首次失败，带错误反馈重试一次</text>
+<text x="560" y="1819" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">再次失败则暂停</text>
+<path d="M433 1770 L433 1860" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(433 1860) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<rect x="60" y="1794" width="58" height="48" rx="9" fill="#0C379C" stroke="none" stroke-width="2.1"/>
+<text x="89" y="1827" font-size="27" font-weight="650" text-anchor="middle" fill="white">04</text>
+<text x="135" y="1828" font-size="30" font-weight="650" text-anchor="start" fill="#0C379C">技术设计与任务规划</text>
+<g>
+<rect x="75.0" y="1860.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="1912" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">架构师生成 DESIGN</text>
+<text x="275" y="1951" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">定义模块、接口和数据结构</text>
+</g>
+<g>
+<rect x="550.0" y="1860.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="1912" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">程序检查设计</text>
+<text x="750" y="1951" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">定位错误模块与接口，按需改写</text>
+</g>
+<g>
+<rect x="1025.0" y="1860.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="1912" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">架构与质量双评审</text>
+<text x="1225" y="1951" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">两类评审通过后才能提交确认</text>
+</g>
+<path d="M475 1920 L550 1920" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(550 1920) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M950 1920 L1025 1920" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 1920) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M1225 1860 L1225 1811 L750 1811 L750 1860" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 1860) rotate(90)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<text x="1000" y="1797" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">可修改的问题退回修订，阻塞项待处理</text>
+<g>
+<rect x="1025.0" y="2060.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="1027.0" y="2090" width="8" height="60" rx="4" fill="#C97A20" stroke="none" stroke-width="2.1"/>
+<text x="1225" y="2112" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">用户确认 DESIGN</text>
+<text x="1225" y="2151" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">冻结设计基线，进入任务规划</text>
+</g>
+<path d="M1225 1980 L1225 2060" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 2060) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="75.0" y="2060.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="2112" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">另一入口：导入设计文档</text>
+<text x="275" y="2150" font-size="19" font-weight="400" text-anchor="middle" fill="#38588A">从文档提取 SPEC 与 DESIGN</text>
+</g>
+<g>
+<rect x="550.0" y="2060.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="2112" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">校验导入结果</text>
+<text x="750" y="2151" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">缺项先补充，过大先拆分，完整后提交</text>
+</g>
+<path d="M475 2120 L550 2120" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(550 2120) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M950 2120 L1025 2120" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 2120) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="530" y="2030" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">导入路径不经过上方的讨论与设计双评审</text>
+<path d="M1225 2180 L1225 2225 L275 2225 L275 2260" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(275 2260) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M1225 2225 L1225 2260" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 2260) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="75.0" y="2260.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="2311" font-size="27" font-weight="650" text-anchor="middle" fill="#082B6F">讨论入口 · 按会话协议规划</text>
+<text x="275" y="2351" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">负责人划分工作包，逐包生成任务</text>
+</g>
+<g>
+<rect x="1025.0" y="2260.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="2312" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">导入入口 · 直接拆解任务</text>
+<text x="1225" y="2351" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">根据规格与设计生成任务图</text>
+</g>
+<text x="750" y="2299" font-size="25" font-weight="650" text-anchor="middle" fill="#0C379C">讨论协议</text>
+<text x="750" y="2334" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">可沿用会话版本，或在批准</text>
+<text x="750" y="2366" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">需求前选用 V2.1</text>
+<path d="M275 2380 L275 2425 L750 2425" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path d="M1225 2380 L1225 2425 L750 2425 L750 2460" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 2460) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<rect x="60" y="2468" width="58" height="48" rx="9" fill="#0C379C" stroke="none" stroke-width="2.1"/>
+<text x="89" y="2501" font-size="27" font-weight="650" text-anchor="middle" fill="white">05</text>
+<text x="135" y="2502" font-size="30" font-weight="650" text-anchor="start" fill="#0C379C">批准计划与授权执行</text>
+<g>
+<rect x="550.0" y="2460.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="750" y="2512" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">编译并校验任务图</text>
+<text x="750" y="2551" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">核对依赖环、文件冲突和验收覆盖</text>
+</g>
+<g>
+<rect x="1025.0" y="2460.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="1027.0" y="2490" width="8" height="60" rx="4" fill="#C97A20" stroke="none" stroke-width="2.1"/>
+<text x="1225" y="2512" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">用户批准 PLAN</text>
+<text x="1225" y="2551" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">冻结当前版本，生成可执行任务</text>
+</g>
+<path d="M950 2520 L1025 2520" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 2520) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M1425 2520 L1467 2520 L1467 2225 L1225 2225" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 2225) rotate(180)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<text x="1000" y="2211" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">驳回后按原入口重排</text>
+<text x="275" y="2572" font-size="25" font-weight="650" text-anchor="middle" fill="#0C379C">任务卡内容</text>
+<text x="275" y="2607" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">目标、来源、读写范围</text>
+<text x="275" y="2639" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">前置任务与验收命令</text>
+<path d="M1225 2580 L1225 2660" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 2660) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="75.0" y="2660.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="2712" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">校验授权与运行条件</text>
+<text x="275" y="2751" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">核对计划版本、命令白名单及基线</text>
+</g>
+<g>
+<rect x="550.0" y="2660.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="552.0" y="2690" width="8" height="60" rx="4" fill="#C97A20" stroke="none" stroke-width="2.1"/>
+<text x="750" y="2712" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">用户授权项目自动执行</text>
+<text x="750" y="2751" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">明确本机执行范围与预算</text>
+</g>
+<g>
+<rect x="1025.0" y="2660.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="2712" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">任务进入待执行或就绪状态</text>
+<text x="1225" y="2751" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">仅批准 PLAN 不会派发任务</text>
+</g>
+<path d="M1025 2720 L950 2720" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(950 2720) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M550 2720 L475 2720" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(475 2720) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="810" y="2628" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">导入设计须分开操作，部分讨论入口可合并批准与授权</text>
+<path d="M275 2780 L275 2860" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(275 2860) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="75.0" y="2860.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="2912" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">准备并验证项目环境</text>
+<text x="275" y="2951" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">准备依赖，环境未通过则不派发</text>
+</g>
+<g>
+<rect x="550.0" y="2860.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="2912" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">逐任务确定负责 Bot</text>
+<text x="750" y="2951" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">保留有效分配，或按角色与负载选择</text>
+</g>
+<g>
+<rect x="1025.0" y="2860.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="2912" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">锁定本次 Bot 配置</text>
+<text x="1225" y="2951" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">完成分配后进入自动调度循环</text>
+</g>
+<path d="M475 2920 L550 2920" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(550 2920) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M950 2920 L1025 2920" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 2920) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<rect x="60" y="3046" width="58" height="48" rx="9" fill="#0C379C" stroke="none" stroke-width="2.1"/>
+<text x="89" y="3079" font-size="27" font-weight="650" text-anchor="middle" fill="white">06</text>
+<text x="135" y="3080" font-size="30" font-weight="650" text-anchor="start" fill="#0C379C">调度、开发与评审</text>
+<path d="M1225 2980 L1225 3025 L750 3025 L750 3060" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 3060) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="550.0" y="3060.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="750" y="3112" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">调度就绪任务</text>
+<text x="750" y="3151" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">检查依赖、文件冲突与可用预算</text>
+</g>
+<path d="M750 3180 L750 3260" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 3260) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="550.0" y="3260.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="3312" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">独立工作区执行任务</text>
+<text x="750" y="3351" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">依据任务卡和依赖产物编写代码或测试</text>
+</g>
+<g>
+<rect x="1025.0" y="3260.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="3312" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">检查变更范围与测试保护</text>
+<text x="1225" y="3351" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">按执行策略检查写入边界和受保护测试</text>
+</g>
+<path d="M950 3320 L1025 3320" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 3320) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="275" y="3287" font-size="25" font-weight="650" text-anchor="middle" fill="#0C379C">执行中断时</text>
+<text x="275" y="3322" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">核对剩余任务、已有证据与授权</text>
+<text x="275" y="3354" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">授权失效后须重新确认</text>
+<path d="M1380 3380 L1380 3460" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1380 3460) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="75.0" y="3460.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="3512" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">合入集成分支</text>
+<text x="275" y="3551" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">合并冲突时阻塞并安排冲突处理</text>
+</g>
+<g>
+<rect x="550.0" y="3460.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="3512" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">独立评审变更</text>
+<text x="750" y="3551" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">结合代码差异、命令结果与问题记录</text>
+</g>
+<g>
+<rect x="1025.0" y="3460.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="3512" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">运行任务验收命令</text>
+<text x="1225" y="3551" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">记录输出、退出状态与超时信息</text>
+</g>
+<path d="M1025 3520 L950 3520" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(950 3520) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M550 3520 L475 3520" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(475 3520) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M1210 3460 L1210 3435 L636 3435 L636 3380" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(636 3380) rotate(-90)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<path d="M750 3460 L750 3435" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<text x="955" y="3414" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">未通过则按原因修复或转人工</text>
+<path d="M275 3580 L275 3660" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(275 3660) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="75.0" y="3660.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="3712" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">运行合并后回归测试</text>
+<text x="275" y="3751" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">失败时核对回滚结果，转第 08 节</text>
+</g>
+<g>
+<rect x="550.0" y="3660.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="3712" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">更新任务状态和依赖</text>
+<text x="750" y="3751" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">成功后标为完成，刷新后续任务</text>
+</g>
+<g>
+<rect x="1025.0" y="3660.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="1225" y="3712" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">所有任务是否完成</text>
+<text x="1225" y="3751" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">有待决修订时暂停，等待用户处理</text>
+</g>
+<path d="M475 3720 L550 3720" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(550 3720) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M950 3720 L1025 3720" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 3720) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M1425 3720 L1470 3720 L1470 3120 L950 3120" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(950 3120) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="1210" y="3104" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">还有任务，继续调度</text>
+<rect x="60" y="3804" width="58" height="48" rx="9" fill="#0C379C" stroke="none" stroke-width="2.1"/>
+<text x="89" y="3837" font-size="27" font-weight="650" text-anchor="middle" fill="white">07</text>
+<text x="135" y="3838" font-size="30" font-weight="650" text-anchor="start" fill="#0C379C">集成验收与签收交付</text>
+<path d="M1225 3780 L1225 3880" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 3880) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="1309" y="3841" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">全部完成</text>
+<g>
+<rect x="75.0" y="3880.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="3932" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">生成验收报告与确认请求</text>
+<text x="275" y="3971" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">绑定规格摘要、计划版本和追踪矩阵</text>
+</g>
+<g>
+<rect x="550.0" y="3880.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="3932" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">按 SPEC 逐项复验</text>
+<text x="750" y="3971" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">按需求编号关联任务，无关联记未验证</text>
+</g>
+<g>
+<rect x="1025.0" y="3880.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="3932" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">检查交付入口</text>
+<text x="1225" y="3971" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">核验项目类型、启动方式与交付文件</text>
+</g>
+<path d="M1025 3940 L950 3940" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(950 3940) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M550 3940 L475 3940" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(475 3940) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M275 4000 L275 4100" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(275 4100) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="75.0" y="4100.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="275" y="4152" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">能否继续自动验收</text>
+<text x="275" y="4191" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">报告通过且没有人工验收项</text>
+</g>
+<g>
+<rect x="550.0" y="4100.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="750" y="4152" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">是否为导入设计的服务项目</text>
+<text x="750" y="4191" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">此处为真实本机自动执行路径</text>
+</g>
+<g>
+<rect x="1025.0" y="4100.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="4152" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">读取外部浏览器验收套件</text>
+<text x="1225" y="4191" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">缺少套件则记为未验证，停止自动签收</text>
+</g>
+<path d="M475 4160 L550 4160" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(550 4160) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M950 4160 L1025 4160" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 4160) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="514" y="4145" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">是</text>
+<text x="990" y="4145" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">是</text>
+<text x="812" y="4038" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">功能项 P0 须全部通过，人工 P0 须有理由，P1 通过率默认至少 90%</text>
+<text x="812" y="4073" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">交付入口有问题时先暂停，可生成局部返工计划，批准后再执行</text>
+<path d="M275 4220 L275 4320" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(275 4320) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="367" y="4274" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">否，暂停</text>
+<g>
+<rect x="75.0" y="4320.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="77.0" y="4350" width="8" height="60" rx="4" fill="#C97A20" stroke="none" stroke-width="2.1"/>
+<text x="275" y="4372" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">等待人工核实</text>
+<text x="275" y="4411" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">有人工项或报告未通过时不自动批准</text>
+</g>
+<g>
+<rect x="1025.0" y="4320.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="4372" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">启动隔离副本并探测服务</text>
+<text x="1225" y="4411" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">核对候选版本、套件及页面可达性</text>
+</g>
+<path d="M1225 4220 L1225 4320" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 4320) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="1318" y="4278" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">套件有效</text>
+<g>
+<rect x="1025.0" y="4520.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="4571" font-size="27" font-weight="650" text-anchor="middle" fill="#082B6F">Chromium 执行业务检查</text>
+<text x="1225" y="4611" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">例如新增待办、修改状态和删除待办</text>
+</g>
+<path d="M1225 4440 L1225 4520" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 4520) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="75.0" y="4520.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="77.0" y="4550" width="8" height="60" rx="4" fill="#C97A20" stroke="none" stroke-width="2.1"/>
+<text x="275" y="4572" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">人工决定是否签收</text>
+<text x="275" y="4611" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">未通过仍批准须说明理由，拒绝不发布</text>
+</g>
+<path d="M275 4440 L275 4520" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(275 4520) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="1025.0" y="4720.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="4772" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">按套件要求验证持久性</text>
+<text x="1225" y="4811" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">指定时保留数据重启，换新会话复验</text>
+</g>
+<path d="M1225 4640 L1225 4720" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 4720) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="1025.0" y="4920.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="4972" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">归档并核验浏览器证据</text>
+<text x="1225" y="5011" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">业务、证据或清理失败则停止自动签收</text>
+</g>
+<path d="M1225 4840 L1225 4920" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 4920) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="550.0" y="4920.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="750" y="4972" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">自动批准验收</text>
+<text x="750" y="5011" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">再次核对当前执行授权</text>
+</g>
+<path d="M750 4220 L750 4920" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 4920) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="598" y="4308" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">否，跳过浏览器检查</text>
+<path d="M1025 4980 L950 4980" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(950 4980) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="986" y="4959" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">通过</text>
+<text x="513" y="4769" font-size="25" font-weight="650" text-anchor="middle" fill="#0C379C">未签收时</text>
+<text x="513" y="4804" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">拒绝不发布，按需转第 08 节返工</text>
+<text x="513" y="4836" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">复验时重新核对版本</text>
+<g>
+<rect x="468.0" y="5130.0" width="564" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="470.0" y="5160" width="8" height="60" rx="4" fill="#2F8F70" stroke="none" stroke-width="2.1"/>
+<text x="750" y="5181" font-size="27" font-weight="650" text-anchor="middle" fill="#082B6F">冻结 BUILD 并导出发布包</text>
+<text x="750" y="5221" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">代码、规格、设计、计划、验收与追踪记录</text>
+</g>
+<path d="M750 5040 L750 5130" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 5130) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M275 4640 L275 5190 L468 5190" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(468 5190) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="340" y="5118" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">批准</text>
+<text x="1220" y="5159" font-size="25" font-weight="650" text-anchor="middle" fill="#0C379C">签收与启动分开记录</text>
+<text x="1220" y="5194" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">启动失败不等于签收失败</text>
+<text x="1220" y="5226" font-size="23" font-weight="400" text-anchor="middle" fill="#38588A">不启动尚未合入的旧代码</text>
+<path d="M750 5250 L750 5330" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 5330) rotate(90)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<g>
+<rect x="550.0" y="5330.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="750" y="5382" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">自动执行核对项目分支</text>
+<text x="750" y="5421" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">确认已合入并检查项目交付状态</text>
+</g>
+<g>
+<rect x="75.0" y="5330.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="77.0" y="5360" width="8" height="60" rx="4" fill="#2F8F70" stroke="none" stroke-width="2.1"/>
+<text x="275" y="5382" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">本地启动服务</text>
+<text x="275" y="5421" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">检查运行状态，返回服务地址</text>
+</g>
+<g>
+<rect x="1025.0" y="5330.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<rect x="1027.0" y="5360" width="8" height="60" rx="4" fill="#2F8F70" stroke="none" stroke-width="2.1"/>
+<text x="1225" y="5382" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">外部预览</text>
+<text x="1225" y="5421" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">适用交付物交由外部工具预览</text>
+</g>
+<path d="M550 5390 L475 5390" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(475 5390) rotate(180)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M950 5390 L1025 5390" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 5390) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<text x="911" y="5298" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">仅自动执行继续</text>
+<rect x="60" y="5516" width="58" height="48" rx="9" fill="#0C379C" stroke="none" stroke-width="2.1"/>
+<text x="89" y="5549" font-size="27" font-weight="650" text-anchor="middle" fill="white">08</text>
+<text x="135" y="5550" font-size="30" font-weight="650" text-anchor="start" fill="#0C379C">失败诊断、返工与恢复</text>
+<g>
+<rect x="75.0" y="5590.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="5642" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">收集失败证据</text>
+<text x="275" y="5681" font-size="22" font-weight="400" text-anchor="middle" fill="#38588A">关联任务、代码版本、日志与测试结果</text>
+</g>
+<g>
+<rect x="550.0" y="5590.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="5642" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">诊断原因与影响范围</text>
+<text x="750" y="5681" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">区分实现、测试、环境及基线问题</text>
+</g>
+<g>
+<rect x="1025.0" y="5590.0" width="400" height="120" rx="12" fill="#F7FAFE" stroke="#0C379C" stroke-width="3"/>
+<text x="1225" y="5642" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">确定修复与复验范围</text>
+<text x="1225" y="5681" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">按策略审批，原因不明则转人工</text>
+</g>
+<path d="M475 5650 L550 5650" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(550 5650) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M950 5650 L1025 5650" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1025 5650) rotate(0)" d="M0 0L-17 -8V8Z" fill="#0C379C"/>
+<path d="M1225 5710 L1225 5750 L275 5750" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path d="M275 5750 L275 5790" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(275 5790) rotate(90)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<g>
+<rect x="75.0" y="5790.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="275" y="5842" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">需求或设计缺口</text>
+<text x="275" y="5880" font-size="20" font-weight="400" text-anchor="middle" fill="#38588A">回到第 03 或 04 节修订并确认</text>
+</g>
+<path d="M750 5750 L750 5790" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(750 5790) rotate(90)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<g>
+<rect x="550.0" y="5790.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="750" y="5842" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">计划或任务有误</text>
+<text x="750" y="5881" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">修订受影响任务，重新审批计划</text>
+</g>
+<path d="M1225 5750 L1225 5790" stroke="#4B66AD" stroke-width="3" stroke-dasharray="11 8" fill="none" stroke-linejoin="round"/>
+<path transform="translate(1225 5790) rotate(90)" d="M0 0L-17 -8V8Z" fill="#4B66AD"/>
+<g>
+<rect x="1025.0" y="5790.0" width="400" height="120" rx="12" fill="white" stroke="#91A9D6" stroke-width="2.1"/>
+<text x="1225" y="5842" font-size="29" font-weight="650" text-anchor="middle" fill="#082B6F">代码、测试或环境失败</text>
+<text x="1225" y="5881" font-size="24" font-weight="400" text-anchor="middle" fill="#38588A">按授权修复、复测或重试环境</text>
+</g>
+<text x="750" y="5970" font-size="22" font-weight="650" text-anchor="middle" fill="#38588A">恢复前核对基线与授权，重新执行受影响的任务，再复验相关需求。</text>
+<path d="M60 6010 L1440 6010" stroke="#0C379C" stroke-width="3.6" stroke-dasharray="none" fill="none" stroke-linejoin="round"/>
+<text x="60" y="6058" font-size="22" font-weight="400" text-anchor="start" fill="#38588A">范围：项目讨论与设计导入 → 可信项目本机自动执行。单任务隔离授权是独立入口，不沿用本图的自动签收路径。</text>
+</svg>
