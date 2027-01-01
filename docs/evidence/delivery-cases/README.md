@@ -1,5 +1,7 @@
 # 从需求到交付 · 四个真实运行案例
 
+四个案例现已集中发布在 [HexaGraph-Cases 独立案例仓库](https://github.com/WaterProMax/HexaGraph-Cases)，可从那里单独下载、运行和复测。此目录保留平台中的原始归档，方便核对历史链接。
+
 使用 Node.js 18 或更高版本，在前三个 Web 案例的 app 目录执行 `node server.js`，浏览器打开 http://127.0.0.1:3000/ 。请逐个启动，按 Ctrl+C 停止。运行前三个 Web 案例测试用 `node --test --test-concurrency=1 tests/*.test.js`。个人记账小程序需通过微信开发者工具导入 `app/`，自动化复测使用 `node --test --test-concurrency=1`。
 
 | 案例 | 任务 | 输入与交付 | 界面 |

@@ -10,16 +10,18 @@ PPT 共 29 页。下载后在 PowerPoint 的备注区查看讲稿。第 19 页�
 
 ### 案例项目简介与 Git 链接
 
-四个案例与平台共用一个 Git 仓库。每个链接均指向该案例的独立目录，包含需求、应用源码、测试和验收材料。
+**案例项目仓库**　[WaterProMax/HexaGraph-Cases](https://github.com/WaterProMax/HexaGraph-Cases)
+
+四个应用可从这个独立仓库一次下载。下表直接链接各项目的需求、源码、测试和验收材料，复测时无需安装 HexaGraph 平台。
 
 | 案例项目 | 用户能完成的操作 | 复核入口 |
 | --- | --- | --- |
-| [个人记账小程序](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ledger-miniapp) | 录入收支，查询明细与当月结余，导出和恢复本地账本。 | [源码](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ledger-miniapp/app) · [82 项任务与验收摘要](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ledger-miniapp#运行与交付) |
-| [光幕剧场](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/lumen) | 选择场次与座位，模拟购票，查询电子票，退票后重新选座。 | [源码](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/lumen/app) · [界面截图](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/lumen/screenshots) |
-| [折光群岛](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/prism) | 旋转镜面，引导光束点亮灯塔，在 12 个关卡中解谜并保存进度。 | [源码](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/prism/app) · [界面截图](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/prism/screenshots) |
-| [余温工坊](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ember) | 按配方预留原料，取消订单时退回库存，烘焙入库后追溯批次。 | [源码](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ember/app) · [界面截图](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ember/screenshots) |
+| [个人记账小程序](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/ledger-miniapp) | 录入收支，查询明细与当月结余，导出和恢复本地账本。 | [源码](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/ledger-miniapp/app) · [82 项任务与验收摘要](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/ledger-miniapp#运行与交付) |
+| [光幕剧场](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/lumen) | 选择场次与座位，模拟购票，查询电子票，退票后重新选座。 | [源码](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/lumen/app) · [界面截图](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/lumen/screenshots) |
+| [折光群岛](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/prism) | 旋转镜面，引导光束点亮灯塔，在 12 个关卡中解谜并保存进度。 | [源码](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/prism/app) · [界面截图](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/prism/screenshots) |
+| [余温工坊](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/ember) | 按配方预留原料，取消订单时退回库存，烘焙入库后追溯批次。 | [源码](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/ember/app) · [界面截图](https://github.com/WaterProMax/HexaGraph-Cases/tree/main/ember/screenshots) |
 
-前三个案例对应 PPT 第 19–20 页，余温工坊补充展示并发库存控制。四个归档副本共通过 **755 项 Node.js 自动测试**。小程序的真机体验与部分性能指标仍待实测。详见[案例复核与运行方法](https://github.com/WaterProMax/HexaGraph/tree/main/送审/案例复核)及[交付记录](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases)。
+前三个案例对应 PPT 第 19–20 页，余温工坊补充展示并发库存控制。四个归档副本共通过 **755 项 Node.js 自动测试**。小程序的真机体验与部分性能指标仍待实测。详见[案例复核与运行方法](https://github.com/WaterProMax/HexaGraph/tree/main/送审/案例复核)及[项目运行说明](https://github.com/WaterProMax/HexaGraph-Cases#本地运行)。
 
 ### 工程笔记与辅助材料
 
