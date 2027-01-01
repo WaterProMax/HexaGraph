@@ -44,3 +44,7 @@ pr-*-workflow.html
 
 # Local service process IDs in verification captures.
 /docs/verification/**/*.pid
+
+# Keep the team contribution sheet and local course upload bundles private.
+/贡献/
+/提交材料/

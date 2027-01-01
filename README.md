@@ -1,17 +1,40 @@
-# HexaGraph
+# HexaGraph · 多智能体协同开发工作台
 
-HexaGraph 的 Test3 多体工作流工作台：FastAPI 后端 + React/Vite 前端，按仓库根目录的 `Design.md` / `Architecture.md` / `ImplementationPlan.md` 实现，不使用 LangGraph、AutoGen。规则是确定性纯函数。模型走阿里云百炼（DashScope）；默认测试与本机演示走 `scripted`，不打真实网。
+用户提出想法，多个智能体独立提案、互相评审，再把确认后的需求和设计拆成有依赖关系的任务。用户批准计划并授权执行后，HexaGraph 在隔离的 Git 工作区中调度开发、测试与评审。工作台展示每项任务的进度、变更和验收证据，便于定位失败原因，决定返工或签收。
 
-当前工程已平铺到仓库根目录，不再有 `Test3/` 子目录；设计与架构文档以根目录为准。
+## 送审
 
-[查看光幕剧场、余温、折光群岛和个人记账小程序的源码、执行摘要与验收记录](docs/evidence/delivery-cases/)
+**《软件工程与项目实践》第一组**　[预答辩 PPT（含逐页讲稿）](https://github.com/WaterProMax/HexaGraph/blob/main/送审/HexaGraph-预答辩.pptx?raw=true) · [演示视频（2 分 12 秒）](https://github.com/WaterProMax/HexaGraph/blob/main/送审/HexaGraph-演示视频.mp4) · [全部送审材料](https://github.com/WaterProMax/HexaGraph/tree/main/送审)
 
-## 目录导航
+PPT 共 29 页。下载后在 PowerPoint 的备注区查看讲稿。第 19 页内嵌个人记账小程序演示片段，完整录像见上方视频。第 22–26 页记录了五次架构调整。
+
+### 案例项目简介与 Git 链接
+
+四个案例与平台共用一个 Git 仓库。每个链接均指向该案例的独立目录，包含需求、应用源码、测试和验收材料。
+
+| 案例项目 | 用户能完成的操作 | 复核入口 |
+| --- | --- | --- |
+| [个人记账小程序](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ledger-miniapp) | 录入收支，查询明细与当月结余，导出和恢复本地账本。 | [源码](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ledger-miniapp/app) · [82 项任务与验收摘要](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ledger-miniapp#运行与交付) |
+| [光幕剧场](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/lumen) | 选择场次与座位，模拟购票，查询电子票，退票后重新选座。 | [源码](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/lumen/app) · [界面截图](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/lumen/screenshots) |
+| [折光群岛](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/prism) | 旋转镜面，引导光束点亮灯塔，在 12 个关卡中解谜并保存进度。 | [源码](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/prism/app) · [界面截图](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/prism/screenshots) |
+| [余温工坊](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ember) | 按配方预留原料，取消订单时退回库存，烘焙入库后追溯批次。 | [源码](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ember/app) · [界面截图](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases/ember/screenshots) |
+
+前三个案例对应 PPT 第 19–20 页，余温工坊补充展示并发库存控制。四个归档副本共通过 **755 项 Node.js 自动测试**。小程序的真机体验与部分性能指标仍待实测。详见[案例复核与运行方法](https://github.com/WaterProMax/HexaGraph/tree/main/送审/案例复核)及[交付记录](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases)。
+
+### 工程笔记与辅助材料
+
+- [完整工作流 PDF](https://github.com/WaterProMax/HexaGraph/blob/main/送审/工作流图册/HexaGraph-完整工作流.pdf) · [PNG 长图](https://github.com/WaterProMax/HexaGraph/blob/main/送审/工作流图册/HexaGraph-完整工作流.png) · [SVG 矢量图](https://github.com/WaterProMax/HexaGraph/blob/main/送审/工作流图册/HexaGraph-完整工作流.svg)
+- [系统架构与验证方法](https://github.com/WaterProMax/HexaGraph/blob/main/送审/工程笔记/系统架构与验证方法.md)从一次需求提交出发，说明各模块的职责、确认点和验证方法。
+- [五次架构重构](https://github.com/WaterProMax/HexaGraph/blob/main/送审/工程笔记/五次架构重构.md)对应 PPT 第 22–26 页，附[工具调用轨迹](https://github.com/WaterProMax/HexaGraph/blob/main/送审/工程笔记/证据/执行轨迹.csv)和 [Todo 重启复验记录](https://github.com/WaterProMax/HexaGraph/tree/main/docs/case-studies/todo-web)。
+
+## 平台开发指南
+
+后端采用 Python 与 FastAPI，前端采用 React、Vite 和 React Flow。首次体验可用默认的 `scripted` 模式播放自习室样例，无需真实模型密钥。若需处理自定义需求，请按下文配置模型服务。
+
+### 目录导航
 
 | 路径 | 内容 |
 |---|---|
-| [展示材料/汇报演示/](展示材料/汇报演示/) | [最终展示 PPT](展示材料/汇报演示/最终展示PPT.pptx) 和 [演示视频](展示材料/汇报演示/HexaGraph-演示视频.mp4) |
-| [HexaGraph 完整工作流（PDF）](展示材料/工作流图册/HexaGraph-完整工作流.pdf) | 从需求讨论、设计导入到项目自动执行与验收交付 |
 | `backend/` | FastAPI 应用、Alembic 迁移、unit/integration/e2e 测试 |
 | `frontend/` | React + Vite 工作台；`src/` 源码、`e2e/` Playwright、`scripts/` 浏览器验证脚本、`tools/` 独立 Playwright 辅助包 |
 | `config/` | `models.yaml`、`roles.yaml`、`limits.yaml`、`profiles/` |
@@ -49,7 +72,7 @@ HexaGraph 的 Test3 多体工作流工作台：FastAPI 后端 + React/Vite 前�
 
 ## 环境
 
-- Python 3.11+（本机验证为 3.12 + `uv` 0.13.7）
+- Python 3.11+ 与 `uv`
 - Node.js 18+（前端）
 - 可选：`DASHSCOPE_API_KEY`（只放本机 `.env`，不要提交）
 
@@ -84,7 +107,7 @@ TEST3_LLM_PROVIDER=dashscope
 FEEDBACK_HASH_KEY=请换成足够长的本地随机串
 ```
 
-然后 `make check-models`。本轮未持有可用密钥，没有跑通百炼探测。
+运行 `make check-models` 检查模型连通性。真实调用可能产生费用。
 
 ## 运行
 
@@ -106,9 +129,13 @@ cd frontend && npm run test:e2e:discussion
 
 首次运行前需 `npx playwright install chromium`（一次即可）。
 
-真实模型：`.env` 里 `TEST3_LLM_PROVIDER=dashscope` + `DASHSCOPE_API_KEY`（当前 models.yaml 指向 DeepSeek 的 OpenAI 兼容端点，key 用 DeepSeek 的）；`TEST3_LLM_PROVIDER=scripted` + `TEST3_SCRIPTED_FIXTURE=study-room` 时返回预置自习室输出，与输入想法无关。
+当前 `config/models.yaml` 指向阿里云百炼的 OpenAI 兼容端点。使用真实模型时请在本地 `.env` 设置 `TEST3_LLM_PROVIDER=dashscope` 和对应的 `DASHSCOPE_API_KEY`。
 
-默认 `scripted` + `study-room`：在前端 Workstation（`/workstation`）或 API 创建项目并提交自习室想法后，会按 Design.md 金标准走完想法 → 讨论 → 方案 → 评审 → SPEC → 设计规格（DESIGN）→ 任务分解（PLAN）→ 编排器执行（T-01/T-02）→ 验收导出。此路径会启动 5 秒自动调度。设计规格离线主演示请用 `examples/design-specs/self-study-room.md` 和 `backend/tests/e2e/design_spec_http_server.py`（手动调度，见 `docs/Demo.md`）；不要把 `club-signup.md` 说成生成了座位任务。Workstation 左侧支持输入需求并查看分阶段任务进度，右侧通过 React Flow Twin Graph 可视化全流程及任务依赖图，并支持任务级控制（pause/resume/retry/skip/force-pass/takeover/submit-takeover）。
+### 离线体验
+
+启动两个服务后，打开 [Workstation](http://127.0.0.1:5173/workstation) 创建项目。默认的 `scripted` 模式使用固定的 `study-room` 样例，输入其他想法也会返回同一组预置内容。工作台左侧显示各阶段进度，右侧分别展示流程图和任务依赖图。任务执行时可查看状态、暂停、重试或接管。
+
+设计规格导入演示使用 [自习室设计规格](examples/design-specs/self-study-room.md) 与 [离线演示说明](docs/Demo.md) 中的测试服务。
 
 示例想法：
 
