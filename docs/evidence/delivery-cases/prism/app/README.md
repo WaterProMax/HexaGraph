@@ -37,8 +37,8 @@
 ### 安装与运行
 ```bash
 # 克隆仓库
-git clone https://github.com/yourusername/hexagraph.git
-cd hexagraph
+git clone https://github.com/WaterProMax/HexaGraph.git
+cd HexaGraph/docs/evidence/delivery-cases/prism/app
 
 # 启动开发服务器
 npm start
@@ -67,7 +67,7 @@ node --test tests/delivery.test.js
 
 ### 运行全部测试
 ```bash
-npm test
+node --test --test-concurrency=1 tests/*.test.js
 ```
 
 ## 📋 功能清单
