@@ -1,6 +1,6 @@
 # HexaGraph 预答辩材料
 
-《软件工程与项目实践》第一组 · [平台主页](https://github.com/WaterProMax/HexaGraph) · [四个案例的 Git 目录](https://github.com/WaterProMax/HexaGraph/tree/main/docs/evidence/delivery-cases)
+《软件工程与项目实践》第一组 · [平台主页](https://github.com/WaterProMax/HexaGraph) · [独立案例仓库 HexaGraph-Cases](https://github.com/WaterProMax/HexaGraph-Cases)
 
 从一个想法到一份可以运行的交付物，用户在哪些环节做决定？任务通过测试后，平台如何发现用户仍然遇到的问题？建议先看演示，再沿着第 26 页的待办事项案例检查验收记录。
 
